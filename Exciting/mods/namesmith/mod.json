@@ -1,0 +1,12 @@
+{
+  "id": "namesmith",
+  "name": "Namesmith",
+  "description": "Needs nothing extra for item names and /rename; monster names need the Exciting build of LocalExile (github.com/marshmellion/LocalExile, branch exciting). Works with any loot filter. /rename names the item on your cursor; rare items that drop and rare monsters get generated names from far bigger word lists and more patterns than the game's (names.json, yours to extend).",
+  "author": "marshmellion",
+  "version": "0.1.0",
+  "compatibleClientVersions": ["0.6.1-beta"],
+  "kind": "feature",
+  "depends": [
+    "Game"
+  ]
+}
