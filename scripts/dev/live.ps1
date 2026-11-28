@@ -316,7 +316,7 @@ function Get-Python([string]$purpose) {
     if (-not $python) { $python = (Get-Command py -ErrorAction SilentlyContinue).Source }
     Need $python "Python not found (needed for $purpose)"
     if (-not ($IsLinux -and $purpose -eq '-Walkmaps')) {
-        & $python -c 'import frida' 2>$null
+        Quiet { & $python -c 'import frida' }
         Need ($LASTEXITCODE -eq 0) 'the frida Python package is missing: python -m pip install frida'
     }
     if ($IsLinux -and $purpose -eq '-Walkmaps') {
@@ -347,6 +347,11 @@ function Stop-Wrapper($wrapper) {
     Stop-Process -Id $wrapper.Id -Force -ErrorAction SilentlyContinue
 }
 
+# Windows PowerShell 5.1 turns a native program's redirected error text into an error that stops the script (with
+# $ErrorActionPreference 'Stop'). These run one with its error text dropped (Quiet) or returned as plain lines (WithErrors).
+function Quiet([scriptblock]$Command) { $ErrorActionPreference = 'Continue'; & $Command 2>$null }
+function WithErrors([scriptblock]$Command) { $ErrorActionPreference = 'Continue'; & $Command 2>&1 | ForEach-Object { "$_" } }
+
 # The client's own Log In goes to the login server of the cached gateway list (in the GGPK, or a loose file in a Steam
 # install); the control bridge (client_control.py) connects to this stack's Auth by port and needs no list. The client
 # files are shared by every checkout and cannot be written while any client runs, so only the default stack points it at its Auth, and only when the list
@@ -355,11 +360,20 @@ function Stop-Wrapper($wrapper) {
 function Select-LocalGateway([int]$loginPort, [switch]$Strict) {
     $patch = Join-Path $repo "src\GameServer.Patch\bin\$configuration\net10.0\GameServer.Patch.dll"
     $ggpk = Join-Path $repo 'Client'
-    $list = @(& dotnet $patch gateway $ggpk 2>$null | Where-Object { "$_" -match '^[^;]*;[^;]*;' })
+    $read = @(WithErrors { & dotnet $patch gateway $ggpk })
+    # No list at all is not a running client's lock: Client\ is not a whole client (a download that stopped, or a
+    # folder copied without its loose files).
+    if ($LASTEXITCODE -ne 0 -and @($read | Where-Object { $_ -match 'no gateway_list\.txt' }).Count) {
+        $missing = "Client\ has no gateway_list.txt, so its game files are incomplete. Get the missing files (Exciting\get-client.cmd fetches only what is missing; in Steam: Verify integrity of game files), then start again"
+        if ($Strict) { throw $missing }
+        Write-Warning "$missing. The client's own Log In may not find the login server."
+        return
+    }
+    $list = @($read | Where-Object { $_ -match '^[^;]*;[^;]*;' })
     if ($LASTEXITCODE -eq 0 -and $list.Count -and -not @($list | Where-Object { "$_" -notmatch "^[^;]*;[^;]*;127\.0\.0\.1:$loginPort;" }).Count) { return }
     # Windows' file lock fails this write while a client runs. Linux has no such lock: the same refusal comes from here.
     if (-not ($IsLinux -and @(Get-CimInstance Win32_Process -Filter "Name = 'Game.patched.exe'" -ErrorAction SilentlyContinue).Count)) {
-        & dotnet $patch gateway $ggpk --login "127.0.0.1:$loginPort" 2>$null | Out-Null
+        Quiet { & dotnet $patch gateway $ggpk --login "127.0.0.1:$loginPort" } | Out-Null
         if ($LASTEXITCODE -eq 0) { return }
     }
     $message = 'could not select local login server (a client holds the client files); close all clients and retry'
@@ -388,11 +402,11 @@ function Start-Client([string]$session, $stack, [string]$seedConfig, [bool]$null
     if ($LASTEXITCODE -ne 0) { throw 'Client login key preflight failed. Rebuild Auth if needed, then explicitly regenerate Client\Game.patched.exe with GameServer.Auth patch; see Agents/GettingStarted.md.' }
     # The Patch server answers with the hash saved in data\: another checkout's run may have changed the GGPK since.
     # --repair gives a zero root hash a value (the client never skips patching with one).
-    & dotnet (Join-Path $repo "src\GameServer.Patch\bin\$configuration\net10.0\GameServer.Patch.dll") root-hash $client --repair --save 2>$null | Out-Null
+    Quiet { & dotnet (Join-Path $repo "src\GameServer.Patch\bin\$configuration\net10.0\GameServer.Patch.dll") root-hash $client --repair --save } | Out-Null
     if ($LASTEXITCODE -ne 0) { Write-Warning 'could not refresh the GGPK root hash in data\client-constants.json; the saved one is used' }
     # Which allowed client build this is, and the versions LocalExile supports (ClientBuilds).
     if (Test-Path $authTool) {
-        & dotnet $authTool build (Join-Path $client 'Game.exe') 2>$null | Where-Object { $_ -like 'This client is *' } |
+        Quiet { & dotnet $authTool build (Join-Path $client 'Game.exe') } | Where-Object { $_ -like 'This client is *' } |
             ForEach-Object { Write-Host $_ }
     }
     $folder = $client
