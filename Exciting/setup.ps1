@@ -104,6 +104,16 @@ $is3293d = (Get-FileHash 'Client\Game.exe').Hash -eq $build3293d
 if ($is3293d) { Ok "3.29.3d$(if ($steam) { ' (Steam layout)' } else { ' (standalone)' })" } else { Note 'not 3.29.3d: LocalExile may still run it (it says so at the next step), but NativeMods and the in-game panels need 3.29.3d' }
 
 Step 'Your login keys and the patched client'
+# A client started on its own (Game.patched.exe, not play.cmd) can leave a small Content.ggpk beside the Steam layout's
+# Bundles2\. The patched copy would then be made for a Content.ggpk: it writes that file again and shows
+# "Disconnected from patching server". So the small file is moved aside and the copy is made again.
+$leftover = 'Client\Content.ggpk'
+if ($steam -and (Test-Path $leftover) -and (Get-Item $leftover).Length -lt 1GB) {
+    $aside = "$leftover.leftover-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
+    try { Move-Item $leftover $aside -ErrorAction Stop } catch { Fail "Client\Content.ggpk is a leftover and could not be moved aside: close the game, then run this again. ($($_.Exception.Message))" }
+    Note "moved a leftover Client\Content.ggpk aside (your game files are Client\Bundles2): $(Split-Path $aside -Leaf)"
+    Remove-Item 'Client\Game.patched.exe' -Force -ErrorAction SilentlyContinue
+}
 if (-not (Test-Path 'data\login-keys.json')) {
     & dotnet run --project src\GameServer.Auth -c Release -- keygen Client\Game.exe
     if ($LASTEXITCODE -ne 0) { Fail 'Making the login keys failed: read what it printed above.' }
@@ -113,13 +123,13 @@ if (-not $patch) { $patch = (Get-Item 'Client\Game.exe').LastWriteTimeUtc -gt (G
 # A patched copy made with other keys (a client copied from another install, or keys made again) cannot log in: check it.
 if (-not $patch) {
     Quiet { dotnet run --project src\GameServer.Auth -c Release -- verify-patch Client\Game.patched.exe data\login-keys.json } | Out-Null   # its complaint is expected here
-    if ($LASTEXITCODE -ne 0) { Note 'Client\Game.patched.exe was made with other login keys (from another install?): making it again with yours'; $patch = $true }
+    if ($LASTEXITCODE -ne 0) { Note 'Client\Game.patched.exe does not fit your login keys or your game files (made by another install, or for a Content.ggpk): making it again'; $patch = $true }
 }
 if ($patch) {
     & dotnet run --project src\GameServer.Auth -c Release -- patch Client\Game.exe Client\Game.patched.exe
     if ($LASTEXITCODE -ne 0) { Fail 'Patching the client failed: read what it printed above.' }
     & dotnet run --project src\GameServer.Auth -c Release -- verify-patch Client\Game.patched.exe data\login-keys.json
-    if ($LASTEXITCODE -ne 0) { Fail 'The patched client still does not trust your login keys: read what it printed above.' }
+    if ($LASTEXITCODE -ne 0) { Fail 'The patched client still does not fit your login keys or your game files: read what it printed above.' }
 }
 Ok 'Client\Game.patched.exe trusts your keys (the item symbol hook and the mods'' content are added when the game starts)'
 
