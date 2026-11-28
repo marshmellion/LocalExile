@@ -352,6 +352,34 @@ function Stop-Wrapper($wrapper) {
 function Quiet([scriptblock]$Command) { $ErrorActionPreference = 'Continue'; & $Command 2>$null }
 function WithErrors([scriptblock]$Command) { $ErrorActionPreference = 'Continue'; & $Command 2>&1 | ForEach-Object { "$_" } }
 
+# A patched client started on its own (Game.patched.exe, not this script) asks the real patching server, starts to patch
+# and leaves a small Content.ggpk beside a Steam layout's Bundles2\. Every tool then takes Client\ for a standalone
+# client with nothing in it, and a root hash saved from that file makes the next client try to patch again (and write
+# the file again). So: the small file is moved aside, and a Steam layout's saved root hash is zero (what the Patch
+# server expects for one).
+function Repair-ClientLeftover {
+    $client = Join-Path $repo 'Client'
+    if (-not (Test-Path (Join-Path $client 'Bundles2\_.index.bin'))) { return }
+    $ggpk = Join-Path $client 'Content.ggpk'
+    if (Test-Path $ggpk) {
+        if ((Get-Item $ggpk).Length -ge 1GB) { return }
+        $aside = "$ggpk.leftover-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
+        try { Move-Item $ggpk $aside -ErrorAction Stop }
+        catch { Write-Warning "Client\Content.ggpk is a leftover of a client that tried to patch, and could not be moved aside (close every client, then start again): $($_.Exception.Message)"; return }
+        Write-Host "  moved a leftover Client\Content.ggpk aside (the game files are Client\Bundles2): $(Split-Path $aside -Leaf)"
+    }
+    $file = Join-Path $repo 'data\client-constants.json'
+    if (-not (Test-Path $file)) { return }
+    try {
+        $constants = Get-Content $file -Raw | ConvertFrom-Json
+        if ("$($constants.GgpkRootHash)" -match '[1-9A-Fa-f]') {
+            $constants.GgpkRootHash = '0' * 64
+            [IO.File]::WriteAllText($file, ($constants | ConvertTo-Json -Compress))
+            Write-Host '  the saved root hash was a Content.ggpk''s: set to zero for the Steam layout, so the client does not try to patch'
+        }
+    } catch { Write-Warning "could not check the root hash in data\client-constants.json: $($_.Exception.Message)" }
+}
+
 # The client's own Log In goes to the login server of the cached gateway list (in the GGPK, or a loose file in a Steam
 # install); the control bridge (client_control.py) connects to this stack's Auth by port and needs no list. The client
 # files are shared by every checkout and cannot be written while any client runs, so only the default stack points it at its Auth, and only when the list
@@ -607,7 +635,7 @@ if ($ClientOnly) {
         Need (@(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue).Count -gt 0) "local servers must be running before -ClientOnly (missing port $port)"
     }
     if ($session -eq 'default') { Assert-GlobalSlot }
-    if (-not $stack.Base) { Select-LocalGateway $stack.Ports.login -Strict }
+    if (-not $stack.Base) { Repair-ClientLeftover; Select-LocalGateway $stack.Ports.login -Strict }
     if ($Walkmaps) { Start-Recorder $python }
     Start-Client $session $stack $SeedConfig $nullifierMode
     return
@@ -725,13 +753,14 @@ $env:Game_WALKMAPS = if ($Walkmaps) { '1' } else { $null }
 # install gets our bundle and a patched index among its loose Bundles2\ files.
 $contentPatch = Join-Path $repo 'tools\ContentPatch\ContentPatch.csproj'
 $clientFolder = Join-Path $repo 'Client'
+if (-not $NoClient -and -not $stack.Base) { Repair-ClientLeftover }
 $clientData = (Test-Path (Join-Path $clientFolder 'Content.ggpk')) -or (Test-Path (Join-Path $clientFolder 'Bundles2\_.index.bin'))
 if (-not $NoClient -and -not $stack.Base -and (Test-Path $contentPatch) -and $clientData -and
     -not ((Get-Item $clientFolder -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
     Step "applying mods' content packs to the client (only when they changed) ..."
     $contentLog = Join-Path $repo 'logs\content-patch.log'
     Push-Location $repo
-    try { & dotnet run --project $contentPatch -c Release -- apply --if-changed *> $contentLog } finally { Pop-Location }
+    try { WithErrors { & dotnet run --project $contentPatch -c Release -- apply --if-changed } | Set-Content $contentLog } finally { Pop-Location }
     Get-Content $contentLog | Where-Object { $_ -match '^\[content\]' } | ForEach-Object { Write-Host "  $_" }
     if ($LASTEXITCODE -ne 0) { Write-Warning "content packs not applied (see $contentLog); the client keeps its last data" }
 }
