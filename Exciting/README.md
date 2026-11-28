@@ -10,8 +10,8 @@ the parts that are not in LocalExile's main yet, so that **Exciting Items** and 
   Orb, Sealed Cosmetic, Cosmetic Cache), new implicit texts, larger stacks, pickup popups, a sun beside exciting items.
   Each start puts it into your copy of the client (`Client\`): our own bundle beside the game's files and an updated
   file index (the original is kept and comes back with `restore`). Your own install is never touched.
-- **The mods**: Exciting Items, Cosmetic Drops, Body Auras, Quality of Life (with its panels inside the game), Harvest
-  Crafts and Minion Unnerf. More of our mods, and what each one needs: https://github.com/marshmellion/LocalExile-Mods
+- **The mods**: Exciting Items, Cosmetic Drops, Body Auras, Namesmith, Quality of Life (with its panels inside the game),
+  Harvest Crafts and Minion Unnerf. More of our mods, and what each one needs: https://github.com/marshmellion/LocalExile-Mods
 
 Everything runs on your own computer. You need your own copy of the game.
 
@@ -168,7 +168,7 @@ The branch `exciting` of https://github.com/marshmellion/LocalExile is LocalExil
 |---|---|
 | `effect-rules-tables` | the effect rules engine and its tables |
 | `modding-api` | modding hooks, the content patcher (standalone and Steam clients) |
-| `private-hooks` | more modding hooks (hand rules, gem stats, minion kills, spell repeats, ...) |
+| `private-hooks` | more modding hooks (hand rules, gem stats, minion kills, spell repeats, monster names, ...) |
 | `local-hooks` | the hand-overs Legacy Restored uses (supports, skill stats, currency use, Imprint items) |
 | `jewel-allocates` | jewels that "Allocate" a passive grant it while socketed |
 | `piety-crash-fix` | fixes for two client crashes (Tempest Shield, Piety's retreat) |
