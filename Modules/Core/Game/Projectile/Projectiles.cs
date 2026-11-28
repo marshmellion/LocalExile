@@ -1635,7 +1635,11 @@ public static partial class Game
                     startHeight = glideRay.MarkerAt(start);
                     endHeight = glideRay.MarkerAt(end);
                 }
-                else if (visual.Height != ProjectileHeight.Terrain)
+                // Not for a minion's or spectre's shot (ObjectProjectileOffense): its glide runs to the end of its range,
+                // 150 cells or more away, often over ground the player never sees (a cliff, water, the area's edge). Sloping
+                // toward that ground's height takes the shot out of sight within a few cells (a spectre Flame Sentinel's
+                // fireballs hit and were not seen, live 2026-11-28). It flies level from its launch height, as before.
+                else if (visual.Height != ProjectileHeight.Terrain && p.Use.Payload is not ObjectProjectileOffense)
                 {
                     var presentation = PresentationFor(p);
                     if (!first && TerrainHeightAt(start) is int startGround)
