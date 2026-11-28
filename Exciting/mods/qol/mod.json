@@ -1,7 +1,7 @@
 {
   "id": "qol",
   "name": "Quality of Life (private)",
-  "description": "Needs nothing extra; on the Exciting build of LocalExile (github.com/marshmellion/LocalExile, branch exciting) its bigger stacks, price popups and currency tab additions work too. Works with Exciting Items, Live Economy (prices) and the QoL client mod (panels inside the game, NativeMods). Deposit all, vendor a stash tab, sort the inventory, upgrade maps, bring the shown loot to you, price popups on currency, 65,000 stacks, copies of uniques. Buttons, keybinds and panels in the game (NativeMods client mod) or through qol-overlay.",
+  "description": "Needs nothing extra; on the Exciting build of LocalExile (github.com/marshmellion/LocalExile, branch exciting) its bigger stacks, price popups and currency tab additions work too. Works with Exciting Items, Live Economy (prices) and the QoL client mod (panels inside the game, NativeMods). Deposit all, vendor a stash tab, sort the inventory, upgrade maps, bring the shown loot to you, price popups on currency, 65,000 stacks, copies of uniques. Buttons, keybinds and panels in the game (NativeMods client mod) or through qol-overlay. Commands: /qol deposit | vendor | sort | sorttab | maps | loot | prices [on|off] | status.",
   "author": "marshmellion",
   "version": "0.6.7",
   "compatibleClientVersions": ["0.6.0-beta", "0.6.1-beta"],
