@@ -87,6 +87,15 @@ switch (cmd)
             Console.Error.WriteLine("[auth] patched client login keys do not match this server; regenerate the patched copy with GameServer.Auth patch before starting the client.");
         else
             Console.WriteLine("[auth] patched client login keys match this server");
+        // A copy made while a Content.ggpk lay in a Steam install's folder has no loose-files patch: it creates an empty
+        // Content.ggpk and asks the patch server for everything ("Requesting root contents").
+        string patchedFolder = Path.GetDirectoryName(Path.GetFullPath(args[1]))!;
+        if (matches && File.Exists(Path.Combine(patchedFolder, "Bundles2", "_.index.bin")) && !LooseFilesPatch.IsApplied(image.Bytes)
+            && !(File.Exists(Path.Combine(patchedFolder, "Content.ggpk")) && new FileInfo(Path.Combine(patchedFolder, "Content.ggpk")).Length >= 1L << 30))
+        {
+            Console.Error.WriteLine("[auth] this patched client does not read the loose game files of its Steam install folder (it was made while a Content.ggpk lay there): it would create an empty Content.ggpk and try to patch. Regenerate it with GameServer.Auth patch.");
+            return 1;
+        }
         return matches ? 0 : 1;
     }
     case "patch" when args.Length >= 3:

@@ -368,6 +368,20 @@ function Repair-ClientLeftover {
         catch { Write-Warning "Client\Content.ggpk is a leftover of a client that tried to patch, and could not be moved aside (close every client, then start again): $($_.Exception.Message)"; return }
         Write-Host "  moved a leftover Client\Content.ggpk aside (the game files are Client\Bundles2): $(Split-Path $aside -Leaf)"
     }
+    # A patched copy made while that file lay there does not read the loose files: it writes the file again and asks to
+    # patch ("Disconnected from patching server"). verify-patch says so, and the copy is made again.
+    $auth = Join-Path $repo "src\GameServer.Auth\bin\$configuration\net10.0\GameServer.Auth.dll"
+    $original = Join-Path $client 'Game.exe'
+    $patched = Join-Path $client 'Game.patched.exe'
+    $keys = Join-Path $repo 'data\login-keys.json'
+    if ((Test-Path $auth) -and (Test-Path $original) -and (Test-Path $patched) -and (Test-Path $keys)) {
+        Quiet { & dotnet $auth verify-patch $patched $keys } | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            $made = @(WithErrors { & dotnet $auth patch $original $patched $keys })
+            if ($LASTEXITCODE -eq 0) { Write-Host '  made Client\Game.patched.exe again: the old copy did not fit this client folder or these login keys' }
+            else { Write-Warning "Client\Game.patched.exe does not fit this client folder and could not be made again (close every client, then start again): $($made -join ' ')" }
+        }
+    }
     $file = Join-Path $repo 'data\client-constants.json'
     if (-not (Test-Path $file)) { return }
     try {
