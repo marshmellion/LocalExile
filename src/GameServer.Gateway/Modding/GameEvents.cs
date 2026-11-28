@@ -378,6 +378,18 @@ public static class GameEvents
             foreach (string message in request.UnhandledContent)
                 Console.WriteLine($"[map-content] {message}");
     }
+    /// <summary>A monster's name as it is created: the player it is created for, its variety's Id, rarity, level, whether it
+    /// is friendly, and the name it would show (a name its spawner gave it, else null: its own, or its rare name words).
+    /// Return a name to show instead, or null to keep that one.</summary>
+    public static readonly GameEvent<Func<Player, string, MonsterRarity, int, bool, string?, string?>> MonsterName = new();
+
+    public static string? NameMonster(Player player, string variety, MonsterRarity rarity, int level, bool friendly, string? name)
+    {
+        foreach (var (owner, run) in MonsterName.Subscribers(player))
+            GameEventOwners.Guard(owner, nameof(MonsterName), () => { if (run(player, variety, rarity, level, friendly, name) is { Length: > 0 } given) name = given; });
+        return name;
+    }
+
 
     /// <summary>A hostile monster died by the player's hand, after its kill was committed (<see cref="Kill"/> runs inside the commit).</summary>
     public static readonly GameEvent<Func<MonsterKill, Task>> MonsterKilled = new();
