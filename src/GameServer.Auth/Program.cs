@@ -109,7 +109,9 @@ switch (cmd)
         Console.WriteLine($"[auth] login key blobs at file offset 0x{image.Offset:x}");
         image.Patch(keys);
         string folder = Path.GetDirectoryName(Path.GetFullPath(args[2]))!;
-        if (GameServer.Data.Ggpk.ClientFiles.Resolve(folder)?.Layout == GameServer.Data.Ggpk.ClientLayout.Steam)
+        // A small Content.ggpk beside Bundles2\ is what a copy without this patch leaves behind, not a standalone client.
+        string leftover = Path.Combine(folder, "Content.ggpk");
+        if (File.Exists(Path.Combine(folder, "Bundles2", "_.index.bin")) && !(File.Exists(leftover) && new FileInfo(leftover).Length >= 1L << 30))
         {
             LooseFilesPatch.Apply(image.Bytes);
             Console.WriteLine("[auth] Steam install: the copy reads the loose game files instead of Content.ggpk");
