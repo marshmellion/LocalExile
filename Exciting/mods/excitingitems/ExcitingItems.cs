@@ -170,10 +170,36 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
             currencyUse.Add(id, OrbUse);
         else mod.Log("the server has no hand-over for a currency used on an item (GameEvents.CurrencyOnItem): the Radiant Orb cannot be used");
         GameEvents.Command(id, "exciting",
-            "/exciting (Exciting Items: the chances) | /exciting next implicit [1-3] | empowered | extra | custom | crucible | all | legacy | jackpot [2-4] (the next magic, rare or unique drop gets it) | /exciting orb [limit|krangle|defiled|mist|armour|weapon|jewellery] [n] (this mod's currencies at your feet) | /exciting idol [n] [scarab] | /exciting barya [n] | /exciting mirageunique [name] | /exciting unobtainable [name|list] | /exciting ascendant [node|ascendancy|list [filter]] [1-3] | /exciting legacyunique [name] [version] | legacyuniques <name> | /exciting legacy | gems | imprints | restore <n> | forget <n> | use <currency> | give ... (the legacy part)",
+            "/exciting (Exciting Items: the chances) | /exciting socket <1-6> [slot] | unsocket <1-6> [slot] (a gem to or from a socket the game cannot click) | /exciting next implicit [1-3] | empowered | extra | custom | crucible | all | legacy | jackpot [2-4] (the next magic, rare or unique drop gets it) | /exciting orb [limit|krangle|defiled|mist|armour|weapon|jewellery] [n] (this mod's currencies at your feet) | /exciting idol [n] [scarab] | /exciting barya [n] | /exciting mirageunique [name] | /exciting unobtainable [name|list] | /exciting ascendant [node|ascendancy|list [filter]] [1-3] | /exciting legacyunique [name] [version] | legacyuniques <name> | /exciting legacy | gems | imprints | restore <n> | forget <n> | use <currency> | give ... (the legacy part)",
             async (player, args) =>
             {
                 var who = Program.PlayerOf(player);
+                // "/exciting socket <1-6> [slot]" puts the gem on the cursor into that socket of a worn item, "/exciting unsocket
+                // <1-6> [slot]" takes it out onto the cursor: the client has no place to click for the sockets a Limit Break
+                // Orb adds beyond what the item's picture has room for. The server's own socketing does the work.
+                if (args.Length > 0 && args[0].ToLowerInvariant() is "socket" or "unsocket")
+                {
+                    byte? row = (args.Length > 2 ? args[2].ToLowerInvariant() : "weapon") switch
+                    {
+                        "weapon" or "mainhand" => PlayerInventories.Weapon1, "offhand" or "shield" => PlayerInventories.Offhand1,
+                        "body" or "chest" => PlayerInventories.BodyArmour, "helmet" or "helm" => PlayerInventories.Helmet,
+                        "gloves" => PlayerInventories.Gloves, "boots" => PlayerInventories.Boots, _ => null,
+                    };
+                    if (args.Length < 2 || !int.TryParse(args[1], out int number) || number < 1 || number > 6 || row is not { } worn)
+                    { await who.Tell("Exciting Items: /exciting socket <1-6> [weapon|offhand|body|helmet|gloves|boots] with a gem on the cursor; /exciting unsocket <1-6> [slot] takes one out."); return; }
+                    if (Game.ItemsOf(player).Items(worn).FirstOrDefault() is not { } host)
+                    { await who.Tell("Exciting Items: nothing is worn in that slot."); return; }
+                    if (number > host.Item.Sockets.Count)
+                    { await who.Tell($"Exciting Items: that item has {host.Item.Sockets.Count} socket(s)."); return; }
+                    bool put = args[0].Equals("socket", StringComparison.OrdinalIgnoreCase);
+                    bool holding = Game.ItemsOf(player).Items(PlayerInventories.Cursor).Count > 0;
+                    if (put && !holding) { await who.Tell("Exciting Items: pick up the gem first, then type the command with it on the cursor."); return; }
+                    if (!put && holding) { await who.Tell("Exciting Items: put down what is on the cursor first."); return; }
+                    if (!put && host.Item.Sockets[number - 1].Gem is null) { await who.Tell($"Exciting Items: socket {number} is empty."); return; }
+                    var request = new InstanceItems.SocketGem(PlayerInventories.InventoryId(worn), host.Id, (uint)(number - 1));
+                    if (put) await Game.SocketGem(player, request); else await Game.UnsocketGem(player, request);
+                    return;
+                }
                 // Legacy uniques: "/exciting legacyunique [name] [version]" at your feet, "/exciting legacyuniques <name>" lists versions.
                 if (args.Length > 0 && args[0].ToLowerInvariant() is "legacyunique" or "legacyuniques")
                 {
