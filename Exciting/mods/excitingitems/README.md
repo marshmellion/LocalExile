@@ -143,6 +143,8 @@ the current client no longer lists.
 
 A currency of this mod's own. Used on gear, it adds one socket above what the item could have, up to 6 (settings: `limitBreakOrb`). The game's own socket limits are left alone, so this orb is the only way past them. Drops 1 in 3,000 normal monsters by default. `/exciting orb limit [n]` puts some at your feet.
 
+The game draws the extra sockets but has no place to click for some of them (the fifth and sixth on a wand or dagger, for example). For those: pick up the gem, then type `/exciting socket 5` (the weapon; add `offhand`, `body`, `helmet`, `gloves` or `boots` for another slot). `/exciting unsocket 5` takes the gem out onto the cursor.
+
 ## Krangle Orb (private build)
 
 A currency of this mod's own: the Blood Crucible / Dream Furnace transform. The item or map becomes corrupted and gets one Scourge upside and one downside (tier 1 to 3 by item level, tier 4 at 1 in 8 at item level 68+), replacing any it had (settings: `krangleOrb`). `/exciting orb krangle [n]`.
