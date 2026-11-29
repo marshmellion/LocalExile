@@ -133,6 +133,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         {
             if (_told.TryGetValue(player, out var queue))
                 while (queue.TryDequeue(out string? text)) await Program.PlayerOf(player).Tell(text);
+            if (player.Connection.PlayerSent && !player.Closed) FoilKeep(player);
             await Scan(player);
             await VolatileTick(player);
             await SymbioticTick(player);
