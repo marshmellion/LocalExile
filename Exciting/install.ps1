@@ -1,4 +1,4 @@
-# The guided install of LocalExile with the EX Build (our fork) and its mods, step by step.
+# The guided install of LocalExile with the EX-citing Build (our fork) and its mods, step by step.
 # Download install.cmd and double-click it, or run this file. It tells you what to do at each step, opens the pages
 # you need, and waits for you. Run it again any time: steps that are already done are skipped.
 # It never installs anything without asking, and changes nothing outside the folder you choose.
@@ -98,14 +98,14 @@ function FindClients {
 # The install's folder when starting past step 2: asks until it is one.
 function AskInstallFolder {
     while ($true) {
-        $f = (Read-Host '  >> The folder you installed LocalExile (the EX Build) in').Trim('"', ' ')
+        $f = (Read-Host '  >> The folder you installed LocalExile (the EX-citing Build) in').Trim('"', ' ')
         if (Test-Path (Join-Path $f 'Exciting\setup.ps1')) { return $f }
-        Warn "$f has no Exciting\setup.ps1: that is not the EX Build (start at step 2 to get it)."
+        Warn "$f has no Exciting\setup.ps1: that is not the EX-citing Build (start at step 2 to get it)."
     }
 }
 
 Clear-Host
-Title 'LocalExile: the EX Build, guided install'
+Title 'LocalExile: the EX-citing Build, guided install'
 Say 'This puts a Path of Exile server on your own PC (LocalExile) with our mods, and walks you through each step.'
 Say 'You need:'
 Say '  - Windows 10 or 11 and about 60 GB free on the drive you install to (the game client is about 45 GB).'
@@ -115,7 +115,7 @@ Say 'Nothing is installed without you clicking it yourself.'
 Say ''
 Say 'The steps:'
 Say '  1  the programs LocalExile needs (Git, .NET, Node, and Python if you like)'
-Say '  2  download LocalExile, the EX Build (or turn a LocalExile you already have into it)'
+Say '  2  download LocalExile, the EX-citing Build (or turn a LocalExile you already have into it)'
 Say '  3  the game client 3.29.3d (download it, or use one you already have)'
 Say '  4  set up (login keys, patched client, the mods, your login account)'
 Say '  5  Waypoint, the launcher (optional)'
@@ -155,11 +155,11 @@ if ($hasPython) {
 
 # ---------------------------------------------------------------- 2. the server
 if ($start -le 2) {
-    Title 'Step 2 of 6: downloading LocalExile (the EX Build)'
+    Title 'Step 2 of 6: downloading LocalExile (the EX-citing Build)'
     if (-not $Folder) {
         Say 'Choose a folder for it on a drive with space, for example D:\LocalExile (a new folder; no spaces is safest).'
         Say 'Already have LocalExile from Git (Waypoint''s "Source code" install)? Type its folder: it can be turned into'
-        Say 'the EX Build, keeping your characters and its client.'
+        Say 'the EX-citing Build, keeping your characters and its client.'
         $Folder = Read-Host '  >> Folder (Enter for C:\LocalExile)'
         if (-not $Folder) { $Folder = 'C:\LocalExile' }
     }
@@ -172,10 +172,10 @@ if ($start -le 2) {
         Pop-Location
     }
     elseif ((Test-Path (Join-Path $Folder 'GameServer.slnx')) -and (Test-Path (Join-Path $Folder '.git'))) {
-        Say "$Folder is a LocalExile install. Turning it into the EX Build adds our copy of LocalExile to it and"
+        Say "$Folder is a LocalExile install. Turning it into the EX-citing Build adds our copy of LocalExile to it and"
         Say "switches it to the branch $branch; your characters, accounts and client stay. (Back to normal LocalExile later:"
         Say 'git switch main in that folder.)'
-        if (-not (Ask 'Turn it into the EX Build?')) { Wait 'Press Enter to close'; exit 1 }
+        if (-not (Ask 'Turn it into the EX-citing Build?')) { Wait 'Press Enter to close'; exit 1 }
         Push-Location $Folder
         try {
             if (@(& git status --porcelain --untracked-files=no).Count -gt 0) { Warn 'It has changed files (git status lists them): put them back first, then run this again.'; Wait 'Press Enter to close'; exit 1 }
@@ -185,7 +185,7 @@ if ($start -le 2) {
             if ($LASTEXITCODE -ne 0) { Warn 'Switching failed: read what git printed above.'; Wait 'Press Enter to close'; exit 1 }
         }
         finally { Pop-Location }
-        Good "$Folder is now the EX Build"
+        Good "$Folder is now the EX-citing Build"
     }
     else {
         if ((Test-Path $Folder) -and @(Get-ChildItem $Folder -Force).Count -gt 0) { Warn "$Folder is not empty and is not LocalExile: choose a new folder and run this again."; Wait 'Press Enter to close'; exit 1 }

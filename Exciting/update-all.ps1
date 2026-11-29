@@ -1,4 +1,4 @@
-# Updates everything to the newest: the EX Build (LocalExile plus our changes and the mods that come with it, the
+# Updates everything to the newest: the EX-citing Build (LocalExile plus our changes and the mods that come with it, the
 # same as update.cmd), then every other mod in Mods\Binaries that our mods repository has a newer version of
 # (https://github.com/marshmellion/LocalExile-Mods, kept in Tools\LocalExile-Mods\). Your characters, accounts, keys and
 # mod settings stay (they are in data\). The in-game buttons (LECE) stay as you set them.

@@ -1,5 +1,5 @@
 @echo off
-rem The guided install of LocalExile with the EX Build: download this one file and double-click it.
+rem The guided install of LocalExile with the EX-citing Build: download this one file and double-click it.
 rem It fetches the step-by-step guide (install.ps1) from github.com/marshmellion/LocalExile and runs it.
 if not exist "%~dp0install.ps1" goto fetch
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" %*

@@ -1,6 +1,6 @@
-# The EX Build: notes for AI agents
+# The EX-citing Build: notes for AI agents
 
-Read this when you help someone install, update, play or fix the EX Build of LocalExile, or when you
+Read this when you help someone install, update, play or fix the EX-citing Build of LocalExile, or when you
 maintain the build. The repository's own `AGENTS.md` (one folder up) still applies; this adds what is different here.
 The player-facing guide is `Exciting/README.md`: point people there, and keep it true when you change something.
 
