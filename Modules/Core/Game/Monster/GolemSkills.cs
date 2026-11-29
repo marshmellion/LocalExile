@@ -493,6 +493,11 @@ public static partial class Game
             bool spell = catalog.IsSpell(effect) && !catalog.IsAttack(effect);
             var projectile = effect == ElementalHitCloneShot ? ElementalHitCloneArrow(catalog, prismatic) : null;
             projectile ??= catalog.MonsterProjectile(effect, includeWeaponAttacks: true) ?? GolemProjectile(effect, catalog);
+            // A spectre's skill on a player skill's row (a Flame Sentinel's MonsterMultiFireball is fireball) has no monster
+            // projectile row: its shot is the one its art names, as for the same monster as an enemy (BossKits.ArtShot).
+            // Without it the spell went off as an unseen area at the target and no fireball flew.
+            if (projectile is null && golem.Definition.Kind == "Spectre" && (catalog.IsProjectile(effect) || Raw(Stat.BaseIsProjectile) != 0))
+                projectile = BossKits.ArtShot(catalog, effect, level);
             // Hostile monster profiles use Count as a simultaneous volley. Only the minion launcher
             // expands a spiral into separately timed shots.
             if (projectile is { SpiralAngle: not 0 } && Raw(Stat.NumberOfProjectilesOverride) <= 0
