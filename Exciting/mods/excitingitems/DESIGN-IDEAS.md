@@ -84,8 +84,10 @@ the opener's allocated nodes, before the map takes them.
   variant's swaps (fire to cold to lightning, life and energy shield, attack and spell, armour and evasion,
   attributes) and the game's modifier with exactly those stats takes its place; one modifier is borrowed from
   another unique of the class (flags and multi-stat modifiers, scored by shared theme words); every range is
-  widened. The same unique and variant always twist the same way. Its look is the Elder's item background (a
-  setting); a recoloured one (sickly green and purple) needs new client art and is not done. No new name (the note
+  widened. The same unique and variant always twist the same way. Its look is a foil effect (the item's
+  RelicStyle, a row of RelicItemEffectVariations). The game ships a green-to-purple gradient no foil uses
+  (Art/2DArt/Lookup/Gradients/Poison.dds); content/twistedfoil.json adds a foil row for it, on trial on the owner's
+  play copy only until the client is seen to accept the longer table. Without the row the Amethyst foil is used. No new name (the note
   says "Twisted Replica of ..."). It drops only inside a Heist and works anywhere.
 - Ink: the inked passives are kept per character (data/moddata/excitingitems/ink.json) and their bonuses added
   through GameEvents.Stats while the passive is still allocated and tattooed. There is no hook to refuse a
