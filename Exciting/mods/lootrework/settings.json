@@ -405,6 +405,197 @@
       "item": {
         "type": "text"
       }
+    },
+    "cards": {
+      "type": "group",
+      "label": "Divination cards",
+      "description": "Each card the area drops adds its own weight to the drop pool (the stacked-deck sheet's 3.29 weights, cards.json). Which cards an area drops comes from the Divcord location sheet and the server's card table.",
+      "settings": {
+        "enabled": {
+          "type": "bool",
+          "default": true,
+          "label": "This mod drops the cards",
+          "description": "Off: the server's own card chance in maps and the campaign applies instead.",
+          "applies": "now"
+        }
+      }
+    },
+    "chests": {
+      "type": "group",
+      "label": "Chests and strongboxes",
+      "description": "The server decides how many items a container holds and anything special in it; its ordinary items are rolled again by this mod. Your quantity and rarity do not count for containers.",
+      "settings": {
+        "enabled": {
+          "type": "bool",
+          "default": true,
+          "label": "Roll container contents",
+          "description": "Off: containers keep the server's own contents.",
+          "applies": "now"
+        },
+        "rarity": {
+          "type": "integer",
+          "default": 0,
+          "min": 0,
+          "max": 1000000,
+          "label": "Plain chests, barrels and urns: rarity %",
+          "description": "",
+          "applies": "now"
+        },
+        "richRarity": {
+          "type": "integer",
+          "default": 700,
+          "min": 0,
+          "max": 1000000,
+          "label": "Large chests: rarity %",
+          "description": "The game data gives large chests +700%.",
+          "applies": "now"
+        },
+        "richPattern": {
+          "type": "text",
+          "default": "Large|Silver|Golden|Epic",
+          "label": "Which chests count as large (pattern on the chest's id)",
+          "description": "",
+          "applies": "now"
+        },
+        "strongboxRarity": {
+          "type": "integer",
+          "default": 1000,
+          "min": 0,
+          "max": 1000000,
+          "label": "Strongboxes: rarity %",
+          "description": "A strongbox has an inner rarity like a rare monster's.",
+          "applies": "now"
+        },
+        "generalStrongboxes": {
+          "type": "text",
+          "default": "StrongBoxes/(Strongbox|Large|Ornate)",
+          "label": "Strongboxes with ordinary contents (pattern on the box's id)",
+          "description": "These are rolled again in full. Boxes of a kind (Arcanist's, Armourer's, ...) keep their contents.",
+          "applies": "now"
+        },
+        "strongboxOrbs": {
+          "type": "bool",
+          "default": true,
+          "label": "Boxes of a kind: pick their orbs by this mod's weights",
+          "description": "An Arcanist's Strongbox keeps its number of orbs; which orbs they are follows the currency weights here.",
+          "applies": "now"
+        }
+      }
+    },
+    "party": {
+      "type": "group",
+      "label": "Party",
+      "description": "",
+      "settings": {
+        "quantityPerPlayer": {
+          "type": "number",
+          "default": 50,
+          "min": 0,
+          "label": "Quantity per further party member",
+          "description": "Added to the monster's own quantity for each member beside you.",
+          "applies": "now",
+          "max": 1000,
+          "unit": "%"
+        }
+      }
+    },
+    "stacks": {
+      "type": "group",
+      "label": "Stacks of common orbs",
+      "description": "Common orbs wait and drop as one pile: the same number of orbs over time, fewer piles on the ground.",
+      "settings": {
+        "enabled": {
+          "type": "bool",
+          "default": true,
+          "label": "Common orbs drop in stacks",
+          "description": "",
+          "applies": "now"
+        },
+        "orbs": {
+          "type": "list",
+          "default": [
+            "Scroll of Wisdom",
+            "Portal Scroll",
+            "Orb of Transmutation",
+            "Orb of Augmentation",
+            "Orb of Alteration",
+            "Orb of Chance",
+            "Jeweller's Orb",
+            "Chromatic Orb",
+            "Armourer's Scrap",
+            "Blacksmith's Whetstone"
+          ],
+          "label": "Which orbs",
+          "description": "",
+          "item": {
+            "type": "text"
+          },
+          "applies": "now"
+        },
+        "sizeFromLevel": {
+          "type": "map",
+          "default": {
+            "45": 2,
+            "68": 3,
+            "78": 4
+          },
+          "label": "Stack size from monster level",
+          "description": "Level: size. The game's own sizes are not published.",
+          "value": {
+            "type": "number"
+          },
+          "applies": "now"
+        }
+      }
+    },
+    "rewards": {
+      "type": "group",
+      "label": "Rare monsters' reward modifiers",
+      "description": "A rare monster can carry a hidden modifier that turns all its ordinary drops into something else. The game's chances are not published.",
+      "settings": {
+        "chance": {
+          "type": "number",
+          "default": 8,
+          "min": 0,
+          "label": "Chance a rare monster has one",
+          "description": "",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "kinds": {
+          "type": "map",
+          "default": {
+            "currency": 30,
+            "cards": 8,
+            "maps": 8,
+            "scarabs": 8,
+            "gems": 6,
+            "jewels": 6,
+            "rings": 8,
+            "amulets": 6,
+            "utilityFlasks": 5,
+            "rarityUp": 8,
+            "duplicated": 3,
+            "quality": 6
+          },
+          "label": "Which modifier (weights)",
+          "description": "currency: every drop becomes an orb (a valuable one on a rare or unique roll). cards, maps, scarabs, gems, jewels, rings, amulets, utilityFlasks: every drop becomes one of those (maps and scarabs only in maps, cards only where the area has cards). rarityUp: every drop is one rarity higher. duplicated: every drop twice. quality: drops have up to 30% quality.",
+          "value": {
+            "type": "number"
+          },
+          "applies": "now"
+        },
+        "maxQuality": {
+          "type": "integer",
+          "default": 30,
+          "min": 1,
+          "max": 30,
+          "label": "Highest quality from the quality modifier",
+          "description": "",
+          "applies": "now"
+        }
+      }
     }
   }
 }
