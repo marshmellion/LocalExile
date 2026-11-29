@@ -78,13 +78,22 @@ the opener's allocated nodes, before the map takes them.
   that share of every allocated Notable's stats again. Drops only from level 83+ monsters and the areas in settings.
 - To check in play: which inverted stats the server acts on, ("nightmare maps" are the tier 17 maps: 1 in 2 from their unique monsters).
 
+## Done in 1.25.0: Blueprint of the Forged and Ink of the Ancestors
+
+- Blueprint: Twisted Replicas are generated, not written by hand. Each modifier's stats are renamed by the
+  variant's swaps (fire to cold to lightning, life and energy shield, attack and spell, armour and evasion,
+  attributes) and the game's modifier with exactly those stats takes its place; one modifier is borrowed from
+  another unique of the class (flags and multi-stat modifiers, scored by shared theme words); every range is
+  widened. The same unique and variant always twist the same way. No new shader (the client has none to give),
+  no new name (the note says "Twisted Replica of ..."), and "inside a Heist" stands in for the Curio Display.
+- Ink: the inked passives are kept per character (data/moddata/excitingitems/ink.json) and their bonuses added
+  through GameEvents.Stats while the passive is still allocated and tattooed. There is no hook to refuse a
+  refund, so "locked for the league" is not enforced: a refunded passive simply loses the bonus until taken again.
+- To check in play: that right-clicking the Ink reaches the mod, that added life and attributes move the pools,
+  and how the borrowed modifiers read on real uniques.
+
 ## 1. Hard: new systems
 
-- **Ink of the Ancestors**. On a tattooed passive: merges the tattoo with the node's +10 attribute, adds a
-  random 2% mastery bonus and locks the node for the league. Needs per-node stored bonuses on the passive tree.
-- **Blueprint of the Forged** (the owner wants this one even if it takes work). In a Grand Heist Curio Display,
-  a non-corrupted unique becomes a player-forged Replica: same base and art, modifiers scrambled into opposite
-  or element-shifted equivalents. Needs a table of modifier opposites and the Curio Display interaction.
 
 ## Also noted
 

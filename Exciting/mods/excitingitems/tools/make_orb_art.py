@@ -34,7 +34,8 @@ PACK_PICTURES = {"RadiantOrb.dds": "radiant_orb.png", "KrangleOrb.dds": "krangle
                  "SeveranceTincture.dds": "severance_tincture.png", "TwinSoulOrb.dds": "twin_soul_orb.png",
                  "SymbiosisVial.dds": "symbiosis_vial.png", "VaalResonator.dds": "vaal_resonator.png",
                  "GemcuttersParable.dds": "gemcutters_parable.png", "ScribesChisel.dds": "scribes_chisel.png",
-                 "HeresyCompass.dds": "heresy_compass.png", "CartographersPendulum.dds": "cartographers_pendulum.png"}
+                 "HeresyCompass.dds": "heresy_compass.png", "CartographersPendulum.dds": "cartographers_pendulum.png",
+                 "ForgedBlueprint.dds": "forged_blueprint.png", "AncestorInk.dds": "ancestor_ink.png"}
 
 def export_from_client(root, paths, to):
     """The files as the client has them (before any patch), through LocalExile's content patcher."""
@@ -330,10 +331,25 @@ b = highlight(b, (255, 255, 255), 0.3)
 pendulum = compose(b, [glow(b, (120, 190, 255), 6.5, 1.3), glow(b, (255, 215, 110), 2.5, 0.8)])
 pendulum = premultiply(pendulum); pendulum.save(f"{out}/cartographers_pendulum.png")
 
+# Blueprint of the Forged: the Exalted Orb in blued steel with a forge's orange glow.
+b = shrink(first("currencyaddmodtorare", "currencymodvalues"), 0.88)
+b = tint(b, (4, 10, 26), (60, 110, 190), (220, 240, 255), keep=0.15)
+b = ImageEnhance.Contrast(b).enhance(1.4)
+b = highlight(b, (255, 255, 255), 0.25)
+blueprint = compose(b, [glow(b, (255, 120, 20), 6.5, 1.4), glow(b, (90, 160, 255), 2.5, 0.8)])
+blueprint = premultiply(blueprint); blueprint.save(f"{out}/forged_blueprint.png")
+
+# Ink of the Ancestors: the Eternal Orb as black ink with a jade sheen.
+b = shrink(first("currencyimprint", "currencymodvalues"), 0.86)
+b = tint(b, (2, 4, 4), (20, 60, 50), (150, 255, 210), keep=0.1)
+b = ImageEnhance.Contrast(b).enhance(1.5)
+ink = compose(b, [glow(b, (40, 230, 160), 6, 1.4), glow(b, (255, 255, 255), 1.5, 0.4)])
+ink = premultiply(ink); ink.save(f"{out}/ancestor_ink.png")
+
 # As the game draws them, on the inventory's dark blue and on a light background.
-sheet = Image.new("RGBA", (25 * 88, 176), (24, 21, 19, 255))
+sheet = Image.new("RGBA", (27 * 88, 176), (24, 21, 19, 255))
 for i, im in enumerate([radiant, krangle, limit, defiled, flawless, prefix, suffix, entropy, culling, enshrine, transposition, crystal, sculptor, ash, overclock,\
-                        usurp, mote, tincture, twin, vial, resonator, parable, scribe, compass, pendulum]):
+                        usurp, mote, tincture, twin, vial, resonator, parable, scribe, compass, pendulum, blueprint, ink]):
     sheet.paste(as_game_draws(im, (14, 16, 38)), (i * 88 + 4, 4))
     sheet.paste(as_game_draws(im, (90, 85, 70)), (i * 88 + 4, 92))
 if not client_mode:
