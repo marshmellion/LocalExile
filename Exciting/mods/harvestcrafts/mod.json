@@ -1,9 +1,9 @@
 {
   "id": "harvestcrafts",
   "name": "Classic Harvest Crafts",
-  "description": "Needs nothing extra. Works on its own. Chat commands for the Harvest crafts the game removed (augment, remove, remove/add, randomise values, keep-prefix reforges, upgrades and fracture), on the item in the Horticrafting Station. Commands: /hc (lists them) | /hc augment <type> [lucky] | remove <type> | removeadd <type> | removenon <type> | randomise <type> | lucky prefixes|suffixes|all | reforge <type> [more] | reforge keepprefixes|keepsuffixes|best | upgrade magic 2|3|4 [high] | upgrade normal 1|2 | upgrade best | fracture [prefix|suffix] | cost.",
+  "description": "Needs nothing extra. Works on its own. The Harvest crafts the game removed after 3.11, as chat commands on the item in the Horticrafting Station's slot (the station's own list cannot be extended). Each craft costs lifeforce of its type's colour. <type> is fire, cold, lightning, physical, life, defence, chaos, attack, caster, speed, critical or influence. Commands: /hc (the list); /hc augment <type> [lucky] (add a modifier of the type); /hc remove <type>; /hc removeadd <type>; /hc removenon <type> (remove one that is not the type, add one that is); /hc randomise <type> (reroll values); /hc lucky prefixes|suffixes|all (lucky value rerolls); /hc reforge <type> [more]; /hc reforge keepprefixes|keepsuffixes|best (best of ten); /hc upgrade magic 2|3|4 [high] | normal 1|2 | best; /hc fracture [prefix|suffix]; /hc cost. Settings: cost multiplier (0 makes every craft free). Not from the game: \"more\" reforges keep the best of three, \"lucky\" the higher of two rolls, \"high\" the highest-level modifiers; the original weights are not known.",
   "author": "marshmellion",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "compatibleClientVersions": ["0.6.0-beta", "0.6.1-beta"],
   "kind": "feature",
   "depends": [
