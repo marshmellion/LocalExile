@@ -27,7 +27,14 @@ public sealed class LootReworkMod : IMod
         Dictionary<string, double>? Pools = null, Dictionary<string, double>? Currency = null,
         Dictionary<string, double>? QualityCurrency = null, Dictionary<string, double>? WeaponClasses = null,
         CardChoices? Cards = null, ChestChoices? Chests = null, PartyChoices? Party = null, StackChoices? Stacks = null,
-        RewardChoices? Rewards = null);
+        RewardChoices? Rewards = null, MapChoices? Maps = null);
+
+    /// <summary>Map drops (the server decides when a map drops; this decides which). Lower: weights for 0, 1, 2 ... tiers
+    /// below the dropped tier. Up: the chance (%) of one tier higher by the monster's rarity, and of two for a unique
+    /// (bosses). Then a share become unique maps, Originator-influenced (tier 16) or Nightmare (tier 17) maps.</summary>
+    sealed record MapChoices(bool Enabled = true, double[]? Lower = null, double MagicUp = 10, double RareUp = 20, double UniqueUp = 35,
+        double UniqueUpTwo = 10, double UniqueMapChance = 1.5, double OriginatorChance = 10, int OriginatorAreaTier = 16,
+        double NightmareChance = 0, bool NoNightmareInNightmare = true);
 
     // The game's drop pool (about 3.19, total 8,000,259) with the 3.28 change: equipment 6% less, that share to currency.
     static readonly Dictionary<string, double> StockPools = new(StringComparer.OrdinalIgnoreCase)
@@ -180,6 +187,7 @@ public sealed class LootReworkMod : IMod
     ChestChoices Ch => _c.Chests ?? new();
     StackChoices St => _c.Stacks ?? new();
     RewardChoices Rw => _c.Rewards ?? new();
+    MapChoices Mp => _c.Maps ?? new();
     bool NewRulesOn => _c.Rules.Trim() is "3.30" or "330";
 
     public void Load(IModContext mod)
@@ -294,7 +302,78 @@ public sealed class LootReworkMod : IMod
             List<ItemDrops.Drop> mine;
             lock (tally) mine = RollKill(player, kill, Random.Shared, tally);
             if (mine.Count > 0) drops.AddRange(d.Changed(mine, Random.Shared));
+            for (int i = 0; i < drops.Count; i++)
+                if (drops[i].Type.Class == "Map" && drops[i].Item.Rarity != ItemRarity.Unique)
+                    drops[i] = MapDrop(player, drops[i], d.Monster.Rarity, Random.Shared);
         });
+    }
+
+    // ---- maps ----
+
+    const string NightmareMap = "Metadata/Items/Maps/MapKeyNightmareBoss";
+    static readonly Regex MapTier = new(@"/MapKeyTier(\d+)$", RegexOptions.Compiled);
+    static readonly double[] StockLower = [70, 15, 8, 4, 3];
+    HashSet<string>? _noDropUniqueMaps;
+
+    /// <summary>The map the server dropped, as the real game's maps fall: its tier, sometimes lower (any tier down to
+    /// tier 1 can drop), one higher from magic and rare monsters, up to two from uniques; then a share become unique
+    /// maps (of that tier or lower), Originator-influenced tier 16 maps, or Nightmare (tier 17) maps. The server's
+    /// own atlas and Voidstone upgrades are kept: they decided the tier this starts from.</summary>
+    ItemDrops.Drop MapDrop(Player player, ItemDrops.Drop drop, MonsterRarity rarity, Random rng)
+    {
+        var mp = Mp;
+        if (!mp.Enabled) return drop;
+        try
+        {
+            var catalog = Game.ItemsFor(player);
+            int areaLevel = ServerLevels.AreaLevel(player.Layout.Id) is > 0 and var al ? al : drop.Item.ItemLevel;
+            int areaTier = Math.Clamp(areaLevel - 67, 0, 17);
+            ItemDrops.Drop Generic(int tier, ItemDrops.Drop from) =>
+                catalog.Find($"Metadata/Items/Maps/MapKeyTier{Math.Clamp(tier, 1, 16)}") is { Supported: true } type
+                    ? new(from.Item with { TypeHash = ItemCatalog.Create(type).TypeHash }, type) : from;
+            // A Nightmare Map does not drop inside one (the real game's rule).
+            if (drop.Type.Id == NightmareMap)
+                return mp.NoNightmareInNightmare && areaTier >= 17 ? Generic(16, drop) : drop;
+            if (MapTier.Match(drop.Type.Id) is not { Success: true } m) return drop;
+            int tier = int.Parse(m.Groups[1].Value);
+            var lower = mp.Lower is { Length: > 0 } given ? given : StockLower;
+            double total = lower.Sum(w => Math.Max(0, w)), pick = rng.NextDouble() * total;
+            for (int down = 0; down < lower.Length; down++)
+            {
+                if ((pick -= Math.Max(0, lower[down])) < 0) { tier -= down; break; }
+            }
+            double up = rarity switch { MonsterRarity.Magic => mp.MagicUp, MonsterRarity.Rare => mp.RareUp, MonsterRarity.Unique => mp.UniqueUp, _ => 0 };
+            if (rarity == MonsterRarity.Unique && rng.NextDouble() * 100 < mp.UniqueUpTwo) tier += 2;
+            else if (rng.NextDouble() * 100 < up) tier += 1;
+            tier = Math.Clamp(tier, 1, 16);
+            if (rng.NextDouble() * 100 < mp.UniqueMapChance && UniqueMap(catalog, tier, rng) is { } unique)
+                return new(unique.Item with { ItemLevel = drop.Item.ItemLevel, Identified = false }, unique.Type);
+            if (tier == 16 && areaTier is >= 16 and < 17 && rng.NextDouble() * 100 < mp.NightmareChance
+                && catalog.Find(NightmareMap) is { Supported: true } nightmare)
+                return new(ItemCatalog.Create(nightmare) with { ItemLevel = (byte)Math.Max(84, (int)drop.Item.ItemLevel) }, nightmare);
+            var made = Generic(tier, drop);
+            if (tier == 16 && areaTier >= mp.OriginatorAreaTier && rng.NextDouble() * 100 < mp.OriginatorChance
+                && catalog.Mods.ById("MapZanaInfluenced") is { } originator
+                && !made.Item.Mods.Any(x => x.Hash == originator.Hash))
+                made = made with { Item = made.Item with { Mods = [.. made.Item.Mods, originator.With(ModSection.Implicit, [1, 5], rng)] } };
+            return made;
+        }
+        catch (Exception e) { _log($"a map was left as the server dropped it: {e.Message}"); return drop; }
+    }
+
+    /// <summary>A unique map of the tier or lower, one the game lets drop (UniqueMaps.IsDropDisabled).</summary>
+    NessaMapStock.Entry? UniqueMap(ItemCatalog catalog, int tier, Random rng)
+    {
+        if (_noDropUniqueMaps is null)
+        {
+            var off = new HashSet<string>(StringComparer.Ordinal);
+            if (GameServer.Core.ClientTables.TableOrNull("UniqueMaps") is { } table)
+                foreach (var row in table)
+                    if (row.LongOrNull("IsDropDisabled") is long v && v != 0 && row.Text("Name") is { } name) off.Add(name);
+            _noDropUniqueMaps = off;
+        }
+        var pool = catalog.MapStock.Where(e => e.Item.Rarity == ItemRarity.Unique && e.Tier <= tier && !_noDropUniqueMaps.Contains(e.Name)).ToArray();
+        return pool.Length == 0 ? null : pool[rng.Next(pool.Length)];
     }
 
     static SpawnedMonster? Spawned(Player player, uint id)

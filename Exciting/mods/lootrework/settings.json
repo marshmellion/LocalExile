@@ -605,6 +605,123 @@
           "applies": "now"
         }
       }
+    },
+    "maps": {
+      "type": "group",
+      "label": "Maps",
+      "description": "The server decides when a map drops (its chance, the map's and the Atlas' bonuses, Voidstones turning maps into gold). This decides which map it is, as in the real game: mostly the map's own tier, sometimes lower ones, one tier higher from magic and rare monsters and up to two from unique monsters and bosses; then some become unique maps, Originator-influenced tier 16 maps or Nightmare (tier 17) maps.",
+      "settings": {
+        "enabled": {
+          "type": "bool",
+          "default": true,
+          "label": "Map tiers as in the real game",
+          "description": "Off: maps drop at the tier the server gives them, and none become unique, Originator or Nightmare maps here.",
+          "applies": "now"
+        },
+        "lower": {
+          "type": "list",
+          "item": {
+            "type": "number",
+            "min": 0
+          },
+          "default": [
+            70,
+            15,
+            8,
+            4,
+            3
+          ],
+          "label": "Lower tiers (weights)",
+          "description": "Weights for the dropped map being 0, 1, 2, 3, 4 ... tiers below the tier the server gave it (never below tier 1). Add more numbers for lower tiers.",
+          "applies": "now"
+        },
+        "magicUp": {
+          "type": "number",
+          "default": 10,
+          "min": 0,
+          "label": "Magic monsters: one tier higher",
+          "description": "Chance a magic monster's map is one tier higher.",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "rareUp": {
+          "type": "number",
+          "default": 20,
+          "min": 0,
+          "label": "Rare monsters: one tier higher",
+          "description": "Chance a rare monster's map is one tier higher.",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "uniqueUp": {
+          "type": "number",
+          "default": 35,
+          "min": 0,
+          "label": "Unique monsters: one tier higher",
+          "description": "Chance a unique monster's (a boss's) map is one tier higher.",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "uniqueUpTwo": {
+          "type": "number",
+          "default": 10,
+          "min": 0,
+          "label": "Unique monsters: two tiers higher",
+          "description": "Chance a unique monster's map is two tiers higher (checked first).",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "uniqueMapChance": {
+          "type": "number",
+          "default": 1.5,
+          "min": 0,
+          "label": "Unique maps",
+          "description": "Chance a dropped map is a unique map of its tier or lower (the ones the game lets drop).",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "originatorChance": {
+          "type": "number",
+          "default": 10,
+          "min": 0,
+          "label": "Originator-influenced maps",
+          "description": "Chance a tier 16 map that drops is influenced by the Originator's Memories.",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "originatorAreaTier": {
+          "type": "integer",
+          "default": 16,
+          "min": 1,
+          "max": 17,
+          "label": "Originator maps from map tier",
+          "description": "Originator-influenced maps drop only in maps of this tier or higher.",
+          "applies": "now"
+        },
+        "nightmareChance": {
+          "type": "number",
+          "default": 0,
+          "min": 0,
+          "label": "Nightmare (tier 17) maps: extra chance",
+          "description": "Extra chance (%) a tier 16 map dropped in a tier 16 map is a Nightmare Map. The server already turns some into Nightmare Maps for each socketed Voidstone (0.4% each).",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "noNightmareInNightmare": {
+          "type": "bool",
+          "default": true,
+          "label": "No Nightmare Maps inside Nightmare Maps",
+          "description": "As in the real game: a Nightmare Map that drops inside one becomes a tier 16 map.",
+          "applies": "now"
+        }
+      }
     }
   }
 }
