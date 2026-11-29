@@ -45,6 +45,9 @@ public sealed class QolClientMod : IClientMod
     // window is forgotten and made again the next time it shows.
     volatile bool _uiStale;
     nint _root;
+    // After an area change or a new interface, windows wait until the game has settled (in game, the same interface for
+    // a second); a window the game could not make is tried again a few seconds later, up to five times.
+    int _settle, _tries, _retryTicks;
     const string FirstUi = "Metadata/UI/Mods/Qol/First.ui";
     Btn? _loot, _invSort, _prices, _deposit, _vendor, _sortTab, _maps;
 
@@ -182,7 +185,7 @@ public sealed class QolClientMod : IClientMod
             {
                 _firstWindowMade = true;
                 try { _ctx!.Game.Ui.Load(FirstUi, "qol_first").Visible = false; }
-                catch (Exception e) { _buttonsFailed = true; _ctx!.Logger.Warn($"qol: no buttons: {e.Message}"); return; }
+                catch (Exception e) { _firstWindowMade = false; Failed($"no buttons yet: {e.Message}"); return; }
             }
             foreach (Btn each in _buttons)
             {
@@ -195,7 +198,7 @@ public sealed class QolClientMod : IClientMod
                     if (each.Face is IButton face) { string action = each.Action; face.Clicked += () => Do(action); }
                     each.SetX = each.SetY = float.NaN;
                 }
-                catch (Exception e) { each.Failed = true; _buttonsFailed = true; _ctx!.Logger.Warn($"qol: the {each.Id} button was not made, no more buttons are tried: {e.Message}"); return; }
+                catch (Exception e) { Failed($"the {each.Id} button was not made: {e.Message}"); return; }
             }
             if (b.Window is not { IsOpen: true }) return;
         }
@@ -285,10 +288,20 @@ public sealed class QolClientMod : IClientMod
 
     /// <summary>Drops every window this mod made (without closing them: the game has freed them already), so each is
     /// made again under the game's new interface the next time it shows.</summary>
+    void Failed(string what)
+    {
+        _buttonsFailed = true;
+        _tries++;
+        _retryTicks = 30;
+        _ctx!.Logger.Warn(_tries < 5 ? $"qol: {what} (trying again in 3 s, attempt {_tries} of 5)" : $"qol: {what} (no more tries until the next area)");
+    }
+
     void ForgetWindows(string why)
     {
         _uiStale = false;
-        foreach (Btn b in _buttons) { b.Window = null; b.Face = null; b.SetX = b.SetY = float.NaN; }
+        _settle = 10;
+        _tries = 0;
+        foreach (Btn b in _buttons) { b.Window = null; b.Face = null; b.Failed = false; b.SetX = b.SetY = float.NaN; }
         _priceWindow = _gemWindow = _harvestWindow = null;
         _firstWindowMade = false;
         _buttonsFailed = false;
@@ -316,8 +329,15 @@ public sealed class QolClientMod : IClientMod
             nint root = ctx.Game.Ui.GetRootControl()?.NativeHandle ?? 0;
             if (root != 0 && _root != 0 && root != _root) ForgetWindows("the game's interface changed");
             if (root != 0) _root = root;
+            if (root == 0 || !ctx.Game.Screens.IsInGame) _settle = Math.Max(_settle, 10);
         }
         catch (Exception) { }
+        if (_settle > 0) { _settle--; if (_buttons.TrueForAll(b => b.Window is null)) return; }
+        if (_buttonsFailed && _tries < 5 && --_retryTicks <= 0)
+        {
+            _buttonsFailed = false;
+            foreach (Btn b in _buttons) b.Failed = false;
+        }
         State st = State.Parse(_stateJson);
         bool show = st.Connected && !_hidden && ctx.Game.Screens.IsInGame;
         float sw = ScreenWidth();
