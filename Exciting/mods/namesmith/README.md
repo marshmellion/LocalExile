@@ -1,6 +1,6 @@
 # Namesmith
 
-> **Needs:** nothing extra for item names and `/rename`. Monster names need the EX Build of LocalExile (github.com/marshmellion/LocalExile, branch `exciting`).  
+> **Needs:** nothing extra for item names and `/rename`. Monster names need the EX-citing Build of LocalExile (github.com/marshmellion/LocalExile, branch `exciting`).  
 > **Works with:** any loot filter (a name changes nothing a filter reads).
 
 Names for things.
