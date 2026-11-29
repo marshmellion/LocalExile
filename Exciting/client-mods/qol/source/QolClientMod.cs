@@ -303,14 +303,14 @@ public sealed class QolClientMod : IClientMod
     {
         _buttonsFailed = true;
         _tries++;
-        _retryTicks = 30;
-        _ctx!.Logger.Warn(_tries < 10 ? $"qol: {what} (trying again in 3 s, attempt {_tries} of 10)" : $"qol: {what} (no more tries until the next area)");
+        _retryTicks = 100;
+        _ctx!.Logger.Warn(_tries < 2 ? $"qol: {what} (trying once more in 10 s)" : $"qol: {what} (no more tries until the next area)");
     }
 
     void ForgetWindows(string why)
     {
         _uiStale = false;
-        _settle = 10;
+        _settle = 30;
         _tries = 0;
         foreach (Btn b in _buttons) { b.Window = null; b.Face = null; b.Failed = false; b.SetX = b.SetY = float.NaN; }
         _priceWindow = _gemWindow = _harvestWindow = null;
@@ -340,11 +340,11 @@ public sealed class QolClientMod : IClientMod
             nint root = ctx.Game.Ui.GetRootControl()?.NativeHandle ?? 0;
             if (root != 0 && _root != 0 && root != _root) ForgetWindows("the game's interface changed");
             if (root != 0) _root = root;
-            if (root == 0 || !ctx.Game.Screens.IsInGame) _settle = Math.Max(_settle, 10);
+            if (root == 0 || !ctx.Game.Screens.IsInGame) _settle = Math.Max(_settle, 30);
         }
         catch (Exception) { }
         if (_settle > 0) { _settle--; if (_buttons.TrueForAll(b => b.Window is null)) return; }
-        if (_buttonsFailed && _tries < 10 && --_retryTicks <= 0)
+        if (_buttonsFailed && _tries < 2 && --_retryTicks <= 0)
         {
             _buttonsFailed = false;
             foreach (Btn b in _buttons) b.Failed = false;
@@ -408,7 +408,7 @@ public sealed class QolClientMod : IClientMod
                 // Refused by the game (see the buttons): tried again in 3 s.
                 try { _priceWindow.Close(); } catch (Exception) { }
                 _priceWindow = null;
-                _priceRetryTicks = 30;
+                _priceRetryTicks = 100;
                 return;
             }
             if (Math.Abs(_s.PriceLinesY - 520) > 0.5f) _priceWindow.SetPosition(_priceWindow.Rect.X, _s.PriceLinesY);
