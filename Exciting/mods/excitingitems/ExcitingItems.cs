@@ -31,6 +31,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         JackpotChoices? Jackpot = null, CustomImplicitChoices? CustomImplicits = null, LegacyUniqueChoices? LegacyUniques = null,
         LegacyCurrencyChoices? LegacyCurrencies = null, CrucibleChoices? Crucible = null, IdolChoices? Idols = null, MirageChoices? Mirage = null,
         UnobtainableChoices? Unobtainable = null, CardRateChoices? CardRate = null, AscendantJewelChoices? AscendantJewels = null,
+        CraftOrbChoices? CraftOrbs = null,
         string DropSounds = "alertsOnly");
 
     const string FilterStart = "# >>> excitingitems (LocalExile mod): always show exciting items >>>";
@@ -298,9 +299,9 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                     {
                         "test" => OrbId + "Test", "limit" or "limitbreak" => LimitBreakId, "krangle" => KrangleId, "defiled" => DefiledId,
                         "mist" => MistId, "armour" => ArmourRecombinator, "weapon" => WeaponRecombinator, "jewellery" or "jewelry" => JewelleryRecombinator,
-                        _ => OrbId,
+                        _ => CraftOrbByWord(kind) ?? OrbId,
                     };
-                    if (kind is "test" or "limit" or "limitbreak" or "krangle" or "defiled" or "mist" or "armour" or "weapon" or "jewellery" or "jewelry")
+                    if (kind is "test" or "limit" or "limitbreak" or "krangle" or "defiled" or "mist" or "armour" or "weapon" or "jewellery" or "jewelry" || CraftOrbByWord(kind) is not null)
                         args = [args[0], .. args.Skip(2)];
                     if (Game.ItemsFor(player).Find(wantedId) is not { Supported: true } orb)
                     { await who.Tell("Exciting Items: that orb is not in the game data yet (apply the content packs, then start again)."); return; }

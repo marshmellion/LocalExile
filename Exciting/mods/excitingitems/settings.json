@@ -621,6 +621,28 @@
         }
       }
     },
+    "craftOrbs": {
+      "type": "group",
+      "label": "Crafting orbs",
+      "description": "Six currencies of this mod's own (content/craftorbs.json). Each drop chance is 1 in that many normal monsters; magic monsters are 3 times as likely, rare 6, unique 10; 0: never. For scale, a Divine Orb is about 1 in 148,000 with Loot Rework's defaults.",
+      "settings": {
+        "enabled": { "type": "bool", "default": true, "label": "Crafting orbs drop and work" },
+        "anyItem": { "type": "bool", "default": false, "label": "Also corrupted and mirrored items" },
+        "prismDrop": { "type": "integer", "default": 450000, "min": 0, "max": 1000000000, "label": "Flawless Prism drop chance: 1 in", "description": "Sets the quality of an item or a gem to a value between the two below." },
+        "prismMin": { "type": "integer", "default": 20, "min": 0, "max": 255, "label": "Flawless Prism: lowest quality" },
+        "prismMax": { "type": "integer", "default": 40, "min": 0, "max": 255, "label": "Flawless Prism: highest quality" },
+        "prismNeverLowers": { "type": "bool", "default": true, "label": "Flawless Prism never lowers quality", "description": "On: the roll is always above the quality the item has. Off: a plain roll between the two values." },
+        "prefixTuningDrop": { "type": "integer", "default": 600000, "min": 0, "max": 1000000000, "label": "Prefix Tuning Orb drop chance: 1 in", "description": "One random prefix that comes in tiers gets another tier, higher or lower. Essence, crafted and fractured modifiers are never chosen." },
+        "suffixTuningDrop": { "type": "integer", "default": 600000, "min": 0, "max": 1000000000, "label": "Suffix Tuning Orb drop chance: 1 in" },
+        "tuningItemLevel": { "type": "bool", "default": true, "label": "Tuning Orbs keep to the item's level", "description": "On: only tiers the item's level allows. Off: any tier." },
+        "tuningByWeight": { "type": "bool", "default": false, "label": "Tuning Orbs pick tiers by their rarity", "description": "Off: every other tier is as likely as the next. On: common (low) tiers are more likely, as when the game rolls a modifier." },
+        "entropyDrop": { "type": "integer", "default": 1500000, "min": 0, "max": 1000000000, "label": "Shard of Entropy drop chance: 1 in", "description": "Every modifier that comes in tiers gets a random tier the item's level allows, the best as likely as the worst." },
+        "entropyCorrupts": { "type": "bool", "default": true, "label": "Shard of Entropy corrupts the item" },
+        "cullingDrop": { "type": "integer", "default": 4500000, "min": 0, "max": 1000000000, "label": "Orb of Culling drop chance: 1 in", "description": "Removes the modifier furthest below its best tier (a random one of them on a tie)." },
+        "enshrinementDrop": { "type": "integer", "default": 15000000, "min": 0, "max": 1000000000, "label": "Orb of Enshrinement drop chance: 1 in", "description": "One random prefix or suffix of a rare item becomes an implicit, which frees its place for another modifier." },
+        "enshrinementMostImplicits": { "type": "integer", "default": 4, "min": 1, "max": 12, "label": "Orb of Enshrinement: most implicits an item may end with" }
+      }
+    },
     "limitBreakOrb": {
       "type": "group",
       "label": "Limit Break Orb",
@@ -633,7 +655,7 @@
         },
         "dropChance": {
           "type": "integer",
-          "default": 3000,
+          "default": 1200000,
           "min": 1,
           "max": 100000000,
           "label": "Drop chance: 1 in",
@@ -671,7 +693,7 @@
         },
         "dropChance": {
           "type": "integer",
-          "default": 2500,
+          "default": 450000,
           "min": 1,
           "max": 100000000,
           "label": "Drop chance: 1 in",
@@ -788,7 +810,7 @@
         },
         "armourDrop": {
           "type": "integer",
-          "default": 4000,
+          "default": 900000,
           "min": 0,
           "max": 100000000,
           "label": "Armour Recombinator drop chance: 1 in",
@@ -796,14 +818,14 @@
         },
         "weaponDrop": {
           "type": "integer",
-          "default": 4000,
+          "default": 900000,
           "min": 0,
           "max": 100000000,
           "label": "Weapon Recombinator drop chance: 1 in"
         },
         "jewelleryDrop": {
           "type": "integer",
-          "default": 6000,
+          "default": 1500000,
           "min": 0,
           "max": 100000000,
           "label": "Jewellery Recombinator drop chance: 1 in"
@@ -941,7 +963,7 @@
         },
         "sideAreaMonsters": {
           "type": "integer",
-          "default": 400,
+          "default": 40000,
           "min": 0,
           "max": 100000000,
           "label": "Vaal side area monsters: 1 in",
@@ -949,14 +971,14 @@
         },
         "vessel": {
           "type": "integer",
-          "default": 4,
+          "default": 150,
           "min": 0,
           "max": 100000,
           "label": "Vaal side area chests (the vessel at the end): 1 in"
         },
         "corruptedMapMonsters": {
           "type": "integer",
-          "default": 2000,
+          "default": 750000,
           "min": 0,
           "max": 100000000,
           "label": "Monsters in corrupted maps: 1 in",
@@ -964,7 +986,7 @@
         },
         "corruptedStrongbox": {
           "type": "integer",
-          "default": 10,
+          "default": 1500,
           "min": 0,
           "max": 100000,
           "label": "Corrupted strongboxes: 1 in"
@@ -1059,7 +1081,7 @@
         },
         "dropChance": {
           "type": "integer",
-          "default": 3000,
+          "default": 300000,
           "min": 0,
           "max": 100000000,
           "label": "Drop chance: 1 in",
@@ -1801,16 +1823,16 @@
             "Exalted Shard": 8000,
             "Annulment Shard": 8000,
             "Mirror Shard": 400000,
-            "Tainted Chaos Orb": 3000,
-            "Tainted Exalted Orb": 20000,
-            "Tainted Mythic Orb": 50000,
-            "Tainted Divine Teardrop": 20000,
-            "Tainted Jeweller's Orb": 3000,
-            "Tainted Orb of Fusing": 4000,
-            "Tainted Chromatic Orb": 3000,
-            "Tainted Armourer's Scrap": 3000,
-            "Tainted Blacksmith's Whetstone": 3000,
-            "Orb of Dominance": 60000
+            "Tainted Chaos Orb": 300000,
+            "Tainted Exalted Orb": 600000,
+            "Tainted Mythic Orb": 900000,
+            "Tainted Divine Teardrop": 750000,
+            "Tainted Jeweller's Orb": 300000,
+            "Tainted Orb of Fusing": 450000,
+            "Tainted Chromatic Orb": 300000,
+            "Tainted Armourer's Scrap": 300000,
+            "Tainted Blacksmith's Whetstone": 300000,
+            "Orb of Dominance": 1500000
           },
           "label": "Monster drop chances: 1 in",
           "description": "A currency's name to 1 in this many normal monsters (magic 3 times as likely, rare 6, unique 10). 0 or removing a line: never. Any stackable currency the client has can be added."
@@ -1830,16 +1852,16 @@
             "Exalted Shard": 25,
             "Annulment Shard": 25,
             "Mirror Shard": 2000,
-            "Tainted Chaos Orb": 10,
-            "Tainted Exalted Orb": 60,
-            "Tainted Mythic Orb": 200,
-            "Tainted Divine Teardrop": 60,
-            "Tainted Jeweller's Orb": 10,
-            "Tainted Orb of Fusing": 12,
-            "Tainted Chromatic Orb": 10,
-            "Tainted Armourer's Scrap": 10,
-            "Tainted Blacksmith's Whetstone": 10,
-            "Orb of Dominance": 250
+            "Tainted Chaos Orb": 1000,
+            "Tainted Exalted Orb": 2000,
+            "Tainted Mythic Orb": 3000,
+            "Tainted Divine Teardrop": 2500,
+            "Tainted Jeweller's Orb": 1000,
+            "Tainted Orb of Fusing": 1500,
+            "Tainted Chromatic Orb": 1000,
+            "Tainted Armourer's Scrap": 1000,
+            "Tainted Blacksmith's Whetstone": 1000,
+            "Orb of Dominance": 5000
           },
           "label": "Strongbox drop chances: 1 in",
           "description": "A currency's name to 1 in this many strongboxes opened (private build)."

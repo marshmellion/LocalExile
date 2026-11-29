@@ -20,16 +20,16 @@ sealed class LegacyCurrencies(Func<LegacyCurrencyChoices> choices, Action<Player
     {
         ["Orb of Binding"] = 4000, ["Ancient Orb"] = 15000, ["Orb of Horizons"] = 4000, ["Harbinger's Orb"] = 8000,
         ["Exalted Shard"] = 8000, ["Annulment Shard"] = 8000, ["Mirror Shard"] = 400000,
-        ["Tainted Chaos Orb"] = 3000, ["Tainted Exalted Orb"] = 20000, ["Tainted Mythic Orb"] = 50000, ["Tainted Divine Teardrop"] = 20000,
-        ["Tainted Jeweller's Orb"] = 3000, ["Tainted Orb of Fusing"] = 4000, ["Tainted Chromatic Orb"] = 3000,
-        ["Tainted Armourer's Scrap"] = 3000, ["Tainted Blacksmith's Whetstone"] = 3000, ["Orb of Dominance"] = 60000,
+        ["Tainted Chaos Orb"] = 300000, ["Tainted Exalted Orb"] = 600000, ["Tainted Mythic Orb"] = 900000, ["Tainted Divine Teardrop"] = 750000,
+        ["Tainted Jeweller's Orb"] = 300000, ["Tainted Orb of Fusing"] = 450000, ["Tainted Chromatic Orb"] = 300000,
+        ["Tainted Armourer's Scrap"] = 300000, ["Tainted Blacksmith's Whetstone"] = 300000, ["Orb of Dominance"] = 1500000,
     };
     public static readonly Dictionary<string, int> DefaultStrongboxes = new()
     {
         ["Orb of Binding"] = 12, ["Ancient Orb"] = 60, ["Orb of Horizons"] = 12, ["Harbinger's Orb"] = 30, ["Exalted Shard"] = 25,
-        ["Annulment Shard"] = 25, ["Mirror Shard"] = 2000, ["Tainted Chaos Orb"] = 10, ["Tainted Exalted Orb"] = 60, ["Tainted Mythic Orb"] = 200,
-        ["Tainted Divine Teardrop"] = 60, ["Tainted Jeweller's Orb"] = 10, ["Tainted Orb of Fusing"] = 12, ["Tainted Chromatic Orb"] = 10,
-        ["Tainted Armourer's Scrap"] = 10, ["Tainted Blacksmith's Whetstone"] = 10, ["Orb of Dominance"] = 250,
+        ["Annulment Shard"] = 25, ["Mirror Shard"] = 2000, ["Tainted Chaos Orb"] = 1000, ["Tainted Exalted Orb"] = 2000, ["Tainted Mythic Orb"] = 3000,
+        ["Tainted Divine Teardrop"] = 2500, ["Tainted Jeweller's Orb"] = 1000, ["Tainted Orb of Fusing"] = 1500, ["Tainted Chromatic Orb"] = 1000,
+        ["Tainted Armourer's Scrap"] = 1000, ["Tainted Blacksmith's Whetstone"] = 1000, ["Orb of Dominance"] = 5000,
     };
 
     public void Drops(DropRoll d)

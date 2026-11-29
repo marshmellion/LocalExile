@@ -4,8 +4,8 @@ using GameServer.Core.Protocol.Instance;
 /// over its cap (22 for a gem of 20) or get its quality moved again; gear can get a second corrupted implicit or one more
 /// Vaal outcome; a map, jewel or flask that dropped corrupted gets a Vaal Orb's outcome. It drops in Vaal side areas
 /// (monsters and the vessel at the end) and, while those do not work, in corrupted maps and from corrupted strongboxes.</summary>
-sealed record DefiledChoices(bool Enabled = true, bool AnyItem = false, int SideAreaMonsters = 400, int Vessel = 4,
-    int CorruptedMapMonsters = 2000, int CorruptedStrongbox = 10, int LevelsOver = 2, int QualityCap = 23,
+sealed record DefiledChoices(bool Enabled = true, bool AnyItem = false, int SideAreaMonsters = 40000, int Vessel = 150,
+    int CorruptedMapMonsters = 750000, int CorruptedStrongbox = 1500, int LevelsOver = 2, int QualityCap = 23,
     int Nothing = 25, int Level = 25, int Quality = 25, int VaalGem = 25,
     int SecondImplicit = 34, int VaalOutcome = 33, int GearNothing = 33, int MostCorruptedImplicits = 2);
 
