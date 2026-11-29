@@ -134,6 +134,8 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         }));
         GameEvents.Drops.Add(id, OrbDrops);
         GameEvents.Drops.Add(id, NewCurrencyDrops);
+        GameEvents.CurrencyRefusal.Add(id, SealRefusal);
+        GameEvents.InventoryChanged.Add(id, SealKeep);
         LoadLegacyAffixes(mod);
         LoadCustomImplicits(mod);
         LoadLegacyUniques(mod);

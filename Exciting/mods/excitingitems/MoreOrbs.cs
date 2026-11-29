@@ -251,8 +251,56 @@ public sealed partial class ExcitingItemsMod
         for (int g = 0, seen = 0; g < links.Count; seen += links[g], g++)
             if (at < seen + links[g]) { if (--links[g] == 0) links.RemoveAt(g); break; }
         _vialSocket.Remove(player);
+        // The seal is kept on the item (its note): no more sockets than it has now, whatever is used on it later.
+        int sealedBefore = SealedOf(target)?.Sealed ?? 0;
+        string seal = $"Sealed sockets: {sealedBefore + 1} (at most {sockets.Count} sockets)";
+        string note = SealNote.IsMatch(target.Note ?? "") ? SealNote.Replace(target.Note!, seal) : string.IsNullOrEmpty(target.Note) ? seal : target.Note + "\n" + seal;
+        target = target with { Note = note };
         Tell(player, $"{name}: sealed the {socket.Colour.ToString().ToLowerInvariant()} socket {at + 1}; the item gained {(c.VialPercent == 100 ? text : $"{value} of: {text}")}.");
         return target with { Mods = list, Sockets = sockets, Links = links };
+    }
+
+    static readonly System.Text.RegularExpressions.Regex SealNote = new(@"Sealed sockets: (\d+) \(at most (\d+) sockets\)");
+
+    /// <summary>A Vial of Symbiosis's seal on an item: how many sockets it closed and the most the item may have.</summary>
+    static (int Sealed, int Most)? SealedOf(Item item) =>
+        item.Note is { Length: > 0 } note && SealNote.Match(note) is { Success: true } m ? (int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value)) : null;
+
+    /// <summary>Socket currencies are refused on a sealed item (GameEvents.CurrencyRefusal).</summary>
+    string? SealRefusal(Player player, Item target, uint currency)
+    {
+        if (SealedOf(target) is null || Game.ItemsFor(player).ByHash(currency) is not { } type) return null;
+        if (type.Id != "Metadata/Items/Currency/CurrencyRerollSocketNumbers" && !type.Name.Contains("Jeweller", StringComparison.Ordinal)) return null;
+        Tell(player, $"{type.Name}: that item has a sealed socket; its socket count cannot change.");
+        return "a Vial of Symbiosis sealed a socket";
+    }
+
+    /// <summary>Whatever else gave a sealed item more sockets (the crafting bench, beasts, Harvest): the extra ones,
+    /// empty ones from the end, close again when the item next moves (GameEvents.InventoryChanged).</summary>
+    Task SealKeep(Player player, byte row)
+    {
+        try
+        {
+            var inventory = Game.ItemsOf(player);
+            foreach (var held in inventory.Items(row).ToList())
+            {
+                if (SealedOf(held.Item) is not { } seal || held.Item.Sockets.Count <= seal.Most) continue;
+                var sockets = held.Item.Sockets.ToList();
+                var links = (held.Item.Links ?? Enumerable.Repeat((byte)1, sockets.Count).ToList()).ToList();
+                for (int i = sockets.Count - 1; i >= 0 && sockets.Count > seal.Most; i--)
+                {
+                    if (sockets[i].Gem is not null) continue;
+                    sockets.RemoveAt(i);
+                    for (int g = 0, seen = 0; g < links.Count; seen += links[g], g++)
+                        if (i < seen + links[g]) { if (--links[g] == 0) links.RemoveAt(g); break; }
+                }
+                if (sockets.Count == held.Item.Sockets.Count) continue;
+                Swap(player, row, held, held.Item with { Sockets = sockets, Links = links }, "sealed sockets closed again");
+                Tell(player, "Vial of Symbiosis: the sealed socket closed again.");
+            }
+        }
+        catch (Exception e) { _log($"sealed sockets not checked: {e.Message}"); }
+        return Task.CompletedTask;
     }
 
     /// <summary>What a fossil does to the weight of modifiers by tag (DelveCraftingModifiers): tag -> percent (0 blocks).</summary>

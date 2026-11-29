@@ -35,6 +35,7 @@ public sealed partial class ExcitingItemsMod
         if (type is null || !type.Components.Contains("Sockets") || !target.Components.Contains("Sockets") || type.HasOneSocket
             || type.Class is "Belt" or "Amulet" or "Ring" or "Quiver" || type.Class.Contains("Flask") || type.Class.Contains("Jewel"))
         { Tell(player, "Limit Break Orb: use it on a weapon or a piece of armour."); return target; }
+        if (SealedOf(target) is not null) { Tell(player, "Limit Break Orb: that item has a sealed socket; its socket count cannot change."); return target; }
         int max = Math.Clamp(c.Max, 1, 6);
         if (target.Sockets.Count >= max) { Tell(player, $"Limit Break Orb: that item already has {target.Sockets.Count} sockets."); return target; }
         // The colour of a random socket already there, or any of the three when it has none.
