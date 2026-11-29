@@ -179,7 +179,11 @@ A Divine Orb is about 1 in 148,000 normal monsters with Loot Rework's defaults. 
 
 ## Volatile items (private build)
 
-In a corrupted map, 1 in 100 rare weapons, armour pieces and jewellery drops Volatile (settings: `volatileItems`): identified, 7 or 8 modifiers (4 prefixes and up to 4 suffixes), all tier 5 or better at item level 83+, shown by the loot filter like an exciting item. Its note says when it vanishes: 3 minutes after dropping. Until then it can be crafted like any rare. A Divine Orb used on it stabilises it: it stays, corrupted, and nothing modifies it again. When the time is up it crumbles on the ground, in the inventory or worn; one hidden in the stash is gone the moment it comes out. `/exciting volatile` makes the next rare drop Volatile for testing.
+In a corrupted map, 1 in 2,000 rare weapons, armour pieces and jewellery drops Volatile (settings: `volatileItems`): identified, 7 or 8 modifiers (4 prefixes and up to 4 suffixes), all tier 5 or better at item level 83+, shown by the loot filter like an exciting item. Its note says when it vanishes: 3 minutes after dropping. Until then it can be crafted like any rare. A Divine Orb used on it stabilises it: it stays, corrupted, and nothing modifies it again. When the time is up it crumbles on the ground, in the inventory or worn; one hidden in the stash is gone the moment it comes out. `/exciting volatile` makes the next rare drop Volatile for testing.
+
+## Symbiotic pairs (private build)
+
+1 in 60 unique monsters and 1 in 150 strongboxes drop a Symbiotic pair (settings: `symbiotic`): two rares of different kinds (ring, amulet, belt, helmet, gloves, boots, body armour), six modifiers each with four fractured, shown by the loot filter like exciting items. Each one's note reads "Symbiotic pair #A1B2C3-A: linked to the Two-Stone Ring of the same pair" and names its Resonance, which is only there while both are worn; the server then shows it on the first of the two as enchantments. A pair gets one of: +300 maximum Life; +200 maximum Energy Shield; 30% Movement Speed; Cannot be Frozen or Stunned and no Corrupted Blood; your rightmost Magic Utility Flask always applies with 40% increased effect; +2 to all Skill Gems; +4% maximum Resistances and +30% Elemental Resistances; 25% Attack and Cast Speed; +60% Critical Strike Multiplier; +1 to each maximum charge; 60% increased Damage; 12% additional Physical Damage Reduction. `/exciting pair` makes the next monster killed drop one.
 
 ## Krangle Orb (private build)
 

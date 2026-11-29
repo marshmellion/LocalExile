@@ -52,9 +52,18 @@ something where the server's version of that skill uses the support's stats.
   the server for that currency's own result again and again with other seeds (up to 300) and keeps the first one
   that added, removed or rerolled a modifier with the tag. It covers every currency the server handles itself, not
   this mod's own orbs. `/exciting chisel <tag>` picks the tag.
-- Volatile items: 1 in 100 rare drops in corrupted maps; the time is in the note; a Divine Orb stabilises
+- Volatile items: 1 in 2,000 rare drops in corrupted maps (1 in 100 at first); the time is in the note; a Divine Orb stabilises
   (corrupted, every currency refused). No beam of its own: the Exciting mark gives the filter's beam and sound.
   The countdown is the note plus chat warnings at 60 and 15 seconds.
+
+## Started in 1.23.0: Symbiotic pairs
+
+Two linked rares from unique monsters (1 in 60) and strongboxes (1 in 150); the link and the Resonance's name are
+in each item's note. Once a second the mod checks what is worn: with both halves on, half A carries the Resonance
+as enchantment modifiers (real stats, so life pools and flask rules follow); with one off they are removed. Twelve
+Resonances to start, each a line in settings. Still to do: a drop visual of its own, a line between the two on the
+ground, and checking in play which Resonance stats the server honours (Cannot be Frozen is the doubtful one).
+Volatile items now default to 1 in 2,000 rare drops.
 
 ## 1. Hard: new systems
 
@@ -67,8 +76,6 @@ something where the server's version of that skill uses the support's stats.
 - **Blueprint of the Forged** (the owner wants this one even if it takes work). In a Grand Heist Curio Display,
   a non-corrupted unique becomes a player-forged Replica: same base and art, modifiers scrambled into opposite
   or element-shifted equivalents. Needs a table of modifier opposites and the Curio Display interaction.
-- **Symbiotic paired drops**. A boss or strongbox drops two linked rares (4 fractured modifiers each) with a
-  Resonance bonus while both are worn. Needs a stored link between two items and a worn-together check.
 
 ## Also noted
 

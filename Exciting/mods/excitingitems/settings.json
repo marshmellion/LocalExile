@@ -683,13 +683,28 @@
         "parableTags": { "type": "list", "item": { "type": "text", "minLength": 1 }, "default": ["Projectile: Projectile, ProjectilesFromUser, ProjectileNumber, ProjectileSpeed", "AoE: Area", "Duration: Duration", "Chaining: Chains", "Melee: Melee, Multistrikeable", "Trap: Trappable", "Mine: Mineable", "Totem: Totemable", "Trigger: Triggerable", "Multicast: Multicastable", "Cascade: Cascadable",  "Minion: Minion", "Physical: Physical", "Fire: Fire", "Cold: Cold", "Lightning: Lightning", "Chaos: Chaos"], "label": "Gemcutter's Parable: tags it can give", "description": "One per line: the tag's name, a colon, then the skill types (ActiveSkillType Ids) that open that tag's supports." }
       }
     },
+    "symbiotic": {
+      "type": "group",
+      "label": "Symbiotic pairs",
+      "description": "A unique monster or a strongbox sometimes drops two linked rares of different kinds. Some of each one's modifiers are fractured, and each one's note names its pair and its Resonance: a set effect that is only there while both are worn. /exciting pair makes the next monster killed drop one.",
+      "settings": {
+        "enabled": { "type": "bool", "default": true, "label": "Symbiotic pairs drop" },
+        "bossChance": { "type": "integer", "default": 60, "min": 0, "max": 100000000, "label": "1 in this many unique monsters", "description": "0: never." },
+        "strongboxChance": { "type": "integer", "default": 150, "min": 0, "max": 100000000, "label": "1 in this many strongboxes", "description": "0: never." },
+        "modifiers": { "type": "integer", "default": 6, "min": 1, "max": 6, "label": "Modifiers on each item" },
+        "fractured": { "type": "integer", "default": 4, "min": 0, "max": 6, "label": "Of them fractured" },
+        "classes": { "type": "list", "item": { "type": "text", "minLength": 1 }, "default": ["Ring", "Amulet", "Belt", "Helmet", "Gloves", "Boots", "Body Armour"], "label": "Item classes a pair is made of", "description": "Two different ones each time, so both can be worn." },
+        "resonances": { "type": "list", "item": { "type": "text", "minLength": 1 }, "default": ["Vitality: base_maximum_life 300", "Aegis: base_maximum_energy_shield 200", "Tailwind: base_movement_velocity_+% 30", "Unbroken: base_cannot_be_frozen 1, base_cannot_be_stunned 1, cannot_be_inflicted_by_corrupted_blood 1", "Tide: num_magic_utility_flasks_always_apply_rightmost 1, magic_utility_flask_effect_+% 40", "Ascendance: all_skill_gem_level_+ 2", "Bulwark: additional_maximum_all_resistances_% 4, base_resist_all_elements_% 30", "Tempo: attack_and_cast_speed_+% 25", "Precision: base_critical_strike_multiplier_+ 60", "Conflux: max_frenzy_charges 1, max_power_charges 1, max_endurance_charges 1", "Ruin: damage_+% 60", "Stonehide: base_additional_physical_damage_reduction_% 12"], "label": "Resonances", "description": "One per line: a name, a colon, then stats (Stats.dat Ids) with their values, separated by commas. A pair gets one at random; changing a line changes the pairs that already carry that name." },
+        "announce": { "type": "bool", "default": true, "label": "Say so in chat when a pair drops" }
+      }
+    },
     "volatileItems": {
       "type": "group",
       "label": "Volatile items",
       "description": "In corrupted maps a rare weapon, armour piece or piece of jewellery sometimes drops Volatile: identified, with 7 or 8 modifiers, and a time written on it. Use a Divine Orb on it before the time runs out and it stays for good, but nothing can modify it again; otherwise it vanishes, wherever it is. /exciting volatile makes the next such drop Volatile.",
       "settings": {
         "enabled": { "type": "bool", "default": true, "label": "Volatile items drop" },
-        "chance": { "type": "integer", "default": 100, "min": 0, "max": 100000000, "label": "1 in this many rare drops in a corrupted map", "description": "0: never." },
+        "chance": { "type": "integer", "default": 2000, "min": 0, "max": 100000000, "label": "1 in this many rare drops in a corrupted map", "description": "0: never." },
         "seconds": { "type": "integer", "default": 180, "min": 10, "max": 86400, "label": "Seconds before it vanishes" },
         "minModifiers": { "type": "integer", "default": 7, "min": 1, "max": 12, "label": "Fewest modifiers" },
         "maxModifiers": { "type": "integer", "default": 8, "min": 1, "max": 12, "label": "Most modifiers" },

@@ -11,7 +11,7 @@ public sealed partial class ExcitingItemsMod
     const string ChiselId = "Metadata/Items/Currency/LocalExileScribesChisel";
     const string DivineId = "Metadata/Items/Currency/CurrencyModValues";
 
-    sealed record VolatileChoices(bool Enabled = true, int Chance = 100, int Seconds = 180, int MinModifiers = 7, int MaxModifiers = 8,
+    sealed record VolatileChoices(bool Enabled = true, int Chance = 2000, int Seconds = 180, int MinModifiers = 7, int MaxModifiers = 8,
         int BestTiersAtLevel = 83, int WorstTier = 5, bool StabilisedIsCorrupted = true, bool Warnings = true);
 
     static readonly System.Text.RegularExpressions.Regex LockNote = new(@"Scribe's lock: ([A-Za-z_]+)[^\n]*");
