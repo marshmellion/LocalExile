@@ -20,7 +20,8 @@ GAME_ART = ["Art/2DItems/Currency/CurrencyModValues.dds", "Art/2DItems/Currency/
             "Art/2DItems/Currency/CurrencyMapQuality.dds", "Art/2DItems/Currency/SacredOrb.dds",
             "Art/2DItems/Currency/CurrencyAddModToRare.dds", "Art/2DItems/Currency/HarbingerOrb.dds",
             "Art/2DItems/Currency/VialTemperedFlesh.dds", "Art/2DItems/Currency/VialTemperedMind.dds",
-            "Art/2DItems/Currency/CurrencyDuplicate.dds", "Art/2DItems/Currency/HellscapeMythicOrb.dds"]
+            "Art/2DItems/Currency/CurrencyDuplicate.dds", "Art/2DItems/Currency/HellscapeMythicOrb.dds",
+            "Art/2DItems/Currency/SurveyorsCompass.dds", "Art/2DItems/Currency/AtlasRadiusTier4.dds"]
 # Content pack picture (its path's file name) -> the picture this script makes.
 PACK_PICTURES = {"RadiantOrb.dds": "radiant_orb.png", "KrangleOrb.dds": "krangle_orb.png",
                  "LimitBreakOrb.dds": "limit_break_orb.png", "DefiledVaalOrb.dds": "defiled_vaal_orb.png",

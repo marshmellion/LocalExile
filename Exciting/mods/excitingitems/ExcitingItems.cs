@@ -137,14 +137,20 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         GameEvents.Drops.Add(id, OrbDrops);
         GameEvents.Drops.Add(id, NewCurrencyDrops);
         GameEvents.Drops.Add(id, SymbioticDrops);
-        GameEvents.CurrencyRefusal.Add(id, SealRefusal);
+        // Two events an older LocalExile does not have, looked up by name so the mod loads there too: without them a
+        // sealed socket and a stabilised item are not guarded, and nothing else changes.
+        if (typeof(GameEvents).GetField("CurrencyRefusal")?.GetValue(null) is GameEvent<Func<Player, Item, uint, string?>> refusals)
+        {
+            refusals.Add(id, SealRefusal);
+            refusals.Add(id, VolatileRefusal);
+        }
+        else mod.Log("this LocalExile has no GameEvents.CurrencyRefusal: sealed sockets and stabilised items are not guarded");
+        if (typeof(GameEvents).GetField("InventoryChanged")?.GetValue(null) is GameEvent<Func<Player, byte, Task>> moved) moved.Add(id, SealKeep);
         GameEvents.ItemUse.Add(id, InkUse);
         GameEvents.Stats.Add(id, InkStats);
-        GameEvents.CurrencyRefusal.Add(id, VolatileRefusal);
         GameEvents.CurrencyCrafting.Add(id, LockedCrafting);
         if (!HookAtlas(id)) mod.Log("Compass of Heresy and Cartographer's Pendulum: this server has no LocalHooks.MapAtlas; they wait for it");
         if (!HookParable(id)) mod.Log("Gemcutter's Parable: this server has no LocalHooks.SkillTypes; the orb waits for it");
-        GameEvents.InventoryChanged.Add(id, SealKeep);
         LoadLegacyAffixes(mod);
         LoadCustomImplicits(mod);
         LoadLegacyUniques(mod);

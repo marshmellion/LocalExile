@@ -84,8 +84,9 @@ the opener's allocated nodes, before the map takes them.
   variant's swaps (fire to cold to lightning, life and energy shield, attack and spell, armour and evasion,
   attributes) and the game's modifier with exactly those stats takes its place; one modifier is borrowed from
   another unique of the class (flags and multi-stat modifiers, scored by shared theme words); every range is
-  widened. The same unique and variant always twist the same way. No new shader (the client has none to give),
-  no new name (the note says "Twisted Replica of ..."), and "inside a Heist" stands in for the Curio Display.
+  widened. The same unique and variant always twist the same way. Its look is the Elder's item background (a
+  setting); a recoloured one (sickly green and purple) needs new client art and is not done. No new name (the note
+  says "Twisted Replica of ..."). It drops only inside a Heist and works anywhere.
 - Ink: the inked passives are kept per character (data/moddata/excitingitems/ink.json) and their bonuses added
   through GameEvents.Stats while the passive is still allocated and tattooed. There is no hook to refuse a
   refund, so "locked for the league" is not enforced: a refunded passive simply loses the bonus until taken again.

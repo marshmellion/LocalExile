@@ -49,7 +49,7 @@ public sealed partial class ExcitingItemsMod
         int PendulumDrop = 450000, int PendulumLevel = 83, int PendulumBoss = 60, int PendulumSpecialBoss = 25, string[]? PendulumAreas = null,
         int PendulumNightmareBoss = 2, string[]? PendulumNightmareAreas = null,
         int PendulumMin = 75, int PendulumMax = 150, int PendulumModPercent = 200,
-        int BlueprintDrop = 6000000, bool BlueprintAnywhere = false, int BlueprintVariants = 4, int BlueprintWiderPercent = 25,
+        int BlueprintDrop = 300000, string BlueprintLook = "elder", int BlueprintVariants = 4, int BlueprintWiderPercent = 25,
         int BlueprintBorrowed = 1, int BlueprintBorrowPool = 12,
         int InkDrop = 3000000, string[]? InkBonuses = null,
         int ParableDrop = 3750000, int ParableLevel = 20, int ParableCostPercent = 130, bool ParableKeepsQuality = false, string[]? ParableTags = null);
@@ -116,7 +116,7 @@ public sealed partial class ExcitingItemsMod
         Roll(ChiselId, c.ChiselDrop, "Scribe's Chisel");
         Roll(CompassId, c.CompassDrop, "Cartographer's Compass of Heresy");
         PendulumDrops(d, c, weight);
-        Roll(BlueprintId, c.BlueprintDrop, "Blueprint of the Forged");
+        BlueprintDrops(d, c, weight);
         Roll(InkId, c.InkDrop, "Ink of the Ancestors");
         BossOrbDrops(d, c);
     }

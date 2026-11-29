@@ -70,9 +70,6 @@ public sealed partial class ExcitingItemsMod
         const string name = "Blueprint of the Forged";
         if (target.Rarity != ItemRarity.Unique || target.Corrupted || target.Mirrored) { Tell(player, $"{name}: use it on a unique that is not corrupted or mirrored."); return target; }
         if (target.Note?.Contains(TwistedNote, StringComparison.Ordinal) == true) { Tell(player, $"{name}: that is a Twisted Replica already."); return target; }
-        string area = Program.PlayerOf(player).AreaId ?? "";
-        if (!c.BlueprintAnywhere && !(area.StartsWith("Heist", StringComparison.OrdinalIgnoreCase) && !area.StartsWith("HeistHub", StringComparison.OrdinalIgnoreCase)))
-        { Tell(player, $"{name}: it only works inside a Heist, at the Curio Displays of a Grand Heist."); return target; }
         var catalog = Game.ItemsFor(player);
         var mods = catalog.Mods;
         var uniques = Game.UniquesFor(player);
@@ -141,12 +138,26 @@ public sealed partial class ExcitingItemsMod
         catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or ArgumentException) { _log($"blueprint: {definition.Name}: {e.Message}"); made = null; }
         if (made is null) { Tell(player, $"{name}: the forge could not remake that unique; nothing was spent."); return target; }
         Tell(player, $"{name}: {definition.Name} was forged into a Twisted Replica ({TwistNames[variant]}): {turned} modifier(s) turned, {gained.Count} borrowed, every range {c.BlueprintWiderPercent}% wider.");
+        // Its look: an influence's item background (the Elder's tentacles by default), which no ordinary unique has.
+        var look = Enum.TryParse<ItemInfluence>(c.BlueprintLook, true, out var influence) ? influence : ItemInfluence.None;
         return made with
         {
+            Influences = target.Influences | look,
             ItemLevel = target.ItemLevel, Quality = target.Quality, Sockets = target.Sockets, Links = target.Links, Identified = true,
             Mods = [.. made.Mods, .. target.Mods.Where(m => m.Section is ModSection.Enchant)],
             Note = WithLine(target.Note, $"{TwistedNote} of {definition.Name} ({TwistNames[variant]}, variant {variant + 1} of {variants}); ranges {c.BlueprintWiderPercent}% wider"),
         };
+    }
+
+    /// <summary>The Blueprint drops only inside a Heist (not in the Rogue Harbour).</summary>
+    void BlueprintDrops(DropRoll d, CraftOrbChoices c, double weight)
+    {
+        if (c.BlueprintDrop <= 0 || Random.Shared.NextDouble() * c.BlueprintDrop >= weight) return;
+        string area = Program.PlayerOf(d.Player).AreaId ?? "";
+        if (!area.StartsWith("Heist", StringComparison.OrdinalIgnoreCase) || area.StartsWith("HeistHub", StringComparison.OrdinalIgnoreCase)) return;
+        if (Game.ItemsFor(d.Player).Find(BlueprintId) is not { Supported: true }) return;
+        d.Stacks.Add((BlueprintId, 1));
+        if (_choices.Announce) Tell(d.Player, "* A Blueprint of the Forged dropped.");
     }
 
     static uint StableHash(string text)
