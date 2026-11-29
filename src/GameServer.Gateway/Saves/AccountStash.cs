@@ -15,6 +15,16 @@ using GameServer.Storage;
 /// </summary>
 public sealed partial class AccountStash
 {
+    /// <summary>A note in a tab that is not public: the game takes a price note off ("~price 1 chaos", "~b/o ..."), as
+    /// only a public tab sells. Other lines stay: mods keep an item's own state there (a Twisted Replica, a sealed
+    /// socket, a Symbiotic pair), and it must not be lost by putting the item in the stash.</summary>
+    static string? PrivateTabNote(string? note)
+    {
+        if (note is null) return null;
+        string kept = string.Join('\n', note.Split('\n').Where(line => !line.TrimStart().StartsWith('~')));
+        return kept.Length > 0 ? kept : null;
+    }
+
     /// <summary>Stash item ids start here (PlayerInventories counts from 1, ground items from 0x100000).</summary>
     public const uint FirstItemId = 0x40000000;
 
@@ -925,7 +935,7 @@ public sealed partial class AccountStash
             if (CellIn(t, oil.Item, targetSlot, 0, out _) is not var (cx, cy)) return null;
             if (InTheWay(t, cx, cy, shape, shapeOf).Count > 0) { full = true; return null; }
             var oneItem = oil.Item with { StackSize = 1 };
-            if (!t.Saved.Public && oneItem.Note is not null) oneItem = oneItem with { Note = null };
+            if (!t.Saved.Public && oneItem.Note is not null) oneItem = oneItem with { Note = PrivateTabNote(oneItem.Note) };
             var placed = new InventoryItem(_nextItemId++, (byte)cx, (byte)cy, oneItem);
             InventoryItem? left = null;
             if (oil.Item.StackSize > 1)
@@ -1051,7 +1061,7 @@ public sealed partial class AccountStash
             var placed = held with { Id = OwnId(held.Id) ? held.Id : _nextItemId++, X = (byte)x, Y = (byte)y };
             if (placed.Item.Note is { Length: > 0 } || displaced?.Item.Note is { Length: > 0 }) _itemNotesDirty = true;
             // A price note lives only in a public tab: retail clears it when the item lands in one that isn't (2026-11-24).
-            if (!t.Saved.Public && placed.Item.Note is not null) placed = placed with { Item = placed.Item with { Note = null } };
+            if (!t.Saved.Public && placed.Item.Note is not null) placed = placed with { Item = placed.Item with { Note = PrivateTabNote(placed.Item.Note) } };
             t.Items.Add(placed);
             result = (placed, displaced);
         }
@@ -1121,7 +1131,7 @@ public sealed partial class AccountStash
                 spots = [.. overflow.Select(s => (s, 0))];
             }
             else return null;
-            if (!t.Saved.Public && item.Note is not null) item = item with { Note = null };   // as in Place
+            if (!t.Saved.Public && item.Note is not null) item = item with { Note = PrivateTabNote(item.Note) };   // as in Place
             int SlotMax(int sx, int sy) => Math.Max(1, MaxStack(t, item, shape, sx, sy));
             left = item.StackSize;
             foreach (var s in t.Items.Where(i => i.Item.TypeHash == item.TypeHash && SlotMax(i.X, i.Y) is int max && max > 1 && i.Item.StackSize < max && (!slotted || spots.Contains((i.X, i.Y))))
