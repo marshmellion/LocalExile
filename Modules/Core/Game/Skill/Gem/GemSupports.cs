@@ -152,6 +152,7 @@ public sealed class GemSupports
     {
         if (Of(active) is not { Support: false, CannotBeSupported: false } target) return [];
         var types = target.Types.ToHashSet();
+        LocalHooks.TakeTypes(active, types);
         var minionTypes = target.MinionTypes.ToHashSet();
         var all = candidates.Where(c => Of(c.Effect) is { Support: true } support
                 && (sourceIsGem || !support.SupportsGemsOnly))
