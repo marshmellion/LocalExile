@@ -34,7 +34,8 @@ public sealed class LootReworkMod : IMod
     /// (bosses). Then a share become unique maps, Originator-influenced (tier 16) or Nightmare (tier 17) maps.</summary>
     sealed record MapChoices(bool Enabled = true, double[]? Lower = null, double MagicUp = 10, double RareUp = 20, double UniqueUp = 35,
         double UniqueUpTwo = 10, double UniqueMapChance = 1.5, double OriginatorChance = 10, int OriginatorAreaTier = 16,
-        double NightmareChance = 0, bool NoNightmareInNightmare = true);
+        double NightmareChance = 0, bool NoNightmareInNightmare = true, double ExtraNormal = 0.5, double ExtraMagic = 1.5,
+        double ExtraRare = 5, double ExtraUnique = 50, bool LogMaps = true);
 
     // The game's drop pool (about 3.19, total 8,000,259) with the 3.28 change: equipment 6% less, that share to currency.
     static readonly Dictionary<string, double> StockPools = new(StringComparer.OrdinalIgnoreCase)
@@ -302,6 +303,8 @@ public sealed class LootReworkMod : IMod
             List<ItemDrops.Drop> mine;
             lock (tally) mine = RollKill(player, kill, Random.Shared, tally);
             if (mine.Count > 0) drops.AddRange(d.Changed(mine, Random.Shared));
+            if (ExtraMap(player, d.Monster.Rarity, d.Monster.Level, Random.Shared) is { } extra)
+                drops.AddRange(d.Changed([extra], Random.Shared));
             for (int i = 0; i < drops.Count; i++)
                 if (drops[i].Type.Class == "Map" && drops[i].Item.Rarity != ItemRarity.Unique)
                     drops[i] = MapDrop(player, drops[i], d.Monster.Rarity, Random.Shared);
@@ -323,6 +326,28 @@ public sealed class LootReworkMod : IMod
     {
         var mp = Mp;
         if (!mp.Enabled) return drop;
+        var made = MapPick(player, drop, rarity, rng, mp);
+        if (mp.LogMaps) _log($"map: {drop.Type.Name} from a {rarity} monster in {player.Layout.Id} -> {made.Type.Name}{(made.Item.Rarity == ItemRarity.Unique ? " (unique)" : "")}");
+        return made;
+    }
+
+    /// <summary>Maps the server does not drop: in maps, each kill has the "extra map" chance for its rarity of dropping a
+    /// map of the area's tier (then rolled like any other map drop: lower, higher, unique...).</summary>
+    ItemDrops.Drop? ExtraMap(Player player, MonsterRarity rarity, int level, Random rng)
+    {
+        var mp = Mp;
+        if (!mp.Enabled || !player.Layout.Id.StartsWith("Map", StringComparison.Ordinal)) return null;
+        int areaLevel = ServerLevels.AreaLevel(player.Layout.Id) is > 0 and var al ? al : level;
+        int areaTier = Math.Clamp(areaLevel - 67, 0, 16);
+        if (areaTier < 1) return null;
+        double chance = rarity switch { MonsterRarity.Magic => mp.ExtraMagic, MonsterRarity.Rare => mp.ExtraRare, MonsterRarity.Unique => mp.ExtraUnique, _ => mp.ExtraNormal };
+        if (rng.NextDouble() * 100 >= chance) return null;
+        if (Game.ItemsFor(player).Find($"Metadata/Items/Maps/MapKeyTier{areaTier}") is not { Supported: true } type) return null;
+        return new(ItemCatalog.Create(type) with { ItemLevel = (byte)Math.Clamp(areaLevel, 1, 100) }, type);
+    }
+
+    ItemDrops.Drop MapPick(Player player, ItemDrops.Drop drop, MonsterRarity rarity, Random rng, MapChoices mp)
+    {
         try
         {
             var catalog = Game.ItemsFor(player);
