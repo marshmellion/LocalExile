@@ -44,7 +44,11 @@ public sealed partial class ExcitingItemsMod
         int TwinSoulDrop = 30000000, int TwinSoulBoss = 1000, int TwinSoulPercent = 200,
         int VialDrop = 1500000, int VialPercent = 100,
         int VaalResonatorDrop = 2250000, int VaalResonatorFossils = 2, int VaalResonatorDestroy = 50,
-        int ChiselDrop = 9000000, int ParableDrop = 3750000, int ParableLevel = 20, int ParableCostPercent = 130, bool ParableKeepsQuality = false, string[]? ParableTags = null);
+        int ChiselDrop = 9000000,
+        int CompassDrop = 1650000, int HeresyMaps = 10, int HeresyPossessedMore = 100, int HeresyPossessedBase = 20, string[]? Heresies = null,
+        int PendulumDrop = 450000, int PendulumLevel = 83, int PendulumBoss = 60, int PendulumSpecialBoss = 25, string[]? PendulumAreas = null,
+        int PendulumMin = 75, int PendulumMax = 150, int PendulumModPercent = 200,
+        int ParableDrop = 3750000, int ParableLevel = 20, int ParableCostPercent = 130, bool ParableKeepsQuality = false, string[]? ParableTags = null);
 
     static readonly (string Id, string Name, string[] Words)[] CraftOrbNames =
     [
@@ -67,6 +71,8 @@ public sealed partial class ExcitingItemsMod
         (VaalResonatorId, "Vaal Resonator", ["resonator", "vaalresonator"]),
         (ParableId, "Gemcutter's Parable", ["parable", "gemcutter"]),
         (ChiselId, "Scribe's Chisel", ["scribe", "scribes", "lock"]),
+        (CompassId, "Cartographer's Compass of Heresy", ["compass", "heresy"]),
+        (PendulumId, "Cartographer's Pendulum", ["pendulum"]),
     ];
 
     /// <summary>The orb id for a command word ("/exciting orb prism"), or null.</summary>
@@ -102,6 +108,8 @@ public sealed partial class ExcitingItemsMod
         Roll(VaalResonatorId, c.VaalResonatorDrop, "Vaal Resonator");
         Roll(ParableId, c.ParableDrop, "Gemcutter's Parable");
         Roll(ChiselId, c.ChiselDrop, "Scribe's Chisel");
+        Roll(CompassId, c.CompassDrop, "Cartographer's Compass of Heresy");
+        PendulumDrops(d, c, weight);
         BossOrbDrops(d, c);
     }
 
@@ -113,6 +121,8 @@ public sealed partial class ExcitingItemsMod
         if (target.Foreseeing) return target;
         if (id == VaalResonatorId) return VaalResonatorUse(player, target, random, c);
         if (id == ParableId) return ParableUse(player, target, random, c);
+        if (id == CompassId) return CompassUse(player, target, c);
+        if (id == PendulumId) return PendulumUse(player, target, random, c);
         if (!c.AnyItem && (target.Corrupted || target.Mirrored)) { Tell(player, $"{name}: not on a corrupted or mirrored item."); return target; }
         return id switch
         {

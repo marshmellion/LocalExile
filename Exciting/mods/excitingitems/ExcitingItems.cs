@@ -140,6 +140,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         GameEvents.CurrencyRefusal.Add(id, SealRefusal);
         GameEvents.CurrencyRefusal.Add(id, VolatileRefusal);
         GameEvents.CurrencyCrafting.Add(id, LockedCrafting);
+        if (!HookAtlas(id)) mod.Log("Compass of Heresy and Cartographer's Pendulum: this server has no LocalHooks.MapAtlas; they wait for it");
         if (!HookParable(id)) mod.Log("Gemcutter's Parable: this server has no LocalHooks.SkillTypes; the orb waits for it");
         GameEvents.InventoryChanged.Add(id, SealKeep);
         LoadLegacyAffixes(mod);
@@ -305,6 +306,12 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                 {
                     // "/exciting chisel fire": the tag the next Scribe's Chisel locks (no tag: a random one).
                     ChiselTag(player, args.Length > 1 ? args[1] : null);
+                    return;
+                }
+                if (args.Length > 0 && args[0].Equals("heresy", StringComparison.OrdinalIgnoreCase))
+                {
+                    // "/exciting heresy [keystone]": the keystone the next Compass of Heresy inverts, or what is active.
+                    HeresyCommand(player, string.Join(' ', args.Skip(1)).Trim());
                     return;
                 }
                 if (args.Length > 0 && args[0].Equals("pair", StringComparison.OrdinalIgnoreCase))

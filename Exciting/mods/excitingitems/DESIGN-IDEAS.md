@@ -65,12 +65,21 @@ Resonances to start, each a line in settings. Still to do: a drop visual of its 
 ground, and checking in play which Resonance stats the server honours (Cannot be Frozen is the doubtful one).
 Volatile items now default to 1 in 2,000 rare drops.
 
+## Done in 1.24.0: Compass of Heresy and Cartographer's Pendulum
+
+Both go through one new local hook (LocalHooks.MapAtlas, branch `local-hooks`): an Atlas map's tree stats with
+the opener's allocated nodes, before the map takes them.
+
+- Compass: the inversion is a line per keystone in settings (the node's stats while inverted); 17 keystones to
+  start, those whose downside is a stat of its own. Keystones that are one flag for both sides (Growing Hordes,
+  Back to Basics, the league ones) cannot be inverted this way. State per character in
+  data/moddata/excitingitems/heresy.json; a map counts once.
+- Pendulum: the map carries its percent on a modifier of our own with a stat that shows nothing; the hook adds
+  that share of every allocated Notable's stats again. Drops only from level 83+ monsters and the areas in settings.
+- To check in play: which inverted stats the server acts on, and that "nightmare maps" meant Acton's Nightmare.
+
 ## 1. Hard: new systems
 
-- **Cartographer's Pendulum** (1 in 3 Divines). A rare map's modifiers become extreme downsides and the map
-  gets 75-150% more effect of Atlas notables. Needs per-map scaling of Atlas passive effects.
-- **Cartographer's Compass of Heresy** (1 in 10-12 Divines). Inverts an allocated Atlas keystone's downside for
-  10 maps; monsters are 100% more likely Possessed. One inversion written by hand per keystone.
 - **Ink of the Ancestors**. On a tattooed passive: merges the tattoo with the node's +10 attribute, adds a
   random 2% mastery bonus and locks the node for the league. Needs per-node stored bonuses on the passive tree.
 - **Blueprint of the Forged** (the owner wants this one even if it takes work). In a Grand Heist Curio Display,

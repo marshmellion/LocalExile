@@ -33,7 +33,8 @@ PACK_PICTURES = {"RadiantOrb.dds": "radiant_orb.png", "KrangleOrb.dds": "krangle
                  "UsurpationOrb.dds": "usurpation_orb.png", "ConvergenceMote.dds": "convergence_mote.png",
                  "SeveranceTincture.dds": "severance_tincture.png", "TwinSoulOrb.dds": "twin_soul_orb.png",
                  "SymbiosisVial.dds": "symbiosis_vial.png", "VaalResonator.dds": "vaal_resonator.png",
-                 "GemcuttersParable.dds": "gemcutters_parable.png", "ScribesChisel.dds": "scribes_chisel.png"}
+                 "GemcuttersParable.dds": "gemcutters_parable.png", "ScribesChisel.dds": "scribes_chisel.png",
+                 "HeresyCompass.dds": "heresy_compass.png", "CartographersPendulum.dds": "cartographers_pendulum.png"}
 
 def export_from_client(root, paths, to):
     """The files as the client has them (before any patch), through LocalExile's content patcher."""
@@ -314,10 +315,25 @@ b = ImageEnhance.Contrast(b).enhance(1.35)
 scribe = compose(b, [glow(b, (30, 60, 220), 6.5, 1.5), glow(b, (255, 210, 90), 2, 0.7)])
 scribe = premultiply(scribe); scribe.save(f"{out}/scribes_chisel.png")
 
+# Cartographer's Compass of Heresy: the Surveyor's Compass in heretic violet with a blood-red needle glow.
+b = shrink(first("surveyorscompass", "currencymodvalues"), 0.9)
+b = tint(b, (16, 0, 30), (130, 50, 190), (255, 210, 255), keep=0.2)
+b = ImageEnhance.Contrast(b).enhance(1.35)
+compass = compose(b, [glow(b, (230, 20, 60), 6, 1.3), glow(b, (170, 90, 255), 2.5, 0.9)])
+compass = premultiply(compass); compass.save(f"{out}/heresy_compass.png")
+
+# Cartographer's Pendulum: the Awakened Sextant in brass with a pale blue swing of light.
+b = shrink(first("atlasradiustier4", "currencymodvalues"), 0.9)
+b = tint(b, (26, 14, 0), (200, 150, 60), (255, 250, 215), keep=0.2)
+b = ImageEnhance.Contrast(b).enhance(1.3)
+b = highlight(b, (255, 255, 255), 0.3)
+pendulum = compose(b, [glow(b, (120, 190, 255), 6.5, 1.3), glow(b, (255, 215, 110), 2.5, 0.8)])
+pendulum = premultiply(pendulum); pendulum.save(f"{out}/cartographers_pendulum.png")
+
 # As the game draws them, on the inventory's dark blue and on a light background.
-sheet = Image.new("RGBA", (23 * 88, 176), (24, 21, 19, 255))
+sheet = Image.new("RGBA", (25 * 88, 176), (24, 21, 19, 255))
 for i, im in enumerate([radiant, krangle, limit, defiled, flawless, prefix, suffix, entropy, culling, enshrine, transposition, crystal, sculptor, ash, overclock,\
-                        usurp, mote, tincture, twin, vial, resonator, parable, scribe]):
+                        usurp, mote, tincture, twin, vial, resonator, parable, scribe, compass, pendulum]):
     sheet.paste(as_game_draws(im, (14, 16, 38)), (i * 88 + 4, 4))
     sheet.paste(as_game_draws(im, (90, 85, 70)), (i * 88 + 4, 92))
 if not client_mode:
