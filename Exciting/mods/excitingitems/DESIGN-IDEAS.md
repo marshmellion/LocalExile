@@ -46,10 +46,18 @@ and `Claude Stuff\apply-local-hooks.ps1` on the play copy): the gem's extra skil
 its supports are resolved. The cost goes up 130% through the SkillStats hook. A support that now applies only does
 something where the server's version of that skill uses the support's stats.
 
+## Done in 1.22.0: Scribe's Chisel and Volatile items
+
+- Scribe's Chisel: the lock is a line in the item's note. When a currency is used on a locked item the mod asks
+  the server for that currency's own result again and again with other seeds (up to 300) and keeps the first one
+  that added, removed or rerolled a modifier with the tag. It covers every currency the server handles itself, not
+  this mod's own orbs. `/exciting chisel <tag>` picks the tag.
+- Volatile items: 1 in 100 rare drops in corrupted maps; the time is in the note; a Divine Orb stabilises
+  (corrupted, every currency refused). No beam of its own: the Exciting mark gives the filter's beam and sound.
+  The countdown is the note plus chat warnings at 60 and 15 seconds.
+
 ## 1. Hard: new systems
 
-- **Scribe's Chisel** (1 in 60 Divines). A tag lock: the next currency used on the item must roll or touch a
-  modifier sharing the tag. Needs a stored lock on the item and a hook into every server currency's pool.
 - **Cartographer's Pendulum** (1 in 3 Divines). A rare map's modifiers become extreme downsides and the map
   gets 75-150% more effect of Atlas notables. Needs per-map scaling of Atlas passive effects.
 - **Cartographer's Compass of Heresy** (1 in 10-12 Divines). Inverts an allocated Atlas keystone's downside for
@@ -59,9 +67,6 @@ something where the server's version of that skill uses the support's stats.
 - **Blueprint of the Forged** (the owner wants this one even if it takes work). In a Grand Heist Curio Display,
   a non-corrupted unique becomes a player-forged Replica: same base and art, modifiers scrambled into opposite
   or element-shifted equivalents. Needs a table of modifier opposites and the Curio Display interaction.
-- **Volatile ("Cursed") ground drops**. Identified 7 or 8 modifier items in corrupted maps (all tier 5 or better
-  in T16), a beam and a countdown; 3 minutes to pick up, craft and stabilise with a Divine Orb or it vanishes;
-  stabilised items cannot be modified. Needs items over six modifiers, timers that follow the item and a beam.
 - **Symbiotic paired drops**. A boss or strongbox drops two linked rares (4 fractured modifiers each) with a
   Resonance bonus while both are worn. Needs a stored link between two items and a worn-together check.
 

@@ -33,7 +33,7 @@ PACK_PICTURES = {"RadiantOrb.dds": "radiant_orb.png", "KrangleOrb.dds": "krangle
                  "UsurpationOrb.dds": "usurpation_orb.png", "ConvergenceMote.dds": "convergence_mote.png",
                  "SeveranceTincture.dds": "severance_tincture.png", "TwinSoulOrb.dds": "twin_soul_orb.png",
                  "SymbiosisVial.dds": "symbiosis_vial.png", "VaalResonator.dds": "vaal_resonator.png",
-                 "GemcuttersParable.dds": "gemcutters_parable.png"}
+                 "GemcuttersParable.dds": "gemcutters_parable.png", "ScribesChisel.dds": "scribes_chisel.png"}
 
 def export_from_client(root, paths, to):
     """The files as the client has them (before any patch), through LocalExile's content patcher."""
@@ -307,10 +307,17 @@ b = highlight(b, (255, 240, 230), 0.3)
 parable = compose(b, [rays(80, (255, 90, 110), 12, 18, 40, 0.1, 1.1), glow(b, (40, 230, 220), 6.5, 1.0), glow(b, (255, 30, 60), 3, 1.1)])
 parable = premultiply(parable); parable.save(f"{out}/gemcutters_parable.png")
 
+# Scribe's Chisel: the Cartographer's Chisel in old gold with an ink-blue glow.
+b = shrink(first("currencymapquality", "currencyrerollsocketnumbers"), 0.9)
+b = tint(b, (30, 16, 0), (215, 160, 50), (255, 245, 200), keep=0.15)
+b = ImageEnhance.Contrast(b).enhance(1.35)
+scribe = compose(b, [glow(b, (30, 60, 220), 6.5, 1.5), glow(b, (255, 210, 90), 2, 0.7)])
+scribe = premultiply(scribe); scribe.save(f"{out}/scribes_chisel.png")
+
 # As the game draws them, on the inventory's dark blue and on a light background.
-sheet = Image.new("RGBA", (22 * 88, 176), (24, 21, 19, 255))
+sheet = Image.new("RGBA", (23 * 88, 176), (24, 21, 19, 255))
 for i, im in enumerate([radiant, krangle, limit, defiled, flawless, prefix, suffix, entropy, culling, enshrine, transposition, crystal, sculptor, ash, overclock,\
-                        usurp, mote, tincture, twin, vial, resonator, parable]):
+                        usurp, mote, tincture, twin, vial, resonator, parable, scribe]):
     sheet.paste(as_game_draws(im, (14, 16, 38)), (i * 88 + 4, 4))
     sheet.paste(as_game_draws(im, (90, 85, 70)), (i * 88 + 4, 92))
 if not client_mode:

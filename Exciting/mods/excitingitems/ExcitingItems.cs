@@ -31,7 +31,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         JackpotChoices? Jackpot = null, CustomImplicitChoices? CustomImplicits = null, LegacyUniqueChoices? LegacyUniques = null,
         LegacyCurrencyChoices? LegacyCurrencies = null, CrucibleChoices? Crucible = null, IdolChoices? Idols = null, MirageChoices? Mirage = null,
         UnobtainableChoices? Unobtainable = null, CardRateChoices? CardRate = null, AscendantJewelChoices? AscendantJewels = null,
-        CraftOrbChoices? CraftOrbs = null,
+        CraftOrbChoices? CraftOrbs = null, VolatileChoices? VolatileItems = null,
         string DropSounds = "alertsOnly");
 
     const string FilterStart = "# >>> excitingitems (LocalExile mod): always show exciting items >>>";
@@ -131,10 +131,13 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
             if (_told.TryGetValue(player, out var queue))
                 while (queue.TryDequeue(out string? text)) await Program.PlayerOf(player).Tell(text);
             await Scan(player);
+            await VolatileTick(player);
         }));
         GameEvents.Drops.Add(id, OrbDrops);
         GameEvents.Drops.Add(id, NewCurrencyDrops);
         GameEvents.CurrencyRefusal.Add(id, SealRefusal);
+        GameEvents.CurrencyRefusal.Add(id, VolatileRefusal);
+        GameEvents.CurrencyCrafting.Add(id, LockedCrafting);
         if (!HookParable(id)) mod.Log("Gemcutter's Parable: this server has no LocalHooks.SkillTypes; the orb waits for it");
         GameEvents.InventoryChanged.Add(id, SealKeep);
         LoadLegacyAffixes(mod);
@@ -293,6 +296,19 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                 if (args.Length > 0 && _legacy is not null && args[0].ToLowerInvariant() is "legacy" or "gems" or "imprints" or "restore" or "forget" or "use" or "give")
                 {
                     await _legacy.Command(player, args[0].Equals("legacy", StringComparison.OrdinalIgnoreCase) ? [.. args.Skip(1)] : args);
+                    return;
+                }
+                if (args.Length > 0 && args[0].Equals("chisel", StringComparison.OrdinalIgnoreCase))
+                {
+                    // "/exciting chisel fire": the tag the next Scribe's Chisel locks (no tag: a random one).
+                    ChiselTag(player, args.Length > 1 ? args[1] : null);
+                    return;
+                }
+                if (args.Length > 0 && args[0].Equals("volatile", StringComparison.OrdinalIgnoreCase))
+                {
+                    // "/exciting volatile": the next rare weapon, armour piece or jewellery that drops is Volatile.
+                    _nextVolatile = 1;
+                    await who.Tell("Exciting Items: the next rare weapon, armour piece or jewellery that drops is Volatile.");
                     return;
                 }
                 if (args.Length > 0 && args[0].Equals("vial", StringComparison.OrdinalIgnoreCase))
@@ -824,7 +840,8 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                         && !OtherKinds.Contains(Game.ItemsFor(player).ByHash(lying.Item.TypeHash)?.Class ?? ""))) continue;
                 var forced = Volatile.Read(ref _forced);
                 var log = new List<string>();
-                if (Excite(player, lying.Item, Random.Shared, forced, out string effects, log) is not { } changed) continue;
+                string effects;
+                if ((MakeVolatile(player, lying.Item, Random.Shared, out effects) ?? Excite(player, lying.Item, Random.Shared, forced, out effects, log)) is not { } changed) continue;
                 // Only one caller gets the item, so a pickup in the same moment cannot duplicate it.
                 if (ground.Take(id, lying) is null) continue;
                 // Put down by no one and shared, so it is sent to every client in the area, the killer's too.

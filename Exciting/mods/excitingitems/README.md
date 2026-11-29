@@ -147,7 +147,7 @@ The game draws the extra sockets but has no place to click for some of them (the
 
 ## Crafting orbs (private build)
 
-Eighteen currencies of this mod's own (settings: `craftOrbs`; `content/craftorbs.json`). `/exciting orb <word> [n]` puts some at your feet. `/exciting orbs [n]` puts n (100) of every orb this mod has made into your inventory; add `legacy` for the old currencies it drops too.
+Nineteen currencies of this mod's own (settings: `craftOrbs`; `content/craftorbs.json`). `/exciting orb <word> [n]` puts some at your feet. `/exciting orbs [n]` puts n (100) of every orb this mod has made into your inventory; add `legacy` for the old currencies it drops too.
 
 | Orb | Does | Default drop (1 in, normal monsters) | Command word |
 |---|---|---|---|
@@ -169,12 +169,17 @@ Eighteen currencies of this mod's own (settings: `craftOrbs`; `content/craftorbs
 | Vial of Symbiosis | Seals (removes) an empty socket for an implicit by its colour; `/exciting vial 3` picks the socket | 1,500,000 (10 Divines) | `vial` |
 | Vaal Resonator | On a corrupted rare: spends two different Fossils from the inventory, 50% rerolls by their rules with a new Vaal implicit, 50% destroys | 2,250,000 (15 Divines) | `resonator` |
 | Gemcutter's Parable | Corrupts a level 20 active skill gem and gives it one more tag (Projectile, AoE, Duration, Chaining, Melee, Trap, Mine, Totem, Trigger and more), so that tag's supports apply; quality 0%, cost 130% higher. Needs the local build's `LocalHooks.SkillTypes` | 3,750,000 (25 Divines) | `parable` |
+| Scribe's Chisel | Locks an item to a modifier tag; the next currency used on it must add, remove or reroll a modifier with that tag. `/exciting chisel fire` picks the tag | 9,000,000 (60 Divines) | `scribe` |
 
 A socket sealed by a Vial of Symbiosis stays sealed: the item's note records the most sockets it may have, Jeweller's Orbs and the Limit Break Orb are refused on it, and sockets added any other way (crafting bench, beasts, Harvest) close again when the item next moves. Essence, crafted and fractured modifiers are never chosen by the tier orbs. Eldritch Overclock also drops from 1 in 300 Eldritch bosses. Every orb stacks to 20, or to the QoL mod's stack size when that mod is installed (applied on the next start). Magic monsters are 3 times as likely to drop one, rare 6, unique 10.
 
 ## Drop rates (1.18.0)
 
 A Divine Orb is about 1 in 148,000 normal monsters with Loot Rework's defaults. This mod's own currencies are now 2 to 10 times rarer than that by default: Tainted Chaos, Jeweller's, Chromatic, Scrap and Whetstone 300,000; Tainted Fusing and Krangle Orb 450,000; Tainted Exalted 600,000; Tainted Divine Teardrop and Defiled Vaal Orb (corrupted maps) 750,000; Tainted Mythic and the armour and weapon Recombinators 900,000; Limit Break Orb 1,200,000; Orb of Dominance and the jewellery Recombinator 1,500,000; Reflecting Mist 300,000 of Delirium's monsters. Strongbox chances went up alike. A setting you changed yourself keeps your value. See `DESIGN-IDEAS.md` for what is planned next.
+
+## Volatile items (private build)
+
+In a corrupted map, 1 in 100 rare weapons, armour pieces and jewellery drops Volatile (settings: `volatileItems`): identified, 7 or 8 modifiers (4 prefixes and up to 4 suffixes), all tier 5 or better at item level 83+, shown by the loot filter like an exciting item. Its note says when it vanishes: 3 minutes after dropping. Until then it can be crafted like any rare. A Divine Orb used on it stabilises it: it stays, corrupted, and nothing modifies it again. When the time is up it crumbles on the ground, in the inventory or worn; one hidden in the stash is gone the moment it comes out. `/exciting volatile` makes the next rare drop Volatile for testing.
 
 ## Krangle Orb (private build)
 

@@ -44,7 +44,7 @@ public sealed partial class ExcitingItemsMod
         int TwinSoulDrop = 30000000, int TwinSoulBoss = 1000, int TwinSoulPercent = 200,
         int VialDrop = 1500000, int VialPercent = 100,
         int VaalResonatorDrop = 2250000, int VaalResonatorFossils = 2, int VaalResonatorDestroy = 50,
-        int ParableDrop = 3750000, int ParableLevel = 20, int ParableCostPercent = 130, bool ParableKeepsQuality = false, string[]? ParableTags = null);
+        int ChiselDrop = 9000000, int ParableDrop = 3750000, int ParableLevel = 20, int ParableCostPercent = 130, bool ParableKeepsQuality = false, string[]? ParableTags = null);
 
     static readonly (string Id, string Name, string[] Words)[] CraftOrbNames =
     [
@@ -66,6 +66,7 @@ public sealed partial class ExcitingItemsMod
         (VialId, "Vial of Symbiosis", ["vial", "symbiosis"]),
         (VaalResonatorId, "Vaal Resonator", ["resonator", "vaalresonator"]),
         (ParableId, "Gemcutter's Parable", ["parable", "gemcutter"]),
+        (ChiselId, "Scribe's Chisel", ["scribe", "scribes", "lock"]),
     ];
 
     /// <summary>The orb id for a command word ("/exciting orb prism"), or null.</summary>
@@ -100,6 +101,7 @@ public sealed partial class ExcitingItemsMod
         Roll(VialId, c.VialDrop, "Vial of Symbiosis");
         Roll(VaalResonatorId, c.VaalResonatorDrop, "Vaal Resonator");
         Roll(ParableId, c.ParableDrop, "Gemcutter's Parable");
+        Roll(ChiselId, c.ChiselDrop, "Scribe's Chisel");
         BossOrbDrops(d, c);
     }
 
@@ -119,6 +121,7 @@ public sealed partial class ExcitingItemsMod
             SuffixTuningId => TuningUse(player, target, random, c, ItemRolls.Suffix, name),
             EntropyId => EntropyUse(player, target, random, c),
             CullingId => CullingUse(player, target, random),
+            ChiselId => ChiselUse(player, target, random),
             TranspositionId => TranspositionUse(player, target, random),
             CrystallizationId => CrystallizationUse(player, target, random, c),
             SculptorId => SculptorUse(player, target, random, c),
