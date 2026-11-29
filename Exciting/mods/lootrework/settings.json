@@ -609,7 +609,7 @@
     "maps": {
       "type": "group",
       "label": "Maps",
-      "description": "The server decides when a map drops (its chance, the map's and the Atlas' bonuses, Voidstones turning maps into gold). This decides which map it is, as in the real game: mostly the map's own tier, sometimes lower ones, one tier higher from magic and rare monsters and up to two from unique monsters and bosses; then some become unique maps, Originator-influenced tier 16 maps or Nightmare (tier 17) maps.",
+      "description": "The server decides when its own maps drop (its chance, the map's and the Atlas' bonuses, Voidstones turning maps into gold); in maps this mod adds more (the extra map chances below). This decides which map each one is, as in the real game: mostly the map's own tier, sometimes lower ones, one tier higher from magic and rare monsters and up to two from unique monsters and bosses; then some become unique maps, Originator-influenced tier 16 maps or Nightmare (tier 17) maps.",
       "settings": {
         "enabled": {
           "type": "bool",
@@ -719,6 +719,53 @@
           "default": true,
           "label": "No Nightmare Maps inside Nightmare Maps",
           "description": "As in the real game: a Nightmare Map that drops inside one becomes a tier 16 map.",
+          "applies": "now"
+        },
+        "extraNormal": {
+          "type": "number",
+          "default": 0.5,
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "label": "Extra maps: normal monsters",
+          "description": "In maps, the chance (%) a normal monster drops a map of the area's tier on top of the server's own map drops (then rolled like any map: lower, higher, unique...). 0 turns it off.",
+          "applies": "now"
+        },
+        "extraMagic": {
+          "type": "number",
+          "default": 1.5,
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "label": "Extra maps: magic monsters",
+          "description": "The same for magic monsters (their maps are one tier higher 10% of the time by default).",
+          "applies": "now"
+        },
+        "extraRare": {
+          "type": "number",
+          "default": 5,
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "label": "Extra maps: rare monsters",
+          "description": "The same for rare monsters (one tier higher 20% of the time by default).",
+          "applies": "now"
+        },
+        "extraUnique": {
+          "type": "number",
+          "default": 50,
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "label": "Extra maps: unique monsters and map bosses",
+          "description": "The same for unique monsters, map bosses included (one tier higher 35% and two tiers higher 10% of the time by default): the usual way up to the next tier.",
+          "applies": "now"
+        },
+        "logMaps": {
+          "type": "bool",
+          "default": true,
+          "label": "Log map drops",
+          "description": "Writes each map drop and what it became to the server log (logs\\live-gateway.log, lines starting \"lootrework: map:\").",
           "applies": "now"
         }
       }
