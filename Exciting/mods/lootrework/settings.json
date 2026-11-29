@@ -391,6 +391,15 @@
       "description": "Bases matching this only drop through the HeistEquipment pool (Micro-Distillery Belt is BeltE1). Empty: they drop as ordinary bases.",
       "applies": "now"
     },
+    "heistBasesOutsideHeist": {
+      "type": "integer",
+      "default": 0,
+      "min": 0,
+      "max": 100,
+      "label": "Heist bases outside Heist: chance they stay (%)",
+      "description": "Heist's experimented bases (Micro-Distillery Belt, Mechalarm Belt, the E1-E3 weapons and armours) drop only in Heist in the real game. Outside a Heist, one that drops from anything (monsters, Tormented Spirits, chests, strongboxes, other mods) becomes an ordinary base of its kind, keeping its rarity and modifiers, unless this chance keeps it. 0: never outside Heist. 100: wherever the server drops them. Uniques are left alone.",
+      "applies": "now"
+    },
     "neverBases": {
       "type": "list",
       "default": [

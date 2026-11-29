@@ -23,7 +23,7 @@ public sealed class LootReworkMod : IMod
     sealed record RewardChoices(double Chance = 8, Dictionary<string, double>? Kinds = null, int MaxQuality = 30);
     sealed record Choices(bool Enabled = true, string Rules = "3.29", double DropChance = 16, RarityChoices? Rarity = null,
         PlayerChoices? Player = null, MonsterChoices? Monsters = null, CutChoices? NonRarity = null, NewRules? Rules330 = null,
-        bool DropPenalty = true, string HeistPattern = "E\\d+$", string[]? NeverBases = null,
+        bool DropPenalty = true, string HeistPattern = "E\\d+$", int HeistBasesOutsideHeist = 0, string[]? NeverBases = null,
         Dictionary<string, double>? Pools = null, Dictionary<string, double>? Currency = null,
         Dictionary<string, double>? QualityCurrency = null, Dictionary<string, double>? WeaponClasses = null,
         CardChoices? Cards = null, ChestChoices? Chests = null, PartyChoices? Party = null, StackChoices? Stacks = null,
@@ -208,8 +208,38 @@ public sealed class LootReworkMod : IMod
             chests.Add(id, OnChest);
         else mod.Log("this LocalExile has no GameEvents.ChestDrops: chests and strongboxes keep the server's loot");
         GameEvents.Drops.Add(id, OnDrops);
+        // Every ground item passes here before it appears (kills, Tormented Spirits, chests, strongboxes, other mods):
+        // looked up by name, as an older LocalExile does not have it.
+        if (typeof(GameEvents).GetField("GroundItemPreparing")?.GetValue(null) is GameEvent<Func<Player, Item, Item>> preparing)
+            preparing.Add(id, HeistBasesInHeist);
+        else mod.Log("this LocalExile has no GameEvents.GroundItemPreparing: Heist bases can drop anywhere the server drops them");
         GameEvents.Command(id, "loot", "/loot on | off | sim <kills> [normal|magic|rare|unique] [level] | stats | reset | why", Command);
         mod.Log($"{(_c.Enabled ? "on" : "off (setting enabled)")}, rules {(NewRulesOn ? "3.30" : "3.29")}, {_pools.Length} pools, {_currency.Length} orbs, {_cardWeights.Count} card weights");
+    }
+
+    /// <summary>Heist's experimented bases (Micro-Distillery Belt, Mechalarm Belt ...) drop only in Heist in the real
+    /// game. Outside a Heist one that drops becomes an ordinary base of its kind, with its rarity and modifiers, unless
+    /// the setting's chance keeps it. Uniques are left alone.</summary>
+    Item HeistBasesInHeist(Player player, Item item)
+    {
+        try
+        {
+            if (_c.HeistBasesOutsideHeist >= 100 || _heist is null || item.Rarity == ItemRarity.Unique) return item;
+            var catalog = Game.ItemsFor(player);
+            if (catalog.ByHash(item.TypeHash) is not { } type || !ItemDrops.EquipmentClasses.Contains(type.Class) || !_heist.IsMatch(type.Id)) return item;
+            if ((Program.PlayerOf(player).AreaId ?? "").StartsWith("Heist", StringComparison.OrdinalIgnoreCase)) return item;
+            if (_c.HeistBasesOutsideHeist > 0 && Random.Shared.Next(100) < _c.HeistBasesOutsideHeist) return item;
+            var bases = _bases.GetOrAdd(catalog.All, _ => new Bases(catalog, _heist, _never));
+            var others = bases.Of(type.Class, Math.Max(1, (int)item.ItemLevel));
+            if (others.Length == 0) return item;
+            var fresh = ItemCatalog.Create(ItemDrops.PickLevelWeighted(others, item.ItemLevel, Random.Shared));
+            return item with
+            {
+                TypeHash = fresh.TypeHash,
+                Mods = [.. fresh.Mods.Where(m => m.Section == ModSection.Implicit), .. item.Mods.Where(m => m.Section != ModSection.Implicit)],
+            };
+        }
+        catch (Exception e) { _log($"a Heist base was left as it was: {e.Message}"); return item; }
     }
 
     static Dictionary<string, double> Filled(Dictionary<string, double>? given, Dictionary<string, double> stock) =>
