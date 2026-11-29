@@ -162,8 +162,7 @@ public sealed partial class ExcitingItemsMod
         catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or ArgumentException) { _log($"blueprint: {definition.Name}: {e.Message}"); made = null; }
         if (made is null) { Tell(player, $"{name}: the forge could not remake that unique; nothing was spent."); return target; }
         Tell(player, $"{name}: {definition.Name} was forged into a Twisted Replica: {string.Join(", ", labels)}; every range {c.BlueprintWiderPercent}% wider.");
-        // Its look: a foil effect (the game's shimmer on relic uniques). "twisted" is a foil of our own, the game's
-        // unused green-to-purple gradient (content/twistedfoil.json); without that row, the Amethyst foil. An influence's
+        // Its look: a foil effect (the game's shimmer on relic uniques); "twisted" is the Amethyst foil. An influence's
         // name gives that influence's item background instead.
         var look = Enum.TryParse<ItemInfluence>(c.BlueprintLook, true, out var influence) ? influence : ItemInfluence.None;
         return made with
@@ -176,21 +175,63 @@ public sealed partial class ExcitingItemsMod
         };
     }
 
-    /// <summary>The RelicItemEffectVariations row of a look: "twisted" (ours, else Amethyst), a foil's name as the
-    /// game shows it (Amethyst, Verdant, Ruby, Cobalt, Sunset, Aureate, Celestial Quartz ...), or null for none.</summary>
+    /// <summary>The RelicItemEffectVariations row of a look: "twisted" (the Amethyst foil, green-teal into purple), a
+    /// foil's name as the game shows it (Amethyst, Verdant, Ruby, Cobalt, Sunset, Aureate, Celestial Quartz ...), or null
+    /// for none. Only the game's own rows: the client crashes when an item with a foil row of ours goes into a vendor's
+    /// sell window, so a row a content pack added is never used.</summary>
     static byte? FoilStyle(string look)
     {
         if (GameServer.Core.ClientTables.TableOrNull("RelicItemEffectVariations") is not { } table) return null;
         int Row(Func<string, string, bool> match)
         {
             int i = 0;
-            foreach (var row in table) { if (match(row.Text("Id") ?? "", row.Text("Description") ?? "")) return i; i++; }
+            foreach (var row in table) { string id = row.Text("Id") ?? ""; if (!id.StartsWith("LocalExile", StringComparison.Ordinal) && match(id, row.Text("Description") ?? "")) return i; i++; }
             return -1;
         }
-        int at = look.Equals("twisted", StringComparison.OrdinalIgnoreCase)
-            ? Row((id, _) => id == "LocalExileTwisted") is var own and >= 0 ? own : Row((id, _) => id == "TealPurple")
+        int at = look.Equals("twisted", StringComparison.OrdinalIgnoreCase) ? Row((id, _) => id == "TealPurple")
             : Row((_, name) => name.Length > 0 && name.Equals(look, StringComparison.OrdinalIgnoreCase));
         return at is >= 0 and <= 255 ? (byte)at : null;
+    }
+
+    /// <summary>The foil rows a content pack added (Id LocalExile...): items made with one before 1.26.1 get the Amethyst
+    /// foil instead (FoilKeep).</summary>
+    static HashSet<byte>? _ownFoils;
+    static HashSet<byte> OwnFoils()
+    {
+        if (_ownFoils is not null) return _ownFoils;
+        var own = new HashSet<byte>();
+        if (GameServer.Core.ClientTables.TableOrNull("RelicItemEffectVariations") is { } table)
+        {
+            int i = 0;
+            foreach (var row in table) { if ((row.Text("Id") ?? "").StartsWith("LocalExile", StringComparison.Ordinal) && i <= 255) own.Add((byte)i); i++; }
+        }
+        return _ownFoils = own;
+    }
+
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<Player, object> _foilChecked = new();
+
+    /// <summary>Gives an item with one of our own foil rows the Amethyst foil: in the inventory and equipment once per
+    /// player after loading (AreaTick), and in any inventory an item moves into (InventoryChanged).</summary>
+    void FoilKeep(Player player, IEnumerable<byte>? rows = null)
+    {
+        try
+        {
+            var own = OwnFoils();
+            if (own.Count == 0) return;
+            if (rows is null)
+            {
+                if (_foilChecked.TryGetValue(player, out _)) return;
+                _foilChecked.AddOrUpdate(player, new object());
+            }
+            byte? amethyst = FoilStyle("twisted");
+            var inventory = Game.ItemsOf(player);
+            var held = (rows ?? [PlayerInventories.MainInventory]).SelectMany(r => inventory.Items(r).Select(i => (Row: r, Item: i)))
+                .Concat(rows is null ? inventory.EquipmentSnapshot().Select(e => (e.Row, e.Item)) : []).ToList();
+            foreach (var (row, item) in held)
+                if (item.Item.RelicStyle is byte style && own.Contains(style))
+                    Swap(player, row, item, item.Item with { RelicStyle = amethyst }, "a foil of ours became the Amethyst foil");
+        }
+        catch (Exception e) { _log($"foils not checked: {e.Message}"); }
     }
 
     /// <summary>The Blueprint drops only inside a Heist (not in the Rogue Harbour).</summary>

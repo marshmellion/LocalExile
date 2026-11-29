@@ -279,6 +279,7 @@ public sealed partial class ExcitingItemsMod
     /// empty ones from the end, close again when the item next moves (GameEvents.InventoryChanged).</summary>
     Task SealKeep(Player player, byte row)
     {
+        FoilKeep(player, [row]);
         try
         {
             var inventory = Game.ItemsOf(player);
