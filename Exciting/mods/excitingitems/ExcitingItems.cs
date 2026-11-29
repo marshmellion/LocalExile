@@ -1037,20 +1037,28 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
     // with no block, deletes those copies. A copy is ours only if it starts with the block's first line.
     static int OnlineCopies(string folder, string[]? block, string dropSounds, ref int changed)
     {
-        foreach (string old in Directory.GetFiles(folder, "*" + OnlineCopySuffix))
-            if (File.ReadLines(old).FirstOrDefault()?.Trim() == FilterStart) { File.Delete(old); changed++; }
+        // A copy is written only when its text differs, and only the copies no online filter stands behind any more
+        // are deleted: a file that did not change is not touched, so the game has nothing to read again.
+        var kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string online = Path.Combine(folder, "OnlineFilters");
-        if (block is null || !Directory.Exists(online)) return 0;
         int copies = 0;
-        foreach (string file in Directory.GetFiles(online))
-        {
-            string[] lines = File.ReadAllLines(file);
-            string? name = lines.Take(20).FirstOrDefault(l => l.StartsWith("#name:", StringComparison.OrdinalIgnoreCase))?[6..].Trim();
-            if (string.IsNullOrEmpty(name)) continue;
-            foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
-            File.WriteAllLines(Path.Combine(folder, name + OnlineCopySuffix), [.. block, "", .. QuietDrops([.. lines], dropSounds)]);
-            copies++;
-        }
+        if (block is not null && Directory.Exists(online))
+            foreach (string file in Directory.GetFiles(online))
+            {
+                string[] lines = File.ReadAllLines(file);
+                string? name = lines.Take(20).FirstOrDefault(l => l.StartsWith("#name:", StringComparison.OrdinalIgnoreCase))?[6..].Trim();
+                if (string.IsNullOrEmpty(name)) continue;
+                foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+                string copy = Path.Combine(folder, name + OnlineCopySuffix);
+                string[] wanted = [.. block, "", .. QuietDrops([.. lines], dropSounds)];
+                kept.Add(copy);
+                copies++;
+                if (File.Exists(copy) && File.ReadAllLines(copy).SequenceEqual(wanted)) continue;
+                File.WriteAllLines(copy, wanted);
+                changed++;
+            }
+        foreach (string old in Directory.GetFiles(folder, "*" + OnlineCopySuffix))
+            if (!kept.Contains(old) && File.ReadLines(old).FirstOrDefault()?.Trim() == FilterStart) { File.Delete(old); changed++; }
         return copies;
     }
 }
