@@ -1330,6 +1330,10 @@ public static partial class Game
                 endRay = removedRay;
             // The client draws its own primary projectiles of a skill use; the server still simulates them (contacts,
             // areas and continuation children, which do get objects). Client-predicted zig-zag secondaries stay hidden too.
+            // diag 2026-11-28: a minion's shot, as it is published (spawn and end), always logged for now.
+            if (p.Use.Payload is ObjectProjectileOffense && value.Kind is ProjectileEventKind.Spawn or ProjectileEventKind.End)
+                Console.WriteLine($"[gateway] minion shot entity={p.Id} parent={p.ParentId} {value.Kind} {p.Profile.Id} at {value.Position}"
+                    + $" reason={value.Reason} team={p.Use.Team} hideVisual={p.Profile.HideVisual} flown={p.Distance:0.#}");
             if (value.Kind == ProjectileEventKind.Spawn && p.Profile.HideVisual) return;
             if (value.Kind == ProjectileEventKind.Spawn && p.Use.Payload is ProjectileOffense primary
                 && ((p.ParentId == 0 && (primary.ClientPredicted
@@ -1346,6 +1350,8 @@ public static partial class Game
                         ? ProjectileHeight.Terrain
                         : FlightHeightAt(Height(x, y), presentation);
                 var visual = new Visual(id, height) { SpawnedAt = value.Position };
+                if (p.Use.Payload is ObjectProjectileOffense)
+                    Console.WriteLine($"[gateway] minion shot entity={p.Id} gets object {id} height={height} flightVisual={flightVisual ?? "none"}");
                 visuals[p.Id] = visual; Player.TrackProjectileObject(id);
                 if (p.Profile.Lobbed) BeginArc(p, visual);
                 CreateFlight(id, () =>

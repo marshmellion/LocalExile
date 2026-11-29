@@ -1250,6 +1250,10 @@ public static partial class Game
         var presentation = MonsterProjectilePresentation(SkillsFor(player).Clips(p.Metadata), flightCells / profile.Speed);
         if (a.Attack.Release?.Point is { } launch)
             presentation = (presentation ?? new ProjectilePresentation()) with { LaunchHeight = launch.HeightSteps };
+        // diag 2026-11-28 (a spectre's shots are not seen): what is launched, always logged for now.
+        Console.WriteLine($"[gateway] minion 0x{g.Id:x} ({g.Monster.Label}) launches {p.Metadata} x{profile.Count} at {profile.Speed:0.#} cells/s"
+            + $" from {from} to {to} range {profile.Range:0.#} spiral={spiral} nova={nova} lobbed={p.Lobbed} hideVisual={profile.HideVisual}"
+            + $" clip={(presentation?.FlightClip.ToString() ?? "none")} launchHeight={(presentation?.LaunchHeight.ToString() ?? "none")}");
         var offense = new ObjectProjectileOffense(a.Id, (s, contact) =>
         {
             if (!CurrentGameWork || player.Area.Monsters.GetValueOrDefault(contact.Target.Id) is not { Hostile: true } victim) return ProjectileHitResult.Miss;
