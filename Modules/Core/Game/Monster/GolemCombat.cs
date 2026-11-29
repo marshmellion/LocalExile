@@ -1272,7 +1272,12 @@ public static partial class Game
             bool hit = ResolveGolemHitLocked(player, g, a, contact.Target.Id, victim, at, more, !contact.IsArea);
             if (hit) s.Enqueue(() => PublishMinionOutcomes(player));
             return hit ? ProjectileHitResult.Hit : ProjectileHitResult.Miss;
-        }) { Quiet = !GameServer.Core.Diagnostics.ServerTrace.Projectiles, Presentation = presentation };   // Game_TRACE=projectiles logs a minion's shots too
+        })
+        {
+            Quiet = !GameServer.Core.Diagnostics.ServerTrace.Projectiles, Presentation = presentation,
+            // The player's Fireball explosion (MiscAnimated FireballExplosion, art radius 200), drawn to the area's size.
+            AreaVisual = burst is not null ? "Metadata/Effects/Spells/fireball/explode_new2.ao" : null,
+        };   // Game_TRACE=projectiles logs a minion's shots too
         if (spiral)
         {
             int total = Math.Clamp(profile.Count, 2, 256);

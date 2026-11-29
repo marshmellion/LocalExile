@@ -1451,6 +1451,8 @@ public static partial class Game
                         + $" offset={(value.Position - p.Position).Length:0.0} radius={value.Radius:0.#} use={p.UseId}");
                 if (p.Use.Payload is ProjectileOffense { AreaVisual: { } ao })
                     Effect(x, y, ao, presentation.EffectLifetime, value.Radius);
+                else if (p.Use.Payload is ObjectProjectileOffense { AreaVisual: { } minionAo })
+                    Effect(x, y, minionAo, ProjectileRuntime.Time(1.5), value.Radius);
             }
         }
 

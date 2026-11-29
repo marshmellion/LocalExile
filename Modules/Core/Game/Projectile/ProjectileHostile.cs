@@ -301,4 +301,7 @@ public sealed record ObjectProjectileOffense(string Label, Func<Game.ProjectileS
     public Game.ProjectilePresentation? Presentation { get; init; }
     /// <summary>No release, visual or end lines in the log: the shot's own rule logs what matters (its hits).</summary>
     public bool Quiet { get; init; }
+    /// <summary>The art drawn at each area this shot makes (its explosion), scaled to the area's radius as a player
+    /// skill's AreaVisual is; null draws nothing beyond the object's own impact clip.</summary>
+    public string? AreaVisual { get; init; }
 }
