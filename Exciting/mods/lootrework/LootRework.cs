@@ -322,6 +322,14 @@ public sealed class LootReworkMod : IMod
     /// tier 1 can drop), one higher from magic and rare monsters, up to two from uniques; then a share become unique
     /// maps (of that tier or lower), Originator-influenced tier 16 maps, or Nightmare (tier 17) maps. The server's
     /// own atlas and Voidstone upgrades are kept: they decided the tier this starts from.</summary>
+    /// <summary>The level of the area the player is in. A map's is its tier's (tier 1 = 68 ... tier 16 = 83, Nightmare 84):
+    /// ServerLevels.AreaLevel is the area's own WorldAreas level (Forbidden Woods is 77 whatever its tier).</summary>
+    static int AreaLevelOf(Player player)
+    {
+        if (Game.MapRunOf(player)?.Area.Tier is int tier and > 0) return 67 + Math.Min(tier, 17);
+        return ServerLevels.AreaLevel(player.Layout.Id);
+    }
+
     ItemDrops.Drop MapDrop(Player player, ItemDrops.Drop drop, MonsterRarity rarity, Random rng)
     {
         var mp = Mp;
@@ -337,7 +345,7 @@ public sealed class LootReworkMod : IMod
     {
         var mp = Mp;
         if (!mp.Enabled || !player.Layout.Id.StartsWith("Map", StringComparison.Ordinal)) return null;
-        int areaLevel = ServerLevels.AreaLevel(player.Layout.Id) is > 0 and var al ? al : level;
+        int areaLevel = AreaLevelOf(player) is > 0 and var al ? al : level;
         int areaTier = Math.Clamp(areaLevel - 67, 0, 16);
         if (areaTier < 1) return null;
         double chance = rarity switch { MonsterRarity.Magic => mp.ExtraMagic, MonsterRarity.Rare => mp.ExtraRare, MonsterRarity.Unique => mp.ExtraUnique, _ => mp.ExtraNormal };
@@ -351,7 +359,7 @@ public sealed class LootReworkMod : IMod
         try
         {
             var catalog = Game.ItemsFor(player);
-            int areaLevel = ServerLevels.AreaLevel(player.Layout.Id) is > 0 and var al ? al : drop.Item.ItemLevel;
+            int areaLevel = AreaLevelOf(player) is > 0 and var al ? al : drop.Item.ItemLevel;
             int areaTier = Math.Clamp(areaLevel - 67, 0, 17);
             ItemDrops.Drop Generic(int tier, ItemDrops.Drop from) =>
                 catalog.Find($"Metadata/Items/Maps/MapKeyTier{Math.Clamp(tier, 1, 16)}") is { Supported: true } type
@@ -458,7 +466,7 @@ public sealed class LootReworkMod : IMod
             * Program.LeagueFor(player).Rules.EquipmentRarityMultiplier;
 
         // A simulated kill is in an area of the level asked for.
-        int areaLevel = !simulated && ServerLevels.AreaLevel(player.Layout.Id) is > 0 and var al ? al : level;
+        int areaLevel = !simulated && AreaLevelOf(player) is > 0 and var al ? al : level;
         double penalty = _c.DropPenalty ? ItemDrops.DropPenaltyMultiplier(player.Pools.Level, areaLevel) : 1;
         var run = Game.MapRunOf(player);
         int tier = run?.Area.Tier ?? 0;
@@ -826,10 +834,10 @@ public sealed class LootReworkMod : IMod
         var catalog = Game.ItemsFor(player);
         int level = 0;
         foreach (var d in drops) level = Math.Max(level, d.Item.ItemLevel);
-        if (level <= 0) level = ServerLevels.AreaLevel(player.Layout.Id) is > 0 and var al ? al : player.Pools.Level;
+        if (level <= 0) level = AreaLevelOf(player) is > 0 and var al ? al : player.Pools.Level;
         int rarity = box ? Ch.StrongboxRarity : _richChest?.IsMatch(id) == true ? Ch.RichRarity : Ch.Rarity;
         int area = Game.MapModsOf(player)?.Rarity ?? 0;
-        int areaLevel = ServerLevels.AreaLevel(player.Layout.Id) is > 0 and var l ? l : level;
+        int areaLevel = AreaLevelOf(player) is > 0 and var l ? l : level;
         var run = Game.MapRunOf(player);
         var kill = new Kill(level, rarity >= 1000 ? MonsterRarity.Rare : rarity >= 200 ? MonsterRarity.Magic : MonsterRarity.Normal, 0,
             Math.Max(0, 1 + rarity / 100.0) * Math.Max(0, 1 + area / 100.0), _c.DropPenalty ? ItemDrops.DropPenaltyMultiplier(player.Pools.Level, areaLevel) : 1,
@@ -904,7 +912,7 @@ public sealed class LootReworkMod : IMod
                     "magic" => MonsterRarity.Magic, "rare" => MonsterRarity.Rare, "unique" or "boss" => MonsterRarity.Unique, _ => MonsterRarity.Normal,
                 };
                 int level = args.Length > 3 && int.TryParse(args[3], out int l) ? Math.Clamp(l, 1, 100)
-                    : ServerLevels.AreaLevel(player.Layout.Id) is > 0 and var al ? al : player.Pools.Level;
+                    : AreaLevelOf(player) is > 0 and var al ? al : player.Pools.Level;
                 var kill = Numbers(player, level, rarity, null, 1, 1, simulated: true);
                 var tally = new Tally();
                 var rng = new Random();
