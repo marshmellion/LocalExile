@@ -113,6 +113,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
 
     public void Dispose() { _legacy?.Dispose(); _legacy = null; _customRules?.Dispose(); _customRules = null; }
     Action<string> _log = _ => { };
+    string _folder = "";
 
     public void Load(IModContext mod)
     {
@@ -122,6 +123,8 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         string id = mod.Manifest.Id;
         _choices = mod.Settings<Choices>();
         _log = mod.Log;
+        _folder = mod.Folder;
+        _twists = null;
         try { SyncStacks(mod.Folder); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { mod.Log($"orb stack sizes not written: {e.Message}"); }
         try { mod.Log(Filters(_choices)); }

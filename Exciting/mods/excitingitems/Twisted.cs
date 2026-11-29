@@ -2,9 +2,10 @@ using System.Text.Json;
 using GameServer.Core.Protocol.Instance;
 
 // Two more of this mod's items (content/craftorbs.json; settings: craftOrbs):
-//   Blueprint of the Forged: a unique becomes a Twisted Replica, the same unique with its modifiers turned into
-//   their counterparts (another element, another defence, another attribute), a build-defining modifier borrowed
-//   from another unique of its class, and every roll range a quarter wider. Four variants per unique.
+//   Blueprint of the Forged: a unique becomes a Twisted Replica, the same unique with some of its lines twisted
+//   (twistedmods.json: another element with its ailment, aura and herald, another defence, charge, weapon, support
+//   gem, keystone ...; tools/make_twisted_mods.py), sometimes a build-defining modifier borrowed from another unique of
+//   its class, and every roll range a quarter wider. One twist always, a second at 30%, a third at 10%, then 1% each.
 //   Ink of the Ancestors: right-click; a tattooed passive gets its own bonus back beside the tattoo's, and a small
 //   bonus of its own (data/moddata/excitingitems/ink.json; applied through GameEvents.Stats).
 public sealed partial class ExcitingItemsMod
@@ -14,7 +15,6 @@ public sealed partial class ExcitingItemsMod
     const string TwistedNote = "Twisted Replica";
 
     Dictionary<uint, string>? _statNames;
-    Dictionary<string, List<ModCatalog.Mod>>? _modsByStats;
 
     string StatNameOf(uint id)
     {
@@ -26,37 +26,41 @@ public sealed partial class ExcitingItemsMod
         return _statNames.GetValueOrDefault(id, "");
     }
 
-    // A variant's swaps on stat names, each a ring: a word becomes the next one (the last becomes the first).
-    static readonly string[][][] TwistRings =
-    [
-        [["fire", "cold", "lightning"], ["ignite", "freeze", "shock"], ["burning", "chilled", "shocked"]],
-        [["lightning", "cold", "fire"], ["shock", "freeze", "ignite"], ["shocked", "chilled", "burning"]],
-        [["life", "energy_shield"], ["attack", "spell"], ["armour", "evasion"], ["strength", "dexterity", "intelligence"], ["physical", "chaos"]],
-        [["mana", "life"], ["melee", "projectile"], ["evasion", "energy_shield"], ["dexterity", "intelligence", "strength"], ["critical_strike_chance", "critical_strike_multiplier"]],
-    ];
-    static readonly string[] TwistNames = ["Elements turned", "Elements reversed", "Body for mind", "Form reshaped"];
+    /// <summary>One twist of a unique's line (twistedmods.json, tools/make_twisted_mods.py): the modifier it becomes,
+    /// its name, fixed values per stat (null keeps the line's own roll) and whether the server's code names its stats.</summary>
+    sealed record TwistEntry(string Mod, string Label, int?[][]? Values, bool Known);
+    Dictionary<string, TwistEntry[]>? _twists;
+
+    Dictionary<string, TwistEntry[]> Twists()
+    {
+        if (_twists is not null) return _twists;
+        var map = new Dictionary<string, TwistEntry[]>(StringComparer.Ordinal);
+        string file = Path.Combine(_folder, "twistedmods.json");
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(file));
+            foreach (var line in doc.RootElement.EnumerateObject())
+                map[line.Name] = [.. line.Value.EnumerateArray().Select(e => new TwistEntry(e[0].GetString()!, e[1].GetString()!,
+                    e[2].ValueKind == JsonValueKind.Array ? [.. e[2].EnumerateArray().Select(v => new int?[] { v[0].ValueKind == JsonValueKind.Number ? v[0].GetInt32() : null, v[1].ValueKind == JsonValueKind.Number ? v[1].GetInt32() : null })] : null,
+                    e.GetArrayLength() > 3 && e[3].ValueKind == JsonValueKind.Number && e[3].GetInt32() == 1))];
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException) { _log($"twistedmods.json not read: {e.Message}"); }
+        return _twists = map;
+    }
+
+    /// <summary>How many twists a Blueprint makes: the first percent always rolls, then each next one while they keep
+    /// hitting; the last percent repeats ("100,30,10,1": one, 30% a second, 10% a third, 1% a fourth, 1% each after).</summary>
+    static int TwistCount(string chances, Random random, int cap)
+    {
+        var list = chances.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries).Select(s => double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? Math.Clamp(v, 0, 100) : 0).ToList();
+        if (list.Count == 0) list.Add(100);
+        int n = 0;
+        while (n < cap && random.NextDouble() * 100 < list[Math.Min(n, list.Count - 1)]) n++;
+        return n;
+    }
+
     static readonly string[] SynergyWords = ["fire", "cold", "lightning", "chaos", "physical", "minion", "curse", "critical", "bleed", "poison", "totem", "trap", "mine",
         "aura", "flask", "block", "life", "energy_shield", "mana", "attack", "spell", "projectile", "melee", "charge", "ailment", "ignite", "shock", "freeze", "leech", "regeneration"];
-
-    static string Twist(string stat, string[][] rings)
-    {
-        var parts = stat.Split('_');
-        // Two-word names (energy_shield, critical_strike_chance) are matched as written; then single words.
-        foreach (var ring in rings.Where(r => r.Any(w => w.Contains('_'))))
-            for (int i = 0; i < ring.Length; i++)
-                if (stat.Contains(ring[i], StringComparison.Ordinal)) return stat.Replace(ring[i], ring[(i + 1) % ring.Length]);
-        bool changed = false;
-        for (int p = 0; p < parts.Length; p++)
-            foreach (var ring in rings)
-            {
-                int at = Array.IndexOf(ring, parts[p]);
-                if (at < 0) continue;
-                parts[p] = ring[(at + 1) % ring.Length];
-                changed = true;
-                break;
-            }
-        return changed ? string.Join('_', parts) : stat;
-    }
 
     static (int Min, int Max) Wider((int Min, int Max) range, int percent)
     {
@@ -79,65 +83,85 @@ public sealed partial class ExcitingItemsMod
         var definition = uniques.All.Where(d => catalog.Find(d.BaseTypeId)?.Hash == target.TypeHash)
             .OrderByDescending(d => d.Mods.Count(id => mods.ById(id) is { } m && carried.Contains(m.Hash))).ThenBy(d => Math.Abs(d.Mods.Length - carried.Count)).FirstOrDefault();
         if (definition is null || definition.Mods.Length == 0) { Tell(player, $"{name}: the forge does not know that unique."); return target; }
-        _modsByStats ??= mods.All.Where(m => m.Stats.Count > 0 && m.Domain == 1).GroupBy(m => string.Join(",", m.Stats.Select(s => s.Id)))
-            .ToDictionary(g => g.Key, g => g.OrderBy(m => m.GenerationType == 3 ? 0 : 1).ThenBy(m => m.Row).ToList());
-        int variants = Math.Clamp(c.BlueprintVariants, 1, TwistRings.Length);
-        int variant = random.Next(variants);
-        // The same unique and variant always twist the same way; only the rolls differ.
-        var seeded = new Random(unchecked((int)(StableHash(definition.Name) * 31 + variant)));
-        var rings = TwistRings[variant];
+        var twists = Twists();
         var ids = new List<string>();
         var ranges = new List<UniqueCatalog.RollRange>();
-        int turned = 0;
-        // "from": the unique's own modifier a counterpart stands in for; its ranges carry over, stat for stat, so a
-        // unique's 80 to 120 fire damage becomes 80 to 120 cold damage and not the counterpart's own small roll.
-        void Take(ModCatalog.Mod mod, UniqueCatalog.RollRange[]? own, ModCatalog.Mod? from = null)
+        // "from": the unique's own modifier a twist stands in for; its ranges carry over, stat for stat, so a unique's
+        // 80 to 120 cold damage becomes 80 to 120 fire damage and not the new modifier's own roll. "values": a twist's
+        // fixed numbers (null: the line's own).
+        void Take(ModCatalog.Mod mod, UniqueCatalog.RollRange[]? own, ModCatalog.Mod? from = null, int?[][]? values = null)
         {
             if (ids.Contains(mod.Id)) return;
             ids.Add(mod.Id);
             var source = from ?? mod;
             for (int s = 0; s < mod.Stats.Count; s++)
             {
-                var had = own?.FirstOrDefault(r => r.Mod == source.Id && r.Stat == s && !r.Implicit);
-                var plain = s < source.Stats.Count ? (source.Stats[s].Min, source.Stats[s].Max) : (mod.Stats[s].Min, mod.Stats[s].Max);
-                var range = Wider(had is not null ? (had.Min, had.Max) : plain, c.BlueprintWiderPercent);
-                ranges.Add(new UniqueCatalog.RollRange(mod.Id, s, range.Min, range.Max));
+                (int, int) range;
+                if (values is not null && s < values.Length && values[s][0] is int low && values[s][1] is int high) range = (low, high);
+                else
+                {
+                    var had = own?.FirstOrDefault(r => r.Mod == source.Id && r.Stat == s && !r.Implicit);
+                    range = had is not null ? (had.Min, had.Max) : s < source.Stats.Count ? (source.Stats[s].Min, source.Stats[s].Max) : (mod.Stats[s].Min, mod.Stats[s].Max);
+                }
+                range = Wider(range, c.BlueprintWiderPercent);
+                ranges.Add(new UniqueCatalog.RollRange(mod.Id, s, range.Item1, range.Item2));
             }
         }
-        foreach (string id in definition.Mods)
+        // Each of the unique's lines and the twists it can take.
+        var lines = definition.Mods.Select(id => mods.ById(id)).ToList();
+        var options = new Dictionary<int, List<TwistEntry>>();
+        for (int i = 0; i < lines.Count; i++)
         {
-            if (mods.ById(id) is not { Stats.Count: > 0 } mod) { ids.Add(id); continue; }
-            var names = mod.Stats.Select(s => StatNameOf(s.Id)).ToList();
-            var twisted = names.Select(n => Twist(n, rings)).ToList();
-            ModCatalog.Mod? counterpart = null;
-            if (!twisted.SequenceEqual(names) && twisted.All(n => _statIds!.ContainsKey(n)))
-                counterpart = _modsByStats.GetValueOrDefault(string.Join(",", twisted.Select(n => _statIds![n])))?.FirstOrDefault(m => !definition.Mods.Contains(m.Id));
-            if (counterpart is not null) { turned++; Take(counterpart, definition.Ranges, mod); }
-            else Take(mod, definition.Ranges);
+            if (lines[i] is not { Stats.Count: > 0 } line) continue;
+            string key = string.Join(",", line.Stats.Select(s => StatNameOf(s.Id)));
+            if (!twists.TryGetValue(key, out var all)) continue;
+            var usable = all.Where(e => (c.BlueprintUntested || e.Known) && mods.ById(e.Mod) is { } m && !definition.Mods.Contains(m.Id)).ToList();
+            if (usable.Count > 0) options[i] = usable;
         }
         // The borrowed modifiers: from other uniques of the class, the ones that read as build-defining (a flag, or
         // several stats at once), those that share a theme with this unique first.
-        var theme = ids.Select(id => mods.ById(id)).Where(m => m is not null).SelectMany(m => m!.Stats.Select(s => StatNameOf(s.Id)))
+        var theme = lines.Where(m => m is not null).SelectMany(m => m!.Stats.Select(s => StatNameOf(s.Id)))
             .SelectMany(n => SynergyWords.Where(w => n.Contains(w, StringComparison.Ordinal))).ToHashSet();
-        var families = ids.Select(id => mods.ById(id)).Where(m => m is not null).SelectMany(m => m!.Families).ToHashSet();
+        var families = lines.Where(m => m is not null).SelectMany(m => m!.Families).ToHashSet();
         var borrowed = uniques.All.Where(d => d.Name != definition.Name && catalog.Find(d.BaseTypeId)?.Class == type.Class).SelectMany(d => d.Mods).Distinct()
-            .Select(id => mods.ById(id)).Where(m => m is { Stats.Count: > 0 } && !ids.Contains(m.Id) && !m.Families.Any(families.Contains)
+            .Select(id => mods.ById(id)).Where(m => m is { Stats.Count: > 0 } && !definition.Mods.Contains(m.Id) && !m.Families.Any(families.Contains)
                 && (m.Stats.Count >= 2 || m.Stats.All(s => s.Min == s.Max))).Select(m => m!)
             .Select(m => (Mod: m, Score: m.Stats.Select(s => StatNameOf(s.Id)).SelectMany(n => SynergyWords.Where(w => n.Contains(w, StringComparison.Ordinal))).Distinct().Count(theme.Contains)))
             .OrderByDescending(p => p.Score).ThenBy(p => p.Mod.Id, StringComparer.Ordinal).Take(Math.Max(1, c.BlueprintBorrowPool)).ToList();
-        var gained = new List<string>();
-        for (int n = 0; n < Math.Max(0, c.BlueprintBorrowed + (turned == 0 ? 1 : 0)) && borrowed.Count > 0; n++)
+        // How many twists, then each one: a line turned (a line is turned once), or a modifier borrowed.
+        int count = TwistCount(c.BlueprintChances, random, options.Count + borrowed.Count);
+        var chosen = new Dictionary<int, TwistEntry>();
+        var gained = new List<ModCatalog.Mod>();
+        for (int n = 0; n < count; n++)
         {
-            var pick = borrowed[seeded.Next(borrowed.Count)];
-            borrowed.Remove(pick);
-            Take(pick.Mod, null);
-            gained.Add(pick.Mod.Id);
+            var open = options.Keys.Where(k => !chosen.ContainsKey(k)).ToList();
+            bool borrow = open.Count == 0 || random.NextDouble() * 100 < c.BlueprintBorrowChance;
+            if (borrow && borrowed.Count > 0)
+            {
+                var pick = borrowed[random.Next(borrowed.Count)];
+                borrowed.Remove(pick);
+                gained.Add(pick.Mod);
+            }
+            else if (open.Count > 0)
+            {
+                int at = open[random.Next(open.Count)];
+                chosen[at] = options[at][random.Next(options[at].Count)];
+            }
         }
+        if (chosen.Count == 0 && gained.Count == 0) { Tell(player, $"{name}: the forge finds nothing on {definition.Name} it can twist; nothing was spent."); return target; }
+        for (int i = 0; i < definition.Mods.Length; i++)
+        {
+            if (lines[i] is not { Stats.Count: > 0 } line) { ids.Add(definition.Mods[i]); continue; }
+            if (chosen.TryGetValue(i, out var twist) && mods.ById(twist.Mod) is { } turned) Take(turned, definition.Ranges, line, twist.Values);
+            else Take(line, definition.Ranges);
+        }
+        foreach (var mod in gained) Take(mod, null);
+        var labels = chosen.OrderBy(p => p.Key).Select(p => p.Value.Label).Concat(gained.Select(m => "Borrowed")).ToList();
         Item? made;
         try { made = uniques.Create(definition with { Mods = [.. ids], Ranges = [.. ranges, .. (definition.Ranges ?? []).Where(r => r.Implicit)], Variants = null, CreationVariant = null }, random); }
         catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or ArgumentException) { _log($"blueprint: {definition.Name}: {e.Message}"); made = null; }
         if (made is null) { Tell(player, $"{name}: the forge could not remake that unique; nothing was spent."); return target; }
-        Tell(player, $"{name}: {definition.Name} was forged into a Twisted Replica ({TwistNames[variant]}): {turned} modifier(s) turned, {gained.Count} borrowed, every range {c.BlueprintWiderPercent}% wider.");
+        Tell(player, $"{name}: {definition.Name} was forged into a Twisted Replica: {string.Join(", ", labels)}; every range {c.BlueprintWiderPercent}% wider.");
         // Its look: a foil effect (the game's shimmer on relic uniques). "twisted" is a foil of our own, the game's
         // unused green-to-purple gradient (content/twistedfoil.json); without that row, the Amethyst foil. An influence's
         // name gives that influence's item background instead.
@@ -148,7 +172,7 @@ public sealed partial class ExcitingItemsMod
             RelicStyle = look == ItemInfluence.None ? FoilStyle(c.BlueprintLook) ?? target.RelicStyle : target.RelicStyle,
             ItemLevel = target.ItemLevel, Quality = target.Quality, Sockets = target.Sockets, Links = target.Links, Identified = true,
             Mods = [.. made.Mods, .. target.Mods.Where(m => m.Section is ModSection.Enchant)],
-            Note = WithLine(target.Note, $"{TwistedNote} of {definition.Name} ({TwistNames[variant]}, variant {variant + 1} of {variants}); ranges {c.BlueprintWiderPercent}% wider"),
+            Note = WithLine(target.Note, $"{TwistedNote} of {definition.Name} ({string.Join(", ", labels)}); ranges {c.BlueprintWiderPercent}% wider"),
         };
     }
 
