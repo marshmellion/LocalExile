@@ -27,10 +27,10 @@
     },
     "dropChance": {
       "type": "number",
-      "default": 8,
+      "default": 16,
       "min": 0,
       "label": "Chance a normal monster drops an item",
-      "description": "Per kill, before any bonus. Player testing says about 8; an old developer post said 16.",
+      "description": "Per kill, before any bonus. 16 is the developers' own figure and what the server used before; later player testing suggested about 8, which felt like half the loot in play.",
       "applies": "now",
       "max": 100,
       "unit": "%"

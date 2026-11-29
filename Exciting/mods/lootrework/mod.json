@@ -3,7 +3,7 @@
   "name": "Loot Rework",
   "description": "Needs nothing extra. Works with Exciting Items. Replaces the server's ordinary loot with the real game's rules: how many items a kill drops, each item's rarity, what kind of item it is (the game's own drop pool shares), which currency (the game's weight table) and which divination cards (by area, at the stacked-deck weights). Chests and strongboxes, party bonus, stacks of common orbs and rare monsters' reward modifiers included. 3.29 rules by default, the 3.30 rules as a setting. Boss tables, map drops, gold and league rewards stay the server's. Every number is a setting. Commands: /loot on | off (switch between this and the server's loot); /loot sim <kills> [normal|magic|rare|unique] [level] (rolls without dropping and shows the totals); /loot stats | reset (what has dropped for you); /loot why (the numbers behind your last kill).",
   "author": "marshmellion",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "compatibleClientVersions": [
     "0.6.1-beta"
   ],
