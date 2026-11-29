@@ -42,9 +42,17 @@ For each kill:
 - **Rare monsters' reward modifiers.** 8% of rare monsters turn all their ordinary drops into currency, cards, maps,
   scarabs, gems, jewels, rings, amulets or utility flasks, or drop everything one rarity higher, twice, or with quality.
 
+- **Maps** (settings group "maps"). The server still decides when a map drops (its chance, Atlas and Voidstone
+  bonuses); this mod decides which map it is, as in the real game: mostly the area's own tier, sometimes lower
+  ("lower": weights for 0, 1, 2, 3, 4 tiers lower), one tier higher from magic (10%) and rare (20%) monsters, and
+  from unique monsters one (35%) or two (10%) tiers higher. 1.5% become a unique map of that tier or lower. Tier 16
+  maps dropped in tier 16 areas are Originator influenced 10% of the time, and "nightmareChance" (0 by default, so
+  only Voidstones make them) turns some into Nightmare (tier 17) maps. A Nightmare Map never drops inside a tier 17
+  map (it becomes tier 16), as in the game.
+
 ## Left to the server
 
-Boss drop tables and first-kill bonuses, league rewards, map drops, gold, and scarabs in maps.
+Boss drop tables and first-kill bonuses, league rewards, when a map drops, gold, and scarabs in maps.
 
 ## Commands
 
