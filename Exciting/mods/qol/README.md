@@ -1,7 +1,9 @@
 # Quality of Life (private)
 
-> **Needs:** nothing extra; on the Exciting build of LocalExile (github.com/marshmellion/LocalExile, branch exciting) its bigger stacks, price popups and currency tab additions work too.  
-> **Works with:** Exciting Items, Live Economy (prices) and the QoL client mod (panels inside the game, LECE).
+> **Needs:** nothing extra; on the EX Build of LocalExile (github.com/marshmellion/LocalExile, branch exciting) its bigger stacks, price popups and currency tab additions work too.  
+> **Works with:** Exciting Items and Live Economy (prices).  
+> **In-game buttons and panels:** this mod has a client half for LECE (`Client/`, `qol.Client.dll`). With LECE on, Waypoint
+> installs it with the mod into `Client\Mods\qol`; its `settings.json` there sets the buttons' places and keys.
 
 For the private play copy only. Buttons and keybinds come from the overlay (`overlay/`), which the mod starts with the
 server; everything also works as a chat command.

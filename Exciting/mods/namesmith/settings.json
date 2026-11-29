@@ -192,7 +192,7 @@
     "monsters": {
       "type": "group",
       "label": "Rare monster names",
-      "description": "Needs the Exciting build (its monster naming hand-over).",
+      "description": "Needs the EX Build (its monster naming hand-over).",
       "settings": {
         "enabled": {
           "type": "bool",

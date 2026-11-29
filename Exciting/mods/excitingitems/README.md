@@ -1,6 +1,6 @@
 # Exciting Items
 
-> **Needs:** the Exciting build of LocalExile (github.com/marshmellion/LocalExile, branch exciting).  
+> **Needs:** the EX Build of LocalExile (github.com/marshmellion/LocalExile, branch exciting).  
 > **Works with:** Quality of Life (its gem panel lists the alternate quality gems) and any loot filter (HasEnchantment "Exciting").
 
 Rare chances on magic, rare and unique drops, each with its own chance and all able to land on the same item:

@@ -1,4 +1,4 @@
-# LocalExile: the Exciting Items build
+# LocalExile: the EX Build
 
 This is [LocalExile](https://github.com/LocalExile/LocalExile) (a local server for the Path of Exile 3.29.3 client) with
 the parts that are not in LocalExile's main yet, so that **Exciting Items** and our other mods work completely:
@@ -52,7 +52,7 @@ The rest of this page is the same thing by hand, and what to do when something g
 2. Start and stop the game with Waypoint's buttons; **Mods** has every mod's settings.
 3. To get more of our mods: **Mods** -> **Browse** -> the **...** menu -> **Add repository**, paste
    `https://github.com/marshmellion/LocalExile-Mods`, and accept the warning that it is not the official list. Each
-   mod's description starts with what it needs ("Needs the Exciting build" means this install).
+   mod's description starts with what it needs ("Needs the EX Build" means this install).
 
 ## What you need
 
