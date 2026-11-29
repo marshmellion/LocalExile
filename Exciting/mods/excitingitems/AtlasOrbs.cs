@@ -35,7 +35,9 @@ public sealed partial class ExcitingItemsMod
         "Unfettered Concentration: map_extra_content_has_no_base_chance_to_spawn=0, map_extra_content_maximum_is_one=0",
         "Fear of the Light: map_necropolis_allflame_embers_cannot_drop=0, map_necropolis_no_lantern=0",
     ];
-    static readonly string[] DefaultPendulumAreas = ["PromenadeUnique", "OvergrownShrineUnique", "Tier4_6Unique", "Tier4_2Unique"];
+    static readonly string[] DefaultPendulumAreas = ["PromenadeUnique", "Tier4_6Unique"];
+    // The tier 17 maps.
+    static readonly string[] DefaultNightmareAreas = ["MapWorldsFortress", "MapWorldsAbomination", "MapWorldsCitadel", "MapWorldsSanctuary", "MapWorldsZiggurat"];
 
     sealed class Heresy { public string Keystone { get; set; } = ""; public int Maps { get; set; } }
     Dictionary<string, Heresy>? _heresies;
@@ -228,16 +230,17 @@ public sealed partial class ExcitingItemsMod
     }
 
     /// <summary>The Pendulum only drops in the highest maps: from monsters of the level, more often from their unique
-    /// monsters, and far more often from the unique monsters of the areas named in settings (the Hall of Grandmasters).</summary>
+    /// monsters, far more often from those of the Hall of Grandmasters, and nearly always from a tier 17 map's.</summary>
     void PendulumDrops(DropRoll d, CraftOrbChoices c, double weight)
     {
         if (Game.ItemsFor(d.Player).Find(PendulumId) is not { Supported: true }) return;
         string area = Program.PlayerOf(d.Player).AreaId ?? "";
         bool special = (c.PendulumAreas is { Length: > 0 } own ? own : DefaultPendulumAreas).Any(a => area.Contains(a, StringComparison.OrdinalIgnoreCase));
+        bool nightmare = (c.PendulumNightmareAreas is { Length: > 0 } t17 ? t17 : DefaultNightmareAreas).Any(a => area.Equals(a, StringComparison.OrdinalIgnoreCase));
         bool high = d.Monster.Level >= c.PendulumLevel;
-        if (!special && !high) return;
+        if (!special && !nightmare && !high) return;
         bool unique = d.Monster.Rarity == MonsterRarity.Unique;
-        int boss = special ? c.PendulumSpecialBoss : c.PendulumBoss;
+        int boss = nightmare ? c.PendulumNightmareBoss : special ? c.PendulumSpecialBoss : c.PendulumBoss;
         bool drop = unique && boss > 0 ? Random.Shared.Next(boss) == 0 : c.PendulumDrop > 0 && Random.Shared.NextDouble() * c.PendulumDrop < weight;
         if (!drop) return;
         d.Stacks.Add((PendulumId, 1));

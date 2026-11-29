@@ -76,7 +76,7 @@ the opener's allocated nodes, before the map takes them.
   data/moddata/excitingitems/heresy.json; a map counts once.
 - Pendulum: the map carries its percent on a modifier of our own with a stat that shows nothing; the hook adds
   that share of every allocated Notable's stats again. Drops only from level 83+ monsters and the areas in settings.
-- To check in play: which inverted stats the server acts on, and that "nightmare maps" meant Acton's Nightmare.
+- To check in play: which inverted stats the server acts on, ("nightmare maps" are the tier 17 maps: 1 in 2 from their unique monsters).
 
 ## 1. Hard: new systems
 
