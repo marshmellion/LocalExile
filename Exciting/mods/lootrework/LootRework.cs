@@ -306,7 +306,7 @@ public sealed class LootReworkMod : IMod
             if (ExtraMap(player, d.Monster.Rarity, d.Monster.Level, Random.Shared) is { } extra)
                 drops.AddRange(d.Changed([extra], Random.Shared));
             for (int i = 0; i < drops.Count; i++)
-                if (drops[i].Type.Class == "Map" && drops[i].Item.Rarity != ItemRarity.Unique)
+                if (drops[i].Type.Class is "Map" or "MapKey" && drops[i].Item.Rarity != ItemRarity.Unique)
                     drops[i] = MapDrop(player, drops[i], d.Monster.Rarity, Random.Shared);
         });
     }
