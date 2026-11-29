@@ -2,7 +2,7 @@ using GameServer.Core.Protocol.Instance;
 
 /// <summary>
 /// Hand-overs this local copy adds for private mods (not part of LocalExile). Each call site is one line, so an update
-/// of main merges around them: SupportedSkillAt (GemSupports.Rules.cs), Resolve (GemSupports.cs), UseItemOn and CurrencyResult (Items.cs), and
+/// of main merges around them: SupportedSkillAt (GemSupports.Rules.cs), Resolve (GemSupports.cs), MapAreaStats and LoadMapAtlas (MapAreaStats.cs), UseItemOn and CurrencyResult (Items.cs), and
 /// the Imprint item component in GameServer.Core (InstanceItems.cs: its Supported list and its Payload case).
 /// </summary>
 public static class LocalHooks
@@ -43,6 +43,22 @@ public static class LocalHooks
         var pending = _pendingTypes;
         _pendingTypes = null;
         if (pending is { } p && p.Effect == effect) types.UnionWith(p.Types);
+    }
+
+    /// <summary>An Atlas map's tree stats as the map takes them, to change in place before the map's area stats are
+    /// composed: the league, the map being opened, the opener's allocated Atlas nodes and the composed stats.</summary>
+    public static readonly GameEvent<Action<string?, MapDevice.Run, IReadOnlyList<AtlasPassives.Node>, Dictionary<uint, int>>> MapAtlas = new();
+
+    /// <summary>The nodes LoadMapAtlas just composed, for the RunMapAtlas call that follows on the same thread.</summary>
+    [ThreadStatic] public static IReadOnlyList<AtlasPassives.Node>? MapAtlasNodes;
+
+    public static void RunMapAtlas(string? league, MapDevice.Run map, Dictionary<uint, int> atlas)
+    {
+        var nodes = MapAtlasNodes ?? [];
+        MapAtlasNodes = null;
+        if (!MapAtlas.Any) return;
+        foreach (var (owner, run) in MapAtlas.Subscribers(ServerLeagues.Resolve(null, league, GameServer.Core.Accounts.LeagueCatalog.Startup)))
+            GameEventOwners.Guard(owner, "local map atlas", () => run(league, map, nodes, atlas));
     }
 
     /// <summary>The currency item UseItemOn is applying, for the CurrencyResult call that follows on the same thread

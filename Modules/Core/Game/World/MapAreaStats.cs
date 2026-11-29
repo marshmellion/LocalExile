@@ -84,6 +84,7 @@ public static partial class Game
         // Not an Atlas map: the mods' own stats, without the atlas, the tier block, its hidden life or the preset.
         if (!map.Atlas) return ComposeMapAreaStats(map.Mods, 0, new Dictionary<uint, int>(), new HashSet<string>(), -1, deepwater);
         var (atlas, families, preset) = LoadMapAtlas(request.League, map.Owner);
+        LocalHooks.RunMapAtlas(request.League, map, atlas);
         return ComposeMapAreaStats(map.Mods, map.Area.Tier, atlas, families, preset, deepwater, map.BossOption);
     }
 
@@ -104,6 +105,7 @@ public static partial class Game
         var catalog = ServerLeagues.Resolve(null, league, LeagueCatalog.Startup).HardMode
             ? HardModeAtlasPassives : AtlasPassiveNodes;
         var nodes = preset >= 0 ? presets[preset].Distinct().Select(id => catalog.Find(id)).OfType<AtlasPassives.Node>().ToList() : [];
+        LocalHooks.MapAtlasNodes = nodes;
         var families = nodes.Select(global::AtlasStats.Family).Where(f => f.Length > 0).ToHashSet(StringComparer.Ordinal);
         return (global::AtlasStats.Compose(nodes), families, preset);
     }
