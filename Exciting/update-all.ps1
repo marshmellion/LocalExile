@@ -1,7 +1,7 @@
 # Updates everything to the newest: the Exciting build (LocalExile plus our changes and the mods that come with it, the
 # same as update.cmd), then every other mod in Mods\Binaries that our mods repository has a newer version of
 # (https://github.com/marshmellion/LocalExile-Mods, kept in Tools\LocalExile-Mods\). Your characters, accounts, keys and
-# mod settings stay (they are in data\). The in-game buttons (NativeMods) stay as you set them.
+# mod settings stay (they are in data\). The in-game buttons (LECE) stay as you set them.
 #   add-mod.cmd (update-all.ps1 -Add <id>) adds a mod of that repository (it lists them when you give none).
 param([string]$Add = '')
 $ErrorActionPreference = 'Stop'

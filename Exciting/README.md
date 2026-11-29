@@ -134,10 +134,12 @@ the first two). Your characters, accounts, keys and mod settings stay (they are 
 - **Quality of Life**: its overlay window (started with the servers) has the buttons (Loot, Sort, Prices, and on the
   stash Deposit all, Vendor tab, Sort tab, Upgrade maps) and the keys F5 loot, F6 sort, F7 deposit all, F8 price lines,
   F9 hide, F10 alternate quality gems. `/qol` does the same by chat.
-- **The in-game buttons (NativeMods)**: setup installs [NativeMods](https://github.com/mrnamwen/LocalExile-NativeMods)
-  and the QoL buttons and panels inside the game (Loot, Sort, Deposit all, Sort tab, prices, the gem and Harvest
-  panels). `Exciting\setup.cmd -NoNativeMods` turns them off (updates keep it off), `-NativeMods` on again. Their
-  places and sizes: `Mods\Client\qol\settings.json` ("buttons").
+- **The in-game buttons (LECE)**: setup installs [LECE 1.2.4](https://github.com/LocalExile/LocalExile-ClientExtender)
+  (the LocalExile Client Extender, the same one Waypoint installs) and the QoL buttons and panels inside the game
+  (Loot, Sort, Deposit all, Sort tab, prices, the gem and Harvest panels). Client mods live in `Client\Mods\<id>\`
+  (older builds used `Mods\Client\`: setup moves them and keeps their settings). `Exciting\setup.cmd -NoLece` turns
+  them off (updates keep it off), `-Lece` on again. Their places and sizes: `Client\Mods\qol\settings.json`
+  ("buttons").
 - **Exciting Items**: `/exciting` lists its commands. Its README is in `Mods\Binaries\excitingitems\README.md`.
 
 ## When something goes wrong
@@ -146,8 +148,8 @@ the first two). Your characters, accounts, keys and mod settings stay (they are 
 |---|---|
 | "Deserialised a mod that we don't recognise" | The client has no content yet: read `logs\content-patch.log` (the content step of `play.cmd`) |
 | New currency shows as a plain or missing item | The same: `logs\content-patch.log` |
-| No buttons inside the game (only the overlay window) | Run `Exciting\setup.cmd -NativeMods` (they need the 3.29.3d client) |
-| The game closes at start | Run `Exciting\setup.cmd -NoNativeMods` (the in-game buttons off) and tell us |
+| No buttons inside the game (only the overlay window) | Run `Exciting\setup.cmd -Lece` (they need the 3.29.3d client) |
+| The game closes at start | Run `Exciting\setup.cmd -NoLece` (the in-game buttons off) and tell us (log: `Client\nativemods-shim.log`) |
 | A mod does not load | `/mod` in game, and `logs\live-gateway.log` |
 | Waypoint's Stop says "nothing was running" but the servers run | Waypoint has another LocalExile folder chosen (top left): pick this install there (**Add a folder you already have...** once), or double-click `Exciting\stop.cmd` |
 | `Game.patched.exe` disappears | Your antivirus removed it (a patched executable): allow it, then run `setup.cmd` again |
@@ -156,8 +158,8 @@ the first two). Your characters, accounts, keys and mod settings stay (they are 
 | Anything else | LocalExile's own guide: `Agents\GettingStarted.md` |
 
 To take the content out of your client copy: `dotnet run --project tools\ContentPatch -c Release -- restore`.
-To remove NativeMods completely: delete `Client\version.dll`, `Client\LocalExile.ClientHost.dll`,
-`Client\nativemods-host\` and `Mods\Client\`.
+To remove LECE completely: delete `Client\version.dll`, `Client\LocalExile.ClientHost.dll`,
+`Client\nativemods-host\` and `Client\Mods\`.
 
 ## What this build is made of
 
@@ -174,7 +176,7 @@ The branch `exciting` of https://github.com/marshmellion/LocalExile is LocalExil
 | `piety-crash-fix` | fixes for two client crashes (Tempest Shield, Piety's retreat) |
 | `le-trade-patch` | what the LE.trade bridge needs (abyssal sockets in item specs, the trade panel) |
 | (picked from LocalExile main) | you walk through your own minions and totems, as in the game; monsters still bump into them (the minion bit of the client's team field) |
-| `exciting-kit` | this folder: the setup scripts, the mods, NativeMods (the in-game buttons) and these docs |
+| `exciting-kit` | this folder: the setup scripts, the mods, LECE (the in-game buttons) and these docs |
 
-Licenses: LocalExile is GNU GPL v2; NativeMods is GNU GPL v2 (`Exciting\nativemods\SOURCE.md` says where its source
-is). LocalExile is not affiliated with or endorsed by Grinding Gear Games, and is for local play only.
+Licenses: LocalExile is GNU GPL v2; LECE's license and source are in its repository (`Exciting\lece\SOURCE.md` says
+which build). LocalExile is not affiliated with or endorsed by Grinding Gear Games, and is for local play only.
