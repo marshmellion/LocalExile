@@ -43,7 +43,8 @@ public sealed partial class ExcitingItemsMod
         int TinctureDrop = 2250000,
         int TwinSoulDrop = 30000000, int TwinSoulBoss = 1000, int TwinSoulPercent = 200,
         int VialDrop = 1500000, int VialPercent = 100,
-        int VaalResonatorDrop = 2250000, int VaalResonatorFossils = 2, int VaalResonatorDestroy = 50);
+        int VaalResonatorDrop = 2250000, int VaalResonatorFossils = 2, int VaalResonatorDestroy = 50,
+        int ParableDrop = 3750000, int ParableLevel = 20, int ParableCostPercent = 130, bool ParableKeepsQuality = false, string[]? ParableTags = null);
 
     static readonly (string Id, string Name, string[] Words)[] CraftOrbNames =
     [
@@ -64,6 +65,7 @@ public sealed partial class ExcitingItemsMod
         (TwinSoulId, "Orb of the Twin-Soul", ["twin", "twinsoul"]),
         (VialId, "Vial of Symbiosis", ["vial", "symbiosis"]),
         (VaalResonatorId, "Vaal Resonator", ["resonator", "vaalresonator"]),
+        (ParableId, "Gemcutter's Parable", ["parable", "gemcutter"]),
     ];
 
     /// <summary>The orb id for a command word ("/exciting orb prism"), or null.</summary>
@@ -97,6 +99,7 @@ public sealed partial class ExcitingItemsMod
         Roll(TwinSoulId, c.TwinSoulDrop, "Orb of the Twin-Soul");
         Roll(VialId, c.VialDrop, "Vial of Symbiosis");
         Roll(VaalResonatorId, c.VaalResonatorDrop, "Vaal Resonator");
+        Roll(ParableId, c.ParableDrop, "Gemcutter's Parable");
         BossOrbDrops(d, c);
     }
 
@@ -107,6 +110,7 @@ public sealed partial class ExcitingItemsMod
         if (!c.Enabled) { Tell(player, $"{name}: turned off in Exciting Items' settings."); return target; }
         if (target.Foreseeing) return target;
         if (id == VaalResonatorId) return VaalResonatorUse(player, target, random, c);
+        if (id == ParableId) return ParableUse(player, target, random, c);
         if (!c.AnyItem && (target.Corrupted || target.Mirrored)) { Tell(player, $"{name}: not on a corrupted or mirrored item."); return target; }
         return id switch
         {

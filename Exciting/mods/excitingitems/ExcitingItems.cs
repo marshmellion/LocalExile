@@ -135,6 +135,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         GameEvents.Drops.Add(id, OrbDrops);
         GameEvents.Drops.Add(id, NewCurrencyDrops);
         GameEvents.CurrencyRefusal.Add(id, SealRefusal);
+        if (!HookParable(id)) mod.Log("Gemcutter's Parable: this server has no LocalHooks.SkillTypes; the orb waits for it");
         GameEvents.InventoryChanged.Add(id, SealKeep);
         LoadLegacyAffixes(mod);
         LoadCustomImplicits(mod);

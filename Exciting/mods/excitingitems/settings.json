@@ -624,7 +624,7 @@
     "craftOrbs": {
       "type": "group",
       "label": "Crafting orbs",
-      "description": "Seventeen currencies of this mod's own (content/craftorbs.json). Each drop chance is 1 in that many normal monsters; magic monsters are 3 times as likely, rare 6, unique 10; 0: never. For scale, a Divine Orb is about 1 in 148,000 with Loot Rework's defaults.",
+      "description": "Eighteen currencies of this mod's own (content/craftorbs.json). Each drop chance is 1 in that many normal monsters; magic monsters are 3 times as likely, rare 6, unique 10; 0: never. For scale, a Divine Orb is about 1 in 148,000 with Loot Rework's defaults.",
       "settings": {
         "enabled": { "type": "bool", "default": true, "label": "Crafting orbs drop and work" },
         "anyItem": { "type": "bool", "default": false, "label": "Also corrupted and mirrored items" },
@@ -674,7 +674,12 @@
         "vialPercent": { "type": "integer", "default": 100, "min": 0, "max": 1000, "label": "Vial of Symbiosis: size of its bonuses (%)" },
         "vaalResonatorDrop": { "type": "integer", "default": 2250000, "min": 0, "max": 1000000000, "label": "Vaal Resonator drop chance: 1 in", "description": "On a corrupted rare: takes Fossils from the inventory, rerolls the item by their rules and gives it a new Vaal implicit, or destroys it." },
         "vaalResonatorFossils": { "type": "integer", "default": 2, "min": 0, "max": 2, "label": "Vaal Resonator: different Fossils it needs" },
-        "vaalResonatorDestroy": { "type": "integer", "default": 50, "min": 0, "max": 100, "label": "Vaal Resonator: chance to destroy the item (%)" }
+        "vaalResonatorDestroy": { "type": "integer", "default": 50, "min": 0, "max": 100, "label": "Vaal Resonator: chance to destroy the item (%)" },
+        "parableDrop": { "type": "integer", "default": 3750000, "min": 0, "max": 1000000000, "label": "Gemcutter's Parable drop chance: 1 in", "description": "Corrupts an active skill gem and gives it one more tag, so that tag's supports apply to it. Needs the local server build's gem-tag hook." },
+        "parableLevel": { "type": "integer", "default": 20, "min": 1, "max": 40, "label": "Gemcutter's Parable: gem level needed" },
+        "parableCostPercent": { "type": "integer", "default": 130, "min": 0, "max": 1000, "label": "Gemcutter's Parable: higher cost (%)" },
+        "parableKeepsQuality": { "type": "bool", "default": false, "label": "Gemcutter's Parable keeps the gem's quality", "description": "Off: quality becomes 0%." },
+        "parableTags": { "type": "list", "item": { "type": "text", "minLength": 1 }, "default": ["Projectile: Projectile, ProjectilesFromUser, ProjectileNumber, ProjectileSpeed", "AoE: Area", "Duration: Duration", "Chaining: Chains", "Melee: Melee, Multistrikeable", "Trap: Trappable", "Mine: Mineable", "Totem: Totemable", "Trigger: Triggerable", "Multicast: Multicastable", "Cascade: Cascadable",  "Minion: Minion", "Physical: Physical", "Fire: Fire", "Cold: Cold", "Lightning: Lightning", "Chaos: Chaos"], "label": "Gemcutter's Parable: tags it can give", "description": "One per line: the tag's name, a colon, then the skill types (ActiveSkillType Ids) that open that tag's supports." }
       }
     },
     "limitBreakOrb": {
