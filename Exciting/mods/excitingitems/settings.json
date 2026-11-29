@@ -1758,7 +1758,7 @@
           "type": "bool",
           "default": true,
           "label": "Note which patch a legacy unique is from",
-          "description": "A line at the bottom of the item, e.g. \"Legacy version: as it was before patch 3.19.0\", as Sealed Cosmetics say where they dropped. Uniques removed from the game say so. Applies to legacy uniques made from now on."
+          "description": "A line at the bottom of the item with the last patch its version was in, e.g. \"Legacy version: last in patch 3.18 (changed in 3.19.0)\" or \"Legacy unique: last in patch 3.18 (removed in 3.19.0)\", as Sealed Cosmetics say where they dropped. Applies to legacy uniques made from now on."
         },
         "announce": {
           "type": "bool",
