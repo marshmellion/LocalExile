@@ -290,6 +290,13 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                     await _legacy.Command(player, args[0].Equals("legacy", StringComparison.OrdinalIgnoreCase) ? [.. args.Skip(1)] : args);
                     return;
                 }
+                if (args.Length > 0 && args[0].Equals("orbs", StringComparison.OrdinalIgnoreCase))
+                {
+                    // "/exciting orbs [n] [legacy]": n (100) of every orb of this mod into the inventory.
+                    int each = args.Skip(1).Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0);
+                    await GiveAllOrbs(player, Math.Clamp(each == 0 ? 100 : each, 1, 5000), args.Skip(1).Any(a => a.Equals("legacy", StringComparison.OrdinalIgnoreCase)));
+                    return;
+                }
                 if (args.Length > 0 && args[0].Equals("orb", StringComparison.OrdinalIgnoreCase))
                 {
                     // "orb test": the test copy with the Divine Orb's picture (content/radiantorb-test.json).

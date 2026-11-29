@@ -3,7 +3,7 @@
 What the owner asked for, sorted from easiest to hardest. "Rarity" is the owner's figure against a Divine Orb
 (about 1 in 148,000 normal monsters with Loot Rework's defaults). Every one gets settings.
 
-## Done (1.18.0)
+## Done (1.18.0, 1.19.0)
 
 | Orb | What it does | Rarity |
 |---|---|---|
@@ -13,27 +13,19 @@ What the owner asked for, sorted from easiest to hardest. "Rarity" is the owner'
 | Orb of Culling | An Annulment that removes the lowest-tier modifier | 30 Divines |
 | Orb of Enshrinement | A random prefix or suffix becomes an implicit | about a Hinekora's Lock (100 Divines) |
 
+| Orb of Transposition | A prefix becomes a suffix of its kind and a suffix a prefix of its kind (same tag where there is one, same distance from its best tier) | 5 Divines (mine) |
+| Orb of Crystallization | A random modifier leaves a rare for a corrupted jewel; the item shatters under 4 modifiers | 45 Divines |
+| Sculptor's Chisel of Delirium | Rare Cluster Jewel: +1 notable (Large up to 4), +3 small passives | 20 Divines (mine) |
+| Crucible's Ash | Base type becomes the next one up of its kind | 50 Divines |
+| Eldritch Overclock | Eldritch implicits +2 tiers, a curse implicit, one modifier at 200% negative | 30 Divines |
+
+To check in game: a Large Cluster Jewel with 4 notables on the tree; how the client shows a jewel holding a gear
+modifier, and negative values. `/exciting orbs [n]` gives n (100) of every orb; a new orb joins it by being in
+`CraftOrbNames` (or `OwnOrbIds`).
+
 Also done: this mod's currencies now default to 2-10 times rarer than a Divine.
 
-## 1. Easy: server only, a copied currency row and a use function
-
-- **Orb of Transposition** (the prefix/suffix swap). Picks one prefix and one suffix on a rare and swaps their
-  slots. Open question: a modifier's side is part of its definition, so "swap" needs a rule. Plan: each takes the
-  other's place in the count (a 3-prefix 2-suffix item stays that way) and is replaced by a modifier of the other
-  side from the same tag group at a matching tier.
-- **Orb of Crystallization** (1 in 45 Divines). Removes a random modifier from a rare with at least 4 modifiers
-  (setting) and makes a corrupted Crimson, Viridian or Cobalt Jewel carrying only that modifier; the item is
-  destroyed if fewer than four remain. Needs: placing the jewel in the inventory or at the player's feet.
-- **Sculptor's Chisel of Delirium**. A rare Cluster Jewel gains +1 notable (Large up to 4) and +3 small passives.
-  Needs a check that the client draws a 4-notable Large Cluster.
-- **Crucible's Ash** (1 in 50 Divines). A Normal, Magic or Rare item's base becomes the next base up in its class,
-  keeping modifiers, sockets and links; not on influenced, synthesised or fractured items. Needs a base ladder
-  per class (same attribute type, next drop level).
-- **Eldritch Overclock** (1 in 30 Divines, or 1 in 300 Eldritch bosses). Both Eldritch implicits go up 2 tiers,
-  the item gains a curse implicit that cannot be removed, and one modifier flips to 200% negative. The implicit
-  tiers are easy; the negative modifier needs values outside a modifier's range to display properly.
-
-## 2. Medium: two items, or a new drop source
+## 1. Medium: two items, or a new drop source
 
 - **Orb of Usurpation** (1 in 12 Divines, or 1 in 100 endgame bosses: Shaper, Elder, Sirus). A donor rare is
   destroyed and one of its modifiers lands on a target rare of the same class; on a full item it replaces one and
@@ -45,8 +37,8 @@ Also done: this mod's currencies now default to 2-10 times rarer than a Divine.
 - **Tincture of Severance**. Splits a double-influenced rare: one influence's modifiers move to a blank base of
   the same class in the inventory.
 - **Orb of the Twin-Soul** (1 in 200 Divines, or 1 in 1,000 endgame bosses). A mirrored copy of a rare; the
-  modifiers are split 3/3 between the two, the remaining values doubled, both corrupted. Doubled values need
-  the same out-of-range work as Eldritch Overclock.
+  modifiers are split 3/3 between the two, the remaining values doubled, both corrupted. Doubled values are
+  written the way Eldritch Overclock writes its stronger ones.
 - **Vial of Symbiosis** (about 10 Divines). Seals a chosen socket and gives an implicit by its colour (Red +4%
   maximum Life or +15% Armour; Green +4% Spell Suppression or +3% Movement Speed; Blue +4% maximum Energy Shield
   or +10% Mana Regeneration; White +5% all Elemental Resistances). Needs a way to pick the socket (a command or
@@ -60,7 +52,7 @@ Also done: this mod's currencies now default to 2-10 times rarer than a Divine.
 - **Boss drop sources** for the orbs above ("1 in N endgame bosses"), and **Cartographer's Pendulum** dropping
   only in T16, nightmare maps and the Hall of Grandmasters.
 
-## 3. Hard: new systems
+## 2. Hard: new systems
 
 - **Scribe's Chisel** (1 in 60 Divines). A tag lock: the next currency used on the item must roll or touch a
   modifier sharing the tag. Needs a stored lock on the item and a hook into every server currency's pool.

@@ -624,7 +624,7 @@
     "craftOrbs": {
       "type": "group",
       "label": "Crafting orbs",
-      "description": "Six currencies of this mod's own (content/craftorbs.json). Each drop chance is 1 in that many normal monsters; magic monsters are 3 times as likely, rare 6, unique 10; 0: never. For scale, a Divine Orb is about 1 in 148,000 with Loot Rework's defaults.",
+      "description": "Eleven currencies of this mod's own (content/craftorbs.json). Each drop chance is 1 in that many normal monsters; magic monsters are 3 times as likely, rare 6, unique 10; 0: never. For scale, a Divine Orb is about 1 in 148,000 with Loot Rework's defaults.",
       "settings": {
         "enabled": { "type": "bool", "default": true, "label": "Crafting orbs drop and work" },
         "anyItem": { "type": "bool", "default": false, "label": "Also corrupted and mirrored items" },
@@ -640,7 +640,23 @@
         "entropyCorrupts": { "type": "bool", "default": true, "label": "Shard of Entropy corrupts the item" },
         "cullingDrop": { "type": "integer", "default": 4500000, "min": 0, "max": 1000000000, "label": "Orb of Culling drop chance: 1 in", "description": "Removes the modifier furthest below its best tier (a random one of them on a tie)." },
         "enshrinementDrop": { "type": "integer", "default": 15000000, "min": 0, "max": 1000000000, "label": "Orb of Enshrinement drop chance: 1 in", "description": "One random prefix or suffix of a rare item becomes an implicit, which frees its place for another modifier." },
-        "enshrinementMostImplicits": { "type": "integer", "default": 4, "min": 1, "max": 12, "label": "Orb of Enshrinement: most implicits an item may end with" }
+        "enshrinementMostImplicits": { "type": "integer", "default": 4, "min": 1, "max": 12, "label": "Orb of Enshrinement: most implicits an item may end with" },
+        "transpositionDrop": { "type": "integer", "default": 750000, "min": 0, "max": 1000000000, "label": "Orb of Transposition drop chance: 1 in", "description": "One random prefix of a rare becomes a suffix of its kind (sharing a tag where one exists, as far below its best tier as the old one was), and one random suffix becomes a prefix the same way." },
+        "crystallizationDrop": { "type": "integer", "default": 6750000, "min": 0, "max": 1000000000, "label": "Orb of Crystallization drop chance: 1 in", "description": "A random modifier leaves a rare item and comes back as a corrupted Crimson, Viridian or Cobalt Jewel holding only that modifier." },
+        "crystallizationMinMods": { "type": "integer", "default": 4, "min": 1, "max": 12, "label": "Orb of Crystallization: modifiers the item needs" },
+        "crystallizationDestroys": { "type": "bool", "default": true, "label": "Orb of Crystallization destroys an item left with fewer", "description": "On: an item left with fewer modifiers than the number above shatters. Off: it stays." },
+        "sculptorDrop": { "type": "integer", "default": 3000000, "min": 0, "max": 1000000000, "label": "Sculptor's Chisel of Delirium drop chance: 1 in", "description": "A rare Cluster Jewel gets one more notable and more small passives." },
+        "sculptorPassives": { "type": "integer", "default": 3, "min": 0, "max": 12, "label": "Sculptor's Chisel: small passives added", "description": "Also how far past the base's own most the jewel may go." },
+        "sculptorNotablesLarge": { "type": "integer", "default": 4, "min": 0, "max": 8, "label": "Sculptor's Chisel: most notables on a Large Cluster Jewel" },
+        "sculptorNotablesMedium": { "type": "integer", "default": 3, "min": 0, "max": 8, "label": "Sculptor's Chisel: most notables on a Medium Cluster Jewel" },
+        "sculptorNotablesSmall": { "type": "integer", "default": 2, "min": 0, "max": 8, "label": "Sculptor's Chisel: most notables on a Small Cluster Jewel" },
+        "ashDrop": { "type": "integer", "default": 7500000, "min": 0, "max": 1000000000, "label": "Crucible's Ash drop chance: 1 in", "description": "A weapon's or armour piece's base becomes the next one up of its kind (same class, same attribute kind, same size), keeping modifiers, sockets and links." },
+        "ashSpecialItems": { "type": "bool", "default": false, "label": "Crucible's Ash also on influenced, synthesised and fractured items" },
+        "overclockDrop": { "type": "integer", "default": 4500000, "min": 0, "max": 1000000000, "label": "Eldritch Overclock drop chance: 1 in", "description": "Searing Exarch and Eater of Worlds implicits go up tiers; the item gets a curse implicit and one of its modifiers turns negative. Once per item." },
+        "overclockTiers": { "type": "integer", "default": 2, "min": 0, "max": 6, "label": "Eldritch Overclock: tiers gained" },
+        "overclockBeyondPercent": { "type": "integer", "default": 25, "min": 0, "max": 500, "label": "Eldritch Overclock: stronger per tier past the game's highest (%)", "description": "The game has six tiers. Each tier the orb would go past the sixth makes the implicit this much stronger instead." },
+        "overclockFlipPercent": { "type": "integer", "default": 200, "min": 0, "max": 1000, "label": "Eldritch Overclock: the flipped modifier's size (%)", "description": "One random modifier becomes this much of itself, negative. 0: none." },
+        "overclockCurse": { "type": "bool", "default": true, "label": "Eldritch Overclock adds a curse implicit" }
       }
     },
     "limitBreakOrb": {

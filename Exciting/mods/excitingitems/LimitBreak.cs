@@ -18,7 +18,8 @@ public sealed partial class ExcitingItemsMod
         KrangleId => KrangleUse(player, target, random),
         DefiledId => DefiledUse(player, target, random),
         MistId => MistUse(player, target, random),
-        PrismId or PrefixTuningId or SuffixTuningId or EntropyId or CullingId or EnshrinementId => CraftOrbUse(player, target, currency.Id, random),
+        PrismId or PrefixTuningId or SuffixTuningId or EntropyId or CullingId or EnshrinementId or TranspositionId
+            or CrystallizationId or SculptorId or AshId or OverclockId => CraftOrbUse(player, target, currency.Id, random),
         ArmourRecombinator or WeaponRecombinator or JewelleryRecombinator => RecombinatorUse(player, target, currency.Id, random),
         _ => _legacyCurrencies?.Use(player, target, used, currency, random),
     };
