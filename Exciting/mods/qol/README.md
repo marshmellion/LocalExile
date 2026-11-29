@@ -1,7 +1,7 @@
 # Quality of Life (private)
 
 > **Needs:** nothing extra; on the Exciting build of LocalExile (github.com/marshmellion/LocalExile, branch exciting) its bigger stacks, price popups and currency tab additions work too.  
-> **Works with:** Exciting Items, Live Economy (prices) and the QoL client mod (panels inside the game, NativeMods).
+> **Works with:** Exciting Items, Live Economy (prices) and the QoL client mod (panels inside the game, LECE).
 
 For the private play copy only. Buttons and keybinds come from the overlay (`overlay/`), which the mod starts with the
 server; everything also works as a chat command.
