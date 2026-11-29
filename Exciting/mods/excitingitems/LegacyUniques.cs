@@ -8,7 +8,7 @@ using GameServer.Core.Protocol.Instance;
 /// one. They can carry the Legacy mark, so loot filters show them.</summary>
 sealed record LegacyUniqueChoices(bool Enabled = true, int BossChance = 25, int RareChance = 0, string Version = "oldest",
     Dictionary<string, string>? Overrides = null, bool OldVersions = true, bool Removed = true, string[]? Kinds = null,
-    bool Mark = true, string[]? Blacklist = null, bool Announce = true);
+    bool Mark = true, string[]? Blacklist = null, bool Announce = true, bool PatchNote = true);
 
 public sealed partial class ExcitingItemsMod
 {
@@ -62,6 +62,22 @@ public sealed partial class ExcitingItemsMod
 
     /// <summary>The item of one version of a legacy unique, or null when the server cannot make it (its base or its
     /// name is not in the client's data).</summary>
+    /// <summary>The line a legacy unique carries at the bottom of its text (the item's note): which patch its version is
+    /// from. Null for a current version of a unique still in the game.</summary>
+    static string? PatchNoteOf(LegacyUnique u, LegacyVersion v)
+    {
+        string name = v.Name.Trim();
+        var before = System.Text.RegularExpressions.Regex.Match(name, @"Pre (\d+(?:\.\d+)+)");
+        if (before.Success)
+        {
+            string rest = name.Remove(before.Index, before.Length).Trim(' ', '(', ')', ':');
+            return $"Legacy version: as it was before patch {before.Groups[1].Value}" + (rest.Length > 0 ? $" ({rest})" : "");
+        }
+        if (System.Text.RegularExpressions.Regex.IsMatch(name, @"^\d+(\.\d+)+$")) return $"Legacy version: from patch {name}";
+        if (name.Equals("Legacy", StringComparison.OrdinalIgnoreCase)) return "Legacy version: no longer obtainable in the game";
+        return u.Removed || !u.InGame ? "Legacy unique: removed from the game" : null;
+    }
+
     Item? MakeLegacyUnique(Player player, LegacyUnique u, LegacyVersion v, Random rng, bool mark)
     {
         var uniques = Game.UniquesFor(player);
@@ -79,6 +95,7 @@ public sealed partial class ExcitingItemsMod
         if (item is null) return null;
         if (mark && LegacyMarker(Game.ItemsFor(player)) is { } marker)
             item = item with { Mods = [.. item.Mods, new ItemMod(ModSection.Enchant, marker.Hash, [])] };
+        if ((_choices.LegacyUniques ?? new()).PatchNote && PatchNoteOf(u, v) is { } note) item = item with { Note = note };
         return item;
     }
 
