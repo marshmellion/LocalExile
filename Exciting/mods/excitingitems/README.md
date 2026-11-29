@@ -147,7 +147,7 @@ The game draws the extra sockets but has no place to click for some of them (the
 
 ## Crafting orbs (private build)
 
-Seventeen currencies of this mod's own (settings: `craftOrbs`; `content/craftorbs.json`). `/exciting orb <word> [n]` puts some at your feet. `/exciting orbs [n]` puts n (100) of every orb this mod has made into your inventory; add `legacy` for the old currencies it drops too.
+Eighteen currencies of this mod's own (settings: `craftOrbs`; `content/craftorbs.json`). `/exciting orb <word> [n]` puts some at your feet. `/exciting orbs [n]` puts n (100) of every orb this mod has made into your inventory; add `legacy` for the old currencies it drops too.
 
 | Orb | Does | Default drop (1 in, normal monsters) | Command word |
 |---|---|---|---|
@@ -168,6 +168,7 @@ Seventeen currencies of this mod's own (settings: `craftOrbs`; `content/craftorb
 | Orb of the Twin-Soul | Mirrored copy of a rare; modifiers split between the two at double values; both corrupted | 30,000,000 (200 Divines); 1 in 1,000 endgame bosses | `twin` |
 | Vial of Symbiosis | Seals (removes) an empty socket for an implicit by its colour; `/exciting vial 3` picks the socket | 1,500,000 (10 Divines) | `vial` |
 | Vaal Resonator | On a corrupted rare: spends two different Fossils from the inventory, 50% rerolls by their rules with a new Vaal implicit, 50% destroys | 2,250,000 (15 Divines) | `resonator` |
+| Gemcutter's Parable | Corrupts a level 20 active skill gem and gives it one more tag (Projectile, AoE, Duration, Chaining, Melee, Trap, Mine, Totem, Trigger and more), so that tag's supports apply; quality 0%, cost 130% higher. Needs the local build's `LocalHooks.SkillTypes` | 3,750,000 (25 Divines) | `parable` |
 
 A socket sealed by a Vial of Symbiosis stays sealed: the item's note records the most sockets it may have, Jeweller's Orbs and the Limit Break Orb are refused on it, and sockets added any other way (crafting bench, beasts, Harvest) close again when the item next moves. Essence, crafted and fractured modifiers are never chosen by the tier orbs. Eldritch Overclock also drops from 1 in 300 Eldritch bosses. Every orb stacks to 20, or to the QoL mod's stack size when that mod is installed (applied on the next start). Magic monsters are 3 times as likely to drop one, rare 6, unique 10.
 

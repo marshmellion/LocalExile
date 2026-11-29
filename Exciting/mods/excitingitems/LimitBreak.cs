@@ -20,7 +20,7 @@ public sealed partial class ExcitingItemsMod
         MistId => MistUse(player, target, random),
         PrismId or PrefixTuningId or SuffixTuningId or EntropyId or CullingId or EnshrinementId or TranspositionId
             or CrystallizationId or SculptorId or AshId or OverclockId or UsurpationId or MoteId or TinctureId or TwinSoulId
-            or VialId or VaalResonatorId => CraftOrbUse(player, target, currency.Id, random),
+            or VialId or VaalResonatorId or ParableId => CraftOrbUse(player, target, currency.Id, random),
         ArmourRecombinator or WeaponRecombinator or JewelleryRecombinator => RecombinatorUse(player, target, currency.Id, random),
         _ => _legacyCurrencies?.Use(player, target, used, currency, random),
     };

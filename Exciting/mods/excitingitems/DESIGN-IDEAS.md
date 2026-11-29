@@ -38,15 +38,15 @@ Where they differ from the idea as written:
   ordinary prefixes and suffixes roll too. A block list and an "any modifier" switch are in settings.
 - Cartographer's Pendulum's drop sources wait for the Pendulum itself.
 
-## 1. Needs a server change first
+## Done in 1.21.0: Gemcutter's Parable
 
-- **Gemcutter's Parable** (1 in 25 Divines; the owner wants this one to work no matter what). Corrupts a level
-  20 active skill gem and adds a random supportable tag; quality to 0%, mana cost multiplier +130%. Which
-  supports apply to a skill is decided inside the server from the skill's own types, with no place for a mod to
-  add a type to one gem. Plan: a small server branch that lets a mod add skill types per gem (read from the gem's
-  note), then the orb itself is easy. A support that applies only matters where the server's skill uses its stats.
+The orb corrupts a level 20 active skill gem, sets quality to 0% and writes its new tag into the gem's note
+("Parable: Projectile ..."). The server's local hooks got one more (LocalHooks.SkillTypes, branch `local-hooks`,
+and `Claude Stuff\apply-local-hooks.ps1` on the play copy): the gem's extra skill types join the skill's own when
+its supports are resolved. The cost goes up 130% through the SkillStats hook. A support that now applies only does
+something where the server's version of that skill uses the support's stats.
 
-## 2. Hard: new systems
+## 1. Hard: new systems
 
 - **Scribe's Chisel** (1 in 60 Divines). A tag lock: the next currency used on the item must roll or touch a
   modifier sharing the tag. Needs a stored lock on the item and a hook into every server currency's pool.
