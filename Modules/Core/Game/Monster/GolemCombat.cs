@@ -1203,11 +1203,14 @@ public static partial class Game
         double speed = ProjectileSpeed.CellsPerSecond(p.Speed,
             _ => mods[Stat.ProjectileSpeedPlusPct] + mods[Stat.BaseProjectileSpeedPlusPct], SpeedStat);
         double maxRange = p.Lobbed ? distance : Math.Max(SystemSettings.Default.ProjectileMaximumRangeCells, distance + 10);
-        // What the projectile itself does at its end (a fireball's explosion, GatewayProjectileSkillProfiles) is kept for
-        // a straight shot, with the ability's own radius: a spectre Flame Sentinel's fireball then explodes on what it
-        // hits and on walls. A straight shot's end area used to be dropped here, so it hit one target and nothing more.
+        // A fireball explodes where it stops (on an enemy or a wall), as the player's does: base radius 9 unless the
+        // skill gives its own, scaled by the area modifiers of the minion and of the supports on it. A straight shot
+        // had no end area here, so a spectre Flame Sentinel's fireball hit one target and nothing more.
         var defaults = GatewayProjectileDefaults.Create(p.Metadata, k => mods[k], speed, arrows: g.Weapon is { Bow: true });
-        var burst = !p.Lobbed && defaults.EndArea is { } own ? own with { Radius = a.Radius > 0 ? a.Radius : 2 } : null;
+        int Area(uint name) => mods[name] + GolemStat(a.Stats, name);
+        ProjectileAreaRecipe? burst = !p.Lobbed && GatewayProjectileSkillProfiles.IsFireball(p.Metadata)
+            ? new("fireball-explosion", SkillArea.Radius(Area(Stat.ActiveSkillBaseAreaOfEffectRadius) is > 0 and var given ? given : 9, Area, spell: true))
+            : null;
         var profile = defaults with
         {
             Radius = p.CollisionRadius,
@@ -1220,7 +1223,7 @@ public static partial class Game
             ContactArea = a.Effect == ElementalHitCloneShot ? ElementalHitBurst(a.Radius) : null,
             EndArea = p.Lobbed ? new("golem mortar", a.Radius) : burst,
             EndAreaReasons = p.Lobbed ? new HashSet<ProjectileEndReason> { ProjectileEndReason.Landing, ProjectileEndReason.Terrain }
-                : burst is not null ? defaults.EndAreaReasons : null,
+                : burst is not null ? new HashSet<ProjectileEndReason> { ProjectileEndReason.Enemy, ProjectileEndReason.Terrain } : null,
         };
         // The profile already contains the native skill's quantity; the minion's own modifiers add to it once,
         // including ProjectileNumberOfTargetsToPierce / ProjectileBaseNumberOfTargetsToPierce inside Resolve.
