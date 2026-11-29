@@ -1258,7 +1258,7 @@ public static partial class Game
             bool hit = ResolveGolemHitLocked(player, g, a, contact.Target.Id, victim, at, more, !contact.IsArea);
             if (hit) s.Enqueue(() => PublishMinionOutcomes(player));
             return hit ? ProjectileHitResult.Hit : ProjectileHitResult.Miss;
-        }) { Quiet = !ServerTrace.Projectiles, Presentation = presentation };   // Game_TRACE=projectiles logs a minion's shots too
+        }) { Quiet = !GameServer.Core.Diagnostics.ServerTrace.Projectiles, Presentation = presentation };   // Game_TRACE=projectiles logs a minion's shots too
         if (spiral)
         {
             int total = Math.Clamp(profile.Count, 2, 256);
