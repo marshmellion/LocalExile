@@ -1754,6 +1754,12 @@
           "label": "Legacy mark",
           "description": "The item gets the Legacy mark: the loot filters show it with an orange border and beam."
         },
+        "patchNote": {
+          "type": "bool",
+          "default": true,
+          "label": "Note which patch a legacy unique is from",
+          "description": "A line at the bottom of the item, e.g. \"Legacy version: as it was before patch 3.19.0\", as Sealed Cosmetics say where they dropped. Uniques removed from the game say so. Applies to legacy uniques made from now on."
+        },
         "announce": {
           "type": "bool",
           "default": true,

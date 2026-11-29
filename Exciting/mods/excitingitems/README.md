@@ -179,7 +179,7 @@ Their text is one block added to the stat descriptions; their rules are item rul
 "during effect" ones only while the flask runs). So an item holds one custom implicit (`most` is 1).
 ## Legacy uniques
 
-Old versions of uniques (Kaom's Heart before 1.0.0, Bramblejack before 3.19.0 ...) and uniques the game removed, from Path of Building's records: `legacyuniques.json` (819 uniques, 692 with old versions, 163 removed; `tools/make_legacy_uniques.py` makes it). Bosses drop one at 1 in 25 by default; the version is the oldest, the newest old one, a random one, or the one named for that unique in the settings (settings: `legacyUniques`). They get the Legacy mark. `/exciting legacyuniques <name>` lists a unique's versions; `/exciting legacyunique [name] [version]` gives one.
+Old versions of uniques (Kaom's Heart before 1.0.0, Bramblejack before 3.19.0 ...) and uniques the game removed, from Path of Building's records: `legacyuniques.json` (819 uniques, 692 with old versions, 163 removed; `tools/make_legacy_uniques.py` makes it). Bosses drop one at 1 in 25 by default; the version is the oldest, the newest old one, a random one, or the one named for that unique in the settings (settings: `legacyUniques`). They get the Legacy mark. Each carries a line at the bottom saying which patch its version is from ("Legacy version: as it was before patch 3.19.0"), or that the unique was removed from the game (setting `patchNote`). `/exciting legacyuniques <name>` lists a unique's versions; `/exciting legacyunique [name] [version]` gives one.
 
 ## Legacy currencies
 
