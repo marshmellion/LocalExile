@@ -156,6 +156,12 @@
       "default": true,
       "label": "Offline catch-up simulation",
       "description": "Simulates elapsed Kingsmarch mining, smelting, farming, disenchanting, shipping, and mapping time while offline."
+    },
+    "mapOresInMaps": {
+      "type": "bool",
+      "default": false,
+      "label": "Ore deposits in maps",
+      "description": "Places Settlers ore deposits, Dust Hourglasses and Lost Shipments in maps. Off by default: the 3.29.3d client does not know these objects in most maps and closes with \"Unknown object type serialized by server\" when one is sent."
     }
   }
 }
