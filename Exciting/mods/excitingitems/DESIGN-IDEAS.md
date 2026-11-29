@@ -25,32 +25,26 @@ modifier, and negative values. `/exciting orbs [n]` gives n (100) of every orb; 
 
 Also done: this mod's currencies now default to 2-10 times rarer than a Divine.
 
-## 1. Medium: two items, or a new drop source
+## Done in 1.20.0 (the medium group)
 
-- **Orb of Usurpation** (1 in 12 Divines, or 1 in 100 endgame bosses: Shaper, Elder, Sirus). A donor rare is
-  destroyed and one of its modifiers lands on a target rare of the same class; on a full item it replaces one and
-  the stolen modifier goes up a tier (tier 1 can become Elevated). Two-item use: the Recombinator's way of
-  picking a second item can be reused.
-- **Mote of Convergence** (about 20 Divines). Destroy a unique to take one of its non-build-defining modifiers
-  and put it, fractured, on a rare of the same base class with an open affix. Needs a hand-picked list of
-  allowed unique modifiers.
-- **Tincture of Severance**. Splits a double-influenced rare: one influence's modifiers move to a blank base of
-  the same class in the inventory.
-- **Orb of the Twin-Soul** (1 in 200 Divines, or 1 in 1,000 endgame bosses). A mirrored copy of a rare; the
-  modifiers are split 3/3 between the two, the remaining values doubled, both corrupted. Doubled values are
-  written the way Eldritch Overclock writes its stronger ones.
-- **Vial of Symbiosis** (about 10 Divines). Seals a chosen socket and gives an implicit by its colour (Red +4%
-  maximum Life or +15% Armour; Green +4% Spell Suppression or +3% Movement Speed; Blue +4% maximum Energy Shield
-  or +10% Mana Regeneration; White +5% all Elemental Resistances). Needs a way to pick the socket (a command or
-  the first empty one) and a "sealed" socket the client accepts.
-- **Vaal Resonator**. Two fossil sockets, usable on corrupted rares: rerolls by the fossils' rules, then 50% a
-  new Vaal implicit, 50% destroyed. Needs the server's Resonator path to accept a new Resonator base.
+Orb of Usurpation, Mote of Convergence, Tincture of Severance, Orb of the Twin-Soul, Vial of Symbiosis, Vaal
+Resonator, and boss drops (Usurpation and Twin-Soul from endgame bosses, Eldritch Overclock from Eldritch bosses).
+Where they differ from the idea as written:
+
+- Vial of Symbiosis: "sealed" is the socket removed. The socket is the last empty one, or the one `/exciting vial n` named.
+- Vaal Resonator: an orb, not a socketed Resonator (the server has no fossil crafting to plug into). It spends
+  two different Fossils from the inventory and applies their tag weights from the game's own fossil table itself.
+- Mote of Convergence: "not build-defining" is a rule, not a hand-made list: only modifiers made of stats that
+  ordinary prefixes and suffixes roll too. A block list and an "any modifier" switch are in settings.
+- Cartographer's Pendulum's drop sources wait for the Pendulum itself.
+
+## 1. Needs a server change first
+
 - **Gemcutter's Parable** (1 in 25 Divines; the owner wants this one to work no matter what). Corrupts a level
-  20 active skill gem and adds a random supportable tag; quality to 0%, mana cost multiplier +130%. The server
-  decides which supports apply, so the tag itself is doable; showing the new tag on the gem needs a client-side
-  text or a note line.
-- **Boss drop sources** for the orbs above ("1 in N endgame bosses"), and **Cartographer's Pendulum** dropping
-  only in T16, nightmare maps and the Hall of Grandmasters.
+  20 active skill gem and adds a random supportable tag; quality to 0%, mana cost multiplier +130%. Which
+  supports apply to a skill is decided inside the server from the skill's own types, with no place for a mod to
+  add a type to one gem. Plan: a small server branch that lets a mod add skill types per gem (read from the gem's
+  note), then the orb itself is easy. A support that applies only matters where the server's skill uses its stats.
 
 ## 2. Hard: new systems
 

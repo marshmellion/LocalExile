@@ -17,7 +17,10 @@ GAME_ART = ["Art/2DItems/Currency/CurrencyModValues.dds", "Art/2DItems/Currency/
             "Art/2DItems/Currency/CurrencyRerollRare.dds", "Art/2DItems/Currency/CurrencyImplicitMod.dds",
             "Art/2DItems/Currency/CurrencyUpgradeToRare.dds", "Art/2DItems/Currency/CurrencyImprint.dds",
             "Art/2DItems/Currency/CurrencyRerollMagic.dds", "Art/2DItems/Currency/AncientOrb.dds",
-            "Art/2DItems/Currency/CurrencyMapQuality.dds", "Art/2DItems/Currency/SacredOrb.dds"]
+            "Art/2DItems/Currency/CurrencyMapQuality.dds", "Art/2DItems/Currency/SacredOrb.dds",
+            "Art/2DItems/Currency/CurrencyAddModToRare.dds", "Art/2DItems/Currency/HarbingerOrb.dds",
+            "Art/2DItems/Currency/VialTemperedFlesh.dds", "Art/2DItems/Currency/VialTemperedMind.dds",
+            "Art/2DItems/Currency/CurrencyDuplicate.dds", "Art/2DItems/Currency/HellscapeMythicOrb.dds"]
 # Content pack picture (its path's file name) -> the picture this script makes.
 PACK_PICTURES = {"RadiantOrb.dds": "radiant_orb.png", "KrangleOrb.dds": "krangle_orb.png",
                  "LimitBreakOrb.dds": "limit_break_orb.png", "DefiledVaalOrb.dds": "defiled_vaal_orb.png",
@@ -26,7 +29,10 @@ PACK_PICTURES = {"RadiantOrb.dds": "radiant_orb.png", "KrangleOrb.dds": "krangle
                  "CullingOrb.dds": "culling_orb.png", "EnshrinementOrb.dds": "enshrinement_orb.png",
                  "TranspositionOrb.dds": "transposition_orb.png", "CrystallizationOrb.dds": "crystallization_orb.png",
                  "SculptorsChisel.dds": "sculptors_chisel.png", "CruciblesAsh.dds": "crucibles_ash.png",
-                 "EldritchOverclock.dds": "eldritch_overclock.png"}
+                 "EldritchOverclock.dds": "eldritch_overclock.png",
+                 "UsurpationOrb.dds": "usurpation_orb.png", "ConvergenceMote.dds": "convergence_mote.png",
+                 "SeveranceTincture.dds": "severance_tincture.png", "TwinSoulOrb.dds": "twin_soul_orb.png",
+                 "SymbiosisVial.dds": "symbiosis_vial.png", "VaalResonator.dds": "vaal_resonator.png"}
 
 def export_from_client(root, paths, to):
     """The files as the client has them (before any patch), through LocalExile's content patcher."""
@@ -243,9 +249,59 @@ b = highlight(b, (255, 255, 255), 0.3)
 overclock = compose(b, [rays(80, (120, 160, 255), 14, 16, 40, 0.1, 1.2), glow(b, (255, 60, 60), 6, 1.1), glow(b, (90, 140, 255), 3, 1.0)])
 overclock = premultiply(overclock); overclock.save(f"{out}/eldritch_overclock.png")
 
+def sized(im):
+    """A smaller game picture (the vials are 64 wide) brought to the orbs' size."""
+    full = load("currencymodvalues").size
+    return im if im.size == full else im.resize(full, Image.LANCZOS)
+
+# Orb of Usurpation: the Exalted Orb in black iron with a crimson edge.
+b = shrink(first("currencyaddmodtorare", "currencymodvalues"), 0.88)
+b = tint(b, (6, 4, 8), (70, 60, 75), (255, 190, 190), keep=0.1)
+b = ImageEnhance.Contrast(b).enhance(1.45)
+usurp = compose(b, [glow(b, (200, 0, 30), 6, 1.6), glow(b, (255, 120, 60), 2, 0.5)])
+usurp = premultiply(usurp); usurp.save(f"{out}/usurpation_orb.png")
+
+# Mote of Convergence: the Harbinger's Orb as a point of white gold light.
+b = shrink(first("harbingerorb", "currencymodvalues"), 0.8)
+b = tint(b, (50, 30, 0), (250, 205, 90), (255, 255, 240), keep=0.15)
+b = ImageEnhance.Contrast(b).enhance(1.3)
+b = highlight(b, (255, 255, 255), 0.4)
+mote = compose(b, [rays(80, (255, 235, 170), 10, 20, 40, 0.1, 1.2), glow(b, (255, 220, 120), 6, 1.4)])
+mote = premultiply(mote); mote.save(f"{out}/convergence_mote.png")
+
+# Tincture of Severance: a Vial split between violet and gold.
+b = shrink(sized(first("vialtemperedflesh", "currencyvaal")), 0.9)
+b = tint(b, (20, 0, 40), (150, 70, 220), (255, 225, 150), keep=0.2)
+b = ImageEnhance.Contrast(b).enhance(1.3)
+tincture = compose(b, [glow(b, (255, 200, 80), 5.5, 1.2), glow(b, (160, 60, 255), 2.5, 0.9)])
+tincture = premultiply(tincture); tincture.save(f"{out}/severance_tincture.png")
+
+# Orb of the Twin-Soul: the Mirror of Kalandra in violet and rose.
+b = shrink(first("currencyduplicate", "currencymodvalues"), 0.86)
+b = tint(b, (20, 0, 36), (170, 90, 230), (255, 225, 245), keep=0.2)
+b = ImageEnhance.Contrast(b).enhance(1.3)
+b = highlight(b, (255, 255, 255), 0.3)
+twin = compose(b, [rays(80, (255, 170, 230), 12, 18, 40, 0.1, 1.1), glow(b, (255, 90, 190), 6, 1.2), glow(b, (140, 90, 255), 3, 1.0)])
+twin = premultiply(twin); twin.save(f"{out}/twin_soul_orb.png")
+
+# Vial of Symbiosis: a Vial in living green with a warm core.
+b = shrink(sized(first("vialtemperedmind", "currencyvaal")), 0.9)
+b = tint(b, (0, 26, 14), (40, 190, 110), (240, 255, 200), keep=0.2)
+b = ImageEnhance.Contrast(b).enhance(1.3)
+vial = compose(b, [glow(b, (60, 255, 140), 5.5, 1.3), glow(b, (255, 240, 120), 2, 0.6)])
+vial = premultiply(vial); vial.save(f"{out}/symbiosis_vial.png")
+
+# Vaal Resonator: the Tainted Mythic Orb in Vaal red and old gold.
+b = shrink(first("hellscapemythicorb", "currencyvaal"), 0.9)
+b = tint(b, (30, 0, 0), (190, 30, 20), (255, 215, 120), keep=0.15)
+b = ImageEnhance.Contrast(b).enhance(1.35)
+resonator = compose(b, [glow(b, (255, 180, 40), 6, 1.2), glow(b, (255, 20, 20), 2.5, 0.9)])
+resonator = premultiply(resonator); resonator.save(f"{out}/vaal_resonator.png")
+
 # As the game draws them, on the inventory's dark blue and on a light background.
-sheet = Image.new("RGBA", (15 * 88, 176), (24, 21, 19, 255))
-for i, im in enumerate([radiant, krangle, limit, defiled, flawless, prefix, suffix, entropy, culling, enshrine, transposition, crystal, sculptor, ash, overclock]):
+sheet = Image.new("RGBA", (21 * 88, 176), (24, 21, 19, 255))
+for i, im in enumerate([radiant, krangle, limit, defiled, flawless, prefix, suffix, entropy, culling, enshrine, transposition, crystal, sculptor, ash, overclock,\
+                        usurp, mote, tincture, twin, vial, resonator]):
     sheet.paste(as_game_draws(im, (14, 16, 38)), (i * 88 + 4, 4))
     sheet.paste(as_game_draws(im, (90, 85, 70)), (i * 88 + 4, 92))
 if not client_mode:

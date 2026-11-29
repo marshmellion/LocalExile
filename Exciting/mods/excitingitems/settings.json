@@ -624,7 +624,7 @@
     "craftOrbs": {
       "type": "group",
       "label": "Crafting orbs",
-      "description": "Eleven currencies of this mod's own (content/craftorbs.json). Each drop chance is 1 in that many normal monsters; magic monsters are 3 times as likely, rare 6, unique 10; 0: never. For scale, a Divine Orb is about 1 in 148,000 with Loot Rework's defaults.",
+      "description": "Seventeen currencies of this mod's own (content/craftorbs.json). Each drop chance is 1 in that many normal monsters; magic monsters are 3 times as likely, rare 6, unique 10; 0: never. For scale, a Divine Orb is about 1 in 148,000 with Loot Rework's defaults.",
       "settings": {
         "enabled": { "type": "bool", "default": true, "label": "Crafting orbs drop and work" },
         "anyItem": { "type": "bool", "default": false, "label": "Also corrupted and mirrored items" },
@@ -656,7 +656,25 @@
         "overclockTiers": { "type": "integer", "default": 2, "min": 0, "max": 6, "label": "Eldritch Overclock: tiers gained" },
         "overclockBeyondPercent": { "type": "integer", "default": 25, "min": 0, "max": 500, "label": "Eldritch Overclock: stronger per tier past the game's highest (%)", "description": "The game has six tiers. Each tier the orb would go past the sixth makes the implicit this much stronger instead." },
         "overclockFlipPercent": { "type": "integer", "default": 200, "min": 0, "max": 1000, "label": "Eldritch Overclock: the flipped modifier's size (%)", "description": "One random modifier becomes this much of itself, negative. 0: none." },
-        "overclockCurse": { "type": "bool", "default": true, "label": "Eldritch Overclock adds a curse implicit" }
+        "overclockCurse": { "type": "bool", "default": true, "label": "Eldritch Overclock adds a curse implicit" },
+        "overclockBoss": { "type": "integer", "default": 300, "min": 0, "max": 1000000000, "label": "Eldritch Overclock: 1 in this many Eldritch bosses", "description": "Dropped outright by the bosses named below; 0: never." },
+        "eldritchBosses": { "type": "list", "item": { "type": "text", "minLength": 1 }, "default": ["The Searing Exarch", "The Eater of Worlds", "The Black Star", "The Infinite Hunger"], "label": "Eldritch bosses", "description": "Unique monsters whose name contains one of these." },
+        "endgameBosses": { "type": "list", "item": { "type": "text", "minLength": 1 }, "default": ["The Shaper", "The Elder", "Sirus", "The Maven", "The Searing Exarch", "The Eater of Worlds", "The Black Star", "The Infinite Hunger", "Atziri, Queen of the Vaal", "Venarius", "Catarina"], "label": "Endgame bosses", "description": "Unique monsters whose name contains one of these: they can drop the Orb of Usurpation and the Orb of the Twin-Soul." },
+        "usurpationDrop": { "type": "integer", "default": 1800000, "min": 0, "max": 1000000000, "label": "Orb of Usurpation drop chance: 1 in", "description": "Two uses: first on the rare to destroy, then on the rare of the same class that gets one of its modifiers." },
+        "usurpationBoss": { "type": "integer", "default": 100, "min": 0, "max": 1000000000, "label": "Orb of Usurpation: 1 in this many endgame bosses" },
+        "usurpationElevatedPercent": { "type": "integer", "default": 20, "min": 0, "max": 500, "label": "Orb of Usurpation: Elevated strength (%)", "description": "A stolen modifier that replaces another rises a tier; one already at its best tier becomes this much stronger than its best roll instead." },
+        "moteDrop": { "type": "integer", "default": 3000000, "min": 0, "max": 1000000000, "label": "Mote of Convergence drop chance: 1 in", "description": "Two uses: first on the unique to destroy, then on a rare of the same class with an open prefix or suffix, which gets one of the unique's modifiers as a fractured one." },
+        "moteAnyModifier": { "type": "bool", "default": false, "label": "Mote of Convergence takes any modifier", "description": "Off: only modifiers made of stats ordinary prefixes and suffixes roll too (life, resistances, damage and the like), so no build-defining ones. On: every modifier of the unique." },
+        "moteBlocked": { "type": "list", "item": { "type": "text", "minLength": 1 }, "default": [], "label": "Mote of Convergence: modifiers it never takes", "description": "Mods.dat Ids." },
+        "tinctureDrop": { "type": "integer", "default": 2250000, "min": 0, "max": 1000000000, "label": "Tincture of Severance drop chance: 1 in", "description": "A rare with two influences loses one of them, with its modifiers, to a normal item of the same class in the inventory." },
+        "twinSoulDrop": { "type": "integer", "default": 30000000, "min": 0, "max": 1000000000, "label": "Orb of the Twin-Soul drop chance: 1 in", "description": "A mirrored copy of a rare; the modifiers are split between the two and both are corrupted." },
+        "twinSoulBoss": { "type": "integer", "default": 1000, "min": 0, "max": 1000000000, "label": "Orb of the Twin-Soul: 1 in this many endgame bosses" },
+        "twinSoulPercent": { "type": "integer", "default": 200, "min": 0, "max": 1000, "label": "Orb of the Twin-Soul: values of the split modifiers (%)" },
+        "vialDrop": { "type": "integer", "default": 1500000, "min": 0, "max": 1000000000, "label": "Vial of Symbiosis drop chance: 1 in", "description": "Seals an empty socket (it is removed) for an implicit by its colour. /exciting vial 3 chooses the third socket for the next one; otherwise the last empty socket." },
+        "vialPercent": { "type": "integer", "default": 100, "min": 0, "max": 1000, "label": "Vial of Symbiosis: size of its bonuses (%)" },
+        "vaalResonatorDrop": { "type": "integer", "default": 2250000, "min": 0, "max": 1000000000, "label": "Vaal Resonator drop chance: 1 in", "description": "On a corrupted rare: takes Fossils from the inventory, rerolls the item by their rules and gives it a new Vaal implicit, or destroys it." },
+        "vaalResonatorFossils": { "type": "integer", "default": 2, "min": 0, "max": 2, "label": "Vaal Resonator: different Fossils it needs" },
+        "vaalResonatorDestroy": { "type": "integer", "default": 50, "min": 0, "max": 100, "label": "Vaal Resonator: chance to destroy the item (%)" }
       }
     },
     "limitBreakOrb": {
