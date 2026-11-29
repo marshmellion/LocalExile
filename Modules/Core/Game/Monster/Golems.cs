@@ -7,6 +7,19 @@ public static partial class Game
 {
     public static GolemCatalog GolemData = null!;
     const string GolemSaveKey = "Game.Golems";
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> ExplosionArt = new(StringComparer.Ordinal);
+
+    /// <summary>The explosion art of a fireball projectile: the MiscAnimated row named after the projectile
+    /// ("FlameSentinelFireball" + "Explosion"), or the player's Fireball explosion when there is none.</summary>
+    static string FireballExplosionArt(string projectile) => ExplosionArt.GetOrAdd(projectile, static metadata =>
+    {
+        string wanted = metadata[(metadata.LastIndexOf('/') + 1)..] + "Explosion";
+        if (GameServer.Core.ClientTables.TableOrNull("MiscAnimated") is { } table)
+            foreach (var row in table)
+                if (row.Text("Id") == wanted && row.Text("AOFile") is { Length: > 0 } ao) return ao;
+        return "Metadata/Effects/Spells/fireball/explode_new2.ao";
+    });
+
     static int GolemStat(IReadOnlyDictionary<uint, int> stats, uint name) => name is var key ? stats.GetValueOrDefault(key) : 0;
     static int GolemEffectiveLimit(int gemGolems, Func<uint, int> playerStat) =>
         Math.Min(100, ApplyDarkMonarchLimit(GolemCatalog.Limit(gemGolems, playerStat), playerStat, "Golem"));

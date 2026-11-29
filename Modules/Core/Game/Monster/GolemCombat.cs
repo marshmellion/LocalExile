@@ -1275,8 +1275,10 @@ public static partial class Game
         })
         {
             Quiet = !GameServer.Core.Diagnostics.ServerTrace.Projectiles, Presentation = presentation,
-            // The player's Fireball explosion (MiscAnimated FireballExplosion, art radius 200), drawn to the area's size.
-            AreaVisual = burst is not null ? "Metadata/Effects/Spells/fireball/explode_new2.ao" : null,
+            // The projectile's own explosion art where the game has one (MiscAnimated "<projectile>Explosion": a Flame
+            // Sentinel's is FlameSentinelFireballExplosion, specter_fireball_aoe.ao), else the player's Fireball one
+            // (FireballExplosion); drawn to the area's size.
+            AreaVisual = burst is not null ? FireballExplosionArt(p.Metadata) : null,
         };   // Game_TRACE=projectiles logs a minion's shots too
         if (spiral)
         {
