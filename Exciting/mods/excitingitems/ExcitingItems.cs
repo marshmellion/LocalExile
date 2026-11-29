@@ -138,6 +138,8 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         GameEvents.Drops.Add(id, NewCurrencyDrops);
         GameEvents.Drops.Add(id, SymbioticDrops);
         GameEvents.CurrencyRefusal.Add(id, SealRefusal);
+        GameEvents.ItemUse.Add(id, InkUse);
+        GameEvents.Stats.Add(id, InkStats);
         GameEvents.CurrencyRefusal.Add(id, VolatileRefusal);
         GameEvents.CurrencyCrafting.Add(id, LockedCrafting);
         if (!HookAtlas(id)) mod.Log("Compass of Heresy and Cartographer's Pendulum: this server has no LocalHooks.MapAtlas; they wait for it");
@@ -306,6 +308,12 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                 {
                     // "/exciting chisel fire": the tag the next Scribe's Chisel locks (no tag: a random one).
                     ChiselTag(player, args.Length > 1 ? args[1] : null);
+                    return;
+                }
+                if (args.Length > 0 && args[0].Equals("ink", StringComparison.OrdinalIgnoreCase))
+                {
+                    // "/exciting ink [n]": the tattooed passives an Ink of the Ancestors can take, or the one the next takes.
+                    InkCommand(player, args.Length > 1 ? args[1] : "");
                     return;
                 }
                 if (args.Length > 0 && args[0].Equals("heresy", StringComparison.OrdinalIgnoreCase))

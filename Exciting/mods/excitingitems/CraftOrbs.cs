@@ -49,6 +49,9 @@ public sealed partial class ExcitingItemsMod
         int PendulumDrop = 450000, int PendulumLevel = 83, int PendulumBoss = 60, int PendulumSpecialBoss = 25, string[]? PendulumAreas = null,
         int PendulumNightmareBoss = 2, string[]? PendulumNightmareAreas = null,
         int PendulumMin = 75, int PendulumMax = 150, int PendulumModPercent = 200,
+        int BlueprintDrop = 6000000, bool BlueprintAnywhere = false, int BlueprintVariants = 4, int BlueprintWiderPercent = 25,
+        int BlueprintBorrowed = 1, int BlueprintBorrowPool = 12,
+        int InkDrop = 3000000, string[]? InkBonuses = null,
         int ParableDrop = 3750000, int ParableLevel = 20, int ParableCostPercent = 130, bool ParableKeepsQuality = false, string[]? ParableTags = null);
 
     static readonly (string Id, string Name, string[] Words)[] CraftOrbNames =
@@ -74,6 +77,8 @@ public sealed partial class ExcitingItemsMod
         (ChiselId, "Scribe's Chisel", ["scribe", "scribes", "lock"]),
         (CompassId, "Cartographer's Compass of Heresy", ["compass", "heresy"]),
         (PendulumId, "Cartographer's Pendulum", ["pendulum"]),
+        (BlueprintId, "Blueprint of the Forged", ["blueprint", "forged", "twisted"]),
+        (InkId, "Ink of the Ancestors", ["ink", "ancestors"]),
     ];
 
     /// <summary>The orb id for a command word ("/exciting orb prism"), or null.</summary>
@@ -111,6 +116,8 @@ public sealed partial class ExcitingItemsMod
         Roll(ChiselId, c.ChiselDrop, "Scribe's Chisel");
         Roll(CompassId, c.CompassDrop, "Cartographer's Compass of Heresy");
         PendulumDrops(d, c, weight);
+        Roll(BlueprintId, c.BlueprintDrop, "Blueprint of the Forged");
+        Roll(InkId, c.InkDrop, "Ink of the Ancestors");
         BossOrbDrops(d, c);
     }
 
@@ -123,6 +130,7 @@ public sealed partial class ExcitingItemsMod
         if (id == VaalResonatorId) return VaalResonatorUse(player, target, random, c);
         if (id == ParableId) return ParableUse(player, target, random, c);
         if (id == CompassId) return CompassUse(player, target, c);
+        if (id == BlueprintId) return BlueprintUse(player, target, random, c);
         if (id == PendulumId) return PendulumUse(player, target, random, c);
         if (!c.AnyItem && (target.Corrupted || target.Mirrored)) { Tell(player, $"{name}: not on a corrupted or mirrored item."); return target; }
         return id switch

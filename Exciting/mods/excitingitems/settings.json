@@ -624,7 +624,7 @@
     "craftOrbs": {
       "type": "group",
       "label": "Crafting orbs",
-      "description": "Twenty-one currencies of this mod's own (content/craftorbs.json). Each drop chance is 1 in that many normal monsters; magic monsters are 3 times as likely, rare 6, unique 10; 0: never. For scale, a Divine Orb is about 1 in 148,000 with Loot Rework's defaults.",
+      "description": "Twenty-three currencies of this mod's own (content/craftorbs.json). Each drop chance is 1 in that many normal monsters; magic monsters are 3 times as likely, rare 6, unique 10; 0: never. For scale, a Divine Orb is about 1 in 148,000 with Loot Rework's defaults.",
       "settings": {
         "enabled": { "type": "bool", "default": true, "label": "Crafting orbs drop and work" },
         "anyItem": { "type": "bool", "default": false, "label": "Also corrupted and mirrored items" },
@@ -691,6 +691,14 @@
         "pendulumMin": { "type": "integer", "default": 75, "min": 0, "max": 10000, "label": "Cartographer's Pendulum: least more effect of Atlas Notables (%)" },
         "pendulumMax": { "type": "integer", "default": 150, "min": 0, "max": 10000, "label": "Cartographer's Pendulum: most more effect of Atlas Notables (%)" },
         "pendulumModPercent": { "type": "integer", "default": 200, "min": 0, "max": 1000, "label": "Cartographer's Pendulum: the map's modifiers become this much (%)" },
+        "blueprintDrop": { "type": "integer", "default": 6000000, "min": 0, "max": 1000000000, "label": "Blueprint of the Forged drop chance: 1 in", "description": "A unique becomes a Twisted Replica: the same unique with its modifiers turned into their counterparts (another element, defence or attribute), a build-defining modifier borrowed from another unique of its class, and wider roll ranges. Each unique has four variants, picked at random." },
+        "blueprintAnywhere": { "type": "bool", "default": false, "label": "Blueprint of the Forged works outside a Heist", "description": "Off: only inside a Heist area. On: anywhere (handy for testing)." },
+        "blueprintVariants": { "type": "integer", "default": 4, "min": 1, "max": 4, "label": "Blueprint of the Forged: variants per unique" },
+        "blueprintWiderPercent": { "type": "integer", "default": 25, "min": 0, "max": 200, "label": "Blueprint of the Forged: roll ranges wider by (%)", "description": "Each range's low end goes that much lower and its high end that much higher." },
+        "blueprintBorrowed": { "type": "integer", "default": 1, "min": 0, "max": 4, "label": "Blueprint of the Forged: modifiers borrowed from other uniques", "description": "One more when none of the unique's own modifiers has a counterpart." },
+        "blueprintBorrowPool": { "type": "integer", "default": 12, "min": 1, "max": 200, "label": "Blueprint of the Forged: how many best-fitting modifiers it borrows from", "description": "Small: always close to the unique's theme. Large: wilder." },
+        "inkDrop": { "type": "integer", "default": 3000000, "min": 0, "max": 1000000000, "label": "Ink of the Ancestors drop chance: 1 in", "description": "Right-click. A tattooed passive gets its own bonus back beside the tattoo's, and one small bonus from the list below. /exciting ink chooses the passive." },
+        "inkBonuses": { "type": "list", "item": { "type": "text", "minLength": 1 }, "default": ["maximum_life_+% 2", "maximum_energy_shield_+% 2", "maximum_mana_+% 2", "base_resist_all_elements_% 2", "attack_and_cast_speed_+% 2", "base_movement_velocity_+% 2", "damage_+% 2", "base_additional_physical_damage_reduction_% 2", "base_spell_suppression_chance_% 2", "life_regeneration_rate_per_minute_% 12"], "label": "Ink of the Ancestors: its small bonuses", "description": "One per line: a stat (Stats.dat Id) and its value. An inked passive gets one at random." },
         "parableDrop": { "type": "integer", "default": 3750000, "min": 0, "max": 1000000000, "label": "Gemcutter's Parable drop chance: 1 in", "description": "Corrupts an active skill gem and gives it one more tag, so that tag's supports apply to it. Needs the local server build's gem-tag hook." },
         "parableLevel": { "type": "integer", "default": 20, "min": 1, "max": 40, "label": "Gemcutter's Parable: gem level needed" },
         "parableCostPercent": { "type": "integer", "default": 130, "min": 0, "max": 1000, "label": "Gemcutter's Parable: higher cost (%)" },
