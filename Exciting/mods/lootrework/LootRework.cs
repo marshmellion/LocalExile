@@ -21,7 +21,7 @@ public sealed class LootReworkMod : IMod
     sealed record PartyChoices(double QuantityPerPlayer = 50);
     sealed record StackChoices(bool Enabled = true, string[]? Orbs = null, Dictionary<string, double>? SizeFromLevel = null);
     sealed record RewardChoices(double Chance = 8, Dictionary<string, double>? Kinds = null, int MaxQuality = 30);
-    sealed record Choices(bool Enabled = true, string Rules = "3.29", double DropChance = 8, RarityChoices? Rarity = null,
+    sealed record Choices(bool Enabled = true, string Rules = "3.29", double DropChance = 16, RarityChoices? Rarity = null,
         PlayerChoices? Player = null, MonsterChoices? Monsters = null, CutChoices? NonRarity = null, NewRules? Rules330 = null,
         bool DropPenalty = true, string HeistPattern = "E\\d+$", string[]? NeverBases = null,
         Dictionary<string, double>? Pools = null, Dictionary<string, double>? Currency = null,

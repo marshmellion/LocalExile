@@ -8,7 +8,7 @@ Rolls a killed monster's ordinary loot the way the real game does, in place of t
 
 For each kill:
 
-1. **How many items.** 8% for a normal monster, times the monster's quantity (magic 7x, rare 15x, unique 29.5x), your
+1. **How many items.** 16% for a normal monster, times the monster's quantity (magic 7x, rare 15x, unique 29.5x), your
    quantity (with diminishing returns), the map's quantity and other mods' quantity.
 2. **Rarity first.** Unique, then rare, then magic, otherwise normal. Base 0.04% / 1.2% / 8%, multiplied by the
    monster's rarity (magic 3x, rare and unique 11x, bosses far more), yours and the area's.
