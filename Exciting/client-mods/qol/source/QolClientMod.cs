@@ -47,7 +47,7 @@ public sealed class QolClientMod : IClientMod
     nint _root;
     // After an area change or a new interface, windows wait until the game has settled (in game, the same interface for
     // a second); a window the game could not make is tried again a few seconds later, up to five times.
-    int _settle, _tries, _retryTicks;
+    int _settle, _tries, _retryTicks, _priceRetryTicks;
     const string FirstUi = "Metadata/UI/Mods/Qol/First.ui";
     Btn? _loot, _invSort, _prices, _deposit, _vendor, _sortTab, _maps;
 
@@ -184,6 +184,7 @@ public sealed class QolClientMod : IClientMod
             if (!_firstWindowMade)
             {
                 _firstWindowMade = true;
+                try { _ctx!.Game.Ui.CloseWindow("qol_first"); } catch (Exception) { }
                 try { _ctx!.Game.Ui.Load(FirstUi, "qol_first").Visible = false; }
                 catch (Exception e) { _firstWindowMade = false; Failed($"no buttons yet: {e.Message}"); return; }
             }
@@ -195,6 +196,16 @@ public sealed class QolClientMod : IClientMod
                     each.Window = _ctx!.Game.Ui.Load(each.Path, "qol_button_" + each.Id);
                     each.Window.Visible = false;
                     each.Face = each.Window.Find<IButton>("btn");
+                    // The game can refuse a window without an error reaching here (the log says "ui_create_window
+                    // failed"): the window then has no controls. Dropped and tried again a little later.
+                    if (each.Face is null)
+                    {
+                        try { each.Window.Close(); } catch (Exception) { }
+                        each.Window = null;
+                        _firstWindowMade = false;
+                        Failed($"the game did not make the {each.Id} button");
+                        return;
+                    }
                     if (each.Face is IButton face) { string action = each.Action; face.Clicked += () => Do(action); }
                     each.SetX = each.SetY = float.NaN;
                 }
@@ -293,7 +304,7 @@ public sealed class QolClientMod : IClientMod
         _buttonsFailed = true;
         _tries++;
         _retryTicks = 30;
-        _ctx!.Logger.Warn(_tries < 5 ? $"qol: {what} (trying again in 3 s, attempt {_tries} of 5)" : $"qol: {what} (no more tries until the next area)");
+        _ctx!.Logger.Warn(_tries < 10 ? $"qol: {what} (trying again in 3 s, attempt {_tries} of 10)" : $"qol: {what} (no more tries until the next area)");
     }
 
     void ForgetWindows(string why)
@@ -333,7 +344,7 @@ public sealed class QolClientMod : IClientMod
         }
         catch (Exception) { }
         if (_settle > 0) { _settle--; if (_buttons.TrueForAll(b => b.Window is null)) return; }
-        if (_buttonsFailed && _tries < 5 && --_retryTicks <= 0)
+        if (_buttonsFailed && _tries < 10 && --_retryTicks <= 0)
         {
             _buttonsFailed = false;
             foreach (Btn b in _buttons) b.Failed = false;
@@ -389,7 +400,17 @@ public sealed class QolClientMod : IClientMod
         }
         if (_priceWindow is not { IsOpen: true })
         {
+            if (_priceRetryTicks > 0) { _priceRetryTicks--; return; }
+            try { _ctx!.Game.Ui.CloseWindow("qol_prices"); } catch (Exception) { }
             _priceWindow = _ctx!.Game.Ui.Load(PricesUi, "qol_prices");
+            if (_priceWindow.Find<ILabel>("line_0") is null)
+            {
+                // Refused by the game (see the buttons): tried again in 3 s.
+                try { _priceWindow.Close(); } catch (Exception) { }
+                _priceWindow = null;
+                _priceRetryTicks = 30;
+                return;
+            }
             if (Math.Abs(_s.PriceLinesY - 520) > 0.5f) _priceWindow.SetPosition(_priceWindow.Rect.X, _s.PriceLinesY);
         }
         if (!_priceWindow.Visible) _priceWindow.Visible = true;
