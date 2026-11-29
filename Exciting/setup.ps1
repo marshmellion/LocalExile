@@ -1,4 +1,4 @@
-# Exciting Items build of LocalExile: sets up (or updates) this checkout to play.
+# EX Build of LocalExile: sets up (or updates) this checkout to play.
 #   setup.cmd            first time, and whenever you like: checks what you need, copies your client, makes your
 #                        login keys and patched client, installs the mods and the in-game buttons (LECE, the LocalExile
 #                        Client Extender; off with -NoLece, which is remembered; -Lece turns them on again)
@@ -53,7 +53,7 @@ if ($Update) {
     }
     if ($Branch) {
         # The remote the current branch follows: origin for a clone of our fork, exciting for a LocalExile install the guided
-        # install turned into the Exciting build.
+        # install turned into the EX Build.
         $remote = & git config "branch.$(& git rev-parse --abbrev-ref HEAD).remote"
         if (-not $remote) { $remote = 'origin' }
         & git fetch $remote $Branch
