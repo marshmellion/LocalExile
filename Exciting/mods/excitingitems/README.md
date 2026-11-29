@@ -147,7 +147,7 @@ The game draws the extra sockets but has no place to click for some of them (the
 
 ## Crafting orbs (private build)
 
-Eleven currencies of this mod's own (settings: `craftOrbs`; `content/craftorbs.json`). `/exciting orb <word> [n]` puts some at your feet. `/exciting orbs [n]` puts n (100) of every orb this mod has made into your inventory; add `legacy` for the old currencies it drops too.
+Seventeen currencies of this mod's own (settings: `craftOrbs`; `content/craftorbs.json`). `/exciting orb <word> [n]` puts some at your feet. `/exciting orbs [n]` puts n (100) of every orb this mod has made into your inventory; add `legacy` for the old currencies it drops too.
 
 | Orb | Does | Default drop (1 in, normal monsters) | Command word |
 |---|---|---|---|
@@ -162,8 +162,14 @@ Eleven currencies of this mod's own (settings: `craftOrbs`; `content/craftorbs.j
 | Sculptor's Chisel of Delirium | A rare Cluster Jewel gets +1 notable (Large up to 4, Medium 3, Small 2) and +3 small passives | 3,000,000 (20 Divines) | `chisel` |
 | Crucible's Ash | A weapon's or armour piece's base becomes the next one up of its kind | 7,500,000 (50 Divines) | `ash` |
 | Eldritch Overclock | Eldritch implicits +2 tiers (25% stronger per tier past the sixth); a curse implicit and one modifier at 200% negative; once per item | 4,500,000 (30 Divines) | `overclock` |
+| Orb of Usurpation | Destroys a rare to steal one modifier for another rare of its class; with no room it replaces one and rises a tier (best tier: Elevated, 20% past its best) | 1,800,000 (12 Divines); 1 in 100 endgame bosses | `usurp` |
+| Mote of Convergence | Destroys a unique; one of its lesser modifiers lands fractured on a rare of its class | 3,000,000 (20 Divines) | `mote` |
+| Tincture of Severance | A two-influence rare gives one influence and its modifiers to a normal item of its class in the inventory | 2,250,000 (15 Divines) | `tincture` |
+| Orb of the Twin-Soul | Mirrored copy of a rare; modifiers split between the two at double values; both corrupted | 30,000,000 (200 Divines); 1 in 1,000 endgame bosses | `twin` |
+| Vial of Symbiosis | Seals (removes) an empty socket for an implicit by its colour; `/exciting vial 3` picks the socket | 1,500,000 (10 Divines) | `vial` |
+| Vaal Resonator | On a corrupted rare: spends two different Fossils from the inventory, 50% rerolls by their rules with a new Vaal implicit, 50% destroys | 2,250,000 (15 Divines) | `resonator` |
 
-Essence, crafted and fractured modifiers are never chosen by the tier orbs. Magic monsters are 3 times as likely to drop one, rare 6, unique 10.
+Essence, crafted and fractured modifiers are never chosen by the tier orbs. Eldritch Overclock also drops from 1 in 300 Eldritch bosses. Every orb stacks to 20, or to the QoL mod's stack size when that mod is installed (applied on the next start). Magic monsters are 3 times as likely to drop one, rare 6, unique 10.
 
 ## Drop rates (1.18.0)
 

@@ -36,7 +36,14 @@ public sealed partial class ExcitingItemsMod
         int CrystallizationDrop = 6750000, int CrystallizationMinMods = 4, bool CrystallizationDestroys = true,
         int SculptorDrop = 3000000, int SculptorPassives = 3, int SculptorNotablesLarge = 4, int SculptorNotablesMedium = 3, int SculptorNotablesSmall = 2,
         int AshDrop = 7500000, bool AshSpecialItems = false,
-        int OverclockDrop = 4500000, int OverclockTiers = 2, int OverclockBeyondPercent = 25, int OverclockFlipPercent = 200, bool OverclockCurse = true);
+        int OverclockDrop = 4500000, int OverclockTiers = 2, int OverclockBeyondPercent = 25, int OverclockFlipPercent = 200, bool OverclockCurse = true,
+        int OverclockBoss = 300, string[]? EldritchBosses = null, string[]? EndgameBosses = null,
+        int UsurpationDrop = 1800000, int UsurpationBoss = 100, int UsurpationElevatedPercent = 20,
+        int MoteDrop = 3000000, bool MoteAnyModifier = false, string[]? MoteBlocked = null,
+        int TinctureDrop = 2250000,
+        int TwinSoulDrop = 30000000, int TwinSoulBoss = 1000, int TwinSoulPercent = 200,
+        int VialDrop = 1500000, int VialPercent = 100,
+        int VaalResonatorDrop = 2250000, int VaalResonatorFossils = 2, int VaalResonatorDestroy = 50);
 
     static readonly (string Id, string Name, string[] Words)[] CraftOrbNames =
     [
@@ -51,6 +58,12 @@ public sealed partial class ExcitingItemsMod
         (SculptorId, "Sculptor's Chisel of Delirium", ["sculptor", "chisel"]),
         (AshId, "Crucible's Ash", ["ash", "crucible"]),
         (OverclockId, "Eldritch Overclock", ["overclock", "eldritch"]),
+        (UsurpationId, "Orb of Usurpation", ["usurpation", "usurp", "steal"]),
+        (MoteId, "Mote of Convergence", ["mote", "convergence"]),
+        (TinctureId, "Tincture of Severance", ["tincture", "severance"]),
+        (TwinSoulId, "Orb of the Twin-Soul", ["twin", "twinsoul"]),
+        (VialId, "Vial of Symbiosis", ["vial", "symbiosis"]),
+        (VaalResonatorId, "Vaal Resonator", ["resonator", "vaalresonator"]),
     ];
 
     /// <summary>The orb id for a command word ("/exciting orb prism"), or null.</summary>
@@ -78,6 +91,13 @@ public sealed partial class ExcitingItemsMod
         Roll(SculptorId, c.SculptorDrop, "Sculptor's Chisel of Delirium");
         Roll(AshId, c.AshDrop, "Crucible's Ash");
         Roll(OverclockId, c.OverclockDrop, "Eldritch Overclock");
+        Roll(UsurpationId, c.UsurpationDrop, "Orb of Usurpation");
+        Roll(MoteId, c.MoteDrop, "Mote of Convergence");
+        Roll(TinctureId, c.TinctureDrop, "Tincture of Severance");
+        Roll(TwinSoulId, c.TwinSoulDrop, "Orb of the Twin-Soul");
+        Roll(VialId, c.VialDrop, "Vial of Symbiosis");
+        Roll(VaalResonatorId, c.VaalResonatorDrop, "Vaal Resonator");
+        BossOrbDrops(d, c);
     }
 
     Item? CraftOrbUse(Player player, Item target, string id, Random random)
@@ -86,6 +106,7 @@ public sealed partial class ExcitingItemsMod
         string name = CraftOrbNames.First(o => o.Id == id).Name;
         if (!c.Enabled) { Tell(player, $"{name}: turned off in Exciting Items' settings."); return target; }
         if (target.Foreseeing) return target;
+        if (id == VaalResonatorId) return VaalResonatorUse(player, target, random, c);
         if (!c.AnyItem && (target.Corrupted || target.Mirrored)) { Tell(player, $"{name}: not on a corrupted or mirrored item."); return target; }
         return id switch
         {
@@ -99,6 +120,11 @@ public sealed partial class ExcitingItemsMod
             SculptorId => SculptorUse(player, target, random, c),
             AshId => AshUse(player, target, random, c),
             OverclockId => OverclockUse(player, target, random, c),
+            UsurpationId => UsurpationUse(player, target, random, c),
+            MoteId => MoteUse(player, target, random, c),
+            TinctureId => TinctureUse(player, target, random),
+            TwinSoulId => TwinSoulUse(player, target, random, c),
+            VialId => VialUse(player, target, random, c),
             _ => EnshrinementUse(player, target, random, c),
         };
     }
@@ -462,5 +488,29 @@ public sealed partial class ExcitingItemsMod
         }
         Tell(player, $"{name}: {string.Join("; ", notes)}.");
         return target with { Mods = list, RequiredLevel = null };
+    }
+
+    /// <summary>This mod's orbs stack to 20, or to what the QoL mod sets every stack to when it is installed (its
+    /// content/stacks.json holds the size). Written into this mod's own packs, so the content patcher applies it on the
+    /// next start; only when a size differs, since writing here reloads the mod.</summary>
+    void SyncStacks(string folder)
+    {
+        int size = 20;
+        string qol = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? folder, "qol", "content", "stacks.json");
+        if (File.Exists(qol) && System.Text.RegularExpressions.Regex.Match(File.ReadAllText(qol), "\"StackSize\":\\s*(\\d+)") is { Success: true } found)
+            size = Math.Clamp(int.Parse(found.Groups[1].Value), 1, 65535);
+        int changed = 0;
+        string content = Path.Combine(folder, "content");
+        if (!Directory.Exists(content)) return;
+        foreach (string file in Directory.GetFiles(content, "*.json"))
+        {
+            string text = File.ReadAllText(file);
+            string now = System.Text.RegularExpressions.Regex.Replace(text, "(\"StackSize\":\\s*)\\d+", "${1}" + size);
+            now = System.Text.RegularExpressions.Regex.Replace(now, "(\"CurrencyTab_StackSize\":\\s*)\\d+", "${1}" + Math.Max(5000, size));
+            if (now == text) continue;
+            File.WriteAllText(file, now);
+            changed++;
+        }
+        if (changed > 0) _log($"orb stacks: {size} ({(size == 20 ? "the usual" : "the QoL mod's size")}) written to {changed} content pack(s); applied on the next start");
     }
 }

@@ -122,6 +122,8 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         string id = mod.Manifest.Id;
         _choices = mod.Settings<Choices>();
         _log = mod.Log;
+        try { SyncStacks(mod.Folder); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { mod.Log($"orb stack sizes not written: {e.Message}"); }
         try { mod.Log(Filters(_choices)); }
         catch (Exception e) { mod.Log($"loot filters not updated: {e.Message}"); }
         GameEvents.AreaTick.Add(id, GameEvents.Always(async (player, _) =>
@@ -288,6 +290,12 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                 if (args.Length > 0 && _legacy is not null && args[0].ToLowerInvariant() is "legacy" or "gems" or "imprints" or "restore" or "forget" or "use" or "give")
                 {
                     await _legacy.Command(player, args[0].Equals("legacy", StringComparison.OrdinalIgnoreCase) ? [.. args.Skip(1)] : args);
+                    return;
+                }
+                if (args.Length > 0 && args[0].Equals("vial", StringComparison.OrdinalIgnoreCase))
+                {
+                    // "/exciting vial n": the socket the next Vial of Symbiosis seals (0: the last empty one).
+                    VialSocket(player, args.Length > 1 && int.TryParse(args[1], out int socket) ? Math.Clamp(socket, 0, 6) : 0);
                     return;
                 }
                 if (args.Length > 0 && args[0].Equals("orbs", StringComparison.OrdinalIgnoreCase))
