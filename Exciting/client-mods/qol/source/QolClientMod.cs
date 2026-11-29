@@ -40,6 +40,11 @@ public sealed class QolClientMod : IClientMod
     }
     readonly List<Btn> _buttons = [];
     bool _buttonsFailed, _firstWindowMade;
+    // The game rebuilds its interface on every area change and frees the windows made under the old one; their
+    // wrappers still say they are open. After an area change (or when the game's root control is another one) every
+    // window is forgotten and made again the next time it shows.
+    volatile bool _uiStale;
+    nint _root;
     const string FirstUi = "Metadata/UI/Mods/Qol/First.ui";
     Btn? _loot, _invSort, _prices, _deposit, _vendor, _sortTab, _maps;
 
@@ -87,6 +92,8 @@ public sealed class QolClientMod : IClientMod
         }
 
         game.Frame += OnFrame;
+        game.Lifecycle.AreaLeft += OnAreaLeft;
+        game.Lifecycle.AreaEntered += OnAreaEntered;
         _stop = new CancellationTokenSource();
         CancellationToken stop = _stop.Token;
         _ = Task.Run(() => Poll(stop));
@@ -97,7 +104,12 @@ public sealed class QolClientMod : IClientMod
     {
         _unloading = true;
         _stop?.Cancel();
-        if (_ctx is { } ctx) ctx.Game.Frame -= OnFrame;
+        if (_ctx is { } ctx)
+        {
+            ctx.Game.Frame -= OnFrame;
+            ctx.Game.Lifecycle.AreaLeft -= OnAreaLeft;
+            ctx.Game.Lifecycle.AreaEntered -= OnAreaEntered;
+        }
         foreach (var w in new[] { _priceWindow, _gemWindow, _harvestWindow }) try { w?.Close(); } catch (Exception) { }
         _priceWindow = _gemWindow = _harvestWindow = null;
         foreach (Btn b in _buttons) try { b.Window?.Close(); } catch (Exception) { }
@@ -268,6 +280,23 @@ public sealed class QolClientMod : IClientMod
 
     // ---- applied on the game thread, ten times a second ----
 
+    void OnAreaLeft(string area) => _uiStale = true;
+    void OnAreaEntered(AreaEventArgs area) => _uiStale = true;
+
+    /// <summary>Drops every window this mod made (without closing them: the game has freed them already), so each is
+    /// made again under the game's new interface the next time it shows.</summary>
+    void ForgetWindows(string why)
+    {
+        _uiStale = false;
+        foreach (Btn b in _buttons) { b.Window = null; b.Face = null; b.SetX = b.SetY = float.NaN; }
+        _priceWindow = _gemWindow = _harvestWindow = null;
+        _firstWindowMade = false;
+        _buttonsFailed = false;
+        _reports = 0;
+        _lastReport = "";
+        if (_s.Buttons.LogPlaces) _ctx?.Logger.Info($"qol: windows made again ({why})");
+    }
+
     void OnFrame(float dt)
     {
         if (_unloading || _ctx is null) return;
@@ -281,6 +310,14 @@ public sealed class QolClientMod : IClientMod
     void Apply()
     {
         var ctx = _ctx!;
+        if (_uiStale) ForgetWindows("area change");
+        try
+        {
+            nint root = ctx.Game.Ui.GetRootControl()?.NativeHandle ?? 0;
+            if (root != 0 && _root != 0 && root != _root) ForgetWindows("the game's interface changed");
+            if (root != 0) _root = root;
+        }
+        catch (Exception) { }
         State st = State.Parse(_stateJson);
         bool show = st.Connected && !_hidden && ctx.Game.Screens.IsInGame;
         float sw = ScreenWidth();
