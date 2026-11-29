@@ -36,7 +36,7 @@ public sealed class QolClientMod : IClientMod
         public IUiControl? Face;
         public bool Failed;
         public float SetX = float.NaN, SetY = float.NaN;
-        public string Text = "";
+        public string Text = "", Ui = "";
     }
     readonly List<Btn> _buttons = [];
     bool _buttonsFailed, _firstWindowMade;
@@ -48,7 +48,26 @@ public sealed class QolClientMod : IClientMod
     // After an area change or a new interface, windows wait until the game has settled (in game, the same interface for
     // a second); a window the game could not make is tried again a few seconds later, up to five times.
     int _settle, _tries, _retryTicks, _priceRetryTicks;
+    // Each making of the windows uses new names: the game's loader keeps a window by its name, and after an area change
+    // it tries to put the old one back under a parent the game has freed ("reloading fresh"), which fails and can
+    // crash the game. A new name makes a new window the way the first one was made.
+    int _gen;
     const string FirstUi = "Metadata/UI/Mods/Qol/First.ui";
+    const string FirstText = "// QoL (in-game panels): the first window (see Show)\n<DEFINITIONS>\n\nbegin Frame\n\tid = qol_first;\n\tsize = 4, 4;\n\tvisible = false;\n\tmouse_enabled = false;\nend\n";
+    readonly HashSet<string> _freshPaths = [];
+
+    /// <summary>The file to load a window from: the first time its own path, after that the same layout under a new
+    /// path for each making (".../g3/Button_loot.ui"). The game's loader keeps a window by its file and, after an area
+    /// change, tries to put the old one back under a parent the game has freed ("reloading fresh"), which fails and can
+    /// crash the game; a file it has not seen is loaded the way the first window was.</summary>
+    string Fresh(string path, string text)
+    {
+        if (_gen == 0) return path;
+        int slash = path.LastIndexOf('/');
+        string fresh = path[..slash] + "/g" + _gen + path[slash..];
+        if (_freshPaths.Add(fresh)) _ctx!.TrackDisposable(_ctx.Game.Files.RegisterVirtualTextFile(fresh, text, priority: 50));
+        return fresh;
+    }
     Btn? _loot, _invSort, _prices, _deposit, _vendor, _sortTab, _maps;
 
     string _lastMessage = "";
@@ -72,8 +91,7 @@ public sealed class QolClientMod : IClientMod
             context.TrackDisposable(game.Files.RegisterVirtualTextFile("Metadata/UI/Mods/Qol/" + name, Resource(name), priority: 50));
 
         Buttons bs = _s.Buttons;
-        context.TrackDisposable(game.Files.RegisterVirtualTextFile(FirstUi,
-            "// QoL (in-game panels): the first window (see Show)\n<DEFINITIONS>\n\nbegin Frame\n\tid = qol_first;\n\tsize = 4, 4;\n\tvisible = false;\n\tmouse_enabled = false;\nend\n", priority: 50));
+        context.TrackDisposable(game.Files.RegisterVirtualTextFile(FirstUi, FirstText, priority: 50));
         _loot = Button("loot", "Loot", "loot", bs.Loot, "Bring the loot your filter shows to your feet");
         _invSort = Button("invsort", "Sort", "sort", bs.InventorySort, "Sort the inventory");
         _prices = Button("prices", "Prices: on", "prices", bs.Prices, "Price lines on picking up currency: on or off");
@@ -119,6 +137,8 @@ public sealed class QolClientMod : IClientMod
         _buttons.Clear();
         _buttonsFailed = false;
         _firstWindowMade = false;
+        _gen = 0;
+        _freshPaths.Clear();
         _crafts.Clear();
         try { _http.Dispose(); } catch (Exception) { }
         _ctx = null;
@@ -162,7 +182,7 @@ public sealed class QolClientMod : IClientMod
 
             """);
         _ctx!.TrackDisposable(_ctx.Game.Files.RegisterVirtualTextFile(path, ui, priority: 50));
-        var b = new Btn(id, path, action, place) { Text = text };
+        var b = new Btn(id, path, action, place) { Text = text, Ui = ui };
         _buttons.Add(b);
         return b;
     }
@@ -184,8 +204,7 @@ public sealed class QolClientMod : IClientMod
             if (!_firstWindowMade)
             {
                 _firstWindowMade = true;
-                try { _ctx!.Game.Ui.CloseWindow("qol_first"); } catch (Exception) { }
-                try { _ctx!.Game.Ui.Load(FirstUi, "qol_first").Visible = false; }
+                try { _ctx!.Game.Ui.Load(Fresh(FirstUi, FirstText), "qol_first" + _gen).Visible = false; }
                 catch (Exception e) { _firstWindowMade = false; Failed($"no buttons yet: {e.Message}"); return; }
             }
             foreach (Btn each in _buttons)
@@ -193,7 +212,7 @@ public sealed class QolClientMod : IClientMod
                 if (each.Window is { IsOpen: true }) continue;
                 try
                 {
-                    each.Window = _ctx!.Game.Ui.Load(each.Path, "qol_button_" + each.Id);
+                    each.Window = _ctx!.Game.Ui.Load(Fresh(each.Path, each.Ui), "qol_button_" + each.Id + _gen);
                     each.Window.Visible = false;
                     each.Face = each.Window.Find<IButton>("btn");
                     // The game can refuse a window without an error reaching here (the log says "ui_create_window
@@ -310,6 +329,7 @@ public sealed class QolClientMod : IClientMod
     void ForgetWindows(string why)
     {
         _uiStale = false;
+        _gen++;
         _settle = 30;
         _tries = 0;
         foreach (Btn b in _buttons) { b.Window = null; b.Face = null; b.Failed = false; b.SetX = b.SetY = float.NaN; }
@@ -401,8 +421,7 @@ public sealed class QolClientMod : IClientMod
         if (_priceWindow is not { IsOpen: true })
         {
             if (_priceRetryTicks > 0) { _priceRetryTicks--; return; }
-            try { _ctx!.Game.Ui.CloseWindow("qol_prices"); } catch (Exception) { }
-            _priceWindow = _ctx!.Game.Ui.Load(PricesUi, "qol_prices");
+            _priceWindow = _ctx!.Game.Ui.Load(Fresh(PricesUi, Resource("Prices.ui")), "qol_prices" + _gen);
             if (_priceWindow.Find<ILabel>("line_0") is null)
             {
                 // Refused by the game (see the buttons): tried again in 3 s.
@@ -437,7 +456,7 @@ public sealed class QolClientMod : IClientMod
         if (st.Gems.Length > 0) _gemLines = st.Gems.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         if (_gemWindow is not { IsOpen: true })
         {
-            var w = _ctx!.Game.Ui.Load(GemsUi, "qol_gems");
+            var w = _ctx!.Game.Ui.Load(Fresh(GemsUi, Resource("Gems.ui")), "qol_gems" + _gen);
             _gemWindow = w;
             w.Closed += () => { if (ReferenceEquals(_gemWindow, w)) { _gemWindow = null; _showGems = false; } };
             if (w.Find<IButton>("close_button") is { } c) c.Clicked += () => { _showGems = false; };
@@ -482,7 +501,7 @@ public sealed class QolClientMod : IClientMod
         }
         if (_harvestWindow is not { IsOpen: true })
         {
-            var w = _ctx!.Game.Ui.Load(HarvestUi, "qol_harvest");
+            var w = _ctx!.Game.Ui.Load(Fresh(HarvestUi, Resource("Harvest.ui")), "qol_harvest" + _gen);
             _harvestWindow = w;
             w.Closed += () => { if (ReferenceEquals(_harvestWindow, w)) _harvestWindow = null; };
             if (w.Find<IButton>("close_button") is { } c) c.Clicked += () => _harvestDismissed = true;
