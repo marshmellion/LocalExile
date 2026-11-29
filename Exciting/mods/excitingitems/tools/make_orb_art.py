@@ -15,13 +15,18 @@ GAME_ART = ["Art/2DItems/Currency/CurrencyModValues.dds", "Art/2DItems/Currency/
             "Art/2DItems/Currency/CurrencyRerollSocketNumbers.dds", "Art/2DItems/Currency/CurrencyVaal.dds",
             "Art/2DItems/Currency/CurrencyGemQuality.dds", "Art/2DItems/Currency/AnnullOrb.dds",
             "Art/2DItems/Currency/CurrencyRerollRare.dds", "Art/2DItems/Currency/CurrencyImplicitMod.dds",
-            "Art/2DItems/Currency/CurrencyUpgradeToRare.dds", "Art/2DItems/Currency/CurrencyImprint.dds"]
+            "Art/2DItems/Currency/CurrencyUpgradeToRare.dds", "Art/2DItems/Currency/CurrencyImprint.dds",
+            "Art/2DItems/Currency/CurrencyRerollMagic.dds", "Art/2DItems/Currency/AncientOrb.dds",
+            "Art/2DItems/Currency/CurrencyMapQuality.dds", "Art/2DItems/Currency/SacredOrb.dds"]
 # Content pack picture (its path's file name) -> the picture this script makes.
 PACK_PICTURES = {"RadiantOrb.dds": "radiant_orb.png", "KrangleOrb.dds": "krangle_orb.png",
                  "LimitBreakOrb.dds": "limit_break_orb.png", "DefiledVaalOrb.dds": "defiled_vaal_orb.png",
                  "FlawlessPrism.dds": "flawless_prism.png", "PrefixTuningOrb.dds": "prefix_tuning_orb.png",
                  "SuffixTuningOrb.dds": "suffix_tuning_orb.png", "EntropyShard.dds": "entropy_shard.png",
-                 "CullingOrb.dds": "culling_orb.png", "EnshrinementOrb.dds": "enshrinement_orb.png"}
+                 "CullingOrb.dds": "culling_orb.png", "EnshrinementOrb.dds": "enshrinement_orb.png",
+                 "TranspositionOrb.dds": "transposition_orb.png", "CrystallizationOrb.dds": "crystallization_orb.png",
+                 "SculptorsChisel.dds": "sculptors_chisel.png", "CruciblesAsh.dds": "crucibles_ash.png",
+                 "EldritchOverclock.dds": "eldritch_overclock.png"}
 
 def export_from_client(root, paths, to):
     """The files as the client has them (before any patch), through LocalExile's content patcher."""
@@ -201,9 +206,46 @@ b = highlight(b, (255, 255, 255), 0.35)
 enshrine = compose(b, [rays(80, (190, 245, 255), 12, 18, 40, 0.11, 1.2), glow(b, (120, 230, 255), 5, 1.3)])
 enshrine = premultiply(enshrine); enshrine.save(f"{out}/enshrinement_orb.png")
 
+# Orb of Transposition: the Orb of Alteration in teal with a magenta edge.
+b = shrink(first("currencyrerollmagic", "currencyrerollrare"), 0.9)
+b = tint(b, (0, 24, 30), (20, 190, 190), (220, 255, 250), keep=0.2)
+b = ImageEnhance.Contrast(b).enhance(1.3)
+transposition = compose(b, [glow(b, (255, 40, 200), 5.5, 1.3), glow(b, (40, 240, 230), 2.5, 0.8)])
+transposition = premultiply(transposition); transposition.save(f"{out}/transposition_orb.png")
+
+# Orb of Crystallization: the Ancient Orb as clear ice.
+b = shrink(first("ancientorb", "currencyaddmodtorare"), 0.9)
+b = tint(b, (10, 30, 60), (150, 205, 240), (255, 255, 255), keep=0.15)
+b = ImageEnhance.Contrast(b).enhance(1.35)
+b = highlight(b, (255, 255, 255), 0.4)
+crystal = compose(b, [glow(b, (150, 220, 255), 6, 1.3), glow(b, (255, 255, 255), 2, 0.7)])
+crystal = premultiply(crystal); crystal.save(f"{out}/crystallization_orb.png")
+
+# Sculptor's Chisel of Delirium: the Cartographer's Chisel in Delirium's silver mist.
+b = shrink(first("currencymapquality", "currencyrerollsocketnumbers"), 0.9)
+b = tint(b, (20, 20, 26), (170, 172, 185), (255, 255, 255), keep=0.1)
+b = ImageEnhance.Contrast(b).enhance(1.3)
+sculptor = compose(b, [glow(b, (235, 235, 255), 7, 1.4), glow(b, (120, 120, 150), 3, 0.8)])
+sculptor = premultiply(sculptor); sculptor.save(f"{out}/sculptors_chisel.png")
+
+# Crucible's Ash: the Sacred Orb as embers under ash.
+b = shrink(first("sacredorb", "currencymodvalues"), 0.88)
+b = tint(b, (18, 14, 12), (120, 70, 45), (255, 170, 60), keep=0.1)
+b = ImageEnhance.Contrast(b).enhance(1.4)
+ash = compose(b, [glow(b, (255, 90, 10), 5.5, 1.4), glow(b, (255, 210, 90), 2, 0.6)])
+ash = premultiply(ash); ash.save(f"{out}/crucibles_ash.png")
+
+# Eldritch Overclock: the Eldritch Chaos Orb overdriven in electric blue and white.
+b = shrink(load("eldritchchaosorb"), 0.86)
+b = tint(b, (4, 0, 40), (60, 90, 255), (240, 250, 255), keep=0.15)
+b = ImageEnhance.Contrast(b).enhance(1.45)
+b = highlight(b, (255, 255, 255), 0.3)
+overclock = compose(b, [rays(80, (120, 160, 255), 14, 16, 40, 0.1, 1.2), glow(b, (255, 60, 60), 6, 1.1), glow(b, (90, 140, 255), 3, 1.0)])
+overclock = premultiply(overclock); overclock.save(f"{out}/eldritch_overclock.png")
+
 # As the game draws them, on the inventory's dark blue and on a light background.
-sheet = Image.new("RGBA", (10 * 88, 176), (24, 21, 19, 255))
-for i, im in enumerate([radiant, krangle, limit, defiled, flawless, prefix, suffix, entropy, culling, enshrine]):
+sheet = Image.new("RGBA", (15 * 88, 176), (24, 21, 19, 255))
+for i, im in enumerate([radiant, krangle, limit, defiled, flawless, prefix, suffix, entropy, culling, enshrine, transposition, crystal, sculptor, ash, overclock]):
     sheet.paste(as_game_draws(im, (14, 16, 38)), (i * 88 + 4, 4))
     sheet.paste(as_game_draws(im, (90, 85, 70)), (i * 88 + 4, 92))
 if not client_mode:

@@ -8,6 +8,11 @@ public sealed partial class ExcitingItemsMod
     const string EntropyId = "Metadata/Items/Currency/LocalExileEntropyShard";
     const string CullingId = "Metadata/Items/Currency/LocalExileCullingOrb";
     const string EnshrinementId = "Metadata/Items/Currency/LocalExileEnshrinementOrb";
+    const string TranspositionId = "Metadata/Items/Currency/LocalExileTranspositionOrb";
+    const string CrystallizationId = "Metadata/Items/Currency/LocalExileCrystallizationOrb";
+    const string SculptorId = "Metadata/Items/Currency/LocalExileSculptorsChisel";
+    const string AshId = "Metadata/Items/Currency/LocalExileCruciblesAsh";
+    const string OverclockId = "Metadata/Items/Currency/LocalExileEldritchOverclock";
 
     // The crafting orbs (content/craftorbs.json). Each drop chance is 1 in N normal monsters (magic 3 times as likely,
     // rare 6, unique 10; 0: never). A Divine Orb is about 1 in 148,000 with Loot Rework's defaults.
@@ -16,12 +21,22 @@ public sealed partial class ExcitingItemsMod
     //   Shard of Entropy: every modifier that comes in tiers gets a random tier, then the item is corrupted.
     //   Orb of Culling: removes the modifier of the lowest tier.
     //   Orb of Enshrinement: one random prefix or suffix becomes an implicit.
+    //   Orb of Transposition: one prefix becomes a suffix of its kind and one suffix a prefix of its kind.
+    //   Orb of Crystallization: a random modifier leaves a rare for a corrupted jewel that holds only it.
+    //   Sculptor's Chisel of Delirium: a rare Cluster Jewel gets another notable and more small passives.
+    //   Crucible's Ash: the item's base becomes the next one up in its class.
+    //   Eldritch Overclock: Eldritch implicits go up tiers; a curse implicit and one negative modifier are the price.
     sealed record CraftOrbChoices(bool Enabled = true, bool AnyItem = false,
         int PrismDrop = 450000, int PrismMin = 20, int PrismMax = 40, bool PrismNeverLowers = true,
         int PrefixTuningDrop = 600000, int SuffixTuningDrop = 600000, bool TuningItemLevel = true, bool TuningByWeight = false,
         int EntropyDrop = 1500000, bool EntropyCorrupts = true,
         int CullingDrop = 4500000,
-        int EnshrinementDrop = 15000000, int EnshrinementMostImplicits = 4);
+        int EnshrinementDrop = 15000000, int EnshrinementMostImplicits = 4,
+        int TranspositionDrop = 750000,
+        int CrystallizationDrop = 6750000, int CrystallizationMinMods = 4, bool CrystallizationDestroys = true,
+        int SculptorDrop = 3000000, int SculptorPassives = 3, int SculptorNotablesLarge = 4, int SculptorNotablesMedium = 3, int SculptorNotablesSmall = 2,
+        int AshDrop = 7500000, bool AshSpecialItems = false,
+        int OverclockDrop = 4500000, int OverclockTiers = 2, int OverclockBeyondPercent = 25, int OverclockFlipPercent = 200, bool OverclockCurse = true);
 
     static readonly (string Id, string Name, string[] Words)[] CraftOrbNames =
     [
@@ -31,6 +46,11 @@ public sealed partial class ExcitingItemsMod
         (EntropyId, "Shard of Entropy", ["entropy", "shard"]),
         (CullingId, "Orb of Culling", ["culling", "cull"]),
         (EnshrinementId, "Orb of Enshrinement", ["enshrine", "enshrinement"]),
+        (TranspositionId, "Orb of Transposition", ["transposition", "transpose", "swap"]),
+        (CrystallizationId, "Orb of Crystallization", ["crystallization", "crystal", "crystallize"]),
+        (SculptorId, "Sculptor's Chisel of Delirium", ["sculptor", "chisel"]),
+        (AshId, "Crucible's Ash", ["ash", "crucible"]),
+        (OverclockId, "Eldritch Overclock", ["overclock", "eldritch"]),
     ];
 
     /// <summary>The orb id for a command word ("/exciting orb prism"), or null.</summary>
@@ -53,6 +73,11 @@ public sealed partial class ExcitingItemsMod
         Roll(EntropyId, c.EntropyDrop, "Shard of Entropy");
         Roll(CullingId, c.CullingDrop, "Orb of Culling");
         Roll(EnshrinementId, c.EnshrinementDrop, "Orb of Enshrinement");
+        Roll(TranspositionId, c.TranspositionDrop, "Orb of Transposition");
+        Roll(CrystallizationId, c.CrystallizationDrop, "Orb of Crystallization");
+        Roll(SculptorId, c.SculptorDrop, "Sculptor's Chisel of Delirium");
+        Roll(AshId, c.AshDrop, "Crucible's Ash");
+        Roll(OverclockId, c.OverclockDrop, "Eldritch Overclock");
     }
 
     Item? CraftOrbUse(Player player, Item target, string id, Random random)
@@ -69,6 +94,11 @@ public sealed partial class ExcitingItemsMod
             SuffixTuningId => TuningUse(player, target, random, c, ItemRolls.Suffix, name),
             EntropyId => EntropyUse(player, target, random, c),
             CullingId => CullingUse(player, target, random),
+            TranspositionId => TranspositionUse(player, target, random),
+            CrystallizationId => CrystallizationUse(player, target, random, c),
+            SculptorId => SculptorUse(player, target, random, c),
+            AshId => AshUse(player, target, random, c),
+            OverclockId => OverclockUse(player, target, random, c),
             _ => EnshrinementUse(player, target, random, c),
         };
     }
@@ -193,5 +223,244 @@ public sealed partial class ExcitingItemsMod
         list.Insert(place, mod with { Section = ModSection.Implicit });
         Tell(player, $"Orb of Enshrinement: {mods.ByHash(mod.Hash)!.Name} is now an implicit; its prefix or suffix place is free.");
         return target with { Mods = list };
+    }
+
+    /// <summary>Every orb this mod made itself, for "/exciting orbs".</summary>
+    static IEnumerable<string> OwnOrbIds() => new[] { OrbId, LimitBreakId, KrangleId, DefiledId, MistId, ArmourRecombinator, WeaponRecombinator, JewelleryRecombinator }
+        .Concat(CraftOrbNames.Select(o => o.Id));
+
+    /// <summary>"/exciting orbs [n] [legacy]": n (100) of every orb of this mod into the inventory, in full stacks; with
+    /// "legacy" the old currencies it drops too. What does not fit lies at the player's feet.</summary>
+    async Task GiveAllOrbs(Player player, int each, bool legacy)
+    {
+        var catalog = Game.ItemsFor(player);
+        var types = OwnOrbIds().Select(id => catalog.Find(id)).ToList();
+        if (legacy) types.AddRange(LegacyCurrencies.DefaultMonsters.Keys.Select(name => catalog.All.FirstOrDefault(t => t.Supported && t.Name.Equals(name, StringComparison.OrdinalIgnoreCase))));
+        int kinds = 0, missing = 0;
+        foreach (var type in types)
+        {
+            if (type is not { Supported: true }) { missing++; continue; }
+            kinds++;
+            // At most ten stacks of a kind: one that does not stack (the Reflecting Mist) comes as ten, not as a hundred.
+            int stacks = 0;
+            for (int left = each; left > 0 && stacks < 10; left -= Math.Max(1, (int)type.MaxStack), stacks++)
+                await GiveItem(player, ItemCatalog.Create(type) with { StackSize = (ushort)Math.Min(left, Math.Max(1, (int)type.MaxStack)) }, type.Name);
+        }
+        Tell(player, $"Exciting Items: {each} each of {kinds} orbs{(missing > 0 ? $"; {missing} are not in the game data yet (they come with the next start)" : "")}.");
+    }
+
+    Item TranspositionUse(Player player, Item target, Random random)
+    {
+        const string name = "Orb of Transposition";
+        if (target.Rarity != ItemRarity.Rare) { Tell(player, $"{name}: use it on a rare item."); return target; }
+        var catalog = Game.ItemsFor(player);
+        if (catalog.ByHash(target.TypeHash) is not { } type) return target;
+        var mods = catalog.Mods;
+        var fractured = target.FracturedIndexes();
+        var own = target.Mods.Select((m, i) => (m, i)).Where(p => p.m.Section == ModSection.Explicit)
+            .Select(p => (p.i, Def: mods.ByHash(p.m.Hash))).Where(p => p.Def is not null).Select(p => (At: p.i, Def: p.Def!)).ToList();
+        var prefixes = own.Where(p => p.Def.GenerationType == ItemRolls.Prefix && !fractured.Contains(p.At)).ToList();
+        var suffixes = own.Where(p => p.Def.GenerationType == ItemRolls.Suffix && !fractured.Contains(p.At)).ToList();
+        if (prefixes.Count == 0 || suffixes.Count == 0) { Tell(player, $"{name}: the item needs a prefix and a suffix that are not fractured."); return target; }
+        var prefix = prefixes[random.Next(prefixes.Count)];
+        var suffix = suffixes[random.Next(suffixes.Count)];
+        var pool = Game.RollsFor(player).Pool(type, target).Where(p => p.Weight > 0).Select(p => p.Mod).ToList();
+        // The families that stay on the item: a new modifier may not share one.
+        var kept = own.Where(p => p.At != prefix.At && p.At != suffix.At).SelectMany(p => p.Def.Families).ToHashSet();
+        ModCatalog.Mod? Across(ModCatalog.Mod from, int side, HashSet<int> taken)
+        {
+            // How far below its best tier the old one is: the new one sits as far below its own best.
+            int below = TiersOf(mods, from).Count(t => t.Level > from.Level);
+            var groups = pool.Where(m => m.GenerationType == side && !m.Families.Any(taken.Contains))
+                .GroupBy(m => string.Join(",", m.Families) + "/" + (m.Stats.Count > 0 ? m.Stats[0].Id : 0)).Select(g => g.OrderByDescending(m => m.Level).ToList()).ToList();
+            if (groups.Count == 0) return null;
+            var alike = groups.Where(g => g[0].Tags.Overlaps(from.Tags)).ToList();
+            var group = (alike.Count > 0 ? alike : groups)[random.Next((alike.Count > 0 ? alike : groups).Count)];
+            return group[Math.Min(below, group.Count - 1)];
+        }
+        if (Across(prefix.Def, ItemRolls.Suffix, kept) is not { } newSuffix) { Tell(player, $"{name}: no suffix this item could take in the prefix's place."); return target; }
+        var taken = kept.Concat(newSuffix.Families).ToHashSet();
+        if (Across(suffix.Def, ItemRolls.Prefix, taken) is not { } newPrefix) { Tell(player, $"{name}: no prefix this item could take in the suffix's place."); return target; }
+        var list = target.Mods.ToList();
+        list[prefix.At] = newPrefix.Roll(ModSection.Explicit, random);
+        list[suffix.At] = newSuffix.Roll(ModSection.Explicit, random);
+        Tell(player, $"{name}: {prefix.Def.Name} crossed over to {newSuffix.Name}, and {suffix.Def.Name} to {newPrefix.Name}.");
+        return target with { Mods = list, RequiredLevel = null };
+    }
+
+    static readonly string[] CrystalJewels = ["Metadata/Items/Jewels/JewelStr", "Metadata/Items/Jewels/JewelDex", "Metadata/Items/Jewels/JewelInt"];
+
+    Item CrystallizationUse(Player player, Item target, Random random, CraftOrbChoices c)
+    {
+        const string name = "Orb of Crystallization";
+        if (target.Rarity != ItemRarity.Rare) { Tell(player, $"{name}: use it on a rare item."); return target; }
+        var catalog = Game.ItemsFor(player);
+        var mods = catalog.Mods;
+        int least = Math.Max(1, c.CrystallizationMinMods);
+        var explicits = target.Mods.Select((m, i) => (m, i)).Where(p => p.m.Section == ModSection.Explicit).ToList();
+        if (explicits.Count < least) { Tell(player, $"{name}: the item needs at least {least} modifiers."); return target; }
+        var fractured = target.FracturedIndexes();
+        var open = explicits.Where(p => !fractured.Contains(p.i) && mods.ByHash(p.m.Hash) is { GenerationType: ItemRolls.Prefix or ItemRolls.Suffix }).ToList();
+        if (open.Count == 0) { Tell(player, $"{name}: the item has no modifier it could take."); return target; }
+        var jewels = CrystalJewels.Select(id => catalog.Find(id)).Where(t => t is { Supported: true }).ToList();
+        if (jewels.Count == 0) { Tell(player, $"{name}: no jewel to make."); return target; }
+        bool destroyed = c.CrystallizationDestroys && explicits.Count - 1 < least;
+        var inventory = Game.ItemsOf(player);
+        byte row = PlayerInventories.MainInventory;
+        uint? id = inventory.Items(row).FirstOrDefault(i => ReferenceEquals(i.Item, target))?.Id;
+        if (destroyed && id is null) { Tell(player, $"{name}: the item would be destroyed; put it in your inventory first."); return target; }
+        var (mod, at) = open[random.Next(open.Count)];
+        var jewel = ItemCatalog.Create(jewels[random.Next(jewels.Count)]!) with
+        {
+            ItemLevel = target.ItemLevel, Rarity = ItemRarity.Magic, Identified = true, Corrupted = true,
+            Mods = [mod with { Section = ModSection.Explicit }],
+        };
+        var list = target.Mods.ToList();
+        list.RemoveAt(at);
+        string taken = mods.ByHash(mod.Hash)!.Name;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(300);
+            try
+            {
+                if (destroyed && inventory.Remove(row, id!.Value) is not null)
+                    await Program.Send(player, InstanceItems.InventoryChange(PlayerInventories.InventoryId(row), inventory.NextRevision(row), [id.Value], []),
+                        $"excitingitems: crystallization destroyed item {id.Value}");
+            }
+            catch (Exception e) { _log($"crystallization: the item was not removed: {e.Message}"); }
+            await GiveItem(player, jewel, "the crystallized jewel");
+        });
+        Tell(player, $"{name}: {taken} crystallized into a jewel{(destroyed ? $"; fewer than {least} modifiers remained and the item shattered" : "")}.");
+        return target with { Mods = list, RequiredLevel = null };
+    }
+
+    Item SculptorUse(Player player, Item target, Random random, CraftOrbChoices c)
+    {
+        const string name = "Sculptor's Chisel of Delirium";
+        var catalog = Game.ItemsFor(player);
+        if (catalog.ByHash(target.TypeHash) is not { Cluster: { } cluster } type || target.Rarity != ItemRarity.Rare)
+        { Tell(player, $"{name}: use it on a rare Cluster Jewel."); return target; }
+        var mods = catalog.Mods;
+        var list = target.Mods.ToList();
+        // The small passives: the count in the jewel's enchantment, up to the base's most plus what this orb adds.
+        int enchant = list.FindIndex(m => m.Hash == cluster.Passives.Hash);
+        int countAt = Enumerable.Range(0, cluster.Passives.Stats.Count).FirstOrDefault(i => cluster.Passives.Stats[i].Id == ClusterJewels.CountStat, -1);
+        int added = 0;
+        if (enchant >= 0 && countAt >= 0 && countAt < list[enchant].Values.Count)
+        {
+            int now = list[enchant].Values[countAt], most = cluster.MaxNodes + Math.Max(0, c.SculptorPassives);
+            int next = Math.Min(most, now + Math.Max(0, c.SculptorPassives));
+            if (next > now)
+            {
+                var values = list[enchant].Values.ToList();
+                values[countAt] = next; added = next - now;
+                list[enchant] = list[enchant] with { Values = values };
+            }
+        }
+        bool Notable(ModCatalog.Mod m) => m.Id.StartsWith("AfflictionNotable", StringComparison.Ordinal);
+        var has = list.Where(m => m.Section == ModSection.Explicit).Select(m => mods.ByHash(m.Hash)).Where(m => m is not null).Select(m => m!).ToList();
+        int notables = has.Count(Notable);
+        int cap = cluster.Size switch { 2 => c.SculptorNotablesLarge, 1 => c.SculptorNotablesMedium, _ => c.SculptorNotablesSmall };
+        string? gained = null;
+        if (notables < cap)
+        {
+            var families = has.SelectMany(m => m.Families).ToHashSet();
+            var pool = Game.RollsFor(player).Pool(type, target).Where(p => p.Weight > 0 && Notable(p.Mod) && !p.Mod.Families.Any(families.Contains)).ToList();
+            if (pool.Count > 0)
+            {
+                long at = random.NextInt64(pool.Sum(p => (long)p.Weight));
+                var picked = pool[^1].Mod;
+                foreach (var p in pool) { at -= p.Weight; if (at < 0) { picked = p.Mod; break; } }
+                list.Add(picked.Roll(ModSection.Explicit, random));
+                gained = picked.Name;
+            }
+        }
+        if (gained is null && added == 0) { Tell(player, $"{name}: that jewel has all the notables and passives this orb gives."); return target; }
+        Tell(player, $"{name}: {(gained is null ? "no notable added" : $"added the notable of {gained}")}{(added > 0 ? $", {added} more small passives" : "")}.");
+        return target with { Mods = list, RequiredLevel = null };
+    }
+
+    static readonly string[] ArmourKinds = ["str_armour", "dex_armour", "int_armour", "str_dex_armour", "str_int_armour", "dex_int_armour", "str_dex_int_armour"];
+
+    Item AshUse(Player player, Item target, Random random, CraftOrbChoices c)
+    {
+        const string name = "Crucible's Ash";
+        if (target.Rarity is not (ItemRarity.Normal or ItemRarity.Magic or ItemRarity.Rare)) { Tell(player, $"{name}: use it on a normal, magic or rare item."); return target; }
+        if (!c.AshSpecialItems && (target.Influences != ItemInfluence.None || target.Synthesised || target.FracturedCount > 0))
+        { Tell(player, $"{name}: not on an influenced, synthesised or fractured item."); return target; }
+        var catalog = Game.ItemsFor(player);
+        if (catalog.ByHash(target.TypeHash) is not { } type) return target;
+        string? kind = ArmourKinds.FirstOrDefault(type.Tags.Contains);
+        bool weapon = type.Components.Contains("Weapon");
+        if (kind is null && !weapon) { Tell(player, $"{name}: use it on a weapon or a piece of armour."); return target; }
+        bool Ordinary(ItemCatalog.BaseType t) => t.Supported && t.DropLevel > 0 && !t.Id.Contains("Royale") && !t.Name.Contains("Playtest")
+            && !System.Text.RegularExpressions.Regex.IsMatch(t.Id, @"E\d+$") && !t.Tags.Contains("atlas_base_type") && !t.Tags.Contains("experimental_base")
+            && !t.Tags.Contains("not_for_sale");
+        var next = catalog.All.Where(t => t.Class == type.Class && t.Hash != type.Hash && t.Width == type.Width && t.Height == type.Height
+                && t.DropLevel > type.DropLevel && Ordinary(t) && (kind is null || t.Tags.Contains(kind)) && t.Components.SequenceEqual(type.Components))
+            .OrderBy(t => t.DropLevel).ThenBy(t => t.Name).FirstOrDefault();
+        if (next is null) { Tell(player, $"{name}: {type.Name} is already the best base of its kind."); return target; }
+        // The old base's implicits go, the new base's come; anything else among the implicits (corruptions and the like) stays.
+        var old = (type.Implicits ?? []).Select(m => m.Hash).ToHashSet();
+        var list = target.Mods.Where(m => !(m.Section == ModSection.Implicit && old.Contains(m.Hash))).ToList();
+        list.InsertRange(0, (next.Implicits ?? []).Select(m => m.Roll(ModSection.Implicit, random)));
+        Tell(player, $"{name}: {type.Name} became {next.Name}.");
+        return target with { TypeHash = next.Hash, VisualIdentity = next.VisualIdentity, Components = next.Components, Mods = list, RequiredLevel = null };
+    }
+
+    Item OverclockUse(Player player, Item target, Random random, CraftOrbChoices c)
+    {
+        const string name = "Eldritch Overclock";
+        const string Curse = "HellscapeDownsideCursedWith";
+        var mods = Game.ItemsFor(player).Mods;
+        var list = target.Mods.ToList();
+        if (list.Any(m => m.Section == ModSection.Implicit && mods.ByHash(m.Hash) is { } d && d.Id.StartsWith(Curse, StringComparison.Ordinal)))
+        { Tell(player, $"{name}: that item is overclocked already."); return target; }
+        var eldritch = list.Select((m, i) => (m, i, Def: mods.ByHash(m.Hash)))
+            .Where(p => p.m.Section == ModSection.Implicit && p.Def is { GenerationType: ItemRolls.ExarchImplicit or ItemRolls.EaterImplicit }).ToList();
+        if (eldritch.Count == 0) { Tell(player, $"{name}: use it on an item with a Searing Exarch or Eater of Worlds implicit."); return target; }
+        var fractured = target.FracturedIndexes();
+        var explicits = list.Select((m, i) => (m, i)).Where(p => p.m.Section == ModSection.Explicit && !fractured.Contains(p.i) && p.m.Values.Any(v => v != 0)).ToList();
+        if (c.OverclockFlipPercent > 0 && explicits.Count == 0) { Tell(player, $"{name}: the item needs a modifier to pay with."); return target; }
+        var notes = new List<string>();
+        foreach (var (mod, at, def) in eldritch)
+        {
+            // "...EldritchImplicit4" / "...UniquePresence4": the digit is the tier, 6 the game's highest.
+            string id = def!.Id.TrimEnd('_');
+            if (id.Length < 2 || !char.IsDigit(id[^1])) continue;
+            int tier = id[^1] - '0', wanted = tier + Math.Max(0, c.OverclockTiers);
+            ModCatalog.Mod best = def;
+            int reached = tier;
+            for (int t = tier + 1; t <= wanted; t++)
+            {
+                string want = id[..^1] + t;
+                if (mods.All.FirstOrDefault(m => m.GenerationType == def.GenerationType && m.Id.TrimEnd('_') == want) is not { } up) break;
+                best = up; reached = t;
+            }
+            var rolled = reached == tier ? mod : best.Roll(ModSection.Implicit, random);
+            int beyond = wanted - reached;
+            if (beyond > 0 && c.OverclockBeyondPercent > 0)
+                rolled = rolled with { Values = [.. rolled.Values.Select(v => (int)Math.Round(v * (1 + beyond * c.OverclockBeyondPercent / 100.0), MidpointRounding.AwayFromZero))] };
+            list[at] = rolled;
+            notes.Add(beyond > 0 ? $"an implicit went to tier {reached} and {beyond * c.OverclockBeyondPercent}% past it" : $"an implicit went to tier {reached}");
+        }
+        if (c.OverclockFlipPercent > 0)
+        {
+            var (mod, at) = explicits[random.Next(explicits.Count)];
+            list[at] = mod with { Values = [.. mod.Values.Select(v => (int)Math.Round(-v * c.OverclockFlipPercent / 100.0, MidpointRounding.AwayFromZero))] };
+            notes.Add($"{mods.ByHash(mod.Hash)?.Name ?? "a modifier"} turned against you");
+        }
+        if (c.OverclockCurse)
+        {
+            var curses = mods.All.Where(m => m.Id.StartsWith(Curse, StringComparison.Ordinal) && m.Stats.Count > 0).ToList();
+            if (curses.Count > 0)
+            {
+                int place = list.FindLastIndex(m => m.Section == ModSection.Implicit) + 1;
+                list.Insert(place, curses[random.Next(curses.Count)].Roll(ModSection.Implicit, random));
+                notes.Add("the item is cursed");
+            }
+        }
+        Tell(player, $"{name}: {string.Join("; ", notes)}.");
+        return target with { Mods = list, RequiredLevel = null };
     }
 }

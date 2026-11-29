@@ -147,7 +147,7 @@ The game draws the extra sockets but has no place to click for some of them (the
 
 ## Crafting orbs (private build)
 
-Six currencies of this mod's own (settings: `craftOrbs`; `content/craftorbs.json`). `/exciting orb <word> [n]` puts some at your feet.
+Eleven currencies of this mod's own (settings: `craftOrbs`; `content/craftorbs.json`). `/exciting orb <word> [n]` puts some at your feet. `/exciting orbs [n]` puts n (100) of every orb this mod has made into your inventory; add `legacy` for the old currencies it drops too.
 
 | Orb | Does | Default drop (1 in, normal monsters) | Command word |
 |---|---|---|---|
@@ -157,6 +157,11 @@ Six currencies of this mod's own (settings: `craftOrbs`; `content/craftorbs.json
 | Shard of Entropy | Every tiered modifier gets a random tier the item level allows, then the item is corrupted | 1,500,000 (10 Divines) | `entropy` |
 | Orb of Culling | Removes the modifier furthest below its best tier | 4,500,000 (30 Divines) | `culling` |
 | Orb of Enshrinement | One random prefix or suffix of a rare becomes an implicit (at most 4 implicits) | 15,000,000 (100 Divines) | `enshrine` |
+| Orb of Transposition | One prefix of a rare becomes a suffix of its kind and one suffix a prefix of its kind | 750,000 (5 Divines) | `swap` |
+| Orb of Crystallization | A random modifier leaves a rare (4+ modifiers) for a corrupted jewel holding only it; the item shatters if fewer than 4 remain | 6,750,000 (45 Divines) | `crystal` |
+| Sculptor's Chisel of Delirium | A rare Cluster Jewel gets +1 notable (Large up to 4, Medium 3, Small 2) and +3 small passives | 3,000,000 (20 Divines) | `chisel` |
+| Crucible's Ash | A weapon's or armour piece's base becomes the next one up of its kind | 7,500,000 (50 Divines) | `ash` |
+| Eldritch Overclock | Eldritch implicits +2 tiers (25% stronger per tier past the sixth); a curse implicit and one modifier at 200% negative; once per item | 4,500,000 (30 Divines) | `overclock` |
 
 Essence, crafted and fractured modifiers are never chosen by the tier orbs. Magic monsters are 3 times as likely to drop one, rare 6, unique 10.
 
