@@ -16,6 +16,7 @@ public sealed partial class ExcitingItemsMod
     sealed record LegacyVersion(string Name, string Base, LegacyMod[] Mods);
     sealed record LegacyUnique(string Name, string Kind, bool Removed, bool Corrupted, bool InGame, LegacyVersion[] Versions);
     List<LegacyUnique> _legacyUniques = [];
+    Dictionary<string, string> _legacyRemovedIn = new(StringComparer.OrdinalIgnoreCase);
 
     void LoadLegacyUniques(IModContext mod)
     {
@@ -30,6 +31,10 @@ public sealed partial class ExcitingItemsMod
                     [.. (v["mods"] as JsonArray ?? []).OfType<JsonObject>().Select(m => new LegacyMod((string)m["id"]!, (bool?)m["implicit"] ?? false,
                         [.. (m["ranges"] as JsonArray ?? []).OfType<JsonArray>().Select(r => new[] { (int)r[0]!, (int)r[1]! })]))]))]))];
             mod.Log($"{_legacyUniques.Count} legacy uniques");
+            // Which patch removed a unique (legacyremoved.json, from the wiki): for the line on the item.
+            string removed = Path.Combine(mod.Folder, "legacyremoved.json");
+            if (File.Exists(removed) && JsonNode.Parse(File.ReadAllText(removed))?["removedIn"] is JsonObject patches)
+                _legacyRemovedIn = patches.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => (string)p.Value!, StringComparer.OrdinalIgnoreCase);
         }
         catch (Exception e) when (e is JsonException or IOException or InvalidOperationException or FormatException or NullReferenceException)
         { mod.Log($"legacyuniques.json not read: {e.Message}"); }
@@ -62,22 +67,44 @@ public sealed partial class ExcitingItemsMod
 
     /// <summary>The item of one version of a legacy unique, or null when the server cannot make it (its base or its
     /// name is not in the client's data).</summary>
-    /// <summary>The line a legacy unique carries at the bottom of its text (the item's note): which patch its version is
-    /// from. Null for a current version of a unique still in the game.</summary>
-    static string? PatchNoteOf(LegacyUnique u, LegacyVersion v)
+    /// <summary>The patch before the one named: the last one a version changed or removed in "3.19.0" was in ("3.18").
+    /// A lettered patch ("3.6.6b") gives its number ("3.6.6"); the first patch of a major version gives the last of
+    /// the one before.</summary>
+    static string PatchBefore(string patch)
+    {
+        string digits = patch.TrimEnd("abcdefghijklmnopqrstuvwxyz".ToCharArray());
+        if (digits.Length < patch.Length) return digits;
+        var parts = digits.Split('.').Select(p => int.TryParse(p, out int n) ? n : 0).ToList();
+        while (parts.Count < 3) parts.Add(0);
+        if (parts[2] > 0) return $"{parts[0]}.{parts[1]}.{parts[2] - 1}";
+        if (parts[1] > 0) return $"{parts[0]}.{parts[1] - 1}";
+        return parts[0] switch { 3 => "2.6", 2 => "1.3", 1 => "0.11", _ => $"before {digits}" };
+    }
+
+    /// <summary>The line a legacy unique carries at the bottom of its text (the item's note): the last patch its version
+    /// was in. Null for a current version of a unique still in the game.</summary>
+    string? PatchNoteOf(LegacyUnique u, LegacyVersion v)
     {
         string name = v.Name.Trim();
         var before = System.Text.RegularExpressions.Regex.Match(name, @"Pre (\d+(?:\.\d+)+)");
         if (before.Success)
         {
-            string rest = name.Remove(before.Index, before.Length).Trim(' ', '(', ')', ':');
-            return $"Legacy version: as it was before patch {before.Groups[1].Value}" + (rest.Length > 0 ? $" ({rest})" : "");
+            string patch = before.Groups[1].Value, rest = name.Remove(before.Index, before.Length).Trim(' ', '(', ')', ':');
+            return $"Legacy version: last in patch {PatchBefore(patch)} (changed in {patch})" + (rest.Length > 0 ? $", {rest}" : "");
         }
         if (System.Text.RegularExpressions.Regex.IsMatch(name, @"^\d+(\.\d+)+$")) return $"Legacy version: from patch {name}";
-        if (name.Equals("Legacy", StringComparison.OrdinalIgnoreCase)) return "Legacy version: no longer obtainable in the game";
-        return u.Removed || !u.InGame ? "Legacy unique: removed from the game" : null;
+        bool gone = u.Removed || !u.InGame;
+        string? removedIn = gone && _legacyRemovedIn.TryGetValue(u.Name, out string? r) ? r : null;
+        if (name.Equals("Legacy", StringComparison.OrdinalIgnoreCase))
+            return removedIn is not null ? $"Legacy version: an older one; the unique was last in patch {PatchBefore(removedIn)} (removed in {removedIn})"
+                : "Legacy version: no longer obtainable (its last patch is not recorded)";
+        if (!gone) return null;
+        return removedIn is not null ? $"Legacy unique: last in patch {PatchBefore(removedIn)} (removed in {removedIn})"
+            : "Legacy unique: removed from the game (its last patch is not recorded)";
     }
 
+    /// <summary>The item of one version of a legacy unique, or null when the server cannot make it (its base or its
+    /// name is not in the client's data).</summary>
     Item? MakeLegacyUnique(Player player, LegacyUnique u, LegacyVersion v, Random rng, bool mark)
     {
         var uniques = Game.UniquesFor(player);
