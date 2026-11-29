@@ -31,7 +31,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         JackpotChoices? Jackpot = null, CustomImplicitChoices? CustomImplicits = null, LegacyUniqueChoices? LegacyUniques = null,
         LegacyCurrencyChoices? LegacyCurrencies = null, CrucibleChoices? Crucible = null, IdolChoices? Idols = null, MirageChoices? Mirage = null,
         UnobtainableChoices? Unobtainable = null, CardRateChoices? CardRate = null, AscendantJewelChoices? AscendantJewels = null,
-        CraftOrbChoices? CraftOrbs = null, VolatileChoices? VolatileItems = null,
+        CraftOrbChoices? CraftOrbs = null, VolatileChoices? VolatileItems = null, SymbioticChoices? Symbiotic = null,
         string DropSounds = "alertsOnly");
 
     const string FilterStart = "# >>> excitingitems (LocalExile mod): always show exciting items >>>";
@@ -132,9 +132,11 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                 while (queue.TryDequeue(out string? text)) await Program.PlayerOf(player).Tell(text);
             await Scan(player);
             await VolatileTick(player);
+            await SymbioticTick(player);
         }));
         GameEvents.Drops.Add(id, OrbDrops);
         GameEvents.Drops.Add(id, NewCurrencyDrops);
+        GameEvents.Drops.Add(id, SymbioticDrops);
         GameEvents.CurrencyRefusal.Add(id, SealRefusal);
         GameEvents.CurrencyRefusal.Add(id, VolatileRefusal);
         GameEvents.CurrencyCrafting.Add(id, LockedCrafting);
@@ -164,6 +166,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         {
             chests.Add(id, DefiledChest);
             chests.Add(id, _legacyCurrencies.Chests);
+            chests.Add(id, SymbioticChests);
             chests.Add(id, IdolChests);
             chests.Add(id, MirageChests);
             chests.Add(id, UnobtainableChests);
@@ -302,6 +305,13 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                 {
                     // "/exciting chisel fire": the tag the next Scribe's Chisel locks (no tag: a random one).
                     ChiselTag(player, args.Length > 1 ? args[1] : null);
+                    return;
+                }
+                if (args.Length > 0 && args[0].Equals("pair", StringComparison.OrdinalIgnoreCase))
+                {
+                    // "/exciting pair": the next monster killed drops a Symbiotic pair.
+                    _nextPair = 1;
+                    await who.Tell("Exciting Items: the next monster you kill drops a Symbiotic pair.");
                     return;
                 }
                 if (args.Length > 0 && args[0].Equals("volatile", StringComparison.OrdinalIgnoreCase))
@@ -841,6 +851,8 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                 var forced = Volatile.Read(ref _forced);
                 var log = new List<string>();
                 string effects;
+                // A Symbiotic pair's halves come finished.
+                if (PairOf(lying.Item) is not null) continue;
                 if ((MakeVolatile(player, lying.Item, Random.Shared, out effects) ?? Excite(player, lying.Item, Random.Shared, forced, out effects, log)) is not { } changed) continue;
                 // Only one caller gets the item, so a pickup in the same moment cannot duplicate it.
                 if (ground.Take(id, lying) is null) continue;
