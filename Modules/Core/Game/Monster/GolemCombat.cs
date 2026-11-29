@@ -1203,7 +1203,12 @@ public static partial class Game
         double speed = ProjectileSpeed.CellsPerSecond(p.Speed,
             _ => mods[Stat.ProjectileSpeedPlusPct] + mods[Stat.BaseProjectileSpeedPlusPct], SpeedStat);
         double maxRange = p.Lobbed ? distance : Math.Max(SystemSettings.Default.ProjectileMaximumRangeCells, distance + 10);
-        var profile = GatewayProjectileDefaults.Create(p.Metadata, k => mods[k], speed, arrows: g.Weapon is { Bow: true }) with
+        // What the projectile itself does at its end (a fireball's explosion, GatewayProjectileSkillProfiles) is kept for
+        // a straight shot, with the ability's own radius: a spectre Flame Sentinel's fireball then explodes on what it
+        // hits and on walls. A straight shot's end area used to be dropped here, so it hit one target and nothing more.
+        var defaults = GatewayProjectileDefaults.Create(p.Metadata, k => mods[k], speed, arrows: g.Weapon is { Bow: true });
+        var burst = !p.Lobbed && defaults.EndArea is { } own ? own with { Radius = a.Radius > 0 ? a.Radius : 2 } : null;
+        var profile = defaults with
         {
             Radius = p.CollisionRadius,
             Range = maxRange,
@@ -1213,8 +1218,9 @@ public static partial class Game
             DirectDamage = !p.Lobbed,
             Pierce = a.Effect == 2378 || GolemStat(a.Stats, Stat.AlwaysPierce) != 0 ? -1 : 0,
             ContactArea = a.Effect == ElementalHitCloneShot ? ElementalHitBurst(a.Radius) : null,
-            EndArea = p.Lobbed ? new("golem mortar", a.Radius) : null,
-            EndAreaReasons = p.Lobbed ? new HashSet<ProjectileEndReason> { ProjectileEndReason.Landing, ProjectileEndReason.Terrain } : null,
+            EndArea = p.Lobbed ? new("golem mortar", a.Radius) : burst,
+            EndAreaReasons = p.Lobbed ? new HashSet<ProjectileEndReason> { ProjectileEndReason.Landing, ProjectileEndReason.Terrain }
+                : burst is not null ? defaults.EndAreaReasons : null,
         };
         // The profile already contains the native skill's quantity; the minion's own modifiers add to it once,
         // including ProjectileNumberOfTargetsToPierce / ProjectileBaseNumberOfTargetsToPierce inside Resolve.
@@ -1253,6 +1259,7 @@ public static partial class Game
         // diag 2026-11-28 (a spectre's shots are not seen): what is launched, always logged for now.
         Console.WriteLine($"[gateway] minion 0x{g.Id:x} ({g.Monster.Label}) launches {p.Metadata} x{profile.Count} at {profile.Speed:0.#} cells/s"
             + $" from {from} to {to} range {profile.Range:0.#} spiral={spiral} nova={nova} lobbed={p.Lobbed} hideVisual={profile.HideVisual}"
+            + $" endArea={profile.EndArea?.Stage ?? "none"}:{profile.EndArea?.Radius} pierce={profile.Pierce} abilityRadius={a.Radius} impactClip={(presentation?.ImpactClip.ToString() ?? "none")}"
             + $" clip={(presentation?.FlightClip.ToString() ?? "none")} launchHeight={(presentation?.LaunchHeight.ToString() ?? "none")}");
         var offense = new ObjectProjectileOffense(a.Id, (s, contact) =>
         {
