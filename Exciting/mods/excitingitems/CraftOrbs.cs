@@ -47,6 +47,7 @@ public sealed partial class ExcitingItemsMod
         int ChiselDrop = 9000000,
         int CompassDrop = 1650000, int HeresyMaps = 10, int HeresyPossessedMore = 100, int HeresyPossessedBase = 20, string[]? Heresies = null,
         int PendulumDrop = 450000, int PendulumLevel = 83, int PendulumBoss = 60, int PendulumSpecialBoss = 25, string[]? PendulumAreas = null,
+        int PendulumNightmareBoss = 2, string[]? PendulumNightmareAreas = null,
         int PendulumMin = 75, int PendulumMax = 150, int PendulumModPercent = 200,
         int ParableDrop = 3750000, int ParableLevel = 20, int ParableCostPercent = 130, bool ParableKeepsQuality = false, string[]? ParableTags = null);
 
