@@ -147,7 +147,7 @@ The game draws the extra sockets but has no place to click for some of them (the
 
 ## Crafting orbs (private build)
 
-Nineteen currencies of this mod's own (settings: `craftOrbs`; `content/craftorbs.json`). `/exciting orb <word> [n]` puts some at your feet. `/exciting orbs [n]` puts n (100) of every orb this mod has made into your inventory; add `legacy` for the old currencies it drops too.
+Twenty-one currencies of this mod's own (settings: `craftOrbs`; `content/craftorbs.json`). `/exciting orb <word> [n]` puts some at your feet. `/exciting orbs [n]` puts n (100) of every orb this mod has made into your inventory; add `legacy` for the old currencies it drops too.
 
 | Orb | Does | Default drop (1 in, normal monsters) | Command word |
 |---|---|---|---|
@@ -170,6 +170,8 @@ Nineteen currencies of this mod's own (settings: `craftOrbs`; `content/craftorbs
 | Vaal Resonator | On a corrupted rare: spends two different Fossils from the inventory, 50% rerolls by their rules with a new Vaal implicit, 50% destroys | 2,250,000 (15 Divines) | `resonator` |
 | Gemcutter's Parable | Corrupts a level 20 active skill gem and gives it one more tag (Projectile, AoE, Duration, Chaining, Melee, Trap, Mine, Totem, Trigger and more), so that tag's supports apply; quality 0%, cost 130% higher. Needs the local build's `LocalHooks.SkillTypes` | 3,750,000 (25 Divines) | `parable` |
 | Scribe's Chisel | Locks an item to a modifier tag; the next currency used on it must add, remove or reroll a modifier with that tag. `/exciting chisel fire` picks the tag | 9,000,000 (60 Divines) | `scribe` |
+| Cartographer's Compass of Heresy | Inverts the downside of one allocated Atlas keystone for 10 maps (`/exciting heresy <keystone>` chooses it; use it on any map). Compasses on the same keystone add up; another keystone replaces it. Rare monsters are twice as often Possessed. Needs `LocalHooks.MapAtlas` | 1,650,000 (11 Divines) | `compass` |
+| Cartographer's Pendulum | A rare map's modifiers double; Atlas Notables have 75-150% more effect in it. Needs `LocalHooks.MapAtlas` | 450,000 from level 83+ monsters (3 Divines); 1 in 60 of their unique monsters; 1 in 25 in the Hall of Grandmasters and Acton's Nightmare | `pendulum` |
 
 A socket sealed by a Vial of Symbiosis stays sealed: the item's note records the most sockets it may have, Jeweller's Orbs and the Limit Break Orb are refused on it, and sockets added any other way (crafting bench, beasts, Harvest) close again when the item next moves. Essence, crafted and fractured modifiers are never chosen by the tier orbs. Eldritch Overclock also drops from 1 in 300 Eldritch bosses. Every orb stacks to 20, or to the QoL mod's stack size when that mod is installed (applied on the next start). Magic monsters are 3 times as likely to drop one, rare 6, unique 10.
 
