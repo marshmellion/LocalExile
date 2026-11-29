@@ -149,6 +149,7 @@ public static partial class Game
             }
         candidates.AddRange(Supports.ItemCandidates(host, ItemsFor(player).Mods));
         candidates.AddRange(OffhandSupportsForMainHand(player, skillId, selected.Place.ItemId, equipment, places, requirements));
+        LocalHooks.OfferTypes(player, selected.Effect, selected.Place.Gem);
         var supports = ResolveEquippedSupports(player, selected.Effect, ItemsFor(player).GemLevel(selected.Place.Gem),
             candidates, equipment, requirements?.Inactive ?? inactive, sourceIsGem: true);
         supports = LocalHooks.WithSupports(player, host, supports);

@@ -2,7 +2,7 @@ using GameServer.Core.Protocol.Instance;
 
 /// <summary>
 /// Hand-overs this local copy adds for private mods (not part of LocalExile). Each call site is one line, so an update
-/// of main merges around them: SupportedSkillAt (GemSupports.Rules.cs), UseItemOn and CurrencyResult (Items.cs), and
+/// of main merges around them: SupportedSkillAt (GemSupports.Rules.cs), Resolve (GemSupports.cs), UseItemOn and CurrencyResult (Items.cs), and
 /// the Imprint item component in GameServer.Core (InstanceItems.cs: its Supported list and its Payload case).
 /// </summary>
 public static class LocalHooks
@@ -19,6 +19,31 @@ public static class LocalHooks
     /// the currency item itself when the use came from UseItemOn (null for a preview), and the random to roll with.
     /// The answer is the changed item, or null to leave it to the server.</summary>
     public static readonly GameEvent<Func<Player, Item, uint, Item?, Random, Item?>> CurrencyItemUse = new();
+
+    /// <summary>Skill types (ActiveSkillType rows) a socketed gem has beyond its skill's own, for deciding which
+    /// supports apply to it: the gem; null or empty for none.</summary>
+    public static readonly GameEvent<Func<Player, Item, IEnumerable<int>?>> SkillTypes = new();
+
+    /// <summary>The extra types of the skill SupportedSkillAt is about to resolve supports for, taken by the resolver
+    /// on the same thread (no await lies between them): the skill's GrantedEffects row and the types.</summary>
+    [ThreadStatic] static (int Effect, int[] Types)? _pendingTypes;
+
+    public static void OfferTypes(Player player, int effect, Item gem)
+    {
+        _pendingTypes = null;
+        if (!SkillTypes.Any) return;
+        var all = new List<int>();
+        foreach (var (owner, run) in SkillTypes.Subscribers(player))
+            GameEventOwners.Guard(owner, "local skill types", () => { if (run(player, gem) is { } more) all.AddRange(more); });
+        if (all.Count > 0) _pendingTypes = (effect, [.. all]);
+    }
+
+    public static void TakeTypes(int effect, HashSet<int> types)
+    {
+        var pending = _pendingTypes;
+        _pendingTypes = null;
+        if (pending is { } p && p.Effect == effect) types.UnionWith(p.Types);
+    }
 
     /// <summary>The currency item UseItemOn is applying, for the CurrencyResult call that follows on the same thread
     /// (no await lies between them). Read once, then cleared.</summary>
