@@ -1,0 +1,12 @@
+{
+  // Eternal Orbs and the Labyrinth's Enchant orb were taken out of the game with no stash tab home: they belong to the
+  // currency tab (its spare cells, like the Rhoa Feather), so Ctrl + click and Deposit all put them there.
+  "rows": [
+    { "table": "StashTabAffinityByBaseItemType",
+      "copyOf": { "BaseItemType": { "row": { "table": "BaseItemTypes", "Id": "Metadata/Items/Currency/CurrencyRhoaFeather" } } },
+      "set": { "BaseItemType": { "row": { "table": "BaseItemTypes", "Id": "Metadata/Items/Currency/CurrencyImprintOrb" } }, "StashTabAffinityId": [3] } },
+    { "table": "StashTabAffinityByBaseItemType",
+      "copyOf": { "BaseItemType": { "row": { "table": "BaseItemTypes", "Id": "Metadata/Items/Currency/CurrencyRhoaFeather" } } },
+      "set": { "BaseItemType": { "row": { "table": "BaseItemTypes", "Id": "Metadata/Items/Currency/CurrencyLabyrinthEnchant" } }, "StashTabAffinityId": [3] } }
+  ]
+}
