@@ -4,7 +4,7 @@ using GameServer.Core.Protocol.Instance;
 /// <summary>The Sentinel league's Recombinators (Armour, Weapon, Jewellery), as they were in 3.18: used on one item, then
 /// on a second of the same item class, they destroy both and make one from their properties. Every later change is a
 /// switch of its own (recombinators in the settings), off by default. Private build: it needs the CurrencyOnItem hook.</summary>
-sealed record RecombinatorChoices(bool Enabled = true, int ArmourDrop = 4000, int WeaponDrop = 4000, int JewelleryDrop = 6000,
+sealed record RecombinatorChoices(bool Enabled = true, int ArmourDrop = 900000, int WeaponDrop = 900000, int JewelleryDrop = 1500000,
     string[]? Rarities = null, bool Corrupted = true, bool Mirrored = true, bool AverageItemLevel = true,
     bool NativeOnly = false, bool NonNativeCount = true, bool OneExclusive = false, bool FracturedNeedsFracturedBase = false,
     bool KeepFractured = true, bool ModGroups = true, string Selection = "equal", int SentinelChance = 50,

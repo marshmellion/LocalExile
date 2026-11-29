@@ -141,9 +141,28 @@ the current client no longer lists.
 
 ## Limit Break Orb (private build)
 
-A currency of this mod's own. Used on gear, it adds one socket above what the item could have, up to 6 (settings: `limitBreakOrb`). The game's own socket limits are left alone, so this orb is the only way past them. Drops 1 in 3,000 normal monsters by default. `/exciting orb limit [n]` puts some at your feet.
+A currency of this mod's own. Used on gear, it adds one socket above what the item could have, up to 6 (settings: `limitBreakOrb`). The game's own socket limits are left alone, so this orb is the only way past them. Drops 1 in 1,200,000 normal monsters by default (about 8 times rarer than a Divine Orb). `/exciting orb limit [n]` puts some at your feet.
 
 The game draws the extra sockets but has no place to click for some of them (the fifth and sixth on a wand or dagger, for example). For those: pick up the gem, then type `/exciting socket 5` (the weapon; add `offhand`, `body`, `helmet`, `gloves` or `boots` for another slot). `/exciting unsocket 5` takes the gem out onto the cursor.
+
+## Crafting orbs (private build)
+
+Six currencies of this mod's own (settings: `craftOrbs`; `content/craftorbs.json`). `/exciting orb <word> [n]` puts some at your feet.
+
+| Orb | Does | Default drop (1 in, normal monsters) | Command word |
+|---|---|---|---|
+| Flawless Prism | Quality of an item or a gem becomes 20-40% (never lower than it was) | 450,000 (3 Divines) | `prism` |
+| Prefix Tuning Orb | One random prefix that comes in tiers gets another tier, up or down | 600,000 (4 Divines) | `prefix` |
+| Suffix Tuning Orb | The same for a suffix | 600,000 (4 Divines) | `suffix` |
+| Shard of Entropy | Every tiered modifier gets a random tier the item level allows, then the item is corrupted | 1,500,000 (10 Divines) | `entropy` |
+| Orb of Culling | Removes the modifier furthest below its best tier | 4,500,000 (30 Divines) | `culling` |
+| Orb of Enshrinement | One random prefix or suffix of a rare becomes an implicit (at most 4 implicits) | 15,000,000 (100 Divines) | `enshrine` |
+
+Essence, crafted and fractured modifiers are never chosen by the tier orbs. Magic monsters are 3 times as likely to drop one, rare 6, unique 10.
+
+## Drop rates (1.18.0)
+
+A Divine Orb is about 1 in 148,000 normal monsters with Loot Rework's defaults. This mod's own currencies are now 2 to 10 times rarer than that by default: Tainted Chaos, Jeweller's, Chromatic, Scrap and Whetstone 300,000; Tainted Fusing and Krangle Orb 450,000; Tainted Exalted 600,000; Tainted Divine Teardrop and Defiled Vaal Orb (corrupted maps) 750,000; Tainted Mythic and the armour and weapon Recombinators 900,000; Limit Break Orb 1,200,000; Orb of Dominance and the jewellery Recombinator 1,500,000; Reflecting Mist 300,000 of Delirium's monsters. Strongbox chances went up alike. A setting you changed yourself keeps your value. See `DESIGN-IDEAS.md` for what is planned next.
 
 ## Krangle Orb (private build)
 

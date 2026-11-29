@@ -10,7 +10,7 @@ public sealed partial class ExcitingItemsMod
     // becomes corrupted and gets one Scourge upside and one downside (the game's own Hellscape modifiers, generation
     // types 24 and 25), replacing a pair it had. Tier: 1 from item level 1, 2 from 45, 3 from 68, each as likely as the
     // others the item level allows; tier 4 (68+) 1 in Tier4 of those. Rarities: which items may be transformed.
-    sealed record KrangleChoices(bool Enabled = true, int DropChance = 2500, int Tier4 = 8, string[]? Rarities = null, bool Maps = true);
+    sealed record KrangleChoices(bool Enabled = true, int DropChance = 450000, int Tier4 = 8, string[]? Rarities = null, bool Maps = true);
 
     static readonly Regex TierOf = new(@"(\d)_*$", RegexOptions.Compiled);
     const int Upside = 24, Downside = 25;

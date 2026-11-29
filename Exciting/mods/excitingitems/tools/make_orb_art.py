@@ -12,10 +12,16 @@ except ImportError:
 import colorsys
 
 GAME_ART = ["Art/2DItems/Currency/CurrencyModValues.dds", "Art/2DItems/Currency/EldritchChaosOrb.dds",
-            "Art/2DItems/Currency/CurrencyRerollSocketNumbers.dds", "Art/2DItems/Currency/CurrencyVaal.dds"]
+            "Art/2DItems/Currency/CurrencyRerollSocketNumbers.dds", "Art/2DItems/Currency/CurrencyVaal.dds",
+            "Art/2DItems/Currency/CurrencyGemQuality.dds", "Art/2DItems/Currency/AnnullOrb.dds",
+            "Art/2DItems/Currency/CurrencyRerollRare.dds", "Art/2DItems/Currency/CurrencyImplicitMod.dds",
+            "Art/2DItems/Currency/CurrencyUpgradeToRare.dds", "Art/2DItems/Currency/CurrencyImprint.dds"]
 # Content pack picture (its path's file name) -> the picture this script makes.
 PACK_PICTURES = {"RadiantOrb.dds": "radiant_orb.png", "KrangleOrb.dds": "krangle_orb.png",
-                 "LimitBreakOrb.dds": "limit_break_orb.png", "DefiledVaalOrb.dds": "defiled_vaal_orb.png"}
+                 "LimitBreakOrb.dds": "limit_break_orb.png", "DefiledVaalOrb.dds": "defiled_vaal_orb.png",
+                 "FlawlessPrism.dds": "flawless_prism.png", "PrefixTuningOrb.dds": "prefix_tuning_orb.png",
+                 "SuffixTuningOrb.dds": "suffix_tuning_orb.png", "EntropyShard.dds": "entropy_shard.png",
+                 "CullingOrb.dds": "culling_orb.png", "EnshrinementOrb.dds": "enshrinement_orb.png"}
 
 def export_from_client(root, paths, to):
     """The files as the client has them (before any patch), through LocalExile's content patcher."""
@@ -141,9 +147,63 @@ defiled = compose(b, [glow(b, (60, 200, 70), 5, 1.3), glow(b, (90, 20, 120), 2.5
 defiled = premultiply(defiled)
 defiled.save(f"{out}/defiled_vaal_orb.png")
 
+def first(*names):
+    """The first of these pictures the folder has (a client export may lack one: the orb is then drawn from another)."""
+    for name in names:
+        try: return load(name)
+        except (FileNotFoundError, OSError): pass
+    raise SystemExit("make_orb_art: none of " + ", ".join(names) + " found")
+
+# Flawless Prism: the Gemcutter's Prism in white gold, a rainbow halo around it.
+b = shrink(first("currencygemquality", "currencyrerollsocketnumbers"), 0.9)
+b = tint(b, (30, 24, 40), (215, 200, 170), (255, 255, 245), keep=0.35)
+b = ImageEnhance.Contrast(b).enhance(1.3)
+b = highlight(b, (255, 255, 255), 0.35)
+flawless = compose(b, [glow(b, (120, 90, 255), 7, 1.1), glow(b, (60, 220, 255), 4.5, 0.9), glow(b, (255, 230, 120), 2.5, 0.9)])
+flawless = premultiply(flawless); flawless.save(f"{out}/flawless_prism.png")
+
+# Prefix Tuning Orb: the Blessed Orb in deep sapphire. (No game picture is used for more than two of these orbs.)
+b = shrink(first("currencyimplicitmod", "currencymodvalues"), 0.88)
+b = tint(b, (0, 6, 40), (30, 90, 220), (190, 235, 255), keep=0.2)
+b = ImageEnhance.Contrast(b).enhance(1.3)
+b = highlight(b, (220, 240, 255), 0.3)
+prefix = compose(b, [glow(b, (40, 110, 255), 5, 1.4)])
+prefix = premultiply(prefix); prefix.save(f"{out}/prefix_tuning_orb.png")
+
+# Suffix Tuning Orb: the Regal Orb in emerald.
+b = shrink(first("currencyupgradetorare", "currencymodvalues"), 0.88)
+b = tint(b, (0, 26, 8), (25, 170, 70), (200, 255, 200), keep=0.2)
+b = ImageEnhance.Contrast(b).enhance(1.3)
+b = highlight(b, (225, 255, 225), 0.3)
+suffix = compose(b, [glow(b, (40, 230, 90), 5, 1.4)])
+suffix = premultiply(suffix); suffix.save(f"{out}/suffix_tuning_orb.png")
+
+# Shard of Entropy: the Chaos Orb drained to ash with a violet flicker.
+b = shrink(first("currencyrerollrare", "currencyvaal"), 0.9)
+b = tint(b, (8, 6, 12), (110, 100, 125), (235, 215, 255), keep=0.1)
+b = ImageEnhance.Contrast(b).enhance(1.45)
+entropy = compose(b, [glow(b, (150, 60, 255), 6, 1.3), glow(b, (255, 60, 160), 2.5, 0.6)])
+entropy = premultiply(entropy); entropy.save(f"{out}/entropy_shard.png")
+
+# Orb of Culling: the Orb of Annulment in bone white with a blood-red edge.
+b = shrink(first("annullorb", "currencyvaal"), 0.9)
+b = tint(b, (40, 0, 0), (200, 185, 170), (255, 250, 240), keep=0.2)
+b = ImageEnhance.Contrast(b).enhance(1.3)
+b = highlight(b, (255, 255, 255), 0.25)
+culling = compose(b, [glow(b, (220, 10, 20), 5.5, 1.5)])
+culling = premultiply(culling); culling.save(f"{out}/culling_orb.png")
+
+# Orb of Enshrinement: the Eternal Orb in pale cyan, rays of white light behind it.
+b = shrink(first("currencyimprint", "currencymodvalues"), 0.84)
+b = tint(b, (0, 20, 36), (90, 200, 225), (245, 255, 255), keep=0.25)
+b = ImageEnhance.Contrast(b).enhance(1.3)
+b = highlight(b, (255, 255, 255), 0.35)
+enshrine = compose(b, [rays(80, (190, 245, 255), 12, 18, 40, 0.11, 1.2), glow(b, (120, 230, 255), 5, 1.3)])
+enshrine = premultiply(enshrine); enshrine.save(f"{out}/enshrinement_orb.png")
+
 # As the game draws them, on the inventory's dark blue and on a light background.
-sheet = Image.new("RGBA", (4 * 88, 176), (24, 21, 19, 255))
-for i, im in enumerate([radiant, krangle, limit, defiled]):
+sheet = Image.new("RGBA", (10 * 88, 176), (24, 21, 19, 255))
+for i, im in enumerate([radiant, krangle, limit, defiled, flawless, prefix, suffix, entropy, culling, enshrine]):
     sheet.paste(as_game_draws(im, (14, 16, 38)), (i * 88 + 4, 4))
     sheet.paste(as_game_draws(im, (90, 85, 70)), (i * 88 + 4, 92))
 if not client_mode:

@@ -7,7 +7,7 @@ public sealed partial class ExcitingItemsMod
     // The Limit Break Orb (content/limitbreakorb.json): one more socket than the item may have, up to Max. The server's
     // own socket limits stay the game's, so this orb is the only way past them. AnyItem: also corrupted and mirrored
     // items. LinkNew: the new socket joins the last link group.
-    sealed record LimitBreakChoices(bool Enabled = true, int DropChance = 3000, int Max = 6, bool AnyItem = false, bool LinkNew = false);
+    sealed record LimitBreakChoices(bool Enabled = true, int DropChance = 1200000, int Max = 6, bool AnyItem = false, bool LinkNew = false);
 
     /// <summary>Every currency of this mod used on an item: the result, the target itself to refuse, or null when it is
     /// none of this mod's (GameEvents.CurrencyOnItem).</summary>
@@ -18,6 +18,7 @@ public sealed partial class ExcitingItemsMod
         KrangleId => KrangleUse(player, target, random),
         DefiledId => DefiledUse(player, target, random),
         MistId => MistUse(player, target, random),
+        PrismId or PrefixTuningId or SuffixTuningId or EntropyId or CullingId or EnshrinementId => CraftOrbUse(player, target, currency.Id, random),
         ArmourRecombinator or WeaponRecombinator or JewelleryRecombinator => RecombinatorUse(player, target, currency.Id, random),
         _ => _legacyCurrencies?.Use(player, target, used, currency, random),
     };
@@ -61,5 +62,6 @@ public sealed partial class ExcitingItemsMod
         Roll(LimitBreakId, limit.Enabled, limit.DropChance, "Limit Break Orb");
         var krangle = _choices.KrangleOrb ?? new();
         Roll(KrangleId, krangle.Enabled, krangle.DropChance, "Krangle Orb");
+        CraftOrbDrops(d, weight);
     }
 }
