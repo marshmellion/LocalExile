@@ -169,7 +169,7 @@ Seventeen currencies of this mod's own (settings: `craftOrbs`; `content/craftorb
 | Vial of Symbiosis | Seals (removes) an empty socket for an implicit by its colour; `/exciting vial 3` picks the socket | 1,500,000 (10 Divines) | `vial` |
 | Vaal Resonator | On a corrupted rare: spends two different Fossils from the inventory, 50% rerolls by their rules with a new Vaal implicit, 50% destroys | 2,250,000 (15 Divines) | `resonator` |
 
-Essence, crafted and fractured modifiers are never chosen by the tier orbs. Eldritch Overclock also drops from 1 in 300 Eldritch bosses. Every orb stacks to 20, or to the QoL mod's stack size when that mod is installed (applied on the next start). Magic monsters are 3 times as likely to drop one, rare 6, unique 10.
+A socket sealed by a Vial of Symbiosis stays sealed: the item's note records the most sockets it may have, Jeweller's Orbs and the Limit Break Orb are refused on it, and sockets added any other way (crafting bench, beasts, Harvest) close again when the item next moves. Essence, crafted and fractured modifiers are never chosen by the tier orbs. Eldritch Overclock also drops from 1 in 300 Eldritch bosses. Every orb stacks to 20, or to the QoL mod's stack size when that mod is installed (applied on the next start). Magic monsters are 3 times as likely to drop one, rare 6, unique 10.
 
 ## Drop rates (1.18.0)
 
