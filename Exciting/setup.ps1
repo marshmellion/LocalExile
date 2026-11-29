@@ -1,14 +1,14 @@
 # Exciting Items build of LocalExile: sets up (or updates) this checkout to play.
 #   setup.cmd            first time, and whenever you like: checks what you need, copies your client, makes your
-#                        login keys and patched client, installs the mods and the in-game buttons (NativeMods; off with
-#                        -NoNativeMods, which is remembered; -NativeMods turns them on again)
+#                        login keys and patched client, installs the mods and the in-game buttons (LECE, the LocalExile
+#                        Client Extender; off with -NoLece, which is remembered; -Lece turns them on again)
 #   update.cmd           pulls the newest build first (git pull), then does the same
 #   update-all.cmd       update.cmd, then every other installed mod our mods repository has newer (update-all.ps1)
 #   use-testing.cmd      switches to the testing build (branch exciting-testing: what is being tried before a release)
 #   use-release.cmd      switches back to the released build (branch exciting)
 # The mods' client content (new items' art and text) goes into Client\ when the game starts (scripts\dev\live.ps1).
 # Safe to run again: each step does nothing when it is already done. Nothing outside this folder is changed.
-param([switch]$Update, [string]$ClientSource = '', [switch]$NativeMods, [switch]$NoNativeMods, [ValidateSet('', 'exciting', 'exciting-testing')][string]$Branch = '')
+param([switch]$Update, [string]$ClientSource = '', [Alias('Lece')][switch]$NativeMods, [Alias('NoLece')][switch]$NoNativeMods, [ValidateSet('', 'exciting', 'exciting-testing')][string]$Branch = '')
 
 $ErrorActionPreference = 'Stop'
 $kit = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -25,7 +25,7 @@ function Has([string]$command) { return [bool](Get-Command $command -ErrorAction
 function Quiet([scriptblock]$Command) { $ErrorActionPreference = 'Continue'; & $Command 2>$null }
 function WithErrors([scriptblock]$Command) { $ErrorActionPreference = 'Continue'; & $Command 2>&1 | ForEach-Object { "$_" } }
 
-# The 3.29.3d client NativeMods is made for (PathOfExileSteam.exe and PathOfExile.exe are the same file).
+# The 3.29.3d client the in-game buttons are made for (PathOfExileSteam.exe and PathOfExile.exe are the same file).
 $build3293d = 'E9BA3D31C4D922E1826EF01D02FD22178A001B29E17264B68FC2446EFD41F53D'
 
 Step 'Checking that the game and the servers are closed'
@@ -101,7 +101,7 @@ $copyExe = -not (Test-Path 'Client\Game.exe')
 if (-not $copyExe) { $copyExe = (Get-FileHash $exe).Hash -ne (Get-FileHash 'Client\Game.exe').Hash }
 if ($copyExe) { Copy-Item $exe 'Client\Game.exe' -Force; Note "Client\Game.exe is now a copy of $(Split-Path -Leaf $exe)" }
 $is3293d = (Get-FileHash 'Client\Game.exe').Hash -eq $build3293d
-if ($is3293d) { Ok "3.29.3d$(if ($steam) { ' (Steam layout)' } else { ' (standalone)' })" } else { Note 'not 3.29.3d: LocalExile may still run it (it says so at the next step), but NativeMods and the in-game panels need 3.29.3d' }
+if ($is3293d) { Ok "3.29.3d$(if ($steam) { ' (Steam layout)' } else { ' (standalone)' })" } else { Note 'not 3.29.3d: LocalExile may still run it (it says so at the next step), but the in-game buttons (LECE) need 3.29.3d' }
 
 Step 'Your login keys and the patched client'
 # A client started on its own (Game.patched.exe, not play.cmd) can leave a small Content.ggpk beside the Steam layout's
@@ -133,22 +133,23 @@ if ($patch) {
 }
 Ok 'Client\Game.patched.exe trusts your keys (the item symbol hook and the mods'' content are added when the game starts)'
 
-Step 'The in-game buttons and panels (NativeMods)'
-# On unless you turned it off: -NoNativeMods leaves Client\version.dll.off behind, which keeps it off at every update.
+Step 'The in-game buttons and panels (LECE 1.2.4, the LocalExile Client Extender)'
+# On unless you turned it off: -NoLece leaves Client\version.dll.off behind, which keeps it off at every update.
 $NativeMods = if ($NoNativeMods) { $false } elseif ($NativeMods) { $true } else { -not (Test-Path 'Client\version.dll.off') }
 if (-not $NativeMods) {
     if (Test-Path 'Client\version.dll') { Move-Item 'Client\version.dll' 'Client\version.dll.off' -Force }
-    Note 'off: only the QoL overlay window (setup.cmd -NativeMods turns the in-game buttons on)'
+    Note 'off: only the QoL overlay window (setup.cmd -Lece turns the in-game buttons on)'
 }
-elseif (-not $is3293d) { Note 'skipped: NativeMods is made for the 3.29.3d client' }
+elseif (-not $is3293d) { Note 'skipped: the in-game buttons are made for the 3.29.3d client' }
 else {
     $hostDir = 'Client\nativemods-host'
     New-Item -ItemType Directory -Force -Path $hostDir, "$hostDir\addresses" | Out-Null
-    Copy-Item "$kit\nativemods\version.dll", "$kit\nativemods\LocalExile.ClientHost.dll" 'Client\' -Force
+    Copy-Item "$kit\lece\version.dll", "$kit\lece\LocalExile.ClientHost.dll" 'Client\' -Force
+    Copy-Item "$kit\lece\version.dll" $hostDir -Force
     Remove-Item 'Client\version.dll.off' -Force -ErrorAction SilentlyContinue
-    Copy-Item "$kit\nativemods\host\*.dll" $hostDir -Force
-    Copy-Item "$kit\nativemods\host\addresses\*.json" "$hostDir\addresses" -Force
-    # NativeMods runs on .NET inside the game: a private copy of your .NET 10 runtime goes beside it (nothing is installed).
+    Copy-Item "$kit\lece\host\*.*" $hostDir -Force
+    Copy-Item "$kit\lece\host\addresses\*.json" "$hostDir\addresses" -Force
+    # LECE runs on .NET inside the game: a private copy of your .NET 10 runtime goes beside it (nothing is installed).
     $runtimes = @(& dotnet --list-runtimes | ForEach-Object {
         if ($_ -match '^Microsoft\.NETCore\.App (10\.\d+\.\d+) \[(.+)\]$') {
             [pscustomobject]@{ Version = [version]$Matches[1]; Text = $Matches[1]; Shared = $Matches[2] } } } | Sort-Object Version)
@@ -166,18 +167,24 @@ else {
     "tfm": "net10.0",
     "includedFrameworks": [ { "name": "Microsoft.NETCore.App", "version": "$($rt.Text)" } ],
     "configProperties": {
-      "System.Globalization.Invariant": true,
-      "System.Reflection.Metadata.MetadataUpdater.IsSupported": false
+      "System.Reflection.Metadata.MetadataUpdater.IsSupported": false,
+      "System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization": false
     }
   }
 }
 "@
     [IO.File]::WriteAllText((Join-Path $repo "$hostDir\LocalExile.Client.Host.runtimeconfig.json"), $config)
-    Ok "on: the QoL buttons and panels inside the game (on .NET $($rt.Text); log: Client\nativemods-host\nativemods-shim.log)"
+    # Waypoint reads this to know which LECE is in the client (the same record its own install writes).
+    New-Item -ItemType Directory -Force -Path 'Client\Mods' | Out-Null
+    $state = [ordered]@{ extenderVersion = '1.2.4'; mode = 'ProxyVersionDll'; installedUtc = (Get-Date).ToUniversalTime().ToString('o')
+        nativeShimSha256 = (Get-FileHash 'Client\LocalExile.ClientHost.dll').Hash.ToLower(); proxyDllSha256 = (Get-FileHash 'Client\version.dll').Hash.ToLower()
+        managedHostFileCount = @(Get-ChildItem $hostDir -File -Recurse).Count; patchedExePath = 'Client/Game.patched.exe' }
+    [IO.File]::WriteAllText((Join-Path $repo 'Client\Mods\.extender-state.json'), ($state | ConvertTo-Json))
+    Ok "on: LECE 1.2.4, the QoL buttons and panels inside the game (on .NET $($rt.Text); log: Client\nativemods-shim.log)"
 }
 
 Step 'The mods'
-New-Item -ItemType Directory -Force -Path 'Mods\Binaries', 'Mods\Client' | Out-Null
+New-Item -ItemType Directory -Force -Path 'Mods\Binaries' | Out-Null
 foreach ($mod in Get-ChildItem "$kit\mods" -Directory) {
     # /MIR: a file the new version dropped goes too; saves\ (a mod's own records) stays, and so does what Body Auras
     # made from your client (its content\ and lists).
@@ -187,14 +194,23 @@ foreach ($mod in Get-ChildItem "$kit\mods" -Directory) {
     Note "server mod: $($mod.Name)"
 }
 if ($is3293d -and $NativeMods) {
+    # LECE reads client mods from Client\Mods\<id>\. Older builds put them in Mods\Client\<id>\: their settings move over.
+    New-Item -ItemType Directory -Force -Path 'Client\Mods' | Out-Null
     foreach ($mod in Get-ChildItem "$kit\client-mods" -Directory) {
-        $to = "Mods\Client\$($mod.Name)"
+        $to = "Client\Mods\$($mod.Name)"
+        $old = "Mods\Client\$($mod.Name)"
+        if (Test-Path $old) {
+            if ((Test-Path "$old\settings.json") -and -not (Test-Path "$to\settings.json")) { New-Item -ItemType Directory -Force -Path $to | Out-Null; Copy-Item "$old\settings.json" "$to\settings.json" }
+            Remove-Item $old -Recurse -Force
+            Note "moved $($mod.Name) from Mods\Client\ to Client\Mods\"
+        }
         $keep = Test-Path "$to\settings.json"
         if ($keep) { & robocopy $mod.FullName $to /E /XD source /XF settings.json SOURCE.md /NFL /NDL /NJH /NJS /NP | Out-Null }
         else { & robocopy $mod.FullName $to /E /XD source /XF SOURCE.md /NFL /NDL /NJH /NJS /NP | Out-Null }
         if ($LASTEXITCODE -ge 8) { Fail "Copying the client mod $($mod.Name) failed (robocopy code $LASTEXITCODE)." }
         Note "in-game panels: $($mod.Name)$(if ($keep) { ' (your settings.json kept)' })"
     }
+    if ((Test-Path 'Mods\Client') -and -not (Get-ChildItem 'Mods\Client' -Force)) { Remove-Item 'Mods\Client' -Force }
 }
 Ok 'their settings are kept in data\mods\ (Waypoint''s Mods panel edits them)'
 

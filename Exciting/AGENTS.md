@@ -16,8 +16,8 @@ branch and only ever fast-forward it (`Exciting/update.cmd` runs `git pull --ff-
 | In the repository | Copied by `setup.ps1` to | Role |
 |---|---|---|
 | `Exciting/mods/<id>/` | `Mods/Binaries/<id>/` (git-ignored) | server mods (C# scripts the Gateway compiles); `/MIR` keeps `saves/` |
-| `Exciting/client-mods/qol/` | `Mods/Client/qol/` (unless off, see below) | NativeMods client mod (the QoL in-game panels); a player's `settings.json` is kept |
-| `Exciting/nativemods/` | `Client/version.dll`, `Client/LocalExile.ClientHost.dll`, `Client/nativemods-host/` (unless off) | NativeMods loader, host, address library |
+| `Exciting/client-mods/qol/` | `Client/Mods/qol/` (unless off, see below; an old `Mods/Client/qol/` is moved, its settings kept) | LECE client mod (the QoL in-game panels); a player's `settings.json` is kept |
+| `Exciting/lece/` | `Client/version.dll`, `Client/LocalExile.ClientHost.dll`, `Client/nativemods-host/`, `Client/Mods/.extender-state.json` (unless off) | LECE 1.2.4 (LocalExile Client Extender, as Waypoint installs it): loader, host, address library |
 | `Exciting/client-art.ps1` (run by `setup.ps1`, and by `play.cmd` with `-IfMissing`) | `Mods/Binaries/excitingitems/content/*.json` (orb art), `Mods/Binaries/bodyauras/content/` | makes from the player's own client what we may not share: the orbs' art and the Body Auras' effects (Python 3; Pillow for the orbs) |
 | `Exciting/update-all.cmd`, `update-all.ps1` (and `add-mod.cmd` = `-Add <id>`) | script mods `Mods/Binaries/<id>/`, project mods (a `.csproj`) as source in `Mods/Source/<id>/` (live.ps1 builds them), cache `Tools/LocalExile-Mods/` | `setup.ps1 -Update`, then every installed mod that is not the build's own and has a higher `version` in our mods repository |
 | `Exciting/install.cmd`, `install.ps1` | (nothing: a guide) | the guided first install for players: checks programs, clones `exciting`, gets the client, runs setup, explains Waypoint |
@@ -28,9 +28,9 @@ At every start `scripts/dev/live.ps1` runs `tools/ContentPatch` (`apply --if-cha
 `Client/Bundles2/LocalExile/Content.bundle.bin` and a patched `Client/Bundles2/_.index.bin` (the original kept in
 `data/content-patch/original_index.steam.bin`), for a standalone client the same inside `Content.ggpk`. The same rows go
 into `data/client.db` for the servers, and the item symbol hook (a section `.lxhook`) into `Client/Game.patched.exe`.
-`restore` undoes it. NativeMods (the QoL buttons and panels inside the game) is on by default since the Windows fixes in
-`nativemods/SOURCE.md`; `setup.ps1 -NoNativeMods` turns it off and leaves `Client/version.dll.off`, which keeps it off
-at every later setup or update until `-NativeMods`. It is not used for content (the content patcher is).
+`restore` undoes it. LECE (the QoL buttons and panels inside the game) is on by default (`lece/SOURCE.md`);
+`setup.ps1 -NoLece` (or the old `-NoNativeMods`) turns it off and leaves `Client/version.dll.off`, which keeps it off
+at every later setup or update until `-Lece`. It is not used for content (the content patcher is).
 
 ## Diagnosing
 
@@ -38,10 +38,10 @@ at every later setup or update until `-NativeMods`. It is not used for content (
 - Servers: `logs/live-gateway.log`, `logs/live-auth.log`, `logs/live-patch.log` (and `.err`); previous runs in `logs/archive/`.
 - Content: `logs/content-patch.log` (`[content]` lines). A row-count mismatch between client and `client.db` means the
   client is another build than the tables in `sql/`.
-- NativeMods (if installed): `Client/nativemods-shim.log` and `Client/nativemods-host/nativemods-shim.log`. To rule it out, rename `Client/version.dll`.
+- LECE (if installed): `Client/nativemods-shim.log` and `Client/nativemods-host/nativemods-shim.log`. To rule it out, rename `Client/version.dll`.
 - "Deserialised a mod that we don't recognise": the client lacks the content (the content step failed or did not run).
 - Mods: `/mod` in game; settings values in `data/mods/<id>.json`, declarations in each mod's `settings.json`.
-- Client build: only 3.29.3c and 3.29.3d run (`src/GameServer.Core/Protocol/ClientBuilds.cs`); NativeMods needs 3.29.3d
+- Client build: only 3.29.3c and 3.29.3d run (`src/GameServer.Core/Protocol/ClientBuilds.cs`); LECE's in-game buttons are installed for 3.29.3d
   (`Client/Game.exe` SHA-256 `e9ba3d31...f53d`).
 
 ## Rules

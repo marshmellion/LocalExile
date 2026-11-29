@@ -42,6 +42,6 @@ The overlay needs the game in windowed or borderless windowed mode. Keys are in 
 (names like `F5`, `Ctrl+Q`, `Shift+Alt+L`). If the overlay does not appear, run `overlay/Start QoL Overlay.cmd` and
 look for `overlay/qol-overlay.log`.
 
-With the in-game QoL panels (the NativeMods client mod in `Mods\Client\qol`), the overlay hides itself while they run
+With the in-game QoL panels (the LECE client mod in `Client\Mods\qol`), the overlay hides itself while they run
 and comes back when they stop, for example with NativeMods off or when the panels did not load
 (`overlayWithInGameUi` keeps it shown alongside them).
