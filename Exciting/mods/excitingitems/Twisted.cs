@@ -138,15 +138,35 @@ public sealed partial class ExcitingItemsMod
         catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or ArgumentException) { _log($"blueprint: {definition.Name}: {e.Message}"); made = null; }
         if (made is null) { Tell(player, $"{name}: the forge could not remake that unique; nothing was spent."); return target; }
         Tell(player, $"{name}: {definition.Name} was forged into a Twisted Replica ({TwistNames[variant]}): {turned} modifier(s) turned, {gained.Count} borrowed, every range {c.BlueprintWiderPercent}% wider.");
-        // Its look: an influence's item background (the Elder's tentacles by default), which no ordinary unique has.
+        // Its look: a foil effect (the game's shimmer on relic uniques). "twisted" is a foil of our own, the game's
+        // unused green-to-purple gradient (content/twistedfoil.json); without that row, the Amethyst foil. An influence's
+        // name gives that influence's item background instead.
         var look = Enum.TryParse<ItemInfluence>(c.BlueprintLook, true, out var influence) ? influence : ItemInfluence.None;
         return made with
         {
             Influences = target.Influences | look,
+            RelicStyle = look == ItemInfluence.None ? FoilStyle(c.BlueprintLook) ?? target.RelicStyle : target.RelicStyle,
             ItemLevel = target.ItemLevel, Quality = target.Quality, Sockets = target.Sockets, Links = target.Links, Identified = true,
             Mods = [.. made.Mods, .. target.Mods.Where(m => m.Section is ModSection.Enchant)],
             Note = WithLine(target.Note, $"{TwistedNote} of {definition.Name} ({TwistNames[variant]}, variant {variant + 1} of {variants}); ranges {c.BlueprintWiderPercent}% wider"),
         };
+    }
+
+    /// <summary>The RelicItemEffectVariations row of a look: "twisted" (ours, else Amethyst), a foil's name as the
+    /// game shows it (Amethyst, Verdant, Ruby, Cobalt, Sunset, Aureate, Celestial Quartz ...), or null for none.</summary>
+    static byte? FoilStyle(string look)
+    {
+        if (GameServer.Core.ClientTables.TableOrNull("RelicItemEffectVariations") is not { } table) return null;
+        int Row(Func<string, string, bool> match)
+        {
+            int i = 0;
+            foreach (var row in table) { if (match(row.Text("Id") ?? "", row.Text("Description") ?? "")) return i; i++; }
+            return -1;
+        }
+        int at = look.Equals("twisted", StringComparison.OrdinalIgnoreCase)
+            ? Row((id, _) => id == "LocalExileTwisted") is var own and >= 0 ? own : Row((id, _) => id == "TealPurple")
+            : Row((_, name) => name.Length > 0 && name.Equals(look, StringComparison.OrdinalIgnoreCase));
+        return at is >= 0 and <= 255 ? (byte)at : null;
     }
 
     /// <summary>The Blueprint drops only inside a Heist (not in the Rogue Harbour).</summary>
