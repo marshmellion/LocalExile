@@ -27,10 +27,24 @@ For each kill:
   on a magic roll, valuable orbs on a rare roll. No cuts; rare monsters drop a little more. Item tiers are not included,
   and 3.30's own pool weights are not published, so expect to tune it.
 
+## Also rolled by this mod
+
+- **Divination cards.** Each card the area drops adds its own weight to the pool (the stacked-deck sheet's 3.29 weights
+  on the pool's own scale; `cards.json`). Which cards an area drops comes from the Divcord location sheet and the
+  server's card table. An area with only rare cards gives very few; one with a common card gives many.
+- **Chests and strongboxes.** The server decides how many items a container holds and what is special in it (maps,
+  gold, scarabs, a box's own extras); its ordinary items are rolled again here. Strongboxes of a kind (Arcanist's and
+  the like) keep their contents, with their orbs picked by this mod's weights. Your quantity and rarity do not count
+  for containers. Corrupted strongboxes are left alone.
+- **Party.** Each further party member adds 50% quantity, beside the monster's own.
+- **Stacks.** Common orbs and scrolls wait and drop as one pile (2 from monster level 45, 3 from 68, 4 from 78): the
+  same number of orbs over time, fewer piles.
+- **Rare monsters' reward modifiers.** 8% of rare monsters turn all their ordinary drops into currency, cards, maps,
+  scarabs, gems, jewels, rings, amulets or utility flasks, or drop everything one rarity higher, twice, or with quality.
+
 ## Left to the server
 
-Boss drop tables and first-kill bonuses, league rewards, map drops, gold, divination cards and scarabs in maps, chests
-and strongboxes. Cards, chests and strongboxes are planned for this mod.
+Boss drop tables and first-kill bonuses, league rewards, map drops, gold, and scarabs in maps.
 
 ## Commands
 
@@ -43,8 +57,8 @@ and strongboxes. Cards, chests and strongboxes are planned for this mod.
 ## Settings
 
 Everything above: the drop chance, the three rarity chances, the formulas for your quantity and rarity, the monster
-bonuses, the 3.29 cuts, the 3.30 values, every pool weight, every currency weight, the weapon kinds, and which bases
-count as Heist bases or never drop. Changes apply at once.
+bonuses, the 3.29 cuts, the 3.30 values, every pool weight, every currency weight, the weapon kinds, which bases
+count as Heist bases or never drop, cards, containers, the party bonus, stacks and the reward modifiers. Changes apply at once.
 
 ## Where the numbers come from
 
@@ -53,4 +67,6 @@ The drop pool is the game's own table from about 3.19 with the 3.28 patch note a
 Monster bonuses are read from the 3.29.3d game data. The base rarity chances and the Exalted Orb weight are educated
 guesses: tune them with `/loot sim`.
 
-Not included yet: party bonuses, stack sizes above one, rare-monster reward modifiers.
+The stack sizes, the party bonus and the reward modifiers' chances are not published by the game: starting values.
+
+Not included: 3.30 item tiers; reward modifiers for full links, maximum sockets, corruption and fractures.

@@ -15,11 +15,19 @@ public sealed class LootReworkMod : IMod
         int MagicRarity = 200, int RareRarity = 1000, int UniqueRarity = 1000, bool OwnStats = true);
     sealed record CutChoices(double MagicMonsters = 50, double RareMonsters = 80);
     sealed record NewRules(int RareQuantity = 1700, double CurrencyFactor = 2, string[]? RareCurrency = null);
+    sealed record CardChoices(bool Enabled = true);
+    sealed record ChestChoices(bool Enabled = true, int Rarity = 0, int RichRarity = 700, string RichPattern = "Large|Silver|Golden|Epic",
+        int StrongboxRarity = 1000, string GeneralStrongboxes = "StrongBoxes/(Strongbox|Large|Ornate)", bool StrongboxOrbs = true);
+    sealed record PartyChoices(double QuantityPerPlayer = 50);
+    sealed record StackChoices(bool Enabled = true, string[]? Orbs = null, Dictionary<string, double>? SizeFromLevel = null);
+    sealed record RewardChoices(double Chance = 8, Dictionary<string, double>? Kinds = null, int MaxQuality = 30);
     sealed record Choices(bool Enabled = true, string Rules = "3.29", double DropChance = 8, RarityChoices? Rarity = null,
         PlayerChoices? Player = null, MonsterChoices? Monsters = null, CutChoices? NonRarity = null, NewRules? Rules330 = null,
         bool DropPenalty = true, string HeistPattern = "E\\d+$", string[]? NeverBases = null,
         Dictionary<string, double>? Pools = null, Dictionary<string, double>? Currency = null,
-        Dictionary<string, double>? QualityCurrency = null, Dictionary<string, double>? WeaponClasses = null);
+        Dictionary<string, double>? QualityCurrency = null, Dictionary<string, double>? WeaponClasses = null,
+        CardChoices? Cards = null, ChestChoices? Chests = null, PartyChoices? Party = null, StackChoices? Stacks = null,
+        RewardChoices? Rewards = null);
 
     // The game's drop pool (about 3.19, total 8,000,259) with the 3.28 change: equipment 6% less, that share to currency.
     static readonly Dictionary<string, double> StockPools = new(StringComparer.OrdinalIgnoreCase)
@@ -62,6 +70,21 @@ public sealed class LootReworkMod : IMod
         "Enkindling Orb", "Stacked Deck", "Orb of Annulment", "Ancient Orb", "Sacred Orb", "Fracturing Orb", "Hinekora's Lock",
     ];
 
+    // Common orbs wait and drop as one stack: the same number of orbs, in fewer piles (size by monster level).
+    static readonly string[] StockStacked =
+    [
+        "Scroll of Wisdom", "Portal Scroll", "Orb of Transmutation", "Orb of Augmentation", "Orb of Alteration", "Orb of Chance",
+        "Jeweller's Orb", "Chromatic Orb", "Armourer's Scrap", "Blacksmith's Whetstone",
+    ];
+    static readonly Dictionary<string, double> StockStackSizes = new() { ["45"] = 2, ["68"] = 3, ["78"] = 4 };
+
+    // A rare monster's hidden reward modifier: what all its ordinary drops become. The game's chances are not published.
+    static readonly Dictionary<string, double> StockRewards = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["currency"] = 30, ["cards"] = 8, ["maps"] = 8, ["scarabs"] = 8, ["gems"] = 6, ["jewels"] = 6, ["rings"] = 8,
+        ["amulets"] = 6, ["utilityFlasks"] = 5, ["rarityUp"] = 8, ["duplicated"] = 3, ["quality"] = 6,
+    };
+
     static readonly string[] StockNever = ["(Ring|Amulet|Belt)(B|K|R)\\d", "Victor", "BeltAbyss", "Demigods"];
 
     static readonly Dictionary<string, string[]> PoolClasses = new(StringComparer.OrdinalIgnoreCase)
@@ -79,11 +102,27 @@ public sealed class LootReworkMod : IMod
 
     /// <summary>One kill's numbers, as /loot why shows them.</summary>
     sealed record Kill(int Level, MonsterRarity Monster, double Expected, double RarityFactor, double Penalty, bool New,
-        double PlayerQuantity, double PlayerRarity, int MonsterRarityPct, int AreaRarityPct, double OtherQuantity);
+        double PlayerQuantity, double PlayerRarity, int MonsterRarityPct, int AreaRarityPct, double OtherQuantity)
+    {
+        public CardPool? Cards { get; init; }
+        public double CardFactor { get; init; } = 1;
+        public int MapTier { get; init; }
+        public int Party { get; init; }
+        public bool Chest { get; init; }
+    }
+
+    /// <summary>The cards an area drops, with their weights on the drop pool's scale.</summary>
+    sealed record CardPool(string Area, ItemCatalog.BaseType[] Types, double[] Sums)
+    {
+        public double Total => Sums.Length > 0 ? Sums[^1] : 0;
+    }
 
     sealed class Tally
     {
         public long Kills, Items;
+        /// <summary>True for real kills: common orbs wait here until a stack's worth has dropped.</summary>
+        public bool Real;
+        public readonly Dictionary<string, int> Waiting = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, long> Counts = new(StringComparer.OrdinalIgnoreCase);
         public void Add(string key) { Counts[key] = Counts.GetValueOrDefault(key) + 1; }
     }
@@ -110,8 +149,23 @@ public sealed class LootReworkMod : IMod
     (string Name, double Weight, bool NoRarity)[] _pools = [];
     (string Name, double Weight, bool Rare)[] _currency = [], _quality = [];
     (string Class, double Weight)[] _weapons = [];
-    Regex? _heist;
+    Regex? _heist, _richChest, _generalBox;
     Regex[] _never = [];
+    Dictionary<string, double> _cardWeights = new(StringComparer.OrdinalIgnoreCase);
+    Dictionary<string, string[]> _cardAreas = new(StringComparer.OrdinalIgnoreCase);
+    static readonly Lazy<Dictionary<string, string>> AreaNames = new(() =>
+    {
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (GameServer.Core.ClientTables.TableOrNull("WorldAreas") is { } table)
+            foreach (var row in table)
+                if (row.Text("Id") is { Length: > 0 } id && row.Text("Name") is { Length: > 0 } name) names[id] = name;
+        return names;
+    });
+    HashSet<string> _stacked = new(StringComparer.OrdinalIgnoreCase);
+    (int Level, int Size)[] _stackSizes = [];
+    (string Kind, double Weight)[] _rewards = [];
+    readonly ConcurrentDictionary<(object, string, int, int), CardPool?> _cardPools = new();
+    const double Hidden = 1e-9;   // the server's own card chance is scaled by this, so other mods' factors on it can be read back
     readonly ConcurrentDictionary<object, Bases> _bases = new();
     readonly ConcurrentDictionary<(object, long, int), (UniqueCatalog.Definition[] Definitions, double[] Sums)> _uniques = new();
     readonly ConcurrentDictionary<string, Tally> _stats = new(StringComparer.OrdinalIgnoreCase);
@@ -122,6 +176,10 @@ public sealed class LootReworkMod : IMod
     MonsterChoices M => _c.Monsters ?? new();
     CutChoices Cut => _c.NonRarity ?? new();
     NewRules N => _c.Rules330 ?? new();
+    CardChoices Cd => _c.Cards ?? new();
+    ChestChoices Ch => _c.Chests ?? new();
+    StackChoices St => _c.Stacks ?? new();
+    RewardChoices Rw => _c.Rewards ?? new();
     bool NewRulesOn => _c.Rules.Trim() is "3.30" or "330";
 
     public void Load(IModContext mod)
@@ -137,13 +195,41 @@ public sealed class LootReworkMod : IMod
         _weapons = [.. Filled(_c.WeaponClasses, StockWeapons).Where(p => p.Value > 0).Select(p => (p.Key, p.Value))];
         _heist = Pattern(_c.HeistPattern);
         _never = [.. (_c.NeverBases ?? StockNever).Select(Pattern).OfType<Regex>()];
+        _richChest = Pattern(Ch.RichPattern);
+        _generalBox = Pattern(Ch.GeneralStrongboxes);
+        _stacked = new(St.Orbs ?? StockStacked, StringComparer.OrdinalIgnoreCase);
+        _stackSizes = [.. (St.SizeFromLevel is { Count: > 0 } sizes ? sizes : StockStackSizes)
+            .Select(p => (Level: int.TryParse(p.Key, out int from) ? from : 0, Size: (int)Math.Clamp(p.Value, 1, 1000))).OrderBy(p => p.Level)];
+        _rewards = [.. Filled(Rw.Kinds, StockRewards).Where(p => p.Value > 0 && StockRewards.ContainsKey(p.Key)).Select(p => (p.Key, p.Value))];
+        _cardWeights = LoadCards(Path.Combine(mod.Folder, "cards.json"));
+        GameEvents.ChestDrops.Add(id, OnChest);
         GameEvents.Drops.Add(id, OnDrops);
         GameEvents.Command(id, "loot", "/loot on | off | sim <kills> [normal|magic|rare|unique] [level] | stats | reset | why", Command);
-        mod.Log($"{(_c.Enabled ? "on" : "off (setting enabled)")}, rules {(NewRulesOn ? "3.30" : "3.29")}, {_pools.Length} pools, {_currency.Length} orbs");
+        mod.Log($"{(_c.Enabled ? "on" : "off (setting enabled)")}, rules {(NewRulesOn ? "3.30" : "3.29")}, {_pools.Length} pools, {_currency.Length} orbs, {_cardWeights.Count} card weights");
     }
 
     static Dictionary<string, double> Filled(Dictionary<string, double>? given, Dictionary<string, double> stock) =>
         given is { Count: > 0 } ? new(given, StringComparer.OrdinalIgnoreCase) : stock;
+
+    Dictionary<string, double> LoadCards(string file)
+    {
+        var cards = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+            foreach (var (name, weight) in root["weights"]!.AsObject())
+                if (weight is not null && weight.GetValue<double>() > 0) cards[name] = weight.GetValue<double>();
+            var areas = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (area, list) in root["areas"]?.AsObject() ?? [])
+                if (list is not null) areas[area] = [.. list.AsArray().Select(c => c!.GetValue<string>())];
+            _cardAreas = areas;
+        }
+        catch (Exception e) when (e is IOException or System.Text.Json.JsonException or NullReferenceException or InvalidOperationException or FormatException)
+        {
+            _log($"cards.json could not be read ({e.Message}): no divination cards from this mod");
+        }
+        return cards;
+    }
 
     static Regex? Pattern(string? text)
     {
@@ -160,14 +246,17 @@ public sealed class LootReworkMod : IMod
         // The server's ordinary roll picks among these four kinds; with none it rolls nothing. Its map card and scarab
         // extras, boss tables, maps and gold are other code and stay.
         d.Weights.Currency = d.Weights.Gems = d.Weights.Flasks = d.Weights.Equipment = 0;
+        bool cards = Cd.Enabled && _cardWeights.Count > 0;
+        if (cards) d.Weights.Cards *= Hidden;   // this mod drops the cards; what other mods multiply the chance by is kept
         d.AddTransform(drops =>
         {
             var player = d.Player;
             var monster = Spawned(player, d.Monster.ObjectId);
             var kill = Numbers(player, d.Monster.Level, d.Monster.Rarity, monster, Math.Max(0, d.Quantity), Math.Max(0, d.Rarity));
+            if (cards) kill = kill with { CardFactor = Math.Clamp(d.Weights.Cards / Hidden, 0, 1000) };
             string who = player.Character.Name ?? "";
             _last[who] = kill;
-            var tally = _stats.GetOrAdd(who, _ => new Tally());
+            var tally = _stats.GetOrAdd(who, _ => new Tally { Real = true });
             List<ItemDrops.Drop> mine;
             lock (tally) mine = RollKill(player, kill, Random.Shared, tally);
             if (mine.Count > 0) drops.AddRange(d.Changed(mine, Random.Shared));
@@ -206,7 +295,10 @@ public sealed class LootReworkMod : IMod
             _ => 0,
         };
         double league = Program.LeagueFor(player).Rules.ItemDropMultiplier;
-        double expected = _c.DropChance / 100.0 * (1 + usual / 100.0) * rest * playerQuantity * otherQuantity * league;
+        // Each further party member adds quantity, beside the monster's own (they add; the rest multiplies).
+        int party = Math.Max(0, player.PartySize - 1);
+        double partyQuantity = party * Math.Max(0, (_c.Party ?? new()).QuantityPerPlayer);
+        double expected = _c.DropChance / 100.0 * (1 + (usual + partyQuantity) / 100.0) * rest * playerQuantity * otherQuantity * league;
 
         // Rarity: monster, player and area multiply.
         int rawRarity = Get(Stat.BaseItemFoundRarityPlusPct) + Get(Stat.ItemFoundRarityPlusPct)
@@ -230,7 +322,13 @@ public sealed class LootReworkMod : IMod
         // A simulated kill is in an area of the level asked for.
         int areaLevel = !simulated && ServerLevels.AreaLevel(player.Layout.Id) is > 0 and var al ? al : level;
         double penalty = _c.DropPenalty ? ItemDrops.DropPenaltyMultiplier(player.Pools.Level, areaLevel) : 1;
-        return new(level, rarity, expected, factor, penalty, newRules, playerQuantity, playerRarity, monsterRarity, area, otherQuantity);
+        var run = Game.MapRunOf(player);
+        int tier = run?.Area.Tier ?? 0;
+        return new(level, rarity, expected, factor, penalty, newRules, playerQuantity, playerRarity, monsterRarity, area, otherQuantity)
+        {
+            Cards = Cd.Enabled ? CardsOf(player, run?.Area.DivinationCardArea ?? player.Layout.Id, tier, level) : null,
+            MapTier = tier, Party = party,
+        };
     }
 
     List<ItemDrops.Drop> RollKill(Player player, Kill kill, Random rng, Tally tally)
@@ -240,19 +338,144 @@ public sealed class LootReworkMod : IMod
         if (!(kill.Expected > 0)) return drops;
         int count = (int)Math.Min(Math.Floor(kill.Expected), 5000);
         if (rng.NextDouble() < kill.Expected - Math.Floor(kill.Expected)) count++;
+        string? reward = kill.Monster == MonsterRarity.Rare && !kill.Chest && count > 0 && rng.NextDouble() < Rw.Chance / 100.0 ? Reward(rng) : null;
+        if (reward is not null) tally.Add("reward: " + reward);
         for (int i = 0; i < count; i++)
-            if (RollItem(player, kill, rng, tally) is { } drop) { drops.Add(drop); tally.Items++; }
+        {
+            if (RollItem(player, kill, rng, tally, reward) is not { } drop) continue;
+            if (reward == "quality" && drop.Type.Components.Contains("Quality") && drop.Type.Class != "StackableCurrency")
+                drop = drop with { Item = drop.Item with { Quality = (byte)Math.Max(drop.Item.Quality, 1 + rng.Next(Math.Clamp(Rw.MaxQuality, 1, 30))) } };
+            drops.Add(drop); tally.Items++;
+            if (reward == "duplicated") { drops.Add(drop with { Item = drop.Item }); tally.Items++; }
+        }
         return drops;
     }
 
-    ItemDrops.Drop? RollItem(Player player, Kill kill, Random rng, Tally tally)
+    string? Reward(Random rng)
+    {
+        double total = 0;
+        foreach (var (_, weight) in _rewards) total += weight;
+        if (total <= 0) return null;
+        double pick = rng.NextDouble() * total;
+        foreach (var (kind, weight) in _rewards)
+        {
+            if (pick < weight) return kind;
+            pick -= weight;
+        }
+        return null;
+    }
+
+    // What a reward modifier makes of one drop; null when it cannot here (the drop then rolls as usual).
+    ItemDrops.Drop? Converted(Player player, string reward, Kill kill, Roll rolled, int itemLevel, Random rng, Tally tally)
+    {
+        var drops = Game.DropsFor(player);
+        switch (reward)
+        {
+            case "currency":
+            {
+                // "Based on rarity": a rare or unique roll gives one of the valuable orbs, the others a common one.
+                var catalog = Game.ItemsFor(player);
+                var bases = _bases.GetOrAdd(catalog.All, _ => new Bases(catalog, _heist, _never));
+                bool valuable = rolled >= Roll.Rare;
+                double total = 0;
+                foreach (var (name, weight, rare) in _currency) if (rare == valuable && bases.Named(name, kill.Level) is not null) total += weight;
+                if (total <= 0) return null;
+                double pick = rng.NextDouble() * total;
+                foreach (var (name, weight, rare) in _currency)
+                {
+                    if (rare != valuable || bases.Named(name, kill.Level) is not { } type) continue;
+                    if (pick < weight) return Stack(type, kill with { Penalty = 1 }, rng, tally);
+                    pick -= weight;
+                }
+                return null;
+            }
+            case "cards": return Card(kill, rng, tally);
+            case "maps": return kill.MapTier > 0 ? drops.Map(kill.Level, MonsterRarity.Rare, kill.MapTier, rng, chanceFactor: 1e9) : null;
+            case "scarabs": return kill.MapTier > 0 ? drops.Scarab(rng, kill.Level) : null;
+            case "gems": return drops.GemDrop(kill.Level, rng);
+            case "jewels": return FromPool(player, "Jewels", kill, rolled, itemLevel, rng, tally);
+            case "rings": return FromPool(player, "Rings", kill, rolled, itemLevel, rng, tally);
+            case "amulets": return FromPool(player, "Amulets", kill, rolled, itemLevel, rng, tally);
+            case "utilityFlasks": return FromPool(player, "UtilityFlasks", kill, rolled, itemLevel, rng, tally);
+            default: return null;
+        }
+    }
+
+    ItemDrops.Drop? Card(Kill kill, Random rng, Tally tally)
+    {
+        if (kill.Cards is not { Total: > 0 } cards) return null;
+        int at = Array.BinarySearch(cards.Sums, rng.NextDouble() * cards.Total);
+        if (at < 0) at = ~at;
+        var type = cards.Types[Math.Min(at, cards.Types.Length - 1)];
+        tally.Add("card: " + type.Name);
+        return new(ItemCatalog.Create(type) with { StackSize = 1 }, type);
+    }
+
+    // The server's card table (world.db drop_card_areas). Its row type lives in a library script mods are not given, so
+    // the rows are read by name.
+    static List<(string AreaId, string AreaName, string CardId, int MinTier)> CardRows()
+    {
+        List<(string, string, string, int)> rows = [];
+        object snapshot = DropDataProvider.Default.Current;
+        if (snapshot.GetType().GetProperty("CardAreas")?.GetValue(snapshot) is not System.Collections.IDictionary table) return rows;
+        foreach (object? row in table.Values)
+        {
+            if (row is null) continue;
+            var t = row.GetType();
+            if (t.GetProperty("AreaId")?.GetValue(row) is string areaId && t.GetProperty("CardId")?.GetValue(row) is string cardId)
+                rows.Add((areaId, t.GetProperty("AreaName")?.GetValue(row) as string ?? "", cardId, t.GetProperty("MinMapTier")?.GetValue(row) is int tier ? tier : 0));
+        }
+        return rows;
+    }
+
+    // The cards the server's card table gives the area (and the map tier), weighted by the stacked-deck sheet.
+    CardPool? CardsOf(Player player, string? area, int tier, int level)
+    {
+        if (string.IsNullOrEmpty(area) || _cardWeights.Count == 0) return null;
+        var catalog = Game.ItemsFor(player);
+        return _cardPools.GetOrAdd((catalog.All, area, tier, level), key =>
+        {
+            if (_cardPools.Count > 2000) _cardPools.Clear();
+            // The area by its id, by its name, and each without " Map".
+            static string Bare(string text) => text.EndsWith(" Map", StringComparison.OrdinalIgnoreCase) ? text[..^4] : text;
+            string name = key.Item2, bare = Bare(name);
+            var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { name, bare };
+            if (AreaNames.Value.TryGetValue(name, out string? shown)) { known.Add(shown); known.Add(Bare(shown)); bare = Bare(shown); }
+            bool Here(string? id) => id is not null && known.Contains(id);
+            List<ItemCatalog.BaseType> types = [];
+            List<double> sums = [];
+            double total = 0;
+            // The Divcord sheet's locations first, then the server's own card table.
+            foreach (string area in known)
+                foreach (string card in _cardAreas.GetValueOrDefault(area) ?? [])
+                    if (catalog.Find(card) is { Supported: true } type && type.DropLevel <= key.Item4 && !types.Contains(type)
+                        && _cardWeights.TryGetValue(type.Name, out double weight))
+                    {
+                        types.Add(type);
+                        sums.Add(total += weight);
+                    }
+            foreach (var (areaId, areaName, cardId, minTier) in CardRows())
+            {
+                if (!(Here(areaId) || Here(areaName)) || minTier > Math.Max(0, key.Item3)) continue;
+                if (catalog.Find(cardId) is not { Supported: true } type || type.DropLevel > key.Item4 || types.Contains(type)) continue;
+                if (!_cardWeights.TryGetValue(type.Name, out double weight)) continue;
+                types.Add(type);
+                sums.Add(total += weight);
+            }
+            return types.Count == 0 ? null : new CardPool(bare, [.. types], [.. sums]);
+        });
+    }
+
+    ItemDrops.Drop? RollItem(Player player, Kill kill, Random rng, Tally tally, string? reward = null)
     {
         // Rarity first: unique, then rare, then magic, else normal.
         var r = R;
         var rolled = rng.NextDouble() < r.Unique / 100.0 * kill.RarityFactor ? Roll.Unique
             : rng.NextDouble() < r.Rare / 100.0 * kill.RarityFactor ? Roll.Rare
             : rng.NextDouble() < r.Magic / 100.0 * kill.RarityFactor ? Roll.Magic : Roll.Normal;
-        int itemLevel = kill.Level + ItemDrops.ItemLevelBonus(kill.Monster);
+        if (reward == "rarityUp" && rolled < Roll.Unique) rolled++;
+        int itemLevel = kill.Chest ? kill.Level : kill.Level + ItemDrops.ItemLevelBonus(kill.Monster);
+        if (reward is not null && Converted(player, reward, kill, rolled, itemLevel, rng, tally) is { } converted) return converted;
         if (rolled == Roll.Unique)
         {
             if (Unique(player, kill.Level, itemLevel, rng) is { } unique) { tally.Add("rarity: unique"); tally.Add("unique: " + unique.Type.Name); return unique; }
@@ -265,10 +488,12 @@ public sealed class LootReworkMod : IMod
             MonsterRarity.Rare or MonsterRarity.Unique => 1 - Math.Clamp(Cut.RareMonsters, 0, 100) / 100.0,
             _ => 1,
         };
+        // The area's cards are one more slice of the pool, at their own weights (the 3.29 cut applies: a card has no rarity).
+        double cardWeight = (kill.Cards?.Total ?? 0) * kill.CardFactor * cut;
         Span<double> weights = stackalloc double[_pools.Length];
         for (int attempt = 0; attempt < 4; attempt++)
         {
-            double total = 0;
+            double total = cardWeight;
             for (int i = 0; i < _pools.Length; i++)
             {
                 var pool = _pools[i];
@@ -279,6 +504,8 @@ public sealed class LootReworkMod : IMod
             }
             if (total <= 0) return null;
             double pick = rng.NextDouble() * total;
+            if (pick < cardWeight) return kill.Penalty < 1 && rng.NextDouble() >= kill.Penalty ? null : Card(kill, rng, tally);
+            pick -= cardWeight;
             int chosen = 0;
             for (; chosen < _pools.Length - 1; chosen++)
             {
@@ -373,7 +600,23 @@ public sealed class LootReworkMod : IMod
         // The penalty for out-levelling the area: currency (and cards), not scrolls' own pools apart.
         if (kill.Penalty < 1 && rng.NextDouble() >= kill.Penalty) return null;
         tally.Add("orb: " + type.Name);
-        return new(ItemCatalog.Create(type) with { StackSize = 1, ItemLevel = (byte)Math.Clamp(kill.Level, 1, 100) }, type);
+        int stack = 1;
+        if (tally.Real && St.Enabled && _stacked.Contains(type.Name) && StackSize(kill.Level, type) is > 1 and var size)
+        {
+            // Common orbs wait until a stack's worth has dropped: as many orbs in the end, in fewer piles.
+            int waiting = tally.Waiting.GetValueOrDefault(type.Name) + 1;
+            if (waiting < size) { tally.Waiting[type.Name] = waiting; return null; }
+            tally.Waiting.Remove(type.Name);
+            stack = waiting;
+        }
+        return new(ItemCatalog.Create(type) with { StackSize = (ushort)stack, ItemLevel = (byte)Math.Clamp(kill.Level, 1, 100) }, type);
+    }
+
+    int StackSize(int level, ItemCatalog.BaseType type)
+    {
+        int size = 1;
+        foreach (var (from, to) in _stackSizes) if (level >= from) size = to;
+        return Math.Clamp(size, 1, Math.Max(1, (int)type.MaxStack));
     }
 
     static bool IsFlask(ItemCatalog.BaseType type) => type.Class is "LifeFlask" or "ManaFlask" or "HybridFlask" or "UtilityFlask" or "UtilityFlaskCritical";
@@ -430,6 +673,61 @@ public sealed class LootReworkMod : IMod
         return catalog.ByHash(made.TypeHash) is { } type ? new(made, type) : null;
     }
 
+    // ---- chests and strongboxes ----
+
+    // The server has rolled the container: its ordinary items (gear, flasks, jewels, gems, orbs, scrolls) are rolled again
+    // here, one for one, so the count and everything special (maps, gold, scarabs, uniques, a box's own extras) stay.
+    // Your quantity and rarity do not count for containers; the container's own rarity and the area's do.
+    void OnChest(Player player, string kind, string id, List<ItemDrops.Drop> drops)
+    {
+        if (!_c.Enabled || _off || !Ch.Enabled || drops.Count == 0) return;
+        bool box = kind == "strongbox";
+        if (!box && kind != "chest") return;   // a corrupted strongbox's contents are corrupted already: left alone
+        bool general = !box || _generalBox?.IsMatch(id) == true;
+        if (!general && !Ch.StrongboxOrbs) return;
+        var catalog = Game.ItemsFor(player);
+        int level = 0;
+        foreach (var d in drops) level = Math.Max(level, d.Item.ItemLevel);
+        if (level <= 0) level = ServerLevels.AreaLevel(player.Layout.Id) is > 0 and var al ? al : player.Pools.Level;
+        int rarity = box ? Ch.StrongboxRarity : _richChest?.IsMatch(id) == true ? Ch.RichRarity : Ch.Rarity;
+        int area = Game.MapModsOf(player)?.Rarity ?? 0;
+        int areaLevel = ServerLevels.AreaLevel(player.Layout.Id) is > 0 and var l ? l : level;
+        var run = Game.MapRunOf(player);
+        var kill = new Kill(level, rarity >= 1000 ? MonsterRarity.Rare : rarity >= 200 ? MonsterRarity.Magic : MonsterRarity.Normal, 0,
+            Math.Max(0, 1 + rarity / 100.0) * Math.Max(0, 1 + area / 100.0), _c.DropPenalty ? ItemDrops.DropPenaltyMultiplier(player.Pools.Level, areaLevel) : 1,
+            NewRulesOn, 1, 1, rarity, area, 1)
+        {
+            Chest = true, MapTier = run?.Area.Tier ?? 0,
+            Cards = general && Cd.Enabled ? CardsOf(player, run?.Area.DivinationCardArea ?? player.Layout.Id, run?.Area.Tier ?? 0, level) : null,
+        };
+        var tally = _stats.GetOrAdd(player.Character.Name ?? "", _ => new Tally { Real = true });
+        lock (tally)
+        {
+            var bases = _bases.GetOrAdd(catalog.All, _ => new Bases(catalog, _heist, _never));
+            for (int i = drops.Count - 1; i >= 0; i--)
+            {
+                var d = drops[i];
+                bool orb = d.Type.Class == "StackableCurrency" && (StockCurrency.ContainsKey(d.Type.Name) || StockQuality.ContainsKey(d.Type.Name)
+                    || _currency.Any(c => c.Name.Equals(d.Type.Name, StringComparison.OrdinalIgnoreCase)) || d.Type.Name is "Scroll of Wisdom" or "Portal Scroll");
+                if (general)
+                {
+                    bool ordinary = orb || d.Item.Rarity != ItemRarity.Unique && (ItemDrops.EquipmentClasses.Contains(d.Type.Class) || IsFlask(d.Type)
+                        || d.Type.Class == "Jewel" || catalog.Gem(d.Type) is not null);
+                    if (!ordinary) continue;
+                    if (RollItem(player, kill, Random.Shared, tally) is { } mine) { drops[i] = mine; tally.Items++; }
+                    else drops.RemoveAt(i);
+                }
+                else if (orb && d.Type.Name is not ("Scroll of Wisdom" or "Portal Scroll"))
+                {
+                    // A box of a kind (Arcanist's and the like): its orbs are picked again by this mod's weights.
+                    bool quality = StockQuality.ContainsKey(d.Type.Name);
+                    if (Orb(bases, quality ? _quality : _currency, kill with { New = false }, Roll.Normal, Random.Shared) is { } type)
+                        drops[i] = new(ItemCatalog.Create(type) with { StackSize = Math.Max((ushort)1, Math.Min(d.Item.StackSize, type.MaxStack)), ItemLevel = d.Item.ItemLevel }, type);
+                }
+            }
+        }
+    }
+
     // ---- /loot ----
 
     async Task Command(Player player, string[] args)
@@ -457,7 +755,8 @@ public sealed class LootReworkMod : IMod
                 if (!_last.TryGetValue(who, out var k)) { await player.Commands!.Reply("Loot Rework: no kill yet."); return; }
                 await player.Commands!.Reply($"Loot Rework, last kill: level {k.Level} {k.Monster}, {(k.New ? "3.30" : "3.29")} rules. Items expected {k.Expected:0.###} "
                     + $"(your quantity x{k.PlayerQuantity:0.##}, other mods x{k.OtherQuantity:0.##}). Rarity x{k.RarityFactor:0.##} (monster +{k.MonsterRarityPct}%, yours x{k.PlayerRarity:0.##}, area +{k.AreaRarityPct}%): "
-                    + $"unique {Math.Min(100, R.Unique * k.RarityFactor):0.###}%, rare {Math.Min(100, R.Rare * k.RarityFactor):0.##}%, magic {Math.Min(100, R.Magic * k.RarityFactor):0.##}%. Currency penalty x{k.Penalty:0.##}.");
+                    + $"unique {Math.Min(100, R.Unique * k.RarityFactor):0.###}%, rare {Math.Min(100, R.Rare * k.RarityFactor):0.##}%, magic {Math.Min(100, R.Magic * k.RarityFactor):0.##}%. Currency penalty x{k.Penalty:0.##}. Party members beside you: {k.Party}. "
+                    + (k.Cards is { } pool ? $"Cards here ({pool.Area}): {pool.Types.Length}, {pool.Total / (7961162 + pool.Total) * 100:0.##}% of drops." : "No cards in this area's table."));
                 return;
             case "sim":
             {
@@ -491,6 +790,8 @@ public sealed class LootReworkMod : IMod
         if (Part("kind: ", 20) is { Length: > 0 } kinds) lines.Add("By kind: " + kinds + ".");
         if (Part("orb: ", 30) is { Length: > 0 } orbs) lines.Add("Currency: " + orbs + ".");
         if (Part("unique: ", 12) is { Length: > 0 } uniques) lines.Add("Unique bases: " + uniques + ".");
+        if (Part("card: ", 16) is { Length: > 0 } cards) lines.Add("Cards: " + cards + ".");
+        if (Part("reward: ", 12) is { Length: > 0 } rewards) lines.Add("Rare monsters with a reward modifier: " + rewards + ".");
         return [.. lines];
     }
 }
