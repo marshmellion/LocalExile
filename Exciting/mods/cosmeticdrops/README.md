@@ -1,6 +1,6 @@
 # Cosmetic Drops
 
-> **Needs:** the Exciting build of LocalExile (github.com/marshmellion/LocalExile, branch exciting).  
+> **Needs:** the EX Build of LocalExile (github.com/marshmellion/LocalExile, branch exciting).  
 > **Works with:** Body Auras (body auras drop too and are locked until found).
 
 With this mod on, an account no longer owns every cosmetic (microtransaction) and hideout. It owns what it unlocked,

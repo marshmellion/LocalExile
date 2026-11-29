@@ -1,12 +1,38 @@
 {
   "id": "qol",
   "name": "Quality of Life (private)",
-  "description": "Needs nothing extra; on the Exciting build of LocalExile (github.com/marshmellion/LocalExile, branch exciting) its 65,000 stacks, price popups and currency tab additions work too. Works with Exciting Items, Live Economy (prices come from its Faustus rates) and the QoL client mod (buttons and panels inside the game: with LECE 1.2.4 or newer it goes in Client\\Mods\\qol, with older NativeMods in Mods\\Client\\qol). Without the client mod, an overlay gives the buttons (the game in windowed or borderless windowed mode). Deposit all (F7, stash open): special tabs first, then tabs with the item's affinity, then tabs named after the item's kind (Boots, Gloves, Wands, Jewellery, Gems... several with /), then the tab shown; charts and Sulphur go to the Chart Locker; Portal Scrolls and Wisdom stay. Loot (F5): brings the items your loot filter shows to your feet, and gold. Sort the inventory (F6). Vendor a whole stash tab (press twice). Upgrade maps (three of a tier into one of the next). Price popups when you pick up currency (F8). Unique copies: a unique the unique tab already holds goes to a Unique Copies quad tab and moves in when you take the shown one out. Every stackable item stacks to 65,000 (shards, splinters and cards keep theirs). F9 hides the overlay. Commands: /qol deposit | vendor | sort | sorttab | maps | loot | prices [on|off] | status. Settings: stack size, where buttons sit, keys (overlay/qol-overlay-keys.json), deposit rules, price popup look. Good to know: the stack size is applied when the server starts (game data), and Exciting Items' orbs follow it.",
+  "description": "Needs nothing extra; on the EX Build of LocalExile (github.com/marshmellion/LocalExile, branch exciting) its 65,000 stacks, price popups and currency tab additions work too. Works with Exciting Items, Live Economy (prices come from its Faustus rates) and the QoL client mod (buttons and panels inside the game: Waypoint installs it with this mod when LECE is on: Client\\Mods\\qol). Without the client mod, an overlay gives the buttons (the game in windowed or borderless windowed mode). Deposit all (F7, stash open): special tabs first, then tabs with the item's affinity, then tabs named after the item's kind (Boots, Gloves, Wands, Jewellery, Gems... several with /), then the tab shown; charts and Sulphur go to the Chart Locker; Portal Scrolls and Wisdom stay. Loot (F5): brings the items your loot filter shows to your feet, and gold. Sort the inventory (F6). Vendor a whole stash tab (press twice). Upgrade maps (three of a tier into one of the next). Price popups when you pick up currency (F8). Unique copies: a unique the unique tab already holds goes to a Unique Copies quad tab and moves in when you take the shown one out. Every stackable item stacks to 65,000 (shards, splinters and cards keep theirs). F9 hides the overlay. Commands: /qol deposit | vendor | sort | sorttab | maps | loot | prices [on|off] | status. Settings: stack size, where buttons sit, keys (overlay/qol-overlay-keys.json), deposit rules, price popup look. Good to know: the stack size is applied when the server starts (game data), and Exciting Items' orbs follow it.",
   "author": "marshmellion",
-  "version": "0.6.9",
-  "compatibleClientVersions": ["0.6.0-beta", "0.6.1-beta", "0.7.0-beta", "0.7.1-beta"],
+  "version": "0.7.9",
+  "compatibleClientVersions": [
+    "0.6.0-beta",
+    "0.6.1-beta",
+    "0.7.0-beta",
+    "0.7.1-beta"
+  ],
   "kind": "feature",
   "depends": [
     "Game"
-  ]
+  ],
+  "nativeClient": {
+    "required": false,
+    "sdkVersionRange": ">=1.2.4 <2.0.0",
+    "supportedBuilds": [
+      "3.29.3d",
+      "3.29.3c"
+    ],
+    "assembly": "qol.Client.dll",
+    "replaces": [],
+    "rawAccess": false,
+    "customOpcodes": [],
+    "gealBuiltins": [],
+    "customControls": [],
+    "contentRegistries": [],
+    "serverHalf": {
+      "id": "qol",
+      "minVersion": "0.6.9",
+      "supportsGracefulFallback": true,
+      "channelName": "qol"
+    }
+  }
 }

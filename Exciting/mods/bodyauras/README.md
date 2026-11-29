@@ -1,6 +1,6 @@
 # Body Auras
 
-> **Needs:** the Exciting build of LocalExile (github.com/marshmellion/LocalExile, branch exciting) and Python (the setup makes its effects from your own client).  
+> **Needs:** the EX Build of LocalExile (github.com/marshmellion/LocalExile, branch exciting) and Python (the setup makes its effects from your own client).  
 > **Works with:** Cosmetic Drops (body auras drop and must be owned).
 
 Every weapon effect worn on the body, and character effects worn by minions.
@@ -30,7 +30,7 @@ buffs.
 ## Setting it up
 
 The effects are made on your own computer from your own client, since the game's effect files are not ours to share.
-The Exciting build's setup does it (`Exciting\setup.cmd`); by hand, from the LocalExile folder, after the game has started
+The EX Build's setup does it (`Exciting\setup.cmd`); by hand, from the LocalExile folder, after the game has started
 once (it needs `data\client.db`):
 
 ```
