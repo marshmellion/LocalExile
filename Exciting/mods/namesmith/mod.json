@@ -3,8 +3,8 @@
   "name": "Namesmith",
   "description": "Needs nothing extra for item names and /rename; monster names need the Exciting build of LocalExile (github.com/marshmellion/LocalExile, branch exciting). Works with any loot filter (names change nothing a filter reads). /rename names the item on your cursor; the name is saved with it and goes into the stash and trades (it shows where a rare or unique item's name is; on normal and magic items it may not show). Rare items that drop get generated names that fit the kind of item (\"Edge of Embers\", \"Krayxis's Longblade\") and keep them when crafted on. Rare monsters get names with fitting epithets (\"Balizar the Heartless\"). Millions of combinations from names.json beside the mod: add your own words and patterns, saving the file reloads the mod. Commands: /rename <name> | clear | random (the item on your cursor); /namesmith [item|monster] [count] (sample names). Settings: rename on or off, the longest name, which rarities can be renamed, text markup, item and monster names on or off.",
   "author": "marshmellion",
-  "version": "0.1.1",
-  "compatibleClientVersions": ["0.6.1-beta"],
+  "version": "0.1.2",
+  "compatibleClientVersions": ["0.6.1-beta", "0.7.0-beta", "0.7.1-beta"],
   "kind": "feature",
   "depends": [
     "Game"

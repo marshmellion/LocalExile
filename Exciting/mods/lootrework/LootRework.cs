@@ -202,7 +202,11 @@ public sealed class LootReworkMod : IMod
             .Select(p => (Level: int.TryParse(p.Key, out int from) ? from : 0, Size: (int)Math.Clamp(p.Value, 1, 1000))).OrderBy(p => p.Level)];
         _rewards = [.. Filled(Rw.Kinds, StockRewards).Where(p => p.Value > 0 && StockRewards.ContainsKey(p.Key)).Select(p => (p.Key, p.Value))];
         _cardWeights = LoadCards(Path.Combine(mod.Folder, "cards.json"));
-        GameEvents.ChestDrops.Add(id, OnChest);
+        // Chests and strongboxes go through GameEvents.ChestDrops, looked up by name: a LocalExile without that event
+        // (the official releases) still loads this mod, and chests keep the server's own loot there.
+        if (typeof(GameEvents).GetField("ChestDrops")?.GetValue(null) is GameEvent<Action<Player, string, string, List<ItemDrops.Drop>>> chests)
+            chests.Add(id, OnChest);
+        else mod.Log("this LocalExile has no GameEvents.ChestDrops: chests and strongboxes keep the server's loot");
         GameEvents.Drops.Add(id, OnDrops);
         GameEvents.Command(id, "loot", "/loot on | off | sim <kills> [normal|magic|rare|unique] [level] | stats | reset | why", Command);
         mod.Log($"{(_c.Enabled ? "on" : "off (setting enabled)")}, rules {(NewRulesOn ? "3.30" : "3.29")}, {_pools.Length} pools, {_currency.Length} orbs, {_cardWeights.Count} card weights");

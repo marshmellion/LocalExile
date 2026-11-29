@@ -3,8 +3,8 @@
   "name": "Cosmetic Drops",
   "description": "Needs the Exciting build of LocalExile (github.com/marshmellion/LocalExile, branch exciting). Works with Body Auras (body auras drop too and stay locked until found) and any mod that ships a cosmeticdrops.json. Your account no longer owns every cosmetic and hideout: they drop. Target farming: each of the 6,520 cosmetics and 93 hideouts drops from one source that fits it as a Sealed Cosmetic (right-click to unlock): Sirus's from Sirus, Delirium's from Delirium monsters, Legion's from Legion, the rest from one of 15 map tilesets, a whole set always in the same place. Cosmetic Caches (from monsters, bosses and strongboxes) unlock a random one you are missing; pricier cosmetics are rarer. Hybrid (default) does both. An unlock shows the game's reward pop-up, a chat line and the new-cosmetic flag. Always yours: the masters' hideout decorations, dances, the default and campaign hideouts, and the invisible effects. Pets and weapon effects come with 2 copies, decorations 5 to 20 at a time. Cosmetics you wore but don't own are only hidden; turning the mod off brings everything back. Unlocks are saved per account in data/moddata/cosmeticdrops. Commands: /cosmetics (how many you own); /cosmetics where <name> (where it drops) | sources | source <id> | missing [source] (missing alone: this map's tileset) | owned [words]; for testing: /cosmetics give <name>|all, sealed <name>, cache [n], unlock <name>|all, lock <name>|all. Settings: the mode (target, caches or hybrid), every drop chance, which kinds can drop. Good to know: it adds game data (applied on the next server start); the unlock banner needs the game's challenge notifications on in its options.",
   "author": "marshmellion",
-  "version": "1.4.3",
-  "compatibleClientVersions": ["0.6.1-beta"],
+  "version": "1.4.4",
+  "compatibleClientVersions": ["0.6.1-beta", "0.7.0-beta"],
   "kind": "feature",
   "depends": [
     "Game"
