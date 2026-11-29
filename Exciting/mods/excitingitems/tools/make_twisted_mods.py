@@ -123,6 +123,13 @@ SPECIALS = {
     "base_cannot_evade": [("Cannot Leech", [("base_cannot_leech", 1, 1)])],
 }
 
+# Every list column of Mods and its text columns besides Id and Name: a new row sets them all (see main()).
+SHARED_COLUMNS = ["Families", "SpawnWeight_TagsKeys", "SpawnWeight_Values", "TagsKeys", "GrantedEffectsPerLevelKeys", "AuraFlags",
+                  "MonsterMetadata", "MonsterKillAchievements", "ArchnemesisType", "FullAreaClear_AchievementItemsKey", "AchievementItemsKey",
+                  "GenerationWeight_TagsKeys", "GenerationWeight_Values", "ModifyMapsAchievements", "CraftingItemClassRestrictions",
+                  "MonsterOnDeath", "HeistAchievements", "ImplicitTagsKeys", "BuffTemplate2", "GrantedEffectRuthless"]
+TEXT_COLUMNS = {"MonsterMetadata", "MonsterOnDeath"}
+
 # The minion twist: a player stat handed to minions, or a minion stat taken back.
 MINION_PREFIX = "minion_"
 
@@ -146,7 +153,7 @@ def implemented_stats(src):
     pascal = dict(re.findall(r"public const uint (\w+) = \d+; // (\S+)", gen))
     used = set()
     for root, dirs, files in os.walk(src):
-        dirs[:] = [d for d in dirs if d not in (".git", "tests", "bin", "obj")]
+        dirs[:] = [d for d in dirs if d not in (".git", "tests", "bin", "obj", "Exciting", "mods", "client-mods", "Mods")]
         for f in files:
             path = os.path.join(root, f)
             if f == "Stat.g.cs":
@@ -202,6 +209,12 @@ def main():
     known = lambda s: exists(s) and s in works
     keys = [f"StatsKey{i}" for i in range(1, 7)]
     rows = con.execute(f"select Id, Domain, GenerationType, {', '.join(keys)}, GrantedEffectsPerLevelKeys from Mods").fetchall()
+    # Every list and text column of a source row, to write fresh on its copy: the patcher copies a row's fixed bytes, so
+    # a list the pack does not set stays shared with its template's, and the game crashed on hovering any item with a
+    # modifier that had been copied that way (1.26.0).
+    mod_cols = [r[1] for r in con.execute("pragma table_info(Mods)")]
+    own = [c for c in SHARED_COLUMNS if c in mod_cols]
+    full = {r[0]: dict(zip(own, r[1:])) for r in con.execute(f"select Id, {', '.join(own)} from Mods")}
     by_stats = {}       # stat tuple -> an item modifier that carries exactly it
     carrier = {}        # stat -> a modifier (any domain) that carries it, for a new row's granted skill
     sources = {}        # stat tuple of unique modifiers -> one modifier id carrying it
@@ -236,8 +249,16 @@ def main():
         mid = "LocalExileTwist" + format(zlib.crc32(",".join(t).encode()), "08X")
         seen_new[t] = mid
         base = copy_from or from_id
-        row = {"table": "Mods", "copyOf": {"Id": base}, "set": {"Id": mid, "Name": "", "Domain": 1, "GenerationType": 3, "Families": [],
-               "SpawnWeight_TagsKeys": [], "SpawnWeight_Values": [], "GenerationWeight_TagsKeys": [], "GenerationWeight_Values": []}}
+        row = {"table": "Mods", "copyOf": {"Id": base}, "set": {"Id": mid, "Name": ""}}
+        for column, value in full[base].items():
+            if column in ("Id", "Name"):
+                continue
+            if column in TEXT_COLUMNS:
+                row["set"][column] = value or ""
+            else:
+                row["set"][column] = json.loads(value) if isinstance(value, str) and value.startswith("[") else []
+        row["set"].update({"Domain": 1, "GenerationType": 3, "Families": [], "SpawnWeight_TagsKeys": [], "SpawnWeight_Values": [],
+                           "GenerationWeight_TagsKeys": [], "GenerationWeight_Values": []})
         if copy_from is None and from_id in grants:
             row["set"]["GrantedEffectsPerLevelKeys"] = []   # the source's granted skill does not come along
         for i in range(8):

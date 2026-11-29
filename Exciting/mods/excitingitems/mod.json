@@ -3,7 +3,7 @@
   "name": "Exciting Items",
   "description": "Needs the Exciting build of LocalExile (github.com/marshmellion/LocalExile, branch exciting). Works with Quality of Life (its gem panel lists the alternate quality gems) and any loot filter (HasEnchantment \"Exciting\"). Rare chances on magic, rare and unique drops: a unique item's modifier as an extra implicit, an empowered modifier 10-100% above its roll, and one modifier more than the item could have, fractured with its side; they can all land on one item. Commands: /exciting (your chances); /exciting next implicit [1-3] | empowered | extra | custom | crucible | all | jackpot [2-4] (the next magic, rare or unique drop gets it); /exciting orb [limit|krangle|defiled|mist|armour|weapon|jewellery] [n], /exciting idol [n] [scarab], /exciting barya [n] (this mod's items at your feet); /exciting mirageunique [name], /exciting unobtainable [name|list], /exciting legacyunique [name] [version]; /exciting legacy (old versions of gems and uniques: gems | imprints | restore <n> | forget <n>); /exciting socket <1-6> [weapon|offhand|body|helmet|gloves|boots] with a gem on the cursor, /exciting unsocket <1-6> [slot] (for sockets a Limit Break Orb added that the game cannot click).",
   "author": "marshmellion",
-  "version": "1.26.2",
+  "version": "1.26.3",
   "compatibleClientVersions": [
     "0.6.1-beta"
   ],
