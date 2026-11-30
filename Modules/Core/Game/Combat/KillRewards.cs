@@ -6,13 +6,14 @@ using GameServer.Modding;
 // (ProjectileReactions.cs), minions/accepted hits (MinionOutcomes.cs), and party kill shares (SharedKills.cs).
 public static partial class Game
 {
-    /// <summary>Whether a monster gives no experience, loot, gold, or kill flask charges (either instance-flagged
+    /// <summary>Whether a monster gives no experience, loot, or gold (either instance-flagged
     /// <see cref="SpawnedMonster.NoRewards"/> or species mod <see cref="BossMods.NoRewards"/>).</summary>
     public static bool MonsterGivesNoRewards(SpawnedMonster m) =>
         m.NoRewards || BossMods.NoRewards(m.Variety);
 
     static bool MonsterGrantsKillFlaskCharges(SpawnedMonster monster) =>
-        !MonsterGivesNoRewards(monster) && monster.Effects[Stat.MonsterGrantsNoFlaskCharges] == 0;
+        (!MonsterGivesNoRewards(monster) || monster.Variety?.Id == PenancePhantasmVariety)
+            && monster.Effects[Stat.MonsterGrantsNoFlaskCharges] == 0;
 
     /// <summary>Whether a monster drops no items or gold (includes <see cref="BossMods.NoDrops"/> and the tutorial zombie).</summary>
     public static bool MonsterGivesNoItems(SpawnedMonster m) =>
@@ -117,7 +118,10 @@ public static partial class Game
     /// first-kill Act/Quest boss bonuses, King in the Mists / Encounter Jewels / Sirus / Party Currency / Map drops,
     /// and mod hooks.</summary>
     public static IReadOnlyList<ItemDrops.Drop> RollKillLoot(Player player, SpawnedMonster m, (int X, int Y) at,
-        Random rng, bool firstBossKill = false)
+        Random rng, bool firstBossKill = false) => RollKillLoot(player, m, at, rng, firstBossKill, award: false);
+
+    static IReadOnlyList<ItemDrops.Drop> RollKillLoot(Player player, SpawnedMonster m, (int X, int Y) at,
+        Random rng, bool firstBossKill, bool award)
     {
         if (Environment.GetEnvironmentVariable("Game_DROPS") == "0") return [];
         if (MonsterGivesNoItems(m)) return [];
@@ -180,7 +184,8 @@ public static partial class Game
                 balance.EquipmentRarityMultiplier * (modded?.Rarity ?? 1),
                 mapTier, mapMods, dropAreaId, MapScarabQuantity(mapMods),
                 characterLevel: player.Pools.Level,
-                areaLevel: areaLevel, weights: modded?.Weights, context: killContext));
+                areaLevel: areaLevel, weights: modded?.Weights, context: killContext,
+                equipmentLevelBonus: Math.Max(0, m.Mods.Effects[Stat.MonsterDropHigherLevelGear] - ItemDrops.ItemLevelBonus(m.Rarity))));
             drops.AddRange(PartyCurrency(player, drops, rng));
             if (RollMapDropForKill(player, m.Level, m.Rarity, mapTier, rng, modded?.MapRelated ?? 1) is { } mapDrop)
                 drops.Add(mapDrop);
@@ -221,7 +226,9 @@ public static partial class Game
             for (int i = 0; i < drops.Count; i++)
                 if (drops[i].Item is { Rarity: ItemRarity.Magic, Identified: false } magic)
                     drops[i] = drops[i] with { Item = magic with { Identified = true } };
-        return ItemDrops.Stacked(drops);
+        var stacked = ItemDrops.Stacked(drops);
+        if (award) modded?.Award();
+        return stacked;
     }
 
     /// <summary>Scatters a dropped item 3 to 6 cells around <paramref name="at"/>, falling back to <paramref name="at"/>

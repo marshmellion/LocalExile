@@ -10,6 +10,7 @@ public static partial class Game
     {
         internal (uint Id, (int X, int Y) At)? ProxyActor { get; init; }
         internal bool AmbushExerted { get; init; }
+        internal WeaponHitTrigger[]? WeaponHitTriggers { get; init; }
     }
 
     static RetainedAreaAttack CaptureAreaAttack(Player player, ushort skillId, SupportedGem gem, AttackHand hand,
@@ -22,7 +23,11 @@ public static partial class Game
             SupportedCriticalMultiplier(player, skillId, weapon),
             SupportedCriticalChanceVsBlinded(player, skillId, release: false, swingCritical, extraIncrease: 0, extraBaseCrit: extraBaseCrit),
             SupportedCriticalChanceVsGround(player, skillId, release: false, swingCritical, extraIncrease: 0, extraBaseCrit: extraBaseCrit),
-            hitMore, ailmentMore, phase);
+            hitMore, ailmentMore, phase)
+        {
+            WeaponHitTriggers = CaptureWeaponHitTriggers(player, skillId, hand, weapon,
+                hand == AttackHand.Both ? OffhandWeaponFor(player) : null),
+        };
     }
 
     static RetainedAreaAttack CaptureExertedAreaAttack(Player player, ushort skillId, SupportedGem gem, AttackHand hand,
@@ -58,7 +63,7 @@ public static partial class Game
     static void ScheduleEarthquakeAftershockLocked(Player player, ushort skillId,
         (ushort Id, int Effect, string Name, int Level, int Quality, uint Gem) gem, SupportedGem admitted,
         (int X, int Y) centre, ushort sequence, AttackHand hand, SkillCatalog.Unarmed weapon, int? offCritical,
-        SkillCriticalRoll critical, double now, double radiusMore, double damageMore, double ruthlessMore, bool cryExerted, bool seismicExerted, int? rallyingDamage)
+        SkillCriticalRoll critical, double now, double radiusMore, double damageMore, RuthlessUse ruthlessUse, bool cryExerted, bool seismicExerted, int? rallyingDamage)
     {
         var session = ProjectilesFor(player);
         if (session.EarthquakePending) return;
@@ -85,7 +90,7 @@ public static partial class Game
                 actionToken: null, cooldownUse: null, melee: true, damageMore: 1, excludeMonster: 0, critical,
                 channelGeneration: null, targetId: 0, repeat: 0, radiusOverride: radius, once: null, repeatDelay: 0,
                 radiusMore, sacrifice: null, swingAt: null, triggeredCurrent: Current, discharge: null, strikeIndex: 0,
-                firstContactAt: null, ruthlessMore, priorTargets: null, scaledBlastChaos: 0,
+                firstContactAt: null, ruthlessUse, priorTargets: null, scaledBlastChaos: 0,
                 singleStrikeTarget: null, onHit: null, scheduledSession: session, cryExerted, prepaidRawExtra: 0,
                 baseChaos: 0, hammer: null, retainedAttack: source, seismicExerted: seismicExerted, rallyingDamage: rallyingDamage);
             if (!hit.IsCompleted) throw new InvalidOperationException("Scheduled Earthquake aftershock must not yield.");

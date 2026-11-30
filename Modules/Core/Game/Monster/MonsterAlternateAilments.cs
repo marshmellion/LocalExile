@@ -89,7 +89,9 @@ public static partial class Game
         Math.Max(0, 1 + attacker(a.VirtualEffect) / 100.0) * AlternateEffectOnSelf(a, target);
 
     static double AlternateEffectOnSelf(AlternateAilment a, Func<uint, int> target) =>
-        Math.Max(0, 1 + (target(Stat.NonDamagingAilmentEffectPlusPctOnSelf) + (a.SelfEffect is uint self ? target(self) : 0)) / 100.0);
+        Math.Max(0, 1 + ((long)target(Stat.NonDamagingAilmentEffectPlusPctOnSelf) + (a.SelfEffect is uint self ? target(self) : 0)
+            + (a.Element == DamageType.Cold ? target(Stat.ColdAilmentEffectOnSelfPlusPct)
+                : a.Element == DamageType.Lightning ? target(Stat.LightningAilmentEffectOnSelfPlusPct) : 0)) / 100.0);
 
     // The attacker's duration modifiers (the panel's virtual_X_duration_+%: elemental, all and the element's ailments').
     static double AlternateSeconds(AlternateAilment a, Func<uint, int> attacker) =>
@@ -160,8 +162,15 @@ public static partial class Game
     /// <summary>The Scorch, Brittle and Sap a player's hit inflicts on a monster (<see cref="AlternateAilmentsOnHit"/>),
     /// none during an encounter's grace (SpawnedMonster.EntranceGrace). Under the Monsters lock.</summary>
     public static List<(AlternateAilment A, RuleAilments.Instance Instance)> AlternateAilmentsOnHitLocked(SpawnedMonster m,
-        DamagePacket damage, bool critical, double now, Func<uint, int> attacker, Random random) =>
-        m.EntranceGrace ? [] : AlternateAilmentsOnHit(m.RuleAilments, damage, critical, m.MaxLife, now, attacker, name => m.Effects[name], random);
+        DamagePacket damage, bool critical, double now, Func<uint, int> attacker, Random random)
+    {
+        if (m.EntranceGrace) return [];
+        double thresholdScale = MonsterAilmentThresholdScaling;
+        double threshold = thresholdScale > 0 && m.Variety is not null
+            ? Math.Max(1L, (long)Math.Round(Monsters.AilmentThreshold(m.Variety, m.Level, m.MaxLife) * thresholdScale))
+            : m.MaxLife;
+        return AlternateAilmentsOnHit(m.RuleAilments, damage, critical, threshold, now, attacker, name => m.Effects[name], random);
+    }
 
     /// <summary>A Scorch, Brittle or Sap from a source that is no hit ("Scorch Enemies when you Block their Damage"):
     /// the ailment's set effect (10%, +2%, 6%) through the effect modifiers, up to its cap, for 4 s.</summary>
@@ -176,11 +185,12 @@ public static partial class Game
 
     /// <summary>The player's "X% chance to Scorch Enemies when you Block their Damage" (and Brittle's, Sap's) on the
     /// monster whose hit was blocked, each on its own roll of Random.Shared. Under the Monsters lock.</summary>
-    static void AlternateAilmentsOnBlockLocked(SpawnedMonster m, Func<uint, int> player, double now)
+    static void AlternateAilmentsOnBlockLocked(Player player, SpawnedMonster m, Func<uint, int> stats, double now)
     {
         foreach (var a in AlternateAilments)
-            if (RandomRolls.Chance(player(a.OnBlock), 100, Random.Shared) && !m.EntranceGrace)
-                AlternateAilmentWithoutHit(m.RuleAilments, a.Kind, now, player, name => m.Effects[name]);
+            if (RandomRolls.Chance(stats(a.OnBlock), 100, Random.Shared) && !m.EntranceGrace
+                && AlternateAilmentWithoutHit(m.RuleAilments, a.Kind, now, stats, name => m.Effects[name]) is not null)
+                GainHeraldHivePressureLocked(player);
     }
 
     /// <summary>Scorch: the monster's fire, cold and lightning resistances lowered by its strongest scorch (a negative

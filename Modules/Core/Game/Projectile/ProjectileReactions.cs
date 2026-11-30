@@ -81,8 +81,11 @@ public static partial class Game
         {
             var final = CharacterPlayerStats(player);
             int Get(uint key) => final.GetValueOrDefault(key);
+            charges.Observe(Get);
             var step = charges.Step(now, Get, () => WeaponProfileFor(player), player.PlayerLife > 0,
                 player.Walk.Moving(now), InTown(player), random);
+            foreach (string line in step.Log) Console.WriteLine($"[gateway] {player.Connection.Remote} {line} (projectile hit)");
+            ChargeSideEffectsLocked(player, charges, now);
             if (ChargePresentationPending(charges)) session.PresentCharges();
             if (step.CountsChanged)
             {
@@ -160,7 +163,7 @@ public static partial class Game
             if (HitMarkedMonsters.TryGetValue(monster, out _))
                 HitSummonsOnDeathLocked(player, id, monster, now);
         }
-        TransferMarksOnDeathLocked(player, monster, now);
+        TransferCursesOnDeathLocked(player, monster, now);
         // Match ordinary kills: corpses stay until area teardown, and impales retain their own expiry/hit state.
         if (HardcoreProgressBlocked(player) || monster.Variety is not { } variety || !monster.Hostile) return;
         // Hit-kill corpse destruction (Axe Mastery, Kitava's Feast, Unhinged, Pyre, Cremator): remove the corpse before
@@ -198,6 +201,7 @@ public static partial class Game
                 session.EnqueueLater(() => PlayerDiedAtEpoch(player, "death from life lost on kill", deathEpoch));
             else if (player.PlayerLife > 0)
                 GainPhasingOnKill(player);
+            QueueSocketedKillSpellsLocked(player, monster, position);
             var explosionStats = PlayerStatValues(player);
             var explosionEquipment = CaptureKillEquipment(player, monster, position, now, explosionStats);
             SporeguardOnKillLocked(player, position, now);
@@ -208,6 +212,7 @@ public static partial class Game
             && PlayerStatValues(player).GetValueOrDefault(Stat.ExplodeEnemiesFor500PctLifeAsFireOnKillPctChance) > 0)
             session.EnqueueLater(async () => await ExplodeOnKill(player, id, monster, position, totemOnly: true));
         SoulEaterSoul(player, id, position);
+        MinionSoulEaterSoulLocked(player, monster, position, now);
         MonsterKits.GrantKinDeathChargesLocked(player.Area, id, monster, now);
         session.EnqueueLater(() => MonsterKits.ExecuteDeathSkills(player, id, monster, position));
         bool firstBossKill = HasUnsetKillQuestFlag(player, variety.Id);
@@ -266,7 +271,7 @@ public static partial class Game
         var player = session.Player;
         if (!session.Active) return;
         var random = AreaRng(player);
-        var stacked = RollKillLoot(player, monster, position, random, firstBossKill);
+        var stacked = RollKillLoot(player, monster, position, random, firstBossKill, award: true);
         if (stacked.Count == 0) return;
         foreach (var drop in stacked)
         {

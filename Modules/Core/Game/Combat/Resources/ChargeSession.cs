@@ -36,6 +36,8 @@ public sealed class ChargeSession(Charges.State? state = null, Action<ChargeType
     readonly int[] expected = new int[3];
     readonly double[] lastLost = [double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity];
     int pendingLife;
+    int pendingSelfColdDamage;
+    bool enduranceChargeLost;
 
     static readonly Charges.Limits Default = new(ChargePanelStats.BaseMaximumCharges, 0, Charges.BaseDurationMs);
 
@@ -131,11 +133,20 @@ public sealed class ChargeSession(Charges.State? state = null, Action<ChargeType
         LastHitAt = double.NegativeInfinity;
         bool any = State.Clear();
         Array.Clear(expected);
+        pendingSelfColdDamage = 0;
+        enduranceChargeLost = false;
         return any;
     }
 
     /// <summary>When a charge of the type was last lost (game clock seconds; −∞: never). Death is not a loss.</summary>
     public double LastLost(ChargeType type) => lastLost[(int)type];
+
+    internal bool TakeEnduranceChargeLoss()
+    {
+        bool lost = enduranceChargeLost;
+        enduranceChargeLost = false;
+        return lost;
+    }
 
     /// <summary>The Life the loss triggers granted since the last call ("Gain X Life when you lose an Endurance
     /// Charge"), for the Gateway to recover.</summary>
@@ -144,6 +155,14 @@ public sealed class ChargeSession(Charges.State? state = null, Action<ChargeType
         int life = pendingLife;
         pendingLife = 0;
         return life;
+    }
+
+    /// <summary>The Cold damage queued on reaching maximum Power Charges (Replica Tulfall) since the last call.</summary>
+    public int TakeSelfColdDamage()
+    {
+        int cold = pendingSelfColdDamage;
+        pendingSelfColdDamage = 0;
+        return cold;
     }
 
     /// <summary>What one step did: whether the charges the stats count changed, and lines for the log.</summary>
@@ -301,6 +320,7 @@ public sealed class ChargeSession(Charges.State? state = null, Action<ChargeType
         expected[(int)type] = State.Held(type);
         lastLost[(int)type] = now;
         if (Converted(type)) return;   // a Brutal, Affliction or Absorption Charge is not one of the type's
+        if (type == ChargeType.Endurance) enduranceChargeLost = true;
         foreach (var trigger in ChargeTriggers.OnLoss(type, count, Observed))
         {
             if (trigger.Life > 0)
@@ -355,7 +375,14 @@ public sealed class ChargeSession(Charges.State? state = null, Action<ChargeType
             (toMaximum ? " (to maximum)" : "") + $", {l.DurationMs / 1000.0:0.###} s");
         // "On reaching maximum" (Tulfall, Malachai's Loop, The Eternal Apple): only the gain that reaches it.
         if (before < l.Maximum && now2 >= l.Maximum && !Converted(gain.Type))
+        {
+            if (gain.Type == ChargeType.Power && Observed(ChargeTriggers.ColdDamageOnMaximumPower) is int selfCold and > 0)
+            {
+                pendingSelfColdDamage = ActorScale.Saturate((long)pendingSelfColdDamage + selfCold);
+                log.Add($"self_cold_damage_on_reaching_maximum_power_charges: {selfCold} Cold damage on reaching maximum Power Charges");
+            }
             foreach (var trigger in ChargeTriggers.OnMaximum(gain.Type, Observed)) Apply(trigger, now, rng, log);
+        }
     }
 
     /// <summary>A charge buff to send: the previous instance to remove (0: none) and, when <paramref name="Count"/> is

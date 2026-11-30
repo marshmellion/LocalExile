@@ -79,6 +79,7 @@ public static class PanelStats
         new(Stat.VirtualTotalSpellChanceToPoisonOnHitPct, [Stat.BaseChanceToPoisonOnHitPct, Stat.SpellsChanceToPoisonOnHitPct]),
         new(Stat.VirtualTotalSecondaryChanceToPoisonOnHitPct, [Stat.BaseChanceToPoisonOnHitPct]),
         new(Stat.VirtualTotalSpellImpaleOnHitPctChance, [Stat.SpellsImpaleOnHitPctChance, Stat.ImpaleOnHitPctChance]),
+        new(Stat.VirtualImpaleDebuffEffectPlusPct, [Stat.ImpaleDebuffEffectPlusPct]),
         new(Stat.ReduceEnemyFireResistancePct, [Stat.BaseReduceEnemyFireResistancePct, ElementalPenetration, PenetrateElemental]),
         new(Stat.ReduceEnemyColdResistancePct, [Stat.BaseReduceEnemyColdResistancePct, ElementalPenetration, PenetrateElemental]),
         new(Stat.ReduceEnemyLightningResistancePct, [Stat.BaseReduceEnemyLightningResistancePct, ElementalPenetration, PenetrateElemental]),
@@ -374,9 +375,17 @@ public static class PanelStats
         Total(GlobalFlaskDurationSources, get, Math.Clamp(playerLevel, 1, Progression.MaxLevel));
 
     // Sum one raw snapshot. The level is the player level supplied by the caller, never a native stat/gem level.
-    static long Total(IEnumerable<Src>? sources, Func<uint, int>? get, int playerLevel) =>
-        get is null || sources is null ? 0 : sources.Sum(s =>
-            (long)get(s.Name) * s.Mul * (s.PerPlayerLevel ? playerLevel : 1) / s.Div);
+    static long Total(Src[]? sources, Func<uint, int>? get, int playerLevel)
+    {
+        if (get is null || sources is null) return 0;
+        long total = 0;
+        for (int i = 0; i < sources.Length; i++)
+        {
+            var s = sources[i];
+            total += (long)get(s.Name) * s.Mul * (s.PerPlayerLevel ? playerLevel : 1) / s.Div;
+        }
+        return total;
+    }
 
     /// <summary>
     /// The Offence tab's per-hand damage rows (issue #75): the hit the server actually swings with, per damage type and
@@ -474,22 +483,29 @@ public static class PanelStats
     /// null (no DefaultMonsterStats row for the level) leaves the rows that need them out rather than estimating
     /// against a 0-damage, 0-accuracy attacker.
     /// </summary>
+    /// <summary>Armour rating after projectile-only increased/reduced modifiers, which join ordinary armour increases.</summary>
+    public static int ProjectileArmour(CharacterStats.Pools pools, int projectilePct)
+    {
+        if (projectilePct == 0 || pools.Armour <= 0) return pools.Armour;
+        long baseline = 100L + pools.ArmourPct;
+        return baseline <= 0 ? pools.Armour
+            : (int)Math.Clamp((long)pools.Armour * Math.Max(0, baseline + projectilePct) / baseline, 0, int.MaxValue);
+    }
+
     public static List<(uint Stat, int Value)> Defence(Func<uint, int> get, CharacterStats.Pools pools,
         int? referenceDamage, int? referenceAccuracy)
     {
         var result = new List<(uint, int)>();
         int additional = ChargeEffects.Reduction(get).Physical;
-        static int Estimate(int armour, int damage, int extra) =>
-            Math.Clamp(DamageModel.ArmourReduction(armour, damage) + Math.Max(0, extra), 0, DamageModel.DamageReductionCap);
+        bool noPhysicalReduction = get(Stat.NoPhysicalDamageReduction) != 0;
+        int Estimate(int armour, int damage, int extra) =>
+            noPhysicalReduction ? 0 : Math.Clamp(DamageModel.ArmourReduction(armour, damage) + Math.Max(0, extra), 0, DamageModel.DamageReductionCap);
         if (referenceDamage is int damage)
         {
             result.Add((Stat.DisplayEstimatedPhysicalDamageReducitonPct, Estimate(pools.Armour, damage, additional)));
             if (get(Stat.PhysicalDamageReductionRatingPlusPctAgainstProjectiles) is int projectilePct and not 0)
             {
-                // The projectile-only increase joins the ordinary increases; the pools hold their total, so scale by ratio.
-                long baseline = 100L + pools.ArmourPct;
-                int armour = baseline <= 0 ? pools.Armour
-                    : (int)Math.Clamp((long)pools.Armour * Math.Max(0, baseline + projectilePct) / baseline, 0, int.MaxValue);
+                int armour = ProjectileArmour(pools, projectilePct);
                 result.Add((Stat.PhysicalDamageReductionRatingAgainstProjectiles, armour));
                 result.Add((Stat.ArmourDiffersAgainstProjectiles, 1));
                 result.Add((Stat.DisplayEstimatedPhysicalDamageReducitonAgainstProjectilesPct, Estimate(armour, damage, additional)));

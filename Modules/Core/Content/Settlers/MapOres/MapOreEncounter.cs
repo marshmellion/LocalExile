@@ -210,10 +210,14 @@ public sealed class MapOreEncounter
         // 1. Read native ore_node.arm placements from the level generator (ExtraTerrainFeatures row 46 Village).
         var placements = ExtractNativeOrePlacements(layout);
 
+        // The client knows the ore objects' types (OreNode, NodeTypes/*, MineralClaimedMarker) only from an ore_node.arm room
+        // its own level placed: a deposit created in a level without one closes the client ("Unknown object type serialized
+        // by server", MapWorldsStrand seed 510). So no room, no deposit.
+        if (placements.Count == 0) return "no ore room in the level";
+
         // 2. Check if additional slots are needed (Game_LEAGUE_CHANCES, Astrolabe, or terrain couldn't fit all rooms).
         int desired = DesiredDepositCount(area, rawStats, stats, isMap);
         int targetCount = Math.Max(placements.Count, desired);
-        if (targetCount <= 0) return "no ore deposits rolled";
 
         var rng = new Random(unchecked(area.Seed ^ (int)RollSalt ^ 0x4f5245));
         if (placements.Count < targetCount)
@@ -541,13 +545,11 @@ public sealed class MapOreEncounter
             }
         }
 
-        // Recreate any spawned encounter spawners (CopperSpawner1/2, FungalSpawner1..5) on re-entry.
+        // Recreate any spawned encounter spawners (CopperSpawner1/2, FungalSpawner1..4) on re-entry.
         foreach (var (decoId, decoType, dx, dy, drot) in node.DecoObjects)
         {
             if (player.Area.Objects.Has(decoId)) continue;
-            string[] comps = decoType.Contains("CopperSpawner", StringComparison.Ordinal)
-                ? MapOreTables.CopperSpawnerComponents
-                : MapOreTables.FungalSpawnerComponents;
+            if (!TryGetDecoSpawnerComponents(decoType, out var comps)) continue;
             var dq = new QuestObject(dx, dy, comps, drot, layout.GroundHeight(dx, dy), Blocked: false);
             await CreateSharedObject(player, decoId, decoType, dq.Blob(), null);
         }
@@ -568,6 +570,22 @@ public sealed class MapOreEncounter
 
     static AreaTransitionObject MakeStarfallTransition(OreNodeState node) =>
         new(node.X, node.Y, MapOreTables.StarfallAreaHash16, MapOreTables.StarfallTransitionModel, Rotation: node.Rotation) { Kind = 2 };
+
+    internal static bool TryGetDecoSpawnerComponents(string decoType, out string[] components)
+    {
+        if (decoType is MapOreTables.CopperSpawner1Object or MapOreTables.CopperSpawner2Object)
+        {
+            components = MapOreTables.CopperSpawnerComponents;
+            return true;
+        }
+        if (Array.IndexOf(MapOreTables.FungalSpawnerObjects, decoType) >= 0)
+        {
+            components = MapOreTables.FungalSpawnerComponents;
+            return true;
+        }
+        components = [];
+        return false;
+    }
 
     // ---- Player Interaction (ObjectUse) ----
 
@@ -752,7 +770,7 @@ public sealed class MapOreEncounter
                 node.X, node.Y, name: "Petrified Amber Tree", friendly: true, log: false);
         }
 
-        // Spawn FungalSpawner1..5 around the tree and first wave of attackers.
+        // Spawn FungalSpawner1..4 around the tree and first wave of attackers.
         var rng = new Random(unchecked(state.Seed ^ (node.Index * 7919) ^ 0x303));
         for (int f = 0; f < MapOreTables.FungalSpawnerObjects.Length; f++)
         {

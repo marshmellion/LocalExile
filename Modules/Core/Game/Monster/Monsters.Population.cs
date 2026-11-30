@@ -57,7 +57,8 @@ public static partial class Game
     public static void PlanPopulationAhead(Player player)
     {
         if (Environment.GetEnvironmentVariable("Game_MONSTERS") == "0" || player.Instance.Monsters is not null
-            || CaptureTour.Active(CharacterName(player)) || Monsters.Error is not null) return;
+            || CaptureTour.Active(CharacterName(player)) || Monsters.Error is not null
+            || MapModsOf(player)?.Get(Stat.MapNukeEverything) > 0) return;
         var layout = ArrivalLayout(player).Layout;
         if (layout.Walkable is null || layout.Id == Sirus.Area
             || Packs.For(layout.Id) is not { } area || (area.Scattered.Count == 0 && area.Pool.Count == 0 && area.Bosses.Count == 0)) return;
@@ -204,6 +205,14 @@ public static partial class Game
         }
         var mapMods = MapModsOf(player);
         var scale = mapMods?.Packs ?? default;
+        int synthesisSize = mapMods?.Get(Stat.MapSynthesisedMonsterPackSizePlusPct) ?? 0;
+        if (synthesisSize != 0)
+            scale = scale with
+            {
+                AdditionalSize = pack => pack.Entries.Count > 0
+                    && pack.Entries.All(member => MonsterModRolls.HasVarietyTag(member.Variety, "synthesised_monster"))
+                    ? synthesisSize / 100d : 0,
+            };
         Func<int, int, bool>? scatterable = trapClear.Count == 0 && featureAreas.Count == 0 ? null
             : (x, y) => !trapClear.Contains((x, y)) && !InFeatureArea(x, y);
         var localTransitions = layout.AreaTransitions

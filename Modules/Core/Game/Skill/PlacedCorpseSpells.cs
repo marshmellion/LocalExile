@@ -108,6 +108,9 @@ public static partial class Game
             var hit = ResolveHit(packet);
             double addedEffectiveness = SkillsFor(Player).DamageCoefficients(supported.Effect, supported.Level).Added / 10000d;
             var rng = AreaRng(Player);
+            var hitRolls = HitRollsFor(caster).ForSkill(own.GetValueOrDefault, spell: false,
+                elementalSkill: IsElementalSkill(Player, supported.Effect));
+            var mods = HitResistMods(caster, own);
             var penetration = Penetration.Of(caster, Stats, false, own);
             var ailmentRows = AilmentPanelStats.Compute(new("secondary", false), packet, conversion, Get);
             var ignite = RepeatAilment(IgniteSettingsFrom(ailmentRows, "secondary", Get), multiplier);
@@ -122,11 +125,10 @@ public static partial class Game
                 var added = PoachersAddedPhysical(monster, now).Scale(addedEffectiveness);
                 var contact = added.IsZero ? hit : ResolveHit(packet.Add(DamageType.Physical, added));
                 if (contact.IsZero) continue;
-                var resisted = MitigateMonsterHit(monster, contact.Roll(rng), now, penetration, Get(Stat.CannotPenetrateOrIgnoreElementalResistances));
-                int damage = device is null ? MonsterTakesMitigated(monster, resisted, spell: false, now, random: rng)
-                    : MonsterTakesTrapOrMineHit(monster, resisted, spell: false, now, rng);
-                int chaos = MonsterHitChaosDamage(monster, resisted, spell: false, now, damage,
-                    device is null ? 0 : BearTrapDamageTaken(monster, now));
+                var (damage, _, resisted, takenRules) = ResolveMonsterHit(monster,
+                    contact.Roll(rng, hitRolls.DamageExtraRolls), critical: false, attack: false, now, mods, penetration,
+                    hitRolls.InvertsResistance(rng), rng, trapOrMine: device is not null, spell: false);
+                int chaos = MonsterHitChaosDamage(monster, resisted, spell: false, now, damage, takenRules);
                 if (ApplyTypedMonsterHitLocked(Player, monster, damage, chaos,
                         playerStats: playerHit ? caster : null, allyAt: playerHit ? null : at) is not { } accepted) continue;
                 if (device?.Mine == true) LeechPlacedMineHitLocked(Player, monster, resisted, spell: false, damage, now, owner, id);
@@ -143,14 +145,16 @@ public static partial class Game
                     {
                         AilmentsOnHitLocked(Player, id, monster, resisted, spell: false, critical: false, 100,
                             caster, own, now, rng, sourceEffect: supported.Effect, poison: poison, sourceSkill: skill, blind: blind,
-                            hitOrigin: at, playerHit: playerHit, attackerHasReversedStat: playerHit);
+                            hitOrigin: at, playerHit: playerHit, attackerHasReversedStat: playerHit,
+                            decay: totem ? new(DecayActor.Totem)
+                                : device is not null ? new(device.Mine ? DecayActor.Mine : DecayActor.Trap) : default);
                         IgniteOnHitLocked(this, id, monster, ignite, critical: false, now, playerIgnite: playerHit);
                     }
                     finally { Player.Reservations.Secondary = previousSecondary; }
                 }
                 if (!playerHit) OwnedKillLocked(monster, accepted.Life);
                 CommitAcceptedHitLocked(Player, id, monster, accepted, damage, now,
-                    minionExplosion ? "Bodyswap minion explosion" : "corpse explosion", playerKill: playerHit);
+                    minionExplosion ? "Bodyswap minion explosion" : "corpse explosion", playerKill: playerHit, skill: own);
             }
         }
     }
