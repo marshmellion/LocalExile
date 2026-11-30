@@ -17,6 +17,7 @@ public static partial class Game
         state.Procs.Clear(); foreach (var proc in pending) state.Procs.Enqueue(proc);
         if (aura.EffectId == "HeraldOfThunder") state.ThunderUntil = state.NextThunder = 0;
         if (aura.EffectId == "HeraldOfAgony") state.Virulence = 0;
+        if (aura.EffectId == HeraldHiveEffect) ClearHeraldHiveLocked(player);
         if (aura.EffectId == "TemporalRift") state.Echoes.Clear();
         foreach (var fighter in state.Fighters.Values.Where(g => g.Source == aura.SkillId).ToArray())
             RemoveReservationFighterLocked(player, fighter, AreaTime(player));
@@ -67,7 +68,7 @@ public static partial class Game
 
     static void ReservationHitLocked(Player player, SpawnedMonster target)
     {
-        if (target.Rarity is MonsterRarity.Rare or MonsterRarity.Unique && AffectingAuras(player).Any(a => a.EffectId == "Zealotry"))
+        if (target.Rarity is MonsterRarity.Rare or MonsterRarity.Unique)
         {
             var playerStats = CharacterPlayerStats(player);
             if (RandomRolls.Chance(GolemStat(playerStats, Stat.CreateConsecratedGroundOnHitPctVsRareOrUniqueEnemy), 100, AreaRng(player)))
@@ -96,9 +97,14 @@ public static partial class Game
     static void ReservationWhenHitLocked(Player player, uint attacker, SpawnedMonster monster, bool blocked, double now)
     {
         if (ReservationAura(player, "ArcticArmour") is { } arctic)
+        {
+            var stats = CharacterPlayerStats(player);
+            var own = SupportedSkill(player, arctic.SkillId).Stats;
+            int Raw(uint key) => stats.GetValueOrDefault(key) + own.GetValueOrDefault(key);
             InflictedLocked(player, monster, monster.Ailments.WithoutDamage(MonsterElementalAilments.Kind.Chill,
                 ReservationStat(player, arctic, Stat.ArcticArmourChillWhenHitDuration) / 1000.0, now,
-                n => GolemStat(CharacterPlayerStats(player), n), n => monster.Mods.Effects[n], stated: 30));
+                key => PanelStats.Of(key, Raw), n => monster.Mods.Effects[n], stated: 30));
+        }
         if (blocked && ReservationAura(player, "TempestShield") is { } tempest)
             player.Reservations.Procs.Enqueue(new(tempest.SkillId, monster.Walk.Position(now), attacker));
     }
@@ -277,7 +283,8 @@ public static partial class Game
         bool herald = IsHeraldAura(aura.EffectId);
         int Player(uint n) => GolemStat(playerStats, n);
         int Own(uint n) => GolemStat(skill.Stats, n);
-        var hitRolls = HitRollsFor(playerStats).ForSkill(Own, spell);
+        var hitRolls = HitRollsFor(playerStats).ForSkill(Own, spell,
+            elementalSkill: IsElementalSkill(player, aura.Effect));
         player.Reservations.Secondary = true;
         try
         {
@@ -305,7 +312,7 @@ public static partial class Game
                     : CriticalHitMultiplier(150L + Player(Stat.BaseCriticalStrikeMultiplierPlus)
                         + Own(Stat.BaseCriticalStrikeMultiplierPlus), playerStats, skill.Stats);
                 var rolled = targetPacket.Roll(AreaRng(player)).Scale(critical ? multiplier / 100.0 : 1);
-                rolled = hitRolls.ForCriticalStrike(critical, playerStats, skill.Stats)
+                rolled = hitRolls.Against(m, now).ForCriticalStrike(critical, playerStats, skill.Stats)
                     .ApplyDamageMultiplier(rolled, AreaRng(player));
                 var mitigated = MitigateMonsterHit(m, rolled, now, cannotPenetrateOrIgnore:
                     Math.Max(Player(Stat.CannotPenetrateOrIgnoreElementalResistances), Own(Stat.CannotPenetrateOrIgnoreElementalResistances)),
@@ -319,6 +326,7 @@ public static partial class Game
                 if (critical && herald) player.RecentEvents.Record(StatConditions.CritWithHerald, now);
                 if (hit.StageStarts)
                 { CommitBossStage(player, id, m, now); hit = hit with { StageStarts = false }; }
+                if (Own(Stat.NeverAnyAilment) == 0)
                 {
                     var own = new Dictionary<uint, int>(skill.Stats);
                     if (thunder) own[Stat.NeverShock] = 1;
@@ -364,7 +372,8 @@ public static partial class Game
             * Math.Max(0, 1 + (Get(Stat.DotMultiplierPlus) + Get(Stat.FireDotMultiplierPlus)) / 100.0)
             * Math.Max(0, 1 + ReservationStat(player, aura, Stat.HeraldOfAshBurningDamagePlusPctFinal) / 100.0)
             * DamageStats.ElementalMore(Get(Stat.CombinedElementalDamagePlusPctFinal))
-            * Math.Max(0, 1 + Get(Stat.DeliriumAuraDamageOverTimePlusPctFinal) / 100.0);
+            * Math.Max(0, 1 + Get(Stat.DeliriumAuraDamageOverTimePlusPctFinal) / 100.0)
+            * DamageStats.SkillDotMore(DamageType.Fire, Get);
         double radius = ReservationRadius(player, aura, 10, skill, playerStats);
         double burnSeconds = ReservationDuration(player, aura, Stat.BaseSkillEffectDuration, 4000);
         foreach (var (id, m) in player.Area.Monsters)
@@ -403,7 +412,11 @@ public static partial class Game
                 var proc = state.Procs.Dequeue();
                 if (!player.Auras.TryGetValue(proc.Skill, out var aura) || player.PlayerLife == 0) continue;
                 if (aura.EffectId == "HeraldOfPurity") summons.Add(aura);
-                else if (aura.EffectId == "HeraldOfAsh") ReservationAshLocked(player, aura, proc.At, proc.Target, now);
+                else if (aura.EffectId == "HeraldOfAsh")
+                {
+                    ShowHeraldOfAshExplosionLocked(player, aura, proc.At);
+                    ReservationAshLocked(player, aura, proc.At, proc.Target, now);
+                }
                 else if (aura.EffectId == "HeraldOfIce")
                 {
                     ShowHeraldOfIceExplosionLocked(player, aura, proc.At);
@@ -430,6 +443,7 @@ public static partial class Game
                 while (state.Echoes.Count > 1 && state.Echoes.ElementAt(1).At <= now - 4) state.Echoes.Dequeue();
             }
             else if (ReservationAura(player, "TemporalRift") is null) state.Echoes.Clear();
+            TickHeraldHiveLocked(player, now);
             ReservationArcticTrailLocked(player, now);
             SpiderAspectTickLocked(player, now);
             MadnessExplosionsLocked(player, now);
@@ -477,13 +491,18 @@ public static partial class Game
         {
             state.NextIce = now + .25;
             var at = player.Walk.Position(now);
-            AddChilledGroundLocked(player, at, now + ReservationDuration(player, arctic, Stat.BaseSkillEffectDuration, 2500),
-                4, "Metadata/Effects/Spells/ground_effects_v3/chilled/chilled_grd_arctic_armour.ao");
+            double duration = ReservationDuration(player, arctic, Stat.BaseSkillEffectDuration, 2500);
+            const string art = "Metadata/Effects/Spells/ground_effects_v3/chilled/chilled_grd_arctic_armour.ao";
+            var own = SupportedSkill(player, arctic.SkillId).Stats;
+            if (own.GetValueOrDefault(Stat.SupportChillingAreasAlsoGrantColdDamageTakenPlusPctEqualToSlowAmount) != 0)
+                PlaceSkillChillingGroundLocked(player, at, 4, duration,
+                    MergeSkillStats(CharacterPlayerStats(player), own), art);
+            else AddChilledGroundLocked(player, at, now + duration, 4, art);
         }
         if (state.Trail.Count == 0) return;
         foreach (var m in player.Area.Monsters.Values)
             if (m is { Hostile: true, Dead: false, Life: > 0 } && state.Trail.Any(t => Dist(t.At, m.Walk.Position(now)) <= t.Radius))
-                InflictedLocked(player, m, m.Ailments.WithoutDamage(MonsterElementalAilments.Kind.Chill, .3, now, _ => 0, n => m.Mods.Effects[n], stated: 10));
+                InflictedLocked(player, m, m.Ailments.WithoutDamage(MonsterElementalAilments.Kind.Chill, .3, now, _ => 0, n => m.Mods.Effects[n], stated: 10), countAsInflicted: false);
     }
 
     // Herald of Ice's shatter explosion: the worn skin's herald_of_ice_impact (MiscAnimatedArtVariations by
@@ -497,6 +516,22 @@ public static partial class Game
         if (ServerTrace.Skills)
             Console.WriteLine($"[gateway] {player.Connection.Remote} herald of ice explosion at ({at.X}, {at.Y}), radius {radius:0.#} (base {ReservationStat(player, aura, Stat.ActiveSkillBaseAreaOfEffectRadius)}, "
                 + $"+{skill.Stats.GetValueOrDefault(Stat.ActiveSkillBaseRadiusPlus)}, area {skill.Stats.GetValueOrDefault(Stat.TotalSkillAreaOfEffectRadiusPlusPctIncludingFinal)}% radius), "
+                + $"skin variation {variation}: art {art ?? "none"}");
+        if (art is null) return;
+        ShowReservationArtLocked(player, at, art, AreaArtScale(radius, art), 2.0);
+    }
+
+    // Herald of Ash's on-kill explosion: the worn skin's herald_of_ash_impact (MiscAnimatedArtVariations by
+    // skill_art_variation; the base one is HeraldOfAshExplosion, flameherald_explode.ao), drawn where the overkilled monster
+    // died at the burning's radius. Without it the burn landed with nothing on screen (live 2026-11-29).
+    static void ShowHeraldOfAshExplosionLocked(Player player, AuraCatalog.Aura aura, (int X, int Y) at)
+    {
+        var skill = SupportedSkill(player, aura.SkillId);
+        double radius = ReservationRadius(player, aura, 10, skill, CharacterPlayerStats(player));
+        int variation = SkillArtVariation(player, GemSkillEffects(player).FirstOrDefault(g => g.Id == aura.SkillId).Gem);
+        string? art = Art.Animated("herald_of_ash_impact", variation) ?? Art.Animated("herald_of_ash_impact", 0);
+        if (ServerTrace.Skills)
+            Console.WriteLine($"[gateway] {player.Connection.Remote} herald of ash explosion at ({at.X}, {at.Y}), radius {radius:0.#}, "
                 + $"skin variation {variation}: art {art ?? "none"}");
         if (art is null) return;
         ShowReservationArtLocked(player, at, art, AreaArtScale(radius, art), 2.0);

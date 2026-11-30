@@ -12,12 +12,19 @@ public static partial class Game
     sealed record FriendlyAttackDamage(DamagePacket Raw, MonsterModEffects Mods, byte Level, double Effectiveness);
     static readonly RuleTable<MonsterAttack, FriendlyAttackDamage> FriendlyAttackDamageInputs = new();
 
-    static DamagePacket FriendlyHitAgainst(MonsterAttack attack, SpawnedMonster target, double now)
+    static DamagePacket FriendlyHitAgainst(SpawnedMonster attacker, MonsterAttack attack, SpawnedMonster target,
+        double now, DamageRange addedFire = default)
     {
         var added = PoachersAddedPhysical(target, now);
-        if (added.IsZero || !FriendlyAttackDamageInputs.TryGetValue(attack, out var source) || source.Effectiveness == 0)
-            return attack.Damage;
-        return source.Mods.Hit(source.Raw.Add(DamageType.Physical, added.Scale(source.Effectiveness)), source.Level);
+        bool brined = HasAllyBrine(attacker);
+        if (!brined && added.IsZero && addedFire.IsZero) return attack.Damage;
+        if (!FriendlyAttackDamageInputs.TryGetValue(attack, out var source))
+            return brined ? MonsterModEffects.AddedTo(attack.Damage, BrineAllyStats) : attack.Damage;
+        if (!brined && source.Effectiveness == 0) return attack.Damage;
+        var raw = source.Raw;
+        if (!added.IsZero) raw = raw.Add(DamageType.Physical, added.Scale(source.Effectiveness));
+        if (!addedFire.IsZero) raw = raw.Add(DamageType.Fire, addedFire.Scale(source.Effectiveness));
+        return (brined ? attacker.Effects : source.Mods).Hit(raw, source.Level);
     }
 
     // A fighting minion reaches a monster's edge: its attack's distance (MaximumAttackDistance, as a monster's reach of the
@@ -73,7 +80,7 @@ public static partial class Game
 
     internal static (MonsterHit Hit, int Damage, byte HitCode)? MinionHitTargetLocked(Player player, uint id, SpawnedMonster m,
         uint targetId, SpawnedMonster targetMonster, double now, Random random, bool checkReach,
-        MonsterAttack? attack = null, int? accuracy = null)
+        MonsterAttack? attack = null, int? accuracy = null, DamageRange addedFire = default)
     {
         var t = targetMonster;
         if (!CurrentGameWork || (attack ?? m.Attack) is not { } a || m.Dead || !player.Minions.Fights(id) && !m.FightsForPlayers || !player.Area.Monsters.TryGetValue(id, out var self)
@@ -84,7 +91,7 @@ public static partial class Game
         if (!TauntPreventsAttackEvasion(player, t, now))
         {
             int hitAccuracy = accuracy ?? m.Mods.Effects.Accuracy(Monsters.BaseAccuracy(m.Level) ?? 0);
-            int evasion = UnderBlind(player, targetId, t.Mods.Effects.Evasion(Monsters.BaseEvasion(t.Level) ?? 0));
+            int evasion = UnderBlind(player, targetId, t.Effects.Evasion(Monsters.BaseEvasion(t.Level) ?? 0));
             if (!DamageModel.Hits(DamageModel.AccuracyHitChance(evasion, hitAccuracy), random.Next(100))) return null;
         }
         if (MonsterBlocks(t, random, spell: false)) return null;
@@ -93,9 +100,9 @@ public static partial class Game
         if (supported is not null)
         {
             MinionHitProfiles.TryGetValue(supported, out var profile);
-            offense = MinionHitAgainst(supported, profile, t, now);
+            offense = MinionHitAgainst(supported, profile, t, now, addedFire);
         }
-        else offense = FriendlyHitAgainst(a, t, now);
+        else offense = FriendlyHitAgainst(m, a, t, now, addedFire);
         // A minion the player summoned takes his minion modifiers; a shrine's ally is not his to scale (GGG: "You are not
         // considered to be summoning them").
         int Flat(string bound) => player.Minions.Owns(id) && Stats.Key($"non_golem_minion_global_{bound}_added_physical_damage") is uint key
@@ -104,7 +111,8 @@ public static partial class Game
             new GameServer.Core.World.DamageRange(Flat("minimum"), Flat("maximum")).Scale(Math.Max(0, 1 + m.Mods.Effects[Stat.DamagePlusPct] / 100.0)));
         if (supported is not null && player.Beasts.Active is { } companion)
             offense = offense.Scale(MeatShieldDamage(player, companion.SkillStats, t, now));
-        var mitigated = MitigateMonsterHit(t, offense.Roll(random), now,
+        var rolled = default(HitRollModifiers).Against(t, now).ApplyDamageMultiplier(offense.Roll(random), random);
+        var mitigated = MitigateMonsterHit(t, rolled, now,
             cannotPenetrateOrIgnore: m.Mods.Effects[Stat.CannotPenetrateOrIgnoreElementalResistances]);
         bool ignorePhysical = MinionIgnoresPhysicalReduction(mitigated, m.Effects, t, random, supported?.Stats);
         int damage = MonsterTakesMitigated(t, mitigated, spell: false, now: now, ignorePhysicalReduction: ignorePhysical);
@@ -154,7 +162,7 @@ public static partial class Game
         if (!Current()) return;
         var a = m.Attack!;
         if (!attack.Started)
-            await Send(player, [],
+            await SendWorldRecord(player, id, [],
                 $"0x01ab minion 0x{id:x} ({m.Label}) attacks monster 0x{target.Id:x}, attack time {a.Seconds:0.00} s", atGate: () =>
                 {
                     if (!Current() || attack.Started) return null;

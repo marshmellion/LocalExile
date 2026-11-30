@@ -113,6 +113,8 @@ public static partial class Game
                 AddTo(stats, Stat.ChaosDamagePlusPct, Math.Min(80L, (player.Pools.Mana / 100L) * chaosPerMana));
             if (GetIn(stats, Stat.AdditiveArmourModifiersApplyToEnergyShieldRechargeRateAtPctValue) is int rechargeShare and not 0)
                 AddTo(stats, Stat.EnergyShieldRechargeRatePlusPct, (long)player.Pools.ArmourPct * rechargeShare / 100);
+            if (GetIn(stats, Stat.AdditiveEvasionIncreaseModifiersApplyToSpellDamageAtPctValue) is int evasionSpellShare and not 0)
+                AddTo(stats, Stat.SpellDamagePlusPct, (long)player.Pools.EvasionPct * evasionSpellShare / 100);
             int daggerSpeed = GetIn(stats, Stat.ProjectileSpeedPlusPctWithDaggers);
             int poisonMultiplier = GetIn(stats, Stat.PosionDamageOverTimeMultiplierPlusPctWhileWieldingClawsDaggers);
             if (daggerSpeed != 0 || poisonMultiplier != 0)
@@ -141,6 +143,10 @@ public static partial class Game
             if (GetIn(stats, Stat.AreaOfEffectPlusPctForYouAndMinionsIfConsumedCorpseRecently) is int corpseArea and not 0
                 && player.RecentEvents.Happened(StatConditions.ConsumedCorpse, now))
                 AddTo(stats, SkillArea.BaseIncreased, corpseArea);
+            AddPlayerNecromancerCorpseAuras(player, stats, now);
+            if (GetIn(stats, Stat.LifeRegenerationPctPerMinuteIfPlayerMinionDiedRecently) is int minionDiedRegen and not 0
+                && player.RecentEvents.Happened(StatConditions.OwnedMinionDied, now))
+                AddTo(stats, Stat.LifeRegenerationRatePerMinutePct, minionDiedRegen);
             if (GetIn(stats, Stat.AttackAndCastSpeedPlusPctPerCorpseConsumedRecently) > 0)
             {
                 AddTo(stats, Stat.CastSpeedPlusPct, CorpsePactSpeed(player, stats, now));
@@ -239,6 +245,8 @@ public static partial class Game
             foreach (var (k, v) in AuraCatalog.RawStats(personalAuras, player.Pools.AuraEffectPct, SkillsFor(player), Stats,
                          heraldEffectPct, effectForAura).Concat(minionAuras.SelectMany(a => a.Stats)).ToList())
                 AddTo(stats, k, v);
+            if (GetIn(stats, Stat.DamagePlusPctFinalPerHeraldSkillAffectingYou) != 0)
+                AddTo(stats, Stat.NumberOfActiveHeralds, heralds != 0 ? heralds : ActiveHeraldCount(auras));
             // Commander of Darkness ("You and nearby Allies deal 30% increased Damage"): applies to the caster even
             // with zero active auras, deduplicated against any Commander damage already counted by AuraCatalog.
             int ownCommanderDamage = Math.Max(0, GetIn(stats, Stat.DamagePlusPctForYouAndAlliesAffectedByYourAuras));
@@ -264,6 +272,7 @@ public static partial class Game
                 }
                 if (auraDamage != 0) AddTo(stats, Stat.DamagePlusPct, auraDamage);
             }
+            SyncRadiantFaithPools(player, stats);
         });
         Step(PlayerStatStep.AuraPenetration, (player, stats, _) =>
         {
@@ -298,7 +307,7 @@ public static partial class Game
             var seen = new HashSet<uint>();
             foreach (var (k, v) in ClassAttributes(player.Character.ClassRow, player.Pools with
             {
-                Accuracy = PlayerAccuracy(player), Evasion = PlayerEvasion(player),
+                Accuracy = PlayerAccuracy(player, stats), Evasion = PlayerEvasion(player, stats),
                 FireResistance = Resistance(player, DamageType.Fire), ColdResistance = Resistance(player, DamageType.Cold),
                 LightningResistance = Resistance(player, DamageType.Lightning), ChaosResistance = Resistance(player, DamageType.Chaos),
             })) if (seen.Add(k)) stats[k] = v;
@@ -410,7 +419,7 @@ public static partial class Game
             bool moving = player.Walk.Moving(statsAt);
             var recovery = PanelStats.WhileMoving(Get, moving);
             if (Stat.EvasionRating is var evasionKey)
-                stats[evasionKey] = PlayerEvasion(player, statsAt);
+                stats[evasionKey] = PlayerEvasion(player, statsAt, stats);
             WithLeechConditions(player, stats);
             // The low-life flag the damage pipeline reads (Pain Attunement's "30% more Spell Damage when on Low Life"), kept
             // here with the other live state flags so it cannot go stale with the cached stat head.

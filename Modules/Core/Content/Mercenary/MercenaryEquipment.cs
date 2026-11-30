@@ -57,7 +57,7 @@ public static class MercenaryEquipment
         { "Azadi Crest", "Binds of Bloody Vengeance", "The Ghastly Theatre", "Hand of Heresy", "Howlcrack", "Scornflux" };
 
     public static List<Worn> Roll(MercenaryTables.Class kind, MercenaryTables.Build build, int level, Random rng,
-        bool allUnique, UniqueCatalog uniques)
+        bool allUnique, UniqueCatalog uniques, int uniqueChancePlusPct = 0)
     {
         var result = new List<Worn>();
         var looks = MercenaryGear.Of(kind, build, level, rng);
@@ -69,26 +69,24 @@ public static class MercenaryEquipment
             // A bow and its quiver carry BowSetup.NoWeaponType, not a class row + 1: their class comes from the art.
             int row = look.Type is > 0 and < 255 and not BowSetup.NoWeaponType ? look.Type - 1
                 : Program.Items.All.FirstOrDefault(t => t.VisualIdentity == look.VisualIdentity)?.ClassRow ?? -1;
-            var pool = Program.Items.All.Where(t => t.Supported && t.CanBeMirrored && t.ClassRow == row && t.DropLevel <= level
-                && !t.Id.Contains("Royale", StringComparison.Ordinal) && !t.Id.Contains("Demigod", StringComparison.Ordinal)
-                && !t.Id.Contains("Talisman", StringComparison.Ordinal)
+            // The general drop table's bases only: no Heist experimental, Kalandra mirror, event or league-only bases.
+            var pool = Program.Items.All.Where(t => MercenaryGear.Wearable(t) && t.CanBeMirrored && t.ClassRow == row && t.DropLevel <= level
+                && !t.Id.Contains("StormBlade", StringComparison.Ordinal)
                 && (!t.Components.Contains("Armour") || kind.AttributeTagIds.Count == 0
                     || t.Tags.Any(tag => kind.AttributeTagIds.Contains(tag))))
                 .OrderBy(t => t.Id, StringComparer.Ordinal).ToArray();
-            if (pool.Length == 0)
-            {
-                pool = Program.Items.All.Where(t => t.Supported && t.CanBeMirrored && t.ClassRow == row && t.DropLevel <= level
-                    && !t.Id.Contains("Royale", StringComparison.Ordinal) && !t.Id.Contains("Demigod", StringComparison.Ordinal)
-                    && !t.Id.Contains("Talisman", StringComparison.Ordinal)).OrderBy(t => t.Id, StringComparer.Ordinal).ToArray();
-            }
+            // Retail: a Mercenary only ever has Armour of its own Attributes, so a slot with no such base stays empty.
             if (pool.Length == 0) continue;
             entries.Add((look, row, pool));
         }
 
-        List<UniqueCatalog.Definition> UniqueCandidates(ItemCatalog.BaseType[] pool) =>
+        List<UniqueCatalog.Definition> UniqueCandidates(ItemCatalog.BaseType[] pool, int row) =>
             uniques.All.Where(d => !d.EncounterOnly && !d.Corrupted && !d.Mirrored
                 && !MercenaryTables.IsDisabledUnique(d.Name)
-                && Program.Items.Find(d.BaseTypeId) is { } t && pool.Any(p => p.Row == t.Row))
+                && Program.Items.Find(d.BaseTypeId) is { } t && (pool.Any(p => p.Row == t.Row)
+                    // A Mercenary-exclusive unique may be on a base outside the general drops (Hand of Heresy's Martyr Gloves).
+                    || ExclusiveUniques.Contains(d.Name) && t.ClassRow == row && t.DropLevel <= level
+                        && t.Tags.Any(tag => kind.AttributeTagIds.Contains(tag))))
             .OrderBy(d => d.Name, StringComparer.Ordinal).ToList();
 
         // An Infamous Mercenary wears at least one unique: choose from non-Body slots that have eligible uniques at this
@@ -96,7 +94,7 @@ public static class MercenaryEquipment
         byte? forcedUnique = null;
         if (build.Infamous && !allUnique)
         {
-            var eligible = entries.Where(e => e.Look.Slot != MercenaryGear.Body && UniqueCandidates(e.Pool).Count > 0)
+            var eligible = entries.Where(e => e.Look.Slot != MercenaryGear.Body && UniqueCandidates(e.Pool, e.Row).Count > 0)
                 .Select(e => e.Look.Slot).ToArray();
             if (eligible.Length > 0) forcedUnique = eligible[rng.Next(eligible.Length)];
         }
@@ -107,10 +105,10 @@ public static class MercenaryEquipment
             Item? item = null;
             bool forceThis = look.Slot == forcedUnique || (needInfamousUnique && !rolledUnique && forcedUnique is null && look.Slot != MercenaryGear.Body);
             bool wantUnique = allUnique || forceThis
-                || look.Slot != MercenaryGear.Body && rng.Next(100) < UniqueChancePct;
+                || look.Slot != MercenaryGear.Body && rng.Next(10000) < (long)UniqueChancePct * Math.Max(0L, 100L + uniqueChancePlusPct);
             if (wantUnique)
             {
-                var candidates = UniqueCandidates(pool);
+                var candidates = UniqueCandidates(pool, row);
                 while (candidates.Count > 0 && item is null)
                 {
                     // The Mercenary-exclusive uniques drop only from Mercenaries, so they are weighted up among the rest.
@@ -118,6 +116,8 @@ public static class MercenaryEquipment
                     int pick = candidates.FindIndex(d => (roll -= ExclusiveUniques.Contains(d.Name) ? ExclusiveUniqueWeight : 1) < 0);
                     item = uniques.Create(candidates[pick], rng);
                     candidates.RemoveAt(pick);
+                    // Retail: the Mercenary must be within 70% of the item's level requirement, as in CanEquip.
+                    if (item is not null && LevelRequirementOf(item) * 70 / 100 > level) item = null;
                 }
                 if (item is not null) rolledUnique = true;
                 else if (look.Slot == forcedUnique) forcedUnique = null;
@@ -344,8 +344,7 @@ public static class MercenaryEquipment
         }
 
         // 3. Level requirement check (0x142480f9b): floor(reqLevel * 70 / 100) <= mercLevel
-        int reqLevel = Item.LevelRequirementOf?.Invoke(item) ?? item.RequiredLevel ?? baseType.DropLevel;
-        int effectiveReq = Math.Max(0, reqLevel) * 70 / 100;
+        int effectiveReq = LevelRequirementOf(item) * 70 / 100;
         if (effectiveReq > mercLevel)
             return $"mercenary level {mercLevel} is too low (needs {effectiveReq})";
 
@@ -417,27 +416,71 @@ public static class MercenaryEquipment
         return null;
     }
 
+    static int LevelRequirementOf(Item item) => Math.Max(0, Item.LevelRequirementOf?.Invoke(item) ?? item.RequiredLevel
+        ?? Program.Items.ByHash(item.TypeHash)?.DropLevel ?? 0);
+
     static string? UniqueNameOf(Item item) =>
         item.NameWords.Count > 0 ? MercenaryTables.WordTextOf(item.NameWords[0]) : null;
 
-    public static MonsterModSet Effects(IReadOnlyList<Worn> equipment, int difficulty = 0)
+    /// <summary>The map instance's frozen area stats (the map owner's Atlas, map mods and scarabs) when opened through the
+    /// Map Device, falling back to <see cref="AreaLeagueStats"/> for dev <c>/goto</c> maps and tests.</summary>
+    public static IReadOnlyDictionary<uint, int> MapStatsOf(Player player) =>
+        player.Instance is { Map: not null, KeptAreaStats: { } kept } ? kept : AreaLeagueStats(player);
+
+    public static MonsterModSet Effects(IReadOnlyList<Worn> equipment, int difficulty = 0, IReadOnlyDictionary<uint, int>? area = null)
     {
         var stats = ItemModStats.Sum(equipment.Select(e => e.Item), Program.Items.Mods);
         stats[Stat.MaximumLifePlusPct] = stats.GetValueOrDefault(Stat.MaximumLifePlusPct) + difficulty;
         stats[Stat.DamagePlusPct] = stats.GetValueOrDefault(Stat.DamagePlusPct) + difficulty;
+        if (area is not null) AddMapMercenaryStats(stats, area, foundInMap: true, allied: false);
         return new([], [], new MonsterModEffects(stats));
+    }
+
+    /// <summary>The map's stats on a Mercenary in a map. Faith in Arms, Trarthan Vapours and the Aura Effect / Cooldown
+    /// Recovery small nodes ("Mercenaries found in your Maps") apply to encounter/wild Mercenaries and temporary Mercenaries
+    /// hired in that map (<paramref name="foundInMap"/>), not permanent Luminary followers brought from the roster. Contract
+    /// Killers ("Allied Mercenaries in your Maps") applies to all allied Mercenaries (<paramref name="allied"/>).</summary>
+    public static void AddMapMercenaryStats(Dictionary<uint, int> stats, IReadOnlyDictionary<uint, int> area,
+        bool foundInMap = true, bool allied = true)
+    {
+        void Add(uint key, int value)
+        {
+            if (value != 0) stats[key] = ActorScale.Saturate((long)stats.GetValueOrDefault(key) + value);
+        }
+        if (foundInMap)
+        {
+            Add(Stat.AuraEffectPlusPct, area.GetValueOrDefault(Stat.MapMercenaryAuraEffectPlusPct));
+            Add(Stat.BaseCooldownSpeedPlusPct, area.GetValueOrDefault(Stat.MapMercenaryCooldownSpeedPlusPct));
+            // shortcut: Onslaught is applied as its BuffDefinitions row 215 stats (no buff icon on the Mercenary).
+            if (area.GetValueOrDefault(Stat.MapMercenaryHaveOnslaught) > 0)
+            {
+                Add(Stat.AttackSpeedPlusPct, 20);
+                Add(Stat.BaseCastSpeedPlusPct, 20);
+                Add(Stat.BaseMovementVelocityPlusPct, 20);
+            }
+        }
+        if (allied)
+        {
+            // Contract Killers: kept under its own key; the per-hit offence reads it against Mercenary and Rogue Exile targets.
+            Add(Stat.MapAlliedMercenaryDamagePlusPctFinalVsMercenariesAndRogueExiles,
+                area.GetValueOrDefault(Stat.MapAlliedMercenaryDamagePlusPctFinalVsMercenariesAndRogueExiles));
+        }
     }
 
     /// <summary>Computes live server combat modifiers and client <c>0x1b3</c> Defence/Luminary stats for a hired mercenary.</summary>
     public static ComputedStats ComputeStats(Player player, MercenaryTables.Class kind, MercenaryTables.Build build,
         byte mercLevel, byte areaLevel, IReadOnlyList<InventoryItem> items, bool isPermanent,
-        IReadOnlyList<MercenaryTables.RolledSkill>? skills = null)
+        IReadOnlyList<MercenaryTables.RolledSkill>? skills = null, IReadOnlyDictionary<uint, int>? receivedAuras = null)
     {
         var stats = MercenaryTables.EvaluateExtraStats(build, mercLevel, areaLevel);
         var equipped = items.Select(i => i.Item).ToArray();
         var modStats = ItemModStats.Sum(equipped, Program.Items.Mods);
         foreach (var (k, v) in modStats)
             stats[k] = ActorScale.Saturate((long)stats.GetValueOrDefault(k) + v);
+        // The players' auras reaching it (Game.AllyAuraStats): part of its stats, so its combat and its Defence panel agree.
+        if (receivedAuras is not null)
+            foreach (var (k, v) in receivedAuras)
+                stats[k] = ActorScale.Saturate((long)stats.GetValueOrDefault(k) + v);
 
         // Local armour / evasion / energy shield from equipped Armour items, and local weapon/quiver/shield stats
         int gearArmour = 0, gearEvasion = 0, gearEs = 0, gearBlock = 0;
@@ -587,6 +630,8 @@ public static class MercenaryEquipment
             clientStats.Add((Stat.IsPermanentMercenary, 0));
         }
 
+        AddMapMercenaryStats(stats, MapStatsOf(player), foundInMap: !isPermanent, allied: true);
+
         // Compute effective Life, ES, Armour, Evasion, and Resistances for client Defence tab (0x1405a8620)
         var variety = Monsters.Find(kind.AlliedPath) ?? Monsters.Find(kind.Path);
         int baseLife = (variety is not null ? Monsters.BaseLife(variety, mercLevel) : null) ?? Math.Max(100, mercLevel * 45);
@@ -600,15 +645,18 @@ public static class MercenaryEquipment
         int baseArmour = stats.GetValueOrDefault(Stat.BasePhysicalDamageReductionRating);
         int incArmour = stats.GetValueOrDefault(Stat.PhysicalDamageReductionRatingPlusPct)
             + stats.GetValueOrDefault(Stat.CombinedArmourAndEvasionRatingPlusPct);
-        int finalArmour = Math.Max(0, (int)Math.Round(baseArmour * Math.Max(0, 1 + incArmour / 100.0)));
+        int finalArmour = Math.Max(0, (int)Math.Round(baseArmour * Math.Max(0, 1 + incArmour / 100.0)
+            * Math.Max(0, 1 + stats.GetValueOrDefault(Stat.DeterminationAuraArmourPlusPctFinal) / 100.0)));
 
         int baseEvasion = (Monsters.BaseEvasion(mercLevel) ?? 0) + stats.GetValueOrDefault(Stat.BaseEvasionRating);
         int incEvasion = stats.GetValueOrDefault(Stat.EvasionRatingPlusPct)
             + stats.GetValueOrDefault(Stat.CombinedArmourAndEvasionRatingPlusPct);
-        int finalEvasion = Math.Max(0, (int)Math.Round(baseEvasion * Math.Max(0, 1 + incEvasion / 100.0)));
+        int finalEvasion = Math.Max(0, (int)Math.Round(baseEvasion * Math.Max(0, 1 + incEvasion / 100.0)
+            * Math.Max(0, 1 + stats.GetValueOrDefault(Stat.GraceAuraEvasionRatingPlusPctFinal) / 100.0)));
 
         int allEle = stats.GetValueOrDefault(Stat.BaseResistAllElementsPct);
-        int maxAllEle = stats.GetValueOrDefault(Stat.AdditionalMaximumAllElementalResistancesPct);
+        int maxAll = stats.GetValueOrDefault(Stat.AdditionalMaximumAllResistancesPct); // chaos too (Resistance shrine)
+        int maxAllEle = maxAll + stats.GetValueOrDefault(Stat.AdditionalMaximumAllElementalResistancesPct);
         int baseFireRes = HitMitigation.Resistance(Monsters, variety, mercLevel, DamageType.Fire).Value;
         int baseColdRes = HitMitigation.Resistance(Monsters, variety, mercLevel, DamageType.Cold).Value;
         int baseLightRes = HitMitigation.Resistance(Monsters, variety, mercLevel, DamageType.Lightning).Value;
@@ -621,7 +669,7 @@ public static class MercenaryEquipment
         int maxFire = Math.Clamp(75 + maxAllEle + stats.GetValueOrDefault(Stat.BaseMaximumFireDamageResistancePct), -100, 90);
         int maxCold = Math.Clamp(75 + maxAllEle + stats.GetValueOrDefault(Stat.BaseMaximumColdDamageResistancePct), -100, 90);
         int maxLight = Math.Clamp(75 + maxAllEle + stats.GetValueOrDefault(Stat.BaseMaximumLightningDamageResistancePct), -100, 90);
-        int maxChaos = Math.Clamp(75 + stats.GetValueOrDefault(Stat.BaseMaximumChaosDamageResistancePct), -100, 90);
+        int maxChaos = Math.Clamp(75 + maxAll + stats.GetValueOrDefault(Stat.BaseMaximumChaosDamageResistancePct), -100, 90);
 
         int cappedFire = Math.Min(uncappedFire, maxFire);
         int cappedCold = Math.Min(uncappedCold, maxCold);
