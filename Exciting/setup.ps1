@@ -4,11 +4,11 @@
 #                        Client Extender; off with -NoLece, which is remembered; -Lece turns them on again)
 #   update.cmd           pulls the newest build first (git pull), then does the same
 #   update-all.cmd       update.cmd, then every other installed mod our mods repository has newer (update-all.ps1)
-#   use-testing.cmd      switches to the testing build (branch exciting-testing: what is being tried before a release)
-#   use-release.cmd      switches back to the released build (branch exciting)
+#   use-testing.cmd      switches to EXile Testing Grounds (branch EXile-Testing-Grounds: what is being tried before a release)
+#   use-release.cmd      switches back to EXile Release (branch EXile-Release)
 # The mods' client content (new items' art and text) goes into Client\ when the game starts (scripts\dev\live.ps1).
 # Safe to run again: each step does nothing when it is already done. Nothing outside this folder is changed.
-param([switch]$Update, [string]$ClientSource = '', [Alias('Lece')][switch]$NativeMods, [Alias('NoLece')][switch]$NoNativeMods, [ValidateSet('', 'exciting', 'exciting-testing')][string]$Branch = '')
+param([switch]$Update, [string]$ClientSource = '', [Alias('Lece')][switch]$NativeMods, [Alias('NoLece')][switch]$NoNativeMods, [ValidateSet('', 'EXile-Release', 'EXile-Testing-Grounds', 'exciting', 'exciting-testing')][string]$Branch = '')
 
 $ErrorActionPreference = 'Stop'
 $kit = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -61,7 +61,7 @@ if ($Update) {
         Quiet { git switch $Branch }
         if ($LASTEXITCODE -ne 0) { & git switch -c $Branch --track "$remote/$Branch" }
         if ($LASTEXITCODE -ne 0) { Fail "Switching to $Branch failed: read what git printed above. Your checkout is unchanged." }
-        Ok "now on $(if ($Branch -eq 'exciting') { 'the released build' } else { 'the testing build' }) ($Branch)"
+        Ok "now on $(if ($Branch -in 'EXile-Release', 'exciting') { 'EXile Release' } else { 'EXile Testing Grounds' }) ($Branch)"
     }
     & git pull --ff-only
     if ($LASTEXITCODE -ne 0) { Fail 'git pull failed: read what git printed above. Your checkout is unchanged.' }

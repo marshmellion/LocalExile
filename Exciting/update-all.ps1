@@ -1,6 +1,6 @@
 # Updates everything to the newest: the EX-citing Build (LocalExile plus our changes and the mods that come with it, the
 # same as update.cmd), then every other mod in Mods\Binaries that our mods repository has a newer version of
-# (https://github.com/marshmellion/LocalExile-Mods, kept in Tools\LocalExile-Mods\). Your characters, accounts, keys and
+# (https://github.com/marshmellion/EXile-Mods-Repository, kept in Tools\LocalExile-Mods\). Your characters, accounts, keys and
 # mod settings stay (they are in data\). The in-game buttons (LECE) stay as you set them.
 #   add-mod.cmd (update-all.ps1 -Add <id>) adds a mod of that repository (it lists them when you give none).
 param([string]$Add = '')
@@ -8,12 +8,14 @@ $ErrorActionPreference = 'Stop'
 $kit = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repo = Split-Path -Parent $kit
 Set-Location $repo
-$modsUrl = 'https://github.com/marshmellion/LocalExile-Mods.git'
+$modsUrl = 'https://github.com/marshmellion/EXile-Mods-Repository.git'
+$modsFallbackUrl = 'https://github.com/marshmellion/LocalExile-Mods.git'
 
 function Step([string]$text) { Write-Host ''; Write-Host "== $text" -ForegroundColor Cyan }
 function Ok([string]$text) { Write-Host "   $text" -ForegroundColor Green }
 function Note([string]$text) { Write-Host "   $text" }
 function Fail([string]$text) { Write-Host ''; Write-Host $text -ForegroundColor Red; exit 1 }
+function Quiet([scriptblock]$Command) { $ErrorActionPreference = 'Continue'; & $Command 2>$null }
 function Version([string]$folder) {
     $file = Join-Path $folder 'mod.json'
     if (-not (Test-Path $file)) { return [version]'0.0.0' }
@@ -23,12 +25,21 @@ function Version([string]$folder) {
 function GetRepository {
     $cache = 'Tools\LocalExile-Mods'
     if (Test-Path "$cache\.git") {
-        & git -C $cache fetch -q --depth 1 origin main
+        Quiet { git -C $cache remote set-url origin $modsUrl }
+        Quiet { git -C $cache fetch -q --depth 1 origin main }
+        if ($LASTEXITCODE -ne 0) {
+            Quiet { git -C $cache remote set-url origin $modsFallbackUrl }
+            & git -C $cache fetch -q --depth 1 origin main
+        }
         if ($LASTEXITCODE -eq 0) { & git -C $cache reset -q --hard FETCH_HEAD }
     }
     else {
         if (Test-Path $cache) { Remove-Item $cache -Recurse -Force }
-        & git clone -q --depth 1 $modsUrl $cache
+        Quiet { git clone -q --depth 1 $modsUrl $cache }
+        if ($LASTEXITCODE -ne 0) {
+            if (Test-Path $cache) { Remove-Item $cache -Recurse -Force }
+            & git clone -q --depth 1 $modsFallbackUrl $cache
+        }
     }
     if ($LASTEXITCODE -ne 0) { Fail 'Getting our mods repository failed: read what git printed above.' }
     return $cache
