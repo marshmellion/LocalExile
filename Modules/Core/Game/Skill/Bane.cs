@@ -59,12 +59,13 @@ public static partial class Game
         int PlayerStat(uint key) => GolemStat(playerStats, key);
         int Get(uint key) => Own(key) + PlayerStat(key);
         double baseDps = Own(Stat.BaseChaosDamageToDealPerMinute) / 60d;
-        double increased = (double)Get(Stat.DamagePlusPct) + Get(Stat.SpellDamagePlusPct) + Get(Stat.AreaDamagePlusPct) + Get(Stat.ChaosDamagePlusPct)
+        double increased = (double)Get(Stat.DamagePlusPct) + DamageStats.SpellIncrease(Get) + Get(Stat.AreaDamagePlusPct) + Get(Stat.ChaosDamagePlusPct)
             + Get(Stat.DamageOverTimePlusPct) + Get(Stat.ChaosDamageOverTimePlusPct) + Get(Stat.DarkRitualDamagePlusPct);
         double more = ChaosAreaDotSupportMore.Aggregate(1d, (m, key) => m * Math.Max(0, 1 + Own(key) / 100d));
         double dps = DamageStats.Prohibited(DamageType.Chaos, Get) ? 0 : baseDps * Math.Max(0, 1 + increased / 100d)
             * more * Math.Max(0, 1 + ((double)Get(Stat.DotMultiplierPlus) + Get(Stat.ChaosDotMultiplierPlus)) / 100d)
-            * GhorrDotMore(player, skill);
+            * GhorrDotMore(player, skill)
+            * DamageStats.SkillDotMore(DamageType.Chaos, Get);
         int radius = (int)Math.Round(SkillRadius(player, gem.Stats, spell: true, gem.Effect) * radiusMore);
         var hexes = BaneHexes(player, gem);
         // The support half's stats at Bane's level and quality: its less effect, and its quality's increased curse effect.
@@ -73,6 +74,7 @@ public static partial class Game
         int Support(uint key) => GolemStat(support, key);
         int addedEffect = Get(Stat.DarkRitualLinkedCurseEffectPlusPct) + Support(Stat.CurseEffectPlusPct);
         double curseMultiplier = Math.Max(0, 1 + Support(Stat.SupportBaneCurseEffectPlusPctFinal) / 100d);
+        var loot = KillLootSupport.Read(gem.Stats);
         foreach (var monster in player.Area.Monsters.Values)
         {
             if (!monster.Hostile || monster.Dead || monster.Life == 0 || monster.OwnerId is not null
@@ -90,7 +92,8 @@ public static partial class Game
                 ? count * Own(Stat.DarkRitualSkillEffectDurationPlusPctPerCurseApplied) : 0);
             double duration = SkillDurationModifiers.Seconds(Own(Stat.BaseSkillEffectDuration), PlayerStat, ExtraDuration);
             if (damage > 0 && duration > 0)
-                (monster.Bane ??= new()).Apply(now, new(damage, duration, radius, SpreadMore: 0, SkillId: skill, Caster: player));
+                (monster.Bane ??= new()).Apply(now, new(damage, duration, radius, SpreadMore: 0, SkillId: skill, Caster: player)
+                    { Loot = loot });
         }
     }
 

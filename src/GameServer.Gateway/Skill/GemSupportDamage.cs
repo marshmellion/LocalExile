@@ -6,16 +6,19 @@ public static class GemSupportDamage
 {
     static readonly HashSet<uint> Unconditional =
     [
+        Stat.UniqueReplicaTheStampedeTravelSocketedSkillDamagePlusPctFinal,
         Stat.SupportMeleePhysicalDamagePlusPctFinal, Stat.SupportWeaponElementalDamagePlusPctFinal,
         Stat.DelveModAttackDamagePlusPctFinal, Stat.DelveModSpellDamagePlusPctFinal,
         Stat.SupportAreaConcentrateAreaDamagePlusPctFinal, Stat.SupportMultipleProjectileDamagePlusPctFinal,
         Stat.SupportLesserMultipleProjectileDamagePlusPctFinal, Stat.SupportChainHitDamagePlusPctFinal,
         Stat.SupportSplitProjectileDamagePlusPctFinal, Stat.SupportForkProjectileDamagePlusPctFinal,
+        Stat.SupportRainProjectileDamagePlusPctFinal,
         Stat.SupportMultipleAttackDamagePlusPctFinal, Stat.SupportProjectileAttackPhysicalDamagePlusPctFinal,
         Stat.SupportEchoDamagePlusPctFinal, Stat.SupportSlowerProjectilesDamagePlusPctFinal,
         Stat.SupportElementalProliferationDamagePlusPctFinal, Stat.SupportControlledDestructionSpellDamagePlusPctFinal,
         Stat.SupportVoidManipulationChaosDamagePlusPctFinal, Stat.SupportReducedDurationDamagePlusPctFinal,
-        Stat.SupportGemElementalDamagePlusPctFinal, Stat.SupportPierceProjectileDamagePlusPctFinal,
+        Stat.SupportGemElementalDamagePlusPctFinal, Stat.EssenceSupportElementalDamagePlusPctFinal,
+        Stat.SupportPierceProjectileDamagePlusPctFinal,
         Stat.SupportBetterAilmentsHitDamagePlusPctFinal, Stat.SupportSpiritStrikeDamagePlusPctFinal,
         Stat.SupportStormBarrierDamagePlusPctFinal, Stat.SupportPureShockDamagePlusPctFinal,
         Stat.SupportBonechillColdDamagePlusPctFinal, Stat.SupportBloodThirstDamagePlusPctFinal,
@@ -35,7 +38,8 @@ public static class GemSupportDamage
         Stat.SupportClustertrapDamagePlusPctFinal, Stat.SupportMultithrowDamagePlusPctFinal,
         Stat.SupportGemMineDamagePlusPctFinal, Stat.SupportRemoteMine2DamagePlusPctFinal,
         Stat.SupportLocusMineDamagePlusPctFinal, Stat.SupportAdditionalTotemDamagePlusPctFinal,
-        Stat.SupportFocusedBallistaTotemDamagePlusPctFinal, Stat.SupportBrandDamagePlusPctFinal
+        Stat.SupportFocusedBallistaTotemDamagePlusPctFinal, Stat.SupportCrabTotemDamagePlusPctFinal,
+        Stat.SupportBrandDamagePlusPctFinal, Stat.UniqueRingSupportEffectDamagePlusPctFinal
     ];
 
     /// <summary>Each matching support modifier applies once to the portion's complete visited-type set.

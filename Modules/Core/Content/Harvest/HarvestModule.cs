@@ -54,12 +54,15 @@ public sealed class HarvestModule : IModule, IDisposable
         module.Lifetime.Own(RegisterDeliriumPauseSource(SacredGrove.IsActivePause));
         GameEvents.HideoutReady.Add(module.Manifest.Id, async player =>
         {
+            if (!player.Character.LeagueQuestFlags.Contains(Quests.League.HarvestOshabiIntroduced)) return;
             var modPlayer = PlayerOf(player);
             if (await WorldOf(modPlayer).SpawnHideoutStation(HideoutSlot.Large, StationType, "harvest", "Horticrafting Station") is { } id)
                 _states.GetOrCreateValue(player.Area).Station = id;
         });
         GameEvents.FeatureFilled.Add(module.Manifest.Id, (_, row) => SacredGrove.FeatureRows.Contains(row));
         GameEvents.MapOpening.Add(module.Manifest.Id, SacredGrove.Opening);
+        // Retail lists row 105 in the area header (0x1d), which is built before PopulateArea.
+        GameEvents.AreaRuleset.Add(module.Manifest.Id, SacredGrove.HeaderRuleset);
         GameEvents.PlayerEntered.Add(module.Manifest.Id, async player =>
         {
             var previousView = Program.ViewOf.Value;

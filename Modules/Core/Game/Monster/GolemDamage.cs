@@ -113,7 +113,7 @@ public static partial class Game
         MonsterAttack attack, double now, bool area, bool reflectedPhysical)
     {
         if (!GolemCurrent(player, g) || g.Monster.Dead || g.Monster.Life == 0) return false;
-        if (GolemIgnoresDots(g)) return false;
+        if (GolemIgnoresDots(g) || MinionRecentlySummonedImmune(g, now)) return false;
         using var scope = new PlayerStatScope(player, fresh: true);
         var currentPlayer = CharacterPlayerStats(player);
         ExpireMinionChargesLocked(player, g, now);
@@ -129,8 +129,13 @@ public static partial class Game
             int accuracy = source.Effects.Accuracy(Monsters.BaseAccuracy(source.Level) ?? 0);
             if (random.Next(100) >= DamageModel.AccuracyHitChance(evasion, accuracy)) return false;
         }
-        int block = attack.Spell ? Player(Stat.MinionAdditionalSpellBlockPct) + effects[Stat.BaseSpellBlockPct]
-            : Player(Stat.MinionBlockPct) + effects[Stat.MonsterBaseBlockPct];
+        int block = attack.Spell
+            ? Player(Stat.MinionAdditionalSpellBlockPct) + effects[Stat.BaseSpellBlockPct]
+                + (player.RecentEvents.Happened(StatConditions.CastSpell, now)
+                    ? Player(Stat.YouAndAlliesAdditionalSpellBlockPctIfCastSpellRecently) : 0)
+            : Player(Stat.MinionBlockPct) + effects[Stat.MonsterBaseBlockPct]
+                + (player.RecentEvents.Happened(StatConditions.UsedAttack, now)
+                    ? Player(Stat.YouAndAlliesAdditionalBlockPctIfHaveAttackedRecently) : 0);
         var link = ActiveMinionLink(player, g, now);
         bool protective = link?.EffectId == "ProtectiveLink";
         int maximumBlock = Math.Clamp(DamageModel.DefaultMaxBlockChance
@@ -145,7 +150,7 @@ public static partial class Game
         {
             g.BlockedAt = now;
             int linkedRecovery = protective
-                ? ScaledLinkStat(link!, Stat.BulwarkLinkGrantsRecoverXLifeOnBlock, LinkBuffPercent(g, currentPlayer)) : 0;
+                ? ScaledLinkStat(link!, Stat.BulwarkLinkGrantsRecoverXLifeOnBlock, LinkBuffPercent(player, g, currentPlayer)) : 0;
             if (m.Life < m.MaxLife && !LifeRecovery.NonLeechBlocked(name => effects[name]))
             {
                 long recovery = m.MaxLife * (long)effects[Stat.RecoverPctOfMaximumLifeOnBlock] / 100
@@ -169,10 +174,12 @@ public static partial class Game
         }
         bool critical = false;
         var rolled = reflectedPhysical ? attack.Damage
-            : MonsterModHit(source, MonsterTemporaryHit(source, attack.Damage, random).Roll(random), m.Life, m.MaxLife, random, out critical,
+            : MonsterModHit(source, MonsterTemporaryHit(source, attack.Damage, random).Roll(random, BoneFeederHitUnlucky(source, now) ? -1 : 0),
+            m.Life, m.MaxLife, random, out critical,
             now: now, cannotCrit: VaalOversoul.CannotCrit(source, attack), additionalCritical: BrittleCriticalChance(m, now))
             .Scale(SappedDamageFactor(source, now) * TauntedHitAgainstMinion(player, attacker, source, g, now)
-                * SigilEnemyDamageFactor(player, source, now));
+                * SigilEnemyDamageFactor(player, source, now)
+                * PlaguebringerEnemyDamageFactorLocked(player, source, now));
         bool elementalImmune = GolemElementalImmune(g);
         bool chaosNoBypass = effects[Stat.ChaosDamageDoesNotBypassEnergyShield] != 0;
         bool spellHit = attack.Spell && !attack.Secondary;
@@ -204,7 +211,7 @@ public static partial class Game
         long interceptedCarry = 0;
         if (link is { EffectId: "SoulLink" })
         {
-            long effect = LinkBuffPercent(g, currentPlayer);
+            long effect = LinkBuffPercent(player, g, currentPlayer);
             soulDamageTaken = SoulLinkDamageTaken(link, effect);
             interceptedPct = Math.Clamp(ScaledLinkStat(link, Stat.SoulLinkGrantsTakePctOfHitDamageFromSoulLinkSourceEnergyShieldBeforeYou,
                 effect), 0, 100);
@@ -316,7 +323,11 @@ public static partial class Game
             flags: MonsterHitFlags(blocked: false, critical), kind: 0x03, code: HitCode(mitigated),
             angle: HitAngle(to.X - from.X, to.Y - from.Y)), null, g.Id, m, WorldId: attacker));
         player.Minions.OutputQueue.Add(new([], "golem takes damage", g.Id, m, PlayerMinions.OutputKind.Life));
-        if (m.Life == 0) GolemDieLocked(player, g, now);
+        if (m.Life == 0)
+        {
+            if (source.Hostile && g.Definition.Id == MistyReflectionEffect) MistyReflectionKilled(player, g, now);
+            GolemDieLocked(player, g, now);
+        }
         else if (MinionInstabilityLocked(player, g, now) || ShatteringIceGolemBurstLocked(player, g, now)) return true;
         else if (!attack.Secondary && source.Effects[Stat.CannotStun] == 0
             && !(critical && mitigated[DamageType.Cold].Min > 0)
@@ -362,6 +373,7 @@ public static partial class Game
     {
         if (g.Monster.Dead && double.IsFinite(g.ReviveAt)) return;
         g.Monster.Dead = true; g.Monster.Life = 0; g.Monster.ActionGeneration++; g.Pending = null;
+        ClearMinionAfflictionLocked(player, g);
         MarkPlayerStats(player, PlayerStatStep.Golems);   // the active-minion counts
         OwnedMinionDeathEffectsLocked(player, g, now);
         ClearSharedMinionAuras(player, g.Id);
@@ -370,11 +382,7 @@ public static partial class Game
         MinionLifeLeeches.Remove(g);
         MinionShieldLeeches.Remove(g);
         ClearSpectreArcaneSurgeLocked(player, g);
-        if (g.DevouredSouls is not null)
-        {
-            g.DevouredSouls = null;
-            player.Area.Buffs.Clear(g.Id, SoulEaterBuffRow, g.Id);
-        }
+        ClearMinionSoulEaterLocked(player, g);
         MinionFortification.Remove(g);
         player.Area.Buffs.Clear(g.Id, FortificationBuffRow, g.Id);
         if (g.Definition.Kind == "Phantasm")

@@ -803,7 +803,7 @@ Scroll Fragments → a Scroll of Wisdom.
 ## 5. Items on the ground
 
 `Metadata/MiscellaneousObjects/WorldItem` (`WorldItemObject`): Positioned, BaseEvents (nothing), Animated (u8 0),
-WorldItem, InteractionAction (u8 0). WorldItem `0x141ea7950`: u32 a (non-zero → one more u32), u8 (+0x50), u32
+WorldItem, InteractionAction (u8 0). WorldItem `0x141ea7950`: u32 a, the allocation owner (the allocated player's Player +0x188, [04](04-player-entity.md) §4.6; 0 = anyone; non-zero → one more u32, the allocation time in ms, `0x141ea7e50`), u8 (+0x50), u32
 ItemVisualIdentity HASH16 override (0 = the item's), then the item data without its length prefix. Created with 0x2bb +
 wake zone 0x1a9 at the player's estimated cell, removed with 0x2bd.
 The WorldItem u8 at +0x50 marks a fresh drop: `0x141ea7e50` dispatches it through the client override
@@ -1133,11 +1133,11 @@ it): the client's crafting check refuses an item with it (`0x141d6c62b`); the to
 
 ### Hinekora's Lock (2026-10-31, server rules verified live)
 
-`CurrencyHinekorasLock`. Applying the Lock through the normal 0x71 currency path to a **rare** item sets its
+`CurrencyHinekorasLock`. Applying the Lock through the normal 0x71 currency path to an item of any rarity (uniques included) sets its
 foreseeing state: the Mods component's u16 flags **bit 8 (`0x0100`)** and a non-zero `Item.ForeseeSeed`. The client
 reads the flag at item `+0x2c0` and shows the purple glow and the Lock tooltip text
 (`ItemPopupHinekorasLockFunctionText`, ClientStrings 6976). A second Lock is refused
-(`ItemErrorAlreadyHasHinekorasLock`, 6984); normal, magic, gem, corrupted, mirrored, unmodifiable and
+(`ItemErrorAlreadyHasHinekorasLock`, 6984); gem, corrupted, mirrored, unmodifiable and
 already-foreseeing items are refused before spending. `Item.Foreseeing`/`ForeseeSeed` are saved with the item.
 
 When a currency is used on a foreseeing item the client sends an **unframed C→S 0x029d** (20 bytes):

@@ -75,6 +75,9 @@ Nothing yet.
 - **Linked support gems.** Native compatibility, link groups, duplicate families and skill-bar support records
   are implemented; Cyclone with Increased Area of Effect was read successfully by the real client.
   Ordinary hit, area, speed, critical, cost and reservation calculations use linked support stats.
+  Scornful Herald suppresses the linked Herald's persistent buff and retains its reservation and secondary effect.
+  Gluttony builds stacks on self-cast projectile spells. Disgorge adds projectiles and fires them in a circle.
+  Bloodsoaked Banner applies periodic Corrupted Blood in the banner's area based on Valour spent.
   Barrage and Barrage of Volley Fire release ordered projectiles for direct attacks and Ballista Totem Support.
   Offline coverage checks the individual contacts and cancellation between shots.
   Overcharge, Bloodthirst and four more supports scale hits by their more damage ([20](../docs/protocol/20-damage.md)).
@@ -145,7 +148,12 @@ Nothing yet.
   Spell Echo repeats supported releases and area hits, including ordinary Ice Nova rings, a cast time apart
   (`SpellRepeats`; [11](../docs/protocol/11-skills.md) "Spell repeats"); checked with the real client (2026-11-04).
   Unleash stores seals per linked spell and spends them on extra projectile, area and summon releases.
-  Greater Spell Echo scales repeated area and projectile hits. Focused Channelling scales channelled area hits by elapsed whole seconds.
+  Greater Spell Echo scales repeated area and projectile hits. Focused Channelling scales channelled area hits and Winter Orb's projectiles by elapsed whole seconds,
+  and each paid channel tick costs 20% more per whole second channelled, up to double (`FocusedChannelCostPercent`).
+  Winter Orb keeps its damage bonus after release and resumes building it when the same orb is channelled again.
+  Its mana cost starts fresh on each hold, including when the orb is still active.
+  Infused Channelling reduces damage from hits by 12% (14% at 20% quality) while its supported skill is channelled,
+  including self-hits and Labyrinth traps.
   Meat Shield reduces damage taken by supported minions and lets targetable minions taunt on hit.
   Elemental Army scales supported minions' elemental damage and applies Exposure on hit.
   Spell Cascade places its extra areas one effective radius apart in a line, and across the aim with Greater and
@@ -155,9 +163,10 @@ Nothing yet.
   20 degrees apart for Split Arrow in the same capture); the official rain rig stands at the caster's cell and plays
   its up-cast there, then its landing at the target, with the skill's arrow art riding `aux_projectile_attach`,
   documented in [25](../docs/protocol/25-gem-supports.md).
-  CWDT projectile spells execute; other trigger payloads refuse manual use ([25](../docs/protocol/25-gem-supports.md)).
+  CWDT, CoC, CwC, Cast on Melee Kill, Cast when Stunned, Manaforged Arrows, Hextouch and Mark on Hit execute linked
+  skills; Blasphemy, Blessings and Overexertion also execute, while unmodelled trigger payloads refuse manual use
+  ([25](../docs/protocol/25-gem-supports.md)).
   Server-drawn gem projectiles (triggers, totems) play their impact clip, such as Fireball's explosion.
-  Cast on Melee Kill releases linked spells on a linked melee attack's kill; it is not yet checked in the client.
   Special execution mechanics remain incomplete; see [25](../docs/protocol/25-gem-supports.md).
 
 - **Culling Strike.** Melee, area and projectile hits cull at 10% Life; the target-state conditions (burning, frozen,

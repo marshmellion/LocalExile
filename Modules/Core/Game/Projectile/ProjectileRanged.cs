@@ -39,11 +39,18 @@ public static partial class Game
         // is only for a predictive client's server object.
         bool lockstep = player.Connection.LockstepClient;
         double acceptedAt = swingAt ?? (lockstep ? LockstepFrameStart(player) : AreaTime(player));
+        if (projectileId == OrdinaryRangedAttack.Arrow)
+        {
+            QueueAsenathBowSpell(player, aim);
+            QueueMaloneyBowAttack(player, aim);
+        }
         var (delay, release) = OrdinaryRangedContact(player, attackSeconds, projectileId, sequence, clientClock: lockstep);
+        var pen = projectileId == OrdinaryRangedAttack.Wand
+            ? SchedulePoetsPen(player, session, SkillCatalog.FirstSkillId, sequence, action, acceptedAt + attackSeconds, aim) : null;
         session.Schedule(ProjectileRuntime.Time(lockstep ? LockstepShotAt(acceptedAt, delay) : acceptedAt + AttackReleaseDelay(delay)),
             () => OrdinaryRangedReleaseCurrent(player, action, epoch)
                 && OrdinaryRangedAttack.ProjectileId(WeaponProfileFor(player, activeSet: true)) == projectileId,
-            () => CaptureOrdinaryRangedProjectile(player, session, aim, projectileId, sequence, criticalRoll, release));
+            () => CaptureOrdinaryRangedProjectile(player, session, aim, projectileId, sequence, criticalRoll, release), pen);
         return Task.CompletedTask;
     }
 
@@ -69,14 +76,16 @@ public static partial class Game
             ? AttackBaseCriticalStrike.Chance(!weapon.Unarmed, HandWeaponCritical(player, hand, character),
                 player.Pools.CriticalStrikeChancePct, RawCritical)
             : HandAttackCriticalChance(player, hand, character);
-        var captured = OrdinaryRangedShot.Capture(sourceWeapon, character, SkillsFor(player).EffectStats(effect, 1), Stats,
-            handAccuracy, criticalChance, player.Pools.CriticalStrikeMultiplier);
+        var ownStats = SkillsFor(player).EffectStats(effect, 1).ToDictionary(s => s.Item1, s => s.Item2);
+        var impale = WeaponImpaleRules(character, Stats, attack: true, ownStats, sourceWeapon);
+        var captured = OrdinaryRangedShot.Capture(sourceWeapon, character, ownStats, Stats,
+            handAccuracy, criticalChance, player.Pools.CriticalStrikeMultiplier, impale.Base);
         bool wand = projectileId == OrdinaryRangedAttack.Wand;
         long additionalBlindedIncreased = PlayerHitDamage.VsBlindedDamageStat is var blindedDamageKey
             ? character.GetValueOrDefault(blindedDamageKey) : 0;
         var blindedCapture = additionalBlindedIncreased == 0 ? null
-            : OrdinaryRangedShot.Capture(sourceWeapon, character, SkillsFor(player).EffectStats(effect, 1), Stats,
-                handAccuracy, criticalChance, player.Pools.CriticalStrikeMultiplier,
+            : OrdinaryRangedShot.Capture(sourceWeapon, character, ownStats, Stats,
+                handAccuracy, criticalChance, player.Pools.CriticalStrikeMultiplier, impale.Base,
                 additionalBlindedIncreased);
         if (Get(Stat.KeystoneLightningPurist) != 0)
         {
@@ -98,6 +107,7 @@ public static partial class Game
         {
             WeaponAttack = true,
             WeaponClass = sourceWeapon.ItemClass,
+            BowKillTrigger = CaptureBowKillTrigger(player, sourceWeapon, character),
             DirectAttackContact = true,
             TinctureKill = TinctureKillBonusFor(player, character, hand),
             NoExtraCriticalDamage = CriticalHitsDealNoExtraDamage(character),
@@ -118,11 +128,13 @@ public static partial class Game
                 ProjectileAttackHitIncrease = (long)SupportedAttackDamage.HitModifiers(sourceWeapon, Get, handAccuracy)(Stat.ProjectileDamagePlusPct)
                     - Get(Stat.ProjectileDamagePlusPct),
             },
-            SkillStats = SkillsFor(player).EffectStats(effect, 1).ToDictionary(s => s.Item1, s => s.Item2),
+            SkillStats = ownStats,
             VsBlindedCriticalChance = AttackCriticalChanceVsBlinded(player, character, release: true, hand: hand),
             VsGroundCriticalChance = AttackCriticalChanceVsGround(player, character, release: true, hand: hand),
             Penetration = captured.Penetration, ResistanceMods = captured.ResistanceMods, ImpaleChance = captured.ImpaleChance,
-            ImpaleSettings = captured.ImpaleSettings, AccuracyProfile = captured.AccuracyProfile,
+            ImpaleSettings = captured.ImpaleSettings,
+            ImpaleMasteries = new(impale),
+            AccuracyProfile = captured.AccuracyProfile,
             Ignite = VoraciousFlame(IgniteWithTargetCondition(ailmentRows, ailmentContext, raw, conversion, Get, Get, 0), Get),
             Poison = PoisonSettingsFrom(ailmentRows, "main_hand", Get, sourceWeapon.LocalSources,
                 projectileAttack: true),
@@ -141,7 +153,7 @@ public static partial class Game
             LocalStunThresholdReduction = sourceWeapon.LocalSources?.GetValueOrDefault(Stat.LocalStunThresholdReductionPlusPct) ?? 0,
             AlwaysHits = Get(Stat.GlobalAlwaysHit) != 0, FarShot = Get(Stat.PlayerFarShot) != 0,
             PointBlank = Get(Stat.KeystonePointBlank) != 0,
-            ReturnMultiplier = ProjectileReturn.DamageMore(Get), Blind = BlindHitInput.Capture(character),
+            ReturnMultiplier = ProjectileReturn.DamageMore(Get), Blind = BlindHitInput.Capture(character, weaponLocal: sourceWeapon.LocalSources),
             // The object flies at the height the clip releases it (the bow's nock, the wand's tip).
             Presentation = (wand ? OrdinaryWandPresentation : OrdinaryArrowPresentation) with { LaunchHeight = release?.HeightSteps },
             // The target's blood and particles on contact, matched to this shot's action (0x1af, kind 3).

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 using GameServer.Core.Protocol.Instance;
+using GameServer.Core.World;
 using GameServer.Core.Protocol.Login;
 using GameServer.Core.Diagnostics;
 
@@ -107,9 +108,16 @@ public static partial class Game
             // Immediate transfer ingress cuts the old epoch off instead of replaying overdue old-world damage.
             // Movement/combat handlers also advance atomically inside their mutation boundaries.
             bool transferIngress = id is InstanceTransfer.ChooseInstanceId or InstanceTransfer.LeaveAreaAckId
-                or InstanceWaypoints.TravelId or InstanceWaypoints.VisitHideoutId or InstanceWaypoints.VisitDelveHubId or InstanceWaypoints.VisitMenagerieId or InstanceWaypoints.VisitSanctumId or InstanceWaypoints.VisitKingsmarchId or InstanceWaypoints.VisitHeistHubId or InstanceWaypoints.VisitChayulaHubId or InstanceHideouts.SelectId
+                or InstanceWaypoints.TravelId or InstanceWaypoints.VisitHideoutId or InstanceWaypoints.VisitGuildHideoutId
+                or InstanceWaypoints.VisitDelveHubId or InstanceWaypoints.VisitMenagerieId or InstanceWaypoints.VisitSanctumId
+                or InstanceWaypoints.VisitKingsmarchId or InstanceWaypoints.VisitHeistHubId or InstanceWaypoints.VisitChayulaHubId
+                or InstanceHideouts.SelectId
                 || id == InstanceProtocol.ResurrectId && InstanceProtocol.ReadResurrectInTown(bytes)
-                || id == InstanceItems.CommandId && InstanceItems.ReadCommand(bytes).Id == InstanceItems.WarpToHideoutCommand;
+                || id == InstanceItems.CommandId && InstanceItems.ReadCommand(bytes).Id is InstanceItems.WarpToHideoutCommand
+                    or InstanceItems.WarpToGuildHideoutCommand or InstanceItems.WarpToMenagerieCommand
+                    or InstanceItems.WarpToDelveHubCommand or InstanceItems.WarpToSanctumCommand
+                    or InstanceItems.WarpToKingsmarchCommand or InstanceItems.WarpToHeistHubCommand
+                    or InstanceItems.WarpToBrequelHubCommand;
             // Projectiles advance on their own 30 Hz pump. Advancing them again before every input message made a
             // Kinetic Blast burst's backlog of contacts (and the kills and loot they enqueue) run inside the input
             // handler: 0x0025 took 100-200 ms and the input queue reached 7 s (2026-11-05). Handlers that need a
@@ -192,21 +200,12 @@ public static partial class Game
                     continue;
                 }
                 Mark("disabled");
-                // The ordinary ranged attack fires at the ground point; it is neither a melee hit nor a Move action.
+                // The ordinary bow or wand shot owns its release after any approach to the ground aim.
                 // Both bows and wands create their native Projectiles.dat object at the weapon's attack contact.
                 if (use.SkillId == SkillCatalog.FirstSkillId
                     && OrdinaryRangedAttack.ProjectileId(WeaponProfileFor(player, activeSet: true)) is { } ordinaryProjectile)
                 {
-                    double duration = DefaultAttackSeconds(player, use.Slot, CharacterPlayerStats(player));
-                    if (!TryBeginRangedAttack(player, at, duration, use.SkillId, use.Slot, out var shot)) continue;
-                    NotePlayerAttack(player);
-                    int projectileEpoch;
-                    projectileEpoch = player.ProjectileEpoch;
-                    // Release work must not block serial input dispatch: resume/move can invalidate a queued echo.
-                    _ = ConfirmAndLaunchOrdinaryRanged(player,
-                        [InstanceProtocol.ActionStarted(player.Id, shot.X, shot.Y, use.X, use.Y, use.SkillId, use.Slot, use.Flags), InstanceProtocol.ActionEnded(player.Id)],
-                        $"0x01ab ranged attack ({ordinaryProjectile}) at ({use.X}, {use.Y}) from ({shot.X}, {shot.Y}) (t={at:0.000})",
-                        (use.X, use.Y), duration, shot.Action, projectileEpoch, ordinaryProjectile, use.Slot, shot.CriticalRoll);
+                    _ = UseOrdinaryRangedAtGround(player, use, at, ordinaryProjectile);
                     continue;
                 }
                 Mark("ordinary");
@@ -217,20 +216,27 @@ public static partial class Game
                 // 2026-10-26: standing and swinging with Holy Strike spent no mana, because every empty point was walked).
                 // Before 2026-10-25 every use swung, which paid the cost at the click and echoed the server's stale
                 // position, and the client snapped the player back onto it (live trace: up to 98 cells).
-                // A ranged weapon (a bow) fires at the point instead: arrows flew nowhere while this branch walked the
-                // player, since the projectile is launched by the cast below (live 2026-10-25).
+                // Projectile attacks take their own action range and clearance. A strike that makes projectiles on
+                // contact still uses its melee reach. On an attack-move the projectile is released at the swing.
                 // An attack thrown as a trap or mine is a throw, not a swing: it takes the throwing time and is paced by
                 // the placement itself. Gated on the bow's attack time, every third held throw was ignored (live 2026-11-19:
                 // Toxic Rain with Trap Support, throws 0.385 s apart against a 0.45 s attack).
                 bool attack = cast && gem.Name is not null && SkillsFor(player).IsAttack(gem.Effect)
                     && PlacedKind(SupportedSkill(player, use.SkillId)) is { Trap: false, Mine: false };
-                if (attack && (use.Flags & 0x1) == 0 && AttackUsesWalkUp(player, gem.Effect)
-                    && (!SkillsFor(player).IsProjectile(gem.Effect) || GatewayProjectileSkillProfiles.IsMoltenStrike(SkillsFor(player).EffectId(gem.Effect)))
-                    && WeaponProfileFor(player).Melee)
+                if (attack && (use.Flags & 1) == 0 && !skills.IsChannelled(gem.Effect)
+                    && !IsTotemSkill(player, use.SkillId) && GroundAttackUsesWalkUp(player, gem.Effect))
                 {
                     var here = player.Walk.Position(at);
-                    int swingReach = MeleeSkillReach(player, WeaponFor(player), gem.Effect, SupportedSkill(player, use.SkillId).Stats);
-                    if (GroundAttackWalks(here, (use.X, use.Y), swingReach))
+                    var weapon = HandWeapon(player, AttackHandFor(player, use.SkillId, use.Slot));
+                    var projectile = ProjectileApproach(player, use.SkillId, gem.Effect, weapon, use.Slot);
+                    int range = projectile?.Range ?? MeleeSkillReach(player, weapon, gem.Effect, SupportedSkill(player, use.SkillId).Stats);
+                    int walkRange = Math.Max(range, 1) - 1;
+                    var aim = (use.X, use.Y);
+                    int tolerance = projectile.HasValue ? ProjectileGroundTolerance(player, gem.Effect, aim) : -1;
+                    bool needsWalk = projectile is { } shot
+                        ? !ClientPathfinder.InReach(here, aim, 0, walkRange, tolerance, player.Layout.Sight, shot.Precision)
+                        : GroundAttackWalks(here, aim, skills.IsProjectile(gem.Effect) ? walkRange : range);
+                    if (needsWalk)
                     {
                         int walkAction = 0;
                         double arrive = at;
@@ -244,8 +250,8 @@ public static partial class Game
                                 CancelMeleeRepeats(player, at);
                                 walkAction = Interlocked.Increment(ref player.ActionCount);
                                 if (player.Connection.LockstepClient) player.Walk.Order(use.X, use.Y, at);
-                                else arrive = player.Walk.Approach(use.X, use.Y, Math.Max(swingReach, 1) - 1, at).At;
-                                player.ChannelSkill = 0;
+                                else arrive = player.Walk.Approach(use.X, use.Y, walkRange, at, tolerance, projectile?.Precision ?? 1).At;
+                                SetChannelSkill(player, 0, at);
                             },
                             out var approachTicket, reserve: false, requestedAt: at)) continue;
                         await SendWorldRecord(player, player.Id, InstanceProtocol.ActionStarted(player.Id, here.X, here.Y, use.X, use.Y, use.SkillId, use.Slot, use.Flags),
@@ -262,7 +268,7 @@ public static partial class Game
                                 $"0x01b1 player mana {player.PlayerMana} (attack-move, cost back)");
                         }
                         if (!player.Connection.LockstepClient)
-                            _ = SwingAtGroundOnArrival(player, use, gem, walkAction, arrive);
+                            _ = SwingAtGroundOnArrival(player, use, gem, walkAction, arrive, projectile.HasValue ? (walkRange, tolerance) : null);
                         continue;
                     }
                 }
@@ -307,7 +313,7 @@ public static partial class Game
                         still: () => dashAcknowledged = dashUse.ConfirmNativeUse(player));
                     if (!dashAcknowledged) continue;
                     await SendNativeCooldownRefresh(player);
-                    ResyncAfter(player, MovementSeconds(player, gem.Effect, gem.Level), gem.Name);
+                    ResyncAfter(player, MovementSeconds(player, gem.Effect, gem.Level, use.SkillId), gem.Name);
                     continue;
                 }
                 Mark("ready");
@@ -316,7 +322,7 @@ public static partial class Game
                 CooldownUseTicket? cooldownUse = null;
                 int chargeBonus = cast && gem.Name is not null ? ShieldChargeBonusPct(player, use.SkillId, gem.Effect) : 0;
                 // A lockstep client's forced stationary default attack swings where the player stands. Ordinary ground
-                // melee uses take StartLockstepGroundMelee's frame-stepped walk-up before reaching this handler.
+                // attack walk-ups run through StartLockstepGroundAttack before reaching this handler.
                 bool inPlace = cast || player.Connection.LockstepClient && use.SkillId == SkillCatalog.FirstSkillId;
                 // Flicker Strike on the ground goes to the monster in range nearest to the point (FlickerStrike), and is
                 // refused when none is; the server teleports the player, which the client does not.
@@ -324,9 +330,12 @@ public static partial class Game
                 (uint Id, (int X, int Y) At, (int X, int Y) Landing)? flickerTo = null;
                 var moveEffect = cast && gem.Name is not null && chargeBonus == 0 ? SkillsFor(player).EffectId(gem.Effect) : null;
                 bool ambush = moveEffect == AmbushEffect;
+                bool ravenous = moveEffect == RavenousEffect;
+                bool illusoryWarp = moveEffect == IllusoryWarpEffect;
                 AmbushTarget? ambushTarget = null;
                 bool flameDash = IsFlameDashEffect(moveEffect);
-                (int X, int Y)? flameDashTo = null;
+                bool resolvedTravel = flameDash || moveEffect == MistyReflectionEffect;
+                (int X, int Y)? travelTo = null;
                 LeapSlam.Use? leap = null;
                 bool movedByCast = false;
                 (int X, int Y) moveLanding = default;
@@ -346,14 +355,16 @@ public static partial class Game
                     {
                         if (lockstep) player.Walk.Cancel(actionAt);
                         else player.Walk.Order(px, py, at);
+                        if (cast) player.Walk.Face((px, py), (use.X, use.Y));
                     }
                     // Readiness and reservation precede movement: a raw early Dash cannot teleport anyway. Shield Charge walks
                     // there at its own speed instead (ShieldCharge.cs).
                     if (leap is not null) { CommitLeapSlam(player, leap); movedByCast = leap.Landing != leap.From; }
                     else if (flicker && flickerTo is { } to) { player.Walk.Teleport(to.Landing.X, to.Landing.Y, at); movedByCast = to.Landing != (px, py); }
-                    else if (flameDash && flameDashTo is { } fd)
+                    else if (resolvedTravel && travelTo is { } fd)
                     {
                         player.Walk.Teleport(fd.X, fd.Y, at);
+                        if (cast) player.Walk.Face((px, py), (use.X, use.Y));
                         moveLanding = fd;
                         movedByCast = fd != (px, py);
                     }
@@ -364,7 +375,7 @@ public static partial class Game
                         moveLanding = landing;
                         movedByCast = landing != (px, py);
                     }
-                    player.ChannelSkill = cast ? use.SkillId : (ushort)0;
+                    SetChannelSkill(player, cast ? use.SkillId : (ushort)0, actionAt);
                     player.ChannelSkillSequence = use.Slot;
                 }
                 // With no monster in range, Flicker Strike is not used: no cost, cooldown use or charge.
@@ -389,10 +400,10 @@ public static partial class Game
                         acceptedAt => (leap = PlanLeapSlam(player, use.SkillId, gem.Effect, (use.X, use.Y), acceptedAt)) is not null))
                         continue;
                 }
-                else if (flameDash)
+                else if (resolvedTravel)
                 {
-                    if (!TryBeginFlameDashUse(player, use.SkillId, gem.Effect, use.Flags, at, _ => (use.X, use.Y),
-                        (acceptedAt, _, _, landing) => { at = acceptedAt; flameDashTo = landing; StartAction(); }, out cooldownUse))
+                    if (!TryBeginResolvedTravelUse(player, use.SkillId, gem.Effect, use.Flags, at, _ => (use.X, use.Y),
+                        (acceptedAt, _, _, landing) => { at = acceptedAt; travelTo = landing; StartAction(); }, out cooldownUse))
                         continue;
                 }
                 else if (cast && gem.Name is not null)
@@ -400,10 +411,16 @@ public static partial class Game
                     if (!TryBeginSkillCooldownUse(player, use.SkillId, gem.Effect,
                         CooldownForSkill(player, use.SkillId),
                         false, StartAction, out cooldownUse, reserve: !ambush, requestedAt: at,
-                        admit: flicker ? FlickerAdmit : ambush ? AmbushAdmit : null))
+                        admit: flicker ? FlickerAdmit : ambush ? AmbushAdmit
+                            : ravenous ? () => FindRavenousCorpseLocked(player, (use.X, use.Y), 0) is not null
+                            : illusoryWarp ? () => IllusoryWarpLanding(player, player.Walk.Position(ProjectileWorldTime(player)),
+                                (use.X, use.Y)) is not null
+                            : null))
                     {
                         if (noFlickerTarget) await FlickerRefused(player, gem.Name);
                         else if (ambush) await SendPlayerMana(player, "Ambush: skill refused, cost back");
+                        else if (ravenous) await SendPlayerMana(player, "Ravenous: skill refused, cost back");
+                        else if (illusoryWarp) await SendPlayerMana(player, "Illusory Warp: skill refused, cost back");
                         continue;
                     }
                 }
@@ -662,6 +679,13 @@ public static partial class Game
                 var command = InstanceItems.ReadCommand(bytes);
                 if (command.Id == InstanceItems.DestroyCursorItemCommand) await DestroyHeldItem(player);
                 else if (command.Id == InstanceItems.WarpToHideoutCommand) await WarpToHideout(player, "/hideout");
+                else if (command.Id == InstanceItems.WarpToSanctumCommand)
+                {
+                    if (!player.Character.LeagueQuestFlags.Contains(Quests.League.SanctumIntroNewGivenTexts))
+                        await Send(player, InstanceChat.ChatLine("You must complete Divinia's quests to unlock the Forbidden Sanctum."), "0x0017 Sanctum locked");
+                    else if (AreaTransitionCatalog.HashOf(WaypointCatalog.SanctumHub) is { } sanctum && player.Layout.Hash != sanctum)
+                        await ChangeArea(player, new PendingTransfer(sanctum, 0, false, AtSpawn: true), "/sanctum");
+                }
                 else if (command.Id == InstanceItems.SaveHideoutCommand) await SaveHideoutLayout(player);
                 else if (command.Id is InstanceItems.ForceResyncCommand or InstanceItems.ForceResyncPlayerCommand) await SendResync(player, "the client asked");
                 else Console.WriteLine($"[gateway] {player.Connection.Remote} <= 0x0016 command {command} (not handled)");
@@ -672,43 +696,13 @@ public static partial class Game
                 Console.WriteLine($"[gateway] {player.Connection.Remote} <= 0x017a visit the hideout of {visit.Character} (from object 0x{visit.Waypoint:x}, u8 {visit.Flag})");
                 await WarpToPlayerHideout(player, visit.Character, "Visit Hideout");
             }
-            else if (id == InstanceWaypoints.VisitMenagerieId)
-            {
-                // The World panel's Menagerie pin: the same layout as 0x17a (whose Menagerie, waypoint object, u8).
-                var visit = InstanceWaypoints.ReadVisitHideout(bytes);
-                Console.WriteLine($"[gateway] {player.Connection.Remote} <= 0x017b visit the Menagerie of {visit.Character} (from object 0x{visit.Waypoint:x}, u8 {visit.Flag})");
-                if (AreaTransitionCatalog.HashOf(WaypointCatalog.MenagerieHub) is { } menagerie)
-                    await ChangeArea(player, new PendingTransfer(menagerie, 0, false, AtSpawn: true), "World panel Menagerie pin");
-            }
-            else if (id == InstanceWaypoints.VisitChayulaHubId)
-            {
-                Console.WriteLine($"[gateway] {player.Connection.Remote} <= 0x0182 World panel Monastery of the Keepers pin");
-                if (AreaTransitionCatalog.HashOf(WaypointCatalog.ChayulaHub) is { } monastery)
-                    await ChangeArea(player, new PendingTransfer(monastery, 0, false, AtSpawn: true), "World panel Monastery of the Keepers pin");
-            }
-            else if (id == InstanceWaypoints.VisitHeistHubId)
-            {
-                Console.WriteLine($"[gateway] {player.Connection.Remote} <= 0x0184 World panel Rogue Harbour pin");
-                if (AreaTransitionCatalog.HashOf(WaypointCatalog.HeistHub) is { } harbour)
-                    await ChangeArea(player, new PendingTransfer(harbour, 0, false, AtSpawn: true), "World panel Rogue Harbour pin");
-            }
-            else if (id == InstanceWaypoints.VisitKingsmarchId)
-            {
-                Console.WriteLine($"[gateway] {player.Connection.Remote} <= 0x0181 World panel Kingsmarch pin");
-                if (AreaTransitionCatalog.HashOf(WaypointCatalog.Kingsmarch) is { } kingsmarch)
-                    await ChangeArea(player, new PendingTransfer(kingsmarch, 0, false, AtSpawn: true), "World panel Kingsmarch pin");
-            }
             else if (id == InstanceWaypoints.VisitSanctumId)
             {
                 Console.WriteLine($"[gateway] {player.Connection.Remote} <= 0x017e World panel Forbidden Sanctum pin");
-                if (AreaTransitionCatalog.HashOf(WaypointCatalog.SanctumHub) is { } sanctum)
+                if (!player.Character.LeagueQuestFlags.Contains(Quests.League.SanctumIntroNewGivenTexts))
+                    await Send(player, InstanceChat.ChatLine("You must complete Divinia's quests to unlock the Forbidden Sanctum."), "0x0017 Sanctum locked");
+                else if (AreaTransitionCatalog.HashOf(WaypointCatalog.SanctumHub) is { } sanctum && player.Layout.Hash != sanctum)
                     await ChangeArea(player, new PendingTransfer(sanctum, 0, false, AtSpawn: true), "World panel Forbidden Sanctum pin");
-            }
-            else if (id == InstanceWaypoints.VisitDelveHubId)
-            {
-                Console.WriteLine($"[gateway] {player.Connection.Remote} <= 0x017d World panel Mine Encampment pin");
-                if (AreaTransitionCatalog.HashOf(WaypointCatalog.DelveHub) is { } delve)
-                    await ChangeArea(player, new PendingTransfer(delve, 0, false, AtSpawn: true), "World panel Mine Encampment pin");
             }
             else if (id == InstanceItems.UnsocketGemId)
                 await UnsocketGem(player, InstanceItems.ReadUnsocketGem(bytes));
@@ -736,12 +730,11 @@ public static partial class Game
                 await UseItemOn(player, InstanceItems.ReadUseItemOn(bytes), Convert.ToHexString(bytes));
             else if (id == InstanceItems.UseItemTypeOnId)
             {
-                // Shift held: the currency stays on the cursor and is named by type; use a stack of it from the inventories,
-                // the main inventory first.
+                // Shift held: empty the most recently added matching stack in the inventory before moving to another.
                 var again = InstanceItems.ReadUseItemTypeOn(bytes);
                 var items = ItemsOf(player);
                 byte[] rows = [PlayerInventories.MainInventory, .. Enumerable.Range(0, InstanceInventories.PlayerDefaults.Length).Select(r => (byte)r)];
-                var stack = rows.Select(r => (Row: r, Item: items.Items(r).FirstOrDefault(i => i.Item.TypeHash == again.TypeHash))).FirstOrDefault(s => s.Item is not null);
+                var stack = rows.Select(r => (Row: r, Item: items.Items(r).LastOrDefault(i => i.Item.TypeHash == again.TypeHash))).FirstOrDefault(s => s.Item is not null);
                 // None in the inventories: the currency was taken from the open stash, so use a stack of it from a stash tab.
                 var stash = StashOf(player);
                 (int Tab, InventoryItem Item)? inStash = null;
@@ -891,6 +884,7 @@ public static partial class Game
                         swapItems.SwapWeaponSets();
                         swapItems.WeaponSet = wanted;
                         finalWeaponSet = wanted;
+                        player.Summons.RefreshAt = 0;
                         RemoveRallyingCryOnWeaponSwapLocked(player);
                         using (new PlayerStatScope(player, fresh: true))
                         {
@@ -913,6 +907,7 @@ public static partial class Game
                 await Send(player, InstanceProtocol.WeaponSet(finalWeaponSet == 1),
                     $"0x00de weapon set {finalWeaponSet + 1}");
                 await SendEquipment(player, swapItems);
+                await RunMinionDeathHits(player);
             }
             else if (id == InstanceStash.RenameTabId)
             {
@@ -1067,7 +1062,10 @@ public static partial class Game
                 Console.WriteLine($"[gateway] {player.Connection.Remote} <= 0x00af chose {(isNew ? "a new instance" : $"instance {instance}")} of 0x{chooser.Area:x4}");
                 await ChangeArea(player,
                     new PendingTransfer(chooser.Area, instance, isNew, AtWaypoint: chooser.AtWaypoint)
-                    { ArrivalEntrance = chooser.ArrivalEntrance }, $"chooser row {row}");
+                    {
+                        ArrivalEntrance = chooser.ArrivalEntrance,
+                        TransitionType = chooser.AtWaypoint ? InstanceTransfer.TransitionWaypoint : InstanceTransfer.TransitionExit,
+                    }, $"chooser row {row}");
             }
             else if (id == InstanceWaypoints.TravelId)
                 _ = TravelByWaypoint(player, InstanceWaypoints.ReadTravel(bytes));
@@ -1221,13 +1219,7 @@ public static partial class Game
                 var stash = StashOf(player);
                 var (usedSpot, currency) = Locate(items, stash, currencyInventory, currencyId);
                 var (targetSpot, target) = Locate(items, stash, targetInventory, targetId);
-                Item? rawPreview = currency is not null && target is not null && target.Item.Foreseeing
-                    && !(usedSpot.Tab is int pubTab && stash.IsPublic(pubTab))
-                    && !RefusedOnWorn(player, currency.Item, targetSpot)
-                    ? CurrencyResult(player, target.Item, currency.Item.TypeHash,
-                        ItemRolls.ForeseeRandom(target.Item, currency.Item.TypeHash))
-                    : null;
-                Item? preview = rawPreview is null ? null : ItemRolls.ClearForesee(rawPreview);
+                Item? preview = await ComputeForesightPreview(player, usedSpot, currency, targetSpot, target, stash);
                 player.ForesightRequest = (key, currencyInventory, currencyId, targetInventory, targetId,
                     target?.Item.ForeseeSeed ?? 0, preview);
                 await Send(player, InstanceItems.CurrencyApplicationForesightResult(
@@ -1240,13 +1232,32 @@ public static partial class Game
         }
     }
 
-    static Item? ComputeForesightPreview(Player player, ItemMoves.Spot usedSpot, InventoryItem? currency, ItemMoves.Spot targetSpot, InventoryItem? target, AccountStash stash)
+    static async Task<Item?> ComputeForesightPreview(Player player, ItemMoves.Spot usedSpot, InventoryItem? currency, ItemMoves.Spot targetSpot, InventoryItem? target, AccountStash stash)
     {
         if (currency is null || target is null || !target.Item.Foreseeing) return null;
         if (usedSpot.Tab is int pubTab && stash.IsPublic(pubTab)) return null;
+        if (target.Item.MercenaryLocked || (targetSpot.Tab is null && targetSpot.Row == PlayerInventories.MercenaryTemporary)) return null;
         if (RefusedOnWorn(player, currency.Item, targetSpot)) return null;
-        Item? raw = CurrencyResult(player, target.Item, currency.Item.TypeHash,
-            ItemRolls.ForeseeRandom(target.Item, currency.Item.TypeHash));
+        if (GameEvents.FirstCurrencyRefusal(player, target.Item, currency.Item.TypeHash) is not null) return null;
+        var random = ItemRolls.ForeseeRandom(target.Item, currency.Item.TypeHash);
+        string? currencyId = ItemsFor(player).ByHash(currency.Item.TypeHash)?.Id;
+        Item? raw;
+        if (!target.Item.Mirrored && !target.Item.Vestigial
+            && currencyId is not (CurrencyEffects.HinekorasLock or CurrencyEffects.MirrorOfKalandra)
+            && GameEvents.CurrencyUse.Any)
+        {
+            var currencyContext = new CurrencyUseContext(player, currency.Item, target.Item, random, preview: true);
+            if (await GameEvents.RunCurrencyUse(currencyContext))
+                raw = currencyContext.Refusal is not null ? null : currencyContext.Result;
+            else
+                raw = RefusedByState(player, currency.Item, target.Item) is not null ? null
+                    : CurrencyResult(player, target.Item, currency.Item.TypeHash, random);
+        }
+        else
+            raw = RefusedByState(player, currency.Item, target.Item) is not null ? null
+                : CurrencyResult(player, target.Item, currency.Item.TypeHash, random);
+        if (raw is not null && currencyId != CurrencyEffects.HinekorasLock)
+            raw = GameEvents.ResolveCurrencyCrafted(player, target.Item, raw, currency.Item.TypeHash, random, currency.Item, preview: true);
         return raw is null ? null : ItemRolls.ClearForesee(raw);
     }
 
@@ -1267,14 +1278,14 @@ public static partial class Game
             }
             else if (PlayerInventories.Row(preferredInventoryId) is byte prefRow
                 && (prefRow == PlayerInventories.MainInventory || (expandedAllowed && prefRow == PlayerInventories.ExpandedInventory))
-                && items.Items(prefRow).FirstOrDefault(i => i.Item.TypeHash == typeHash) is { } prefInvHit)
+                && items.Items(prefRow).LastOrDefault(i => i.Item.TypeHash == typeHash) is { } prefInvHit)
                 return (preferredInventoryId, prefInvHit.Id);
         }
         byte[] rows = expandedAllowed
             ? [PlayerInventories.MainInventory, PlayerInventories.ExpandedInventory]
             : [PlayerInventories.MainInventory];
         foreach (byte row in rows)
-            if (items.Items(row).FirstOrDefault(i => i.Item.TypeHash == typeHash) is { } hit)
+            if (items.Items(row).LastOrDefault(i => i.Item.TypeHash == typeHash) is { } hit)
                 return (PlayerInventories.InventoryId(row), hit.Id);
         if (stashAllowed)
             for (int t = 0; t < stash.Count; t++)
@@ -1291,7 +1302,7 @@ public static partial class Game
         var stash = StashOf(player);
         var (usedSpot, currency) = currencyId != 0 ? Locate(items, stash, currencyInventory, currencyId) : default;
         var (targetSpot, target) = Locate(items, stash, targetInventory, targetId);
-        Item? preview = ComputeForesightPreview(player, usedSpot, currency, targetSpot, target, stash);
+        Item? preview = await ComputeForesightPreview(player, usedSpot, currency, targetSpot, target, stash);
         player.ForesightRequest = (key, currencyInventory, currencyId, targetInventory, targetId,
             target?.Item.ForeseeSeed ?? 0, preview);
         await Send(player, InstanceItems.CurrencyApplicationForesightResult(
@@ -1309,11 +1320,11 @@ public static partial class Game
         var (firstSpot, first) = Locate(items, stash, req.FirstTargetInventory, req.FirstTargetId);
         var (secondSpot, second) = Locate(items, stash, req.SecondTargetInventory, req.SecondTargetId);
         var previews = new List<Item>(2);
-        Item? firstPreview = ComputeForesightPreview(player, usedSpot, currency, firstSpot, first, stash);
+        Item? firstPreview = await ComputeForesightPreview(player, usedSpot, currency, firstSpot, first, stash);
         if (firstPreview is not null) previews.Add(firstPreview);
         if (req.SecondTargetId != 0 && (req.SecondTargetId != req.FirstTargetId || req.SecondTargetInventory != req.FirstTargetInventory))
         {
-            Item? secondPreview = ComputeForesightPreview(player, usedSpot, currency, secondSpot, second, stash);
+            Item? secondPreview = await ComputeForesightPreview(player, usedSpot, currency, secondSpot, second, stash);
             if (secondPreview is not null) previews.Add(secondPreview);
         }
         Item? primary = firstPreview ?? previews.FirstOrDefault();
