@@ -11,13 +11,13 @@ the parts that are not in LocalExile's main yet, so that **Exciting Items** and 
   Each start puts it into your copy of the client (`Client\`): our own bundle beside the game's files and an updated
   file index (the original is kept and comes back with `restore`). Your own install is never touched.
 - **The mods**: Exciting Items, Cosmetic Drops, Body Auras, Namesmith, Quality of Life (with its panels inside the game),
-  Harvest Crafts and Minion Unnerf. More of our mods, and what each one needs: https://github.com/marshmellion/LocalExile-Mods
+  Harvest Crafts and Minion Unnerf. More of our mods, and what each one needs: https://github.com/marshmellion/EXile-Mods-Repository
 
 Everything runs on your own computer. You need your own copy of the game.
 
 ## The easy way: the guided install
 
-1. Open https://github.com/marshmellion/LocalExile/blob/exciting/Exciting/install.cmd and click the **download** button
+1. Open https://github.com/marshmellion/LocalExile/blob/EXile-Release/Exciting/install.cmd and click the **download** button
    (the arrow at the top right of the file, "Download raw file").
 2. Double-click the downloaded **`install.cmd`** (if Windows says it protected your PC: **More info**, then **Run anyway**).
 3. Do what it says. It checks each program you need and opens its download page when one is missing, downloads this
@@ -34,7 +34,7 @@ Every so often (or when we post an update), close the game and the servers and d
 
 - **this build**: LocalExile with our changes, and the mods that come with it (Exciting Items, Cosmetic Drops, Body
   Auras, Quality of Life, Harvest Crafts, Minion Unnerf);
-- **every other mod you added** from [our mods repository](https://github.com/marshmellion/LocalExile-Mods) (for
+- **every other mod you added** from [our mods repository](https://github.com/marshmellion/EXile-Mods-Repository) (for
   example State Control, or one you installed through Waypoint), whenever the repository has a newer version.
 
 Your characters, accounts, keys and mod settings are never touched. It keeps you on the build you chose (released or
@@ -48,10 +48,10 @@ The rest of this page is the same thing by hand, and what to do when something g
 [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)). After the install above:
 
 1. In Waypoint choose **Add a folder you already have...** and pick your install folder (Waypoint then shows the
-   `exciting` branch's updates under Versions).
+   `EXile-Release` branch's updates under Versions).
 2. Start and stop the game with Waypoint's buttons; **Mods** has every mod's settings.
 3. To get more of our mods: **Mods** -> **Browse** -> the **...** menu -> **Add repository**, paste
-   `https://github.com/marshmellion/LocalExile-Mods`, and accept the warning that it is not the official list. Each
+   `https://github.com/marshmellion/EXile-Mods-Repository`, and accept the warning that it is not the official list. Each
    mod's description starts with what it needs ("Needs the EX-citing Build" means this install).
 
 ## What you need
@@ -84,7 +84,7 @@ LocalExile runs only the client versions it knows (3.29.3c and 3.29.3d); your no
 1. Open PowerShell in the folder where you want the game (for example `D:\Games`) and run:
 
    ```powershell
-   git clone -b exciting https://github.com/marshmellion/LocalExile.git LocalExile-Exciting
+   git clone -b EXile-Release https://github.com/marshmellion/LocalExile.git LocalExile-Exciting
    ```
 
 2. Open the new `LocalExile-Exciting` folder and double-click **`Exciting\setup.cmd`**. It:
@@ -106,14 +106,14 @@ To make another account later:
 
 ## More mods: `add-mod.cmd`
 
-Double-click **`Exciting\add-mod.cmd`**: it lists every mod of [our mods repository](https://github.com/marshmellion/LocalExile-Mods)
+Double-click **`Exciting\add-mod.cmd`**: it lists every mod of [our mods repository](https://github.com/marshmellion/EXile-Mods-Repository)
 with what it does; type the one you want (its id, the first column), then restart the servers. `update-all.cmd` keeps it
 up to date from then on. For example **State Control** (`statecontrol`): `/state organise_stash confirm` sorts your
 stash into themed, coloured folders with a tab per item kind, which Quality of Life's Deposit all then fills.
 
-## The testing build
+## The testing build (EXile Testing Grounds)
 
-New things go to the **testing build** first (the branch `exciting-testing`) and become the released build (`exciting`)
+New things go to **EXile Testing Grounds** first (the branch `EXile-Testing-Grounds`) and become **EXile Release** (`EXile-Release`)
 once they have been played for a while. To try them early, close the game and the servers and double-click
 **`Exciting\use-testing.cmd`**; **`Exciting\use-release.cmd`** goes back. `update.cmd` keeps you on the one you chose
 (in Waypoint, Versions shows both branches). Expect bugs there, and back up `data\` first: a character played on the
@@ -124,7 +124,7 @@ testing build may use things the released build does not know yet. A new install
 
 Close the game and the servers, then double-click **`Exciting\update-all.cmd`**. It gets the newest build (`git pull`),
 installs its mods again, and updates every other mod you added from
-[our mods repository](https://github.com/marshmellion/LocalExile-Mods) to its newest version (`update.cmd` does only
+[our mods repository](https://github.com/marshmellion/EXile-Mods-Repository) to its newest version (`update.cmd` does only
 the first two). Your characters, accounts, keys and mod settings stay (they are in `data\`).
 
 ## Playing
@@ -163,7 +163,7 @@ To remove LECE completely: delete `Client\version.dll`, `Client\LocalExile.Clien
 
 ## What this build is made of
 
-The branch `exciting` of https://github.com/marshmellion/LocalExile is LocalExile's main (at the commit in
+The branch `EXile-Release` of https://github.com/marshmellion/LocalExile is LocalExile's main (at the commit in
 `Exciting\BUILD.md`) with these branches merged in, kept up to date by its maintainer:
 
 | Branch | What it adds |

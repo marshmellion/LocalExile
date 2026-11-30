@@ -6,8 +6,8 @@ param([string]$Folder = '', [switch]$Testing)
 
 $ErrorActionPreference = 'Stop'
 $repoUrl = 'https://github.com/marshmellion/LocalExile.git'
-$branch = if ($Testing) { 'exciting-testing' } else { 'exciting' }
-$modsUrl = 'https://github.com/marshmellion/LocalExile-Mods'
+$branch = if ($Testing) { 'EXile-Testing-Grounds' } else { 'EXile-Release' }
+$modsUrl = 'https://github.com/marshmellion/EXile-Mods-Repository'
 
 function Title([string]$text) { Write-Host ''; Write-Host ('=' * 70) -ForegroundColor DarkCyan; Write-Host " $text" -ForegroundColor Cyan; Write-Host ('=' * 70) -ForegroundColor DarkCyan }
 function Say([string]$text) { Write-Host "  $text" }
@@ -168,7 +168,7 @@ if ($start -le 2) {
         Good "already downloaded in $Folder"
         Push-Location $Folder
         $current = (Quiet { git rev-parse --abbrev-ref HEAD })
-        if ($current -notin 'exciting', 'exciting-testing') { Warn "That folder is on the branch '$current': update.cmd follows '$current'." }
+        if ($current -notin 'EXile-Release', 'EXile-Testing-Grounds', 'exciting', 'exciting-testing') { Warn "That folder is on the branch '$current': update.cmd follows '$current'." }
         Pop-Location
     }
     elseif ((Test-Path (Join-Path $Folder 'GameServer.slnx')) -and (Test-Path (Join-Path $Folder '.git'))) {

@@ -6,7 +6,7 @@ The player-facing guide is `Exciting/README.md`: point people there, and keep it
 
 ## What the build is
 
-The branch `exciting` of `https://github.com/marshmellion/LocalExile` = LocalExile `main` at a pinned commit, plus the
+The branch `EXile-Release` (safety alias: `exciting`) of `https://github.com/marshmellion/LocalExile` = LocalExile `main` at a pinned commit, plus the
 branches listed in `Exciting/BUILD.md` merged in, plus the branch `exciting-kit` (this folder). Players clone that
 branch and only ever fast-forward it (`Exciting/update.cmd` runs `git pull --ff-only`): **never rewrite its history**
 (no rebase, no force push). A new build is new merge commits on top.
@@ -54,10 +54,10 @@ at every later setup or update until `-Lece`. It is not used for content (the co
 
 ## Testing first, then release (maintainer)
 
-- `exciting-testing` gets every change first: merge `exciting-kit` (and new engine branches or a new pinned main) into
-  it, push it, and play it. `exciting` (the release) only ever moves to a commit `exciting-testing` already had:
-  `git push origin origin/exciting-testing:exciting` (fast-forward; check `git merge-base --is-ancestor origin/exciting
-  origin/exciting-testing` first). Never commit on `exciting` directly, so a release is always a fast-forward.
+- `EXile-Testing-Grounds` (safety alias: `exciting-testing`) gets every change first: merge `exciting-kit` (and new engine branches or a new pinned main) into
+  it, push it, and play it. `EXile-Release` (safety alias: `exciting`) only ever moves to a commit `EXile-Testing-Grounds` already had:
+  `git push origin origin/EXile-Testing-Grounds:EXile-Release` (fast-forward; check `git merge-base --is-ancestor origin/EXile-Release
+  origin/EXile-Testing-Grounds` first). Never commit on `EXile-Release` directly, so a release is always a fast-forward.
 - Players choose with `Exciting/use-testing.cmd` / `use-release.cmd` (`setup.ps1 -Branch ...`); `update.cmd` follows
   the branch they are on.
 
@@ -65,6 +65,6 @@ at every later setup or update until `-Lece`. It is not used for content (the co
 
 1. Fetch `main` and the branches in `BUILD.md`; check that each merges cleanly onto the pinned main, in that order,
    and that the result builds (`dotnet build GameServer.slnx`) and the mods in `Exciting/mods/` compile with it.
-2. On `exciting-testing` (see above; `exciting` follows once it is tested): merge the new pinned main, then each branch, then `exciting-kit`; update `Exciting/BUILD.md` (the main
-   commit and each branch's head); commit; push `exciting-testing` (fast-forward only).
-3. If a branch no longer merges, fix the branch (merge main into it), not `exciting`.
+2. On `EXile-Testing-Grounds` (see above; `EXile-Release` follows once it is tested): merge the new pinned main, then each branch, then `exciting-kit`; update `Exciting/BUILD.md` (the main
+   commit and each branch's head); commit; push `EXile-Testing-Grounds` (and `exciting-testing` alias, fast-forward only).
+3. If a branch no longer merges, fix the branch (merge main into it), not `EXile-Release`.
