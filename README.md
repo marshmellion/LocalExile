@@ -1,8 +1,9 @@
 > **This is the EX-citing Build of LocalExile** (marshmellion's copy, with our mods and the changes they need).
-> **Install:** download [`Exciting/install.cmd`](https://github.com/marshmellion/LocalExile/blob/exciting/Exciting/install.cmd)
+> **Install (EXile Release):** download [`Exciting/install.cmd`](https://github.com/marshmellion/LocalExile/blob/EXile-Release/Exciting/install.cmd)
 > and double-click it: it walks you through everything. **Update:** double-click `Exciting\update-all.cmd` in your
 > install: it updates the build and every mod. **Guide:** [Exciting/README.md](Exciting/README.md).
-> **Mods:** https://github.com/marshmellion/LocalExile-Mods
+> **EXile Testing Grounds:** https://github.com/marshmellion/LocalExile/tree/EXile-Testing-Grounds
+> **EXile Mods Repository:** https://github.com/marshmellion/EXile-Mods-Repository
 
 [Join Discord](https://discord.gg/pd2Fd5M6Hd)
 
