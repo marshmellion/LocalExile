@@ -59,6 +59,42 @@ public static partial class Game
                 endClip: endClip is { } end ? (end.Clip, ProjectileRuntime.Time(end.Seconds)) : null);
         }
 
+        /// <summary>Spawns a falling rain or meteor effect slightly upwind and glides it horizontally into
+        /// <paramref name="at"/> over <paramref name="fallSeconds"/> while its animation drops in Z, creating a
+        /// diagonal streak across the sky instead of falling straight down.</summary>
+        internal void SlantedRainArt(ProjectileVector origin, ProjectileVector at, string? ao, double fallSeconds,
+            double lifetime, double slantCells, double? radius = null, uint? clip = null, double jitterRadians = 0)
+        {
+            if (ao is null || !Active) return;
+            var delta = at - origin;
+            var dir = delta.Length >= 1 ? delta.Unit : new ProjectileVector(-0.65, -0.76);
+            if (jitterRadians > 0)
+                dir = dir.Rotate((AreaRng(Player).NextDouble() * 2 - 1) * jitterRadians);
+            int landX = (int)Math.Round(at.X), landY = (int)Math.Round(at.Y);
+            int startX = (int)Math.Round(at.X - dir.X * slantCells);
+            int startY = (int)Math.Round(at.Y - dir.Y * slantCells);
+            if (Player.Layout.GridW > 0) startX = Math.Clamp(startX, 0, Player.Layout.GridW - 1);
+            if (Player.Layout.GridH > 0) startY = Math.Clamp(startY, 0, Player.Layout.GridH - 1);
+            float facing = (float)Math.Atan2(dir.X, -dir.Y);
+            byte flags0 = 0;
+            uint animWord = 0;
+            float animValue = 0;
+            uint? moveHeight = null;
+            if (TerrainHeightAt(at) is int marker)
+            {
+                flags0 = 4;
+                animWord = (uint)marker;
+                animValue = -marker * 7.8125f;
+                moveHeight = (uint)marker;
+            }
+            Action<int, int, float>? move = null;
+            Effect(startX, startY, ao, ProjectileRuntime.Time(Math.Max(lifetime, fallSeconds)), radius,
+                positionedFlags0: flags0, animationWord: animWord, animationValue: animValue,
+                rotation: facing, startClip: clip, captureMovement: m => move = m, moveHeight: moveHeight);
+            if ((startX != landX || startY != landY) && fallSeconds > .01)
+                move?.Invoke(landX, landY, (float)fallSeconds);
+        }
+
         void LeavePod(ToxicPod pod, SpawnedMonster m)
         {
             if (!ToxicVines.TryGetValue(m, out var pods)) return;
