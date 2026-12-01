@@ -36,12 +36,12 @@ public static partial class Game
                 && !player.Barrier.Contains((x, y));
             if (CollisionEscape.Find(from, player.Layout.GridW, player.Layout.GridH, Walkable,
                 living ? player.CorrectionBlockers()
-                    : player.StationaryBlockers) is not { } free) return;
+                    : player.PlayerStationaryBlockers) is not { } free) return;
             to = free;
             if (tell)
             {
                 Interlocked.Increment(ref player.ActionCount);
-                player.ChannelSkill = 0;
+                SetChannelSkill(player, 0, now);
             }
             player.Walk.Teleport(to.X, to.Y, now);
         }

@@ -220,7 +220,7 @@ public sealed class WarcryExertionTests
             if (ReferenceEquals(owner, player)) stats[Stat.GlobalAlwaysHit] = 1;
             return stats;
         });
-        var near = new SpawnedMonster("inside either wave", new(115, 100, 0), 0, 0, 1_000_000);
+        var near = new SpawnedMonster("inside either wave", new(110, 100, 0), 0, 0, 1_000_000);
         var far = new SpawnedMonster("outside the regular wave", new(167, 100, 0), 0, 0, 1_000_000);
         player.Area.Monsters.Add(901, near);
         player.Area.Monsters.Add(902, far);
@@ -248,7 +248,7 @@ public sealed class WarcryExertionTests
 
             player.NextAttackAt = 0;
             uint previousLife = near.Life;
-            Assert.True(await Game.CastGemSkill(player, strike.Id, origin, (115, 100), 901));
+            Assert.True(await Game.CastGemSkill(player, strike.Id, origin, (110, 100), 901));
             Assert.True(near.Life < previousLife);
             for (int i = 0; i < 6; i++) await Slam(true);
             await Slam(false);
@@ -552,6 +552,291 @@ public sealed class WarcryExertionTests
         finally { Game.AreaUpdateContext.Value = previous; }
     }
 
+    [Fact]
+    public async Task Automation_and_Autoexertion_publish_linked_counts_active_buffs_and_exerted_warcry_triggers()
+    {
+        var clock = new AttackClock();
+        using var fixture = new TriggeredSummonTests.Fixture(clock);
+        var player = fixture.Player;
+        var origin = (X: 100, Y: 100);
+        player.Walk.Teleport(origin.X, origin.Y, clock.At);
+        player.ProjectileRuntimeState = fixture.Session;
+        var previous = Game.AreaUpdateContext.Value;
+        Game.AreaUpdateContext.Value = new(fixture.Lifetime, clock);
+        try
+        {
+            // Unlinked Automation publishes meta_skill_linked_skill_count = 0 and refuses activation.
+            fixture.Equip(("Automation", 1));
+            var soloAuto = Game.GemSkillEffects(player).Single(g => Program.Skills.EffectId(g.Effect) == "Automation");
+            var soloSkill = Game.PlayerSkills(player).Single(s => s.Id == soloAuto.Id);
+            Assert.Equal(0, soloSkill.Stats!.First(s => s.Key == Stat.MetaSkillLinkedSkillCount).Value);
+            Assert.True(Game.TryBeginSkillCooldownUse(player, soloAuto.Id, soloAuto.Effect,
+                Game.CooldownForSkill(player, soloAuto.Id), instant: true, () => { }, out var soloTicket));
+            Assert.False(await Game.CastGemSkill(player, soloAuto.Id, origin, origin, cooldownUse: soloTicket));
+            clock.At += 2;
+
+            // Linked Automation (Steelskin + Brand Recall) publishes linked count = 2 and activates with ActiveSkill on buff 2437.
+            fixture.Equip(("Automation", 1), ("Steelskin", 1), ("Brand Recall", 1));
+            var auto = Game.GemSkillEffects(player).Single(g => Program.Skills.EffectId(g.Effect) == "Automation");
+            var autoRecord = Game.PlayerSkills(player).Single(s => s.Id == auto.Id);
+            Assert.Equal(2, autoRecord.Stats!.First(s => s.Key == Stat.MetaSkillLinkedSkillCount).Value);
+            Assert.True(Game.TryBeginSkillCooldownUse(player, auto.Id, auto.Effect,
+                Game.CooldownForSkill(player, auto.Id), instant: true, () => { }, out var autoTicket));
+            Assert.True(await Game.CastGemSkill(player, auto.Id, origin, origin, cooldownUse: autoTicket));
+            var autoBuff = player.Area.Buffs.Get(player.Id, 2437, player.Id, tag: auto.Id);
+            Assert.NotNull(autoBuff);
+            Assert.Equal((auto.Id, Program.Skills.ActionHash(auto.Effect)!.Value), autoBuff!.ActiveSkill);
+            Assert.Equal(0, Game.ReservedMana(player));
+
+            // Linked Autoexertion (Rallying Cry + Seismic Cry) publishes linked count = 2, reserves 40% mana, and keeps buff 2438 ActiveSkill.
+            fixture.Equip(("Autoexertion", 1), ("Rallying Cry", 1), ("Seismic Cry", 1));
+            var autoexert = Game.GemSkillEffects(player).Single(g => Program.Skills.EffectId(g.Effect) == "Autoexertion");
+            var rallying = Game.GemSkillEffects(player).Single(g => Program.Skills.EffectId(g.Effect) == "RallyingCry");
+            var autoexertRecord = Game.PlayerSkills(player).Single(s => s.Id == autoexert.Id);
+            Assert.Equal(2, autoexertRecord.Stats!.First(s => s.Key == Stat.MetaSkillLinkedSkillCount).Value);
+            Assert.True(Game.TryBeginSkillCooldownUse(player, autoexert.Id, autoexert.Effect,
+                Game.CooldownForSkill(player, autoexert.Id), instant: true, () => { }, out var exertTicket));
+            Assert.True(await Game.CastGemSkill(player, autoexert.Id, origin, origin, cooldownUse: exertTicket));
+            var exertBuff = player.Area.Buffs.Get(player.Id, 2438, player.Id, tag: autoexert.Id);
+            Assert.NotNull(exertBuff);
+            Assert.Equal((autoexert.Id, Program.Skills.ActionHash(autoexert.Effect)!.Value), exertBuff!.ActiveSkill);
+            int expectedReserved = 2 * PetrifiedBlood.Required(player.Pools.Mana, player.Pools.ManaReservationEfficiencyPct, 2000, 0);
+            Assert.Equal(expectedReserved, Game.ReservedMana(player));
+
+            // Autoexertion-supported Rallying Cry suppresses the Rallying Cry buff (1538) while still counting nearby allies for exertion.
+            var ally = new SpawnedMonster("Rallying Cry ally", new(110, 100, 0), 0, 0, 1000) { Hostile = false, OwnerId = player.Id };
+            player.Area.Monsters.Add(981, ally);
+            var rallyingGem = Game.SupportedSkill(player, rallying.Id);
+            Assert.Equal(1, rallyingGem.Stats.GetValueOrDefault(Stat.WarcriesDoNotApplyBuffsToSelfOrAllies));
+            Assert.Equal(1, Game.RallyingCryNearbyAlliesLocked(player, origin, Game.WarcryRadius, clock.At));
+            Game.GrantRallyingCryExertsLocked(player, rallyingGem.Stats, new Dictionary<uint, int>(), 1, rallying.Id);
+            Assert.False(player.Area.Buffs.Has(player.Id, Game.RallyingCryBuffRow, player.Id));
+            var hudBuff = player.Area.Buffs.Get(player.Id, Game.EmpoweredAttacksBuffRow, player.Id, tag: 4);
+            Assert.NotNull(hudBuff);
+            Assert.Equal((rallying.Id, Program.Skills.ActionHash(rallying.Effect)!.Value), hudBuff!.ActiveSkill);
+            Assert.Equal((ushort)rallyingGem.Stats[Stat.SkillEmpowersNextXMeleeAttacks], hudBuff.Stacks);
+        }
+        finally { Game.AreaUpdateContext.Value = previous; }
+    }
+
+    [Fact]
+    public async Task Warcry_exertion_publishes_HUD_counts_and_applies_passive_exerted_attack_modifiers()
+    {
+        var clock = new AttackClock();
+        using var fixture = new TriggeredSummonTests.Fixture(clock);
+        var player = fixture.Player;
+        var origin = (X: 100, Y: 100);
+        var aim = (X: 112, Y: 100);
+        player.Walk.Teleport(origin.X, origin.Y, clock.At);
+        player.ProjectileRuntimeState = fixture.Session;
+        var items = Game.ItemsOf(player);
+        var weapon = Assert.Single(items.Items(PlayerInventories.Weapon1));
+        items.Change(PlayerInventories.Weapon1, weapon.Id, _ => ItemCatalog.Create(Program.Items.Find("Driftwood Club")!));
+        fixture.Equip(("Seismic Cry", 1), ("Ground Slam", 1));
+        var cry = Game.GemSkillEffects(player).Single(g => Program.Skills.EffectId(g.Effect) == "SeismicCry");
+        var slam = Game.GemSkillEffects(player).Single(g => g.Name == "Ground Slam");
+        var cryOwn = Game.SupportedSkill(player, cry.Id).Stats;
+        Assert.Equal(6, cryOwn[Stat.SkillEmpowersNextXMeleeAttacks]);
+
+        bool spiderConditional = false;
+        using var stats = GameEvents.PlayerStatSources.Add("Game", (owner, values) =>
+        {
+            if (ReferenceEquals(owner, player))
+            {
+                values[Stat.GlobalAlwaysHit] = 1;
+                values[Stat.GlobalCannotCrit] = 1;
+                values[Stat.AttackMinimumAddedPhysicalDamage] = 1000;
+                values[Stat.AttackMaximumAddedPhysicalDamage] = 1000;
+                values[Stat.WarcryEmpowersNextXMeleeAttacks] = 1; // Measured Fury (+1 exerted attack)
+                values[Stat.EmpoweredAttackDamagePlusPct] = 100; // +100% increased exerted attack damage
+                values[Stat.EmpoweredAttackDamagePlusPctFinal] = 50; // +50% more exerted attack damage
+                if (spiderConditional) values[Stat.HitAndAilmentDamagePlusPctVsEnemiesAffectedByAtLeast3SpidersWebs] = 25;
+            }
+            return values;
+        });
+
+        var target = new SpawnedMonster("exerted slam target", new(110, 100, 0), 0, 0, 10_000_000);
+        player.Area.Monsters.Add(971, target);
+        var previous = Game.AreaUpdateContext.Value;
+        Game.AreaUpdateContext.Value = new(fixture.Lifetime, clock);
+        try
+        {
+            async Task<uint> SlamDamage()
+            {
+                uint before = target.Life;
+                player.NextAttackAt = 0;
+                Assert.True(await Game.CastGemSkill(player, slam.Id, origin, aim));
+                return before - target.Life;
+            }
+
+            uint unexerted = await SlamDamage();
+            Assert.True(unexerted > 0);
+            Assert.Null(player.Area.Buffs.Get(player.Id, Game.EmpoweredAttacksBuffRow, player.Id, tag: 2));
+
+            // Grant Seismic Cry with Measured Fury (+1 => 7 exerts) and verify HUD counter buff 1579.
+            var playerStats = Game.CharacterPlayerStats(player);
+            Game.GrantSeismicCryExertsLocked(player, cryOwn, playerStats, cry.Id);
+            var hud = player.Area.Buffs.Get(player.Id, Game.EmpoweredAttacksBuffRow, player.Id, tag: 2);
+            Assert.NotNull(hud);
+            Assert.Equal((cry.Id, Program.Skills.ActionHash(cry.Effect)!.Value), hud!.ActiveSkill);
+            Assert.Equal((ushort)7, hud.Stacks);
+
+            // Exerted slam gains +100% increased and +50% more damage and decrements HUD stacks to 6.
+            uint exerted = await SlamDamage();
+            Assert.True(exerted > unexerted * 2.5, $"Expected exerted damage ({exerted}) to reflect +100% increased and +50% more over {unexerted}.");
+            Assert.Equal((ushort)6, player.Area.Buffs.Get(player.Id, Game.EmpoweredAttacksBuffRow, player.Id, tag: 2)!.Stacks);
+
+            // Spend the remaining 6 exerts (including with conditional SpiderDamage active) and confirm HUD buff clears at 0.
+            spiderConditional = true;
+            uint exertedWithSpider = await SlamDamage();
+            Assert.True(exertedWithSpider > unexerted * 2.5,
+                $"Expected exerted damage with conditional SpiderDamage ({exertedWithSpider}) to keep +100% increased and +50% more over {unexerted}.");
+            spiderConditional = false;
+            for (int i = 0; i < 5; i++) Assert.True(await SlamDamage() > unexerted * 2.5);
+            Assert.Null(player.Area.Buffs.Get(player.Id, Game.EmpoweredAttacksBuffRow, player.Id, tag: 2));
+            Assert.Equal(unexerted, await SlamDamage());
+
+            // Verify additive accuracy increase bucket and base-crit scaling (before % increased crit).
+            int baseRating = Game.SupportedAccuracy(player, slam.Id, AttackHand.Main, extraIncreased: 0).Rating;
+            int plus100 = Game.SupportedAccuracy(player, slam.Id, AttackHand.Main, extraIncreased: 100).Rating;
+            int plus200 = Game.SupportedAccuracy(player, slam.Id, AttackHand.Main, extraIncreased: 200).Rating;
+            Assert.True(plus100 > baseRating && plus200 - plus100 <= plus100 - baseRating + 1,
+                $"Expected additive accuracy increase: base={baseRating}, +100%={plus100}, +200%={plus200}.");
+
+            int baseCrit = Game.SupportedCriticalChanceFor(player, slam.Id, release: true, extraIncrease: 100, weaponCritical: 500, extraBaseCrit: 0);
+            int boostedCrit = Game.SupportedCriticalChanceFor(player, slam.Id, release: true, extraIncrease: 100, weaponCritical: 500, extraBaseCrit: 200);
+            Assert.Equal(baseCrit + 400, boostedCrit); // +2% base crit scaled by +100% increased = +4% final crit
+
+            // Verify Infernal Cry + Overexertion on Lightning Strike projectiles counts Infernal Cry once (not twice).
+            fixture.Equip(("Infernal Cry", 1), ("Lightning Strike", 1), ("Overexertion Support", 1));
+            var infernal = Game.GemSkillEffects(player).Single(g => Program.Skills.EffectId(g.Effect) == "InfernalCry");
+            var ls = Game.GemSkillEffects(player).Single(g => g.Name == "Lightning Strike");
+            Game.GrantInfernalCryExertsLocked(player, infernal.Id, Game.SupportedSkill(player, infernal.Id).Stats, new Dictionary<uint, int>());
+            var lsRoll = Game.CaptureSkillCriticalRoll(player, ls.Id);
+            var lsExert = Game.ConsumeMeleeWarcryExertsLocked(player, ls.Id, ls.Effect, lsRoll, eligible: true);
+            var lsProj = Game.CaptureGemProjectile(player, fixture.Session, ls.Id, ls, (120, 100), lsRoll, weaponHand: null,
+                cryExerted: lsExert.Intimidating, otherWarcryExertions: lsExert.AncestralTargets > 0 ? 1 : 0,
+                rallyingDamage: lsExert.RallyingDamage, ancestralExerted: lsExert.AncestralTargets > 0);
+            Assert.Equal(1, ((ProjectileOffense)lsProj.Payload!).OtherWarcryExertions);
+        }
+        finally { Game.AreaUpdateContext.Value = previous; }
+    }
+
+    internal static async Task VerifyAutoexertionGeneralsCryMirageWarriors()
+    {
+        var clock = new AttackClock();
+        using var fixture = new TriggeredSummonTests.Fixture(clock);
+        var player = fixture.Player;
+        var origin = (X: 100, Y: 100);
+        player.Walk.Teleport(origin.X, origin.Y, clock.At);
+        player.ProjectileRuntimeState = fixture.Session;
+        var items = Game.ItemsOf(player);
+        var weapon = Assert.Single(items.Items(PlayerInventories.Weapon1));
+        items.Change(PlayerInventories.Weapon1, weapon.Id, _ => ItemCatalog.Create(Program.Items.Find("Driftwood Club")!));
+        var previous = Game.AreaUpdateContext.Value;
+        Game.AreaUpdateContext.Value = new(fixture.Lifetime, clock);
+        try
+        {
+            fixture.Equip(("Autoexertion", 1), ("General's Cry", 1), ("Heavy Strike", 1));
+            var autoexert = Game.GemSkillEffects(player).Single(g => Program.Skills.EffectId(g.Effect) == "Autoexertion");
+            var generalsCry = Game.GemSkillEffects(player).Single(g => Program.Skills.EffectId(g.Effect) == "GeneralsCry");
+            var heavyStrike = Game.GemSkillEffects(player).Single(g => Program.Skills.EffectId(g.Effect) == "HeavyStrike");
+
+            var crySupported = Game.SupportedSkill(player, generalsCry.Id);
+            Assert.Contains(crySupported.Supports, s => s.Effect.Id == "SupportAutoexertion");
+            Assert.Equal(1, crySupported.Stats.GetValueOrDefault(Stat.SupportAutocastWarcries));
+            Assert.Equal(10, crySupported.Stats.GetValueOrDefault(Stat.ManaCost));
+            Assert.NotNull(Game.GemSkillInstanceDisabled(player, generalsCry.Effect, generalsCry.Id));
+            Assert.Null(Game.GemSkillInstanceDisabled(player, generalsCry.Effect, generalsCry.Id, triggered: true));
+
+            var strikeSupported = Game.SupportedSkill(player, heavyStrike.Id);
+            Assert.Contains(strikeSupported.Supports, s => s.Effect.Id == Game.GeneralsCrySupportEffect);
+            Assert.Contains(Game.GeneralsCryLinkedMeleeSkills(player, crySupported), s => s.Id == heavyStrike.Id);
+
+            var skillRecords = Game.PlayerSkills(player);
+            var autoRecord = skillRecords.Single(s => s.Id == autoexert.Id);
+            var cryRecord = skillRecords.Single(s => s.Id == generalsCry.Id);
+            Assert.Equal(1, autoRecord.Stats!.First(s => s.Key == Stat.MetaSkillLinkedSkillCount).Value);
+            Assert.Contains(cryRecord.Supports, s => Program.Skills.EffectsPerLevel((int)s.EffectsPerLevelRow)?.Effect == Program.Skills.EffectRow("SupportAutoexertion"));
+
+            player.Pools = Game.PoolsFor(player, player.Pools.Level);
+            player.PlayerMana = player.Pools.Mana;
+            await Game.UseInstantSkill(player, autoexert.Id, player.Id, origin);
+            var exertBuff = player.Area.Buffs.Get(player.Id, 2438, player.Id, tag: autoexert.Id);
+            Assert.NotNull(exertBuff);
+            int expectedReserved = PetrifiedBlood.Required(player.Pools.Mana, player.Pools.ManaReservationEfficiencyPct, 2000, 0);
+            Assert.Equal(expectedReserved, Game.ReservedMana(player));
+
+            var zombie = Game.Monsters.Find("Metadata/Monsters/Zombies/Zombie")!;
+            var corpse = new SpawnedMonster("corpse", new(106, 100, 0), 0, 0, 1000) { Hostile = true, Dead = true, Life = 0, Variety = zombie };
+            var target = new SpawnedMonster("gc target", new(108, 100, 0), 0, 0, 100_000)
+            {
+                Hostile = true,
+                Variety = zombie,
+                Rarity = GameServer.Core.Protocol.Instance.MonsterRarity.Unique,
+            };
+            player.Area.Monsters[991] = corpse;
+            player.Area.Monsters[992] = target;
+
+            async Task<SpawnedMonster> WaitForMirageWarrior()
+            {
+                var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+                while (DateTime.UtcNow < deadline)
+                {
+                    using (Game.ProjectileMutation(player, advance: false))
+                    {
+                        var found = player.Area.Monsters.Values.SingleOrDefault(m => m.NonBlocking && !m.Hostile);
+                        if (found is not null) return found;
+                    }
+                    await Task.Delay(5);
+                }
+                throw new TimeoutException("Timed out waiting for Autoexertion-triggered Mirage Warrior to spawn.");
+            }
+
+            // Autoexertion triggers General's Cry with a usable corpse and target present, pays its overridden mana cost (10),
+            // spawns a Mirage Warrior armed with the linked Heavy Strike, hits the target, respects cooldown, and triggers again once recovered.
+            uint manaBeforeTrigger = player.PlayerMana;
+            uint targetLifeBefore = target.Life;
+            await Game.ReservationSkillsTick(player, clock.At);
+            Assert.Equal(manaBeforeTrigger - 10u, player.PlayerMana);
+
+            var warrior = await WaitForMirageWarrior();
+            Assert.Contains(warrior.SkillIds, s => s.Id == heavyStrike.Id && s.Effect == heavyStrike.Effect);
+            Assert.False(corpse.CorpseConsumed);
+
+            double attackAt = clock.At;
+            await Game.MirageWarriorsTick(player, attackAt + 0.05);
+            await Game.MirageWarriorsTick(player, attackAt + 1.5);
+            Assert.True(target.Life < targetLifeBefore);
+            await Game.MirageWarriorsTick(player, attackAt + 1.6);
+            Assert.DoesNotContain(player.Area.Monsters.Values, m => m.NonBlocking && !m.Hostile);
+
+            clock.At += 0.5;
+            await Game.ReservationSkillsTick(player, clock.At);
+            Assert.Equal(manaBeforeTrigger - 10u, player.PlayerMana);
+            Assert.DoesNotContain(player.Area.Monsters.Values, m => m.NonBlocking && !m.Hostile);
+
+            clock.At += 4.0;
+            uint targetLifeBeforeSecond = target.Life;
+            await Game.ReservationSkillsTick(player, clock.At);
+            Assert.Equal(manaBeforeTrigger - 20u, player.PlayerMana);
+
+            var secondWarrior = await WaitForMirageWarrior();
+            Assert.NotSame(warrior, secondWarrior);
+            Assert.Contains(secondWarrior.SkillIds, s => s.Id == heavyStrike.Id && s.Effect == heavyStrike.Effect);
+
+            double secondAttackAt = clock.At;
+            await Game.MirageWarriorsTick(player, secondAttackAt + 0.05);
+            await Game.MirageWarriorsTick(player, secondAttackAt + 1.5);
+            Assert.True(target.Life < targetLifeBeforeSecond);
+        }
+        finally
+        {
+            Game.MirageWarriorsRetire(player);
+            Game.AreaUpdateContext.Value = previous;
+        }
+    }
+
     static Dictionary<uint, int> IntimidatingCryStats()
     {
         int effect = Program.Items.FindGem("Intimidating Cry")!.Value.Variant.Effect;
@@ -560,12 +845,18 @@ public sealed class WarcryExertionTests
 
     sealed class AttackClock : IPlayerUpdateSchedule
     {
-        public double At = 1;
+        readonly Lock gate = new();
+        double at = 1;
+        public double At
+        {
+            get { lock (gate) return at; }
+            set { lock (gate) at = value; }
+        }
         public double Now(Player player) => At;
         public Task Wait(int milliseconds, CancellationToken stopping)
         {
             stopping.ThrowIfCancellationRequested();
-            At += milliseconds / 1000d;
+            lock (gate) at += milliseconds / 1000d;
             return Task.CompletedTask;
         }
     }

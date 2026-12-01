@@ -277,7 +277,10 @@ public sealed partial class AccountStash
             if (added.Count > 0) headers = [.. headers, .. added];
             for (int i = 0; i < headers.Count; i++)
             {
-                var header = headers[i] with { Items = [], Public = headers[i].Public || publicTabs.Contains(i) };
+                // A merchant tab is always Public (retail); one saved before that rule gets the flag here.
+                bool isPublic = headers[i].Public || publicTabs.Contains(i) || headers[i] is { Type: StashRules.Trade, Hidden: false };
+                if (isPublic && !publicTabs.Contains(i)) stash._publicTabsDirty = true;
+                var header = headers[i] with { Items = [], Public = isPublic };
                 var tab = new TabState(header);
                 // Each tab's items are a row of their own; a stash saved before that (imported) keeps them in its header,
                 // and its first save gives every tab its row.
@@ -317,7 +320,9 @@ public sealed partial class AccountStash
 
     /// <summary>Saves the stash's header (tabs, last tab, next item id, gold: small) and the items of the tabs that
     /// changed, in one transaction: a click in one tab writes that tab, not the whole stash.</summary>
-    void Persist(params int[] changedTabs) => Saves.Atomically(() =>
+    void Persist(params int[] changedTabs) => Persist(false, changedTabs);
+
+    void Persist(bool onlyGold, params int[] changedTabs) => Saves.Atomically(() =>
     {
         if (_stale) throw new InvalidOperationException($"stash of {_account}: changed on a copy dropped after a failed save");
         // A failed save leaves this copy ahead of the database: drop it, the next use loads the stash as saved.
@@ -331,6 +336,8 @@ public sealed partial class AccountStash
         List<(int Tab, List<CharacterSaves.SavedPlacement> Items)> tabs;
         lock (_lock)
         {
+            if (onlyGold && !_itemsInHeader && !_publicTabsDirty && !_itemNotesDirty &&
+                Saves.TryPutPinnedStashGold(_account, this, _gold, _nextItemId)) return;
             if (_publicTabsDirty)
             {
                 var publicTabs = Enumerable.Range(0, _tabs.Count).Where(i => _tabs[i].Saved.Public).ToList();
@@ -355,7 +362,7 @@ public sealed partial class AccountStash
                 _tabs[i].Items.Select(it => new CharacterSaves.SavedPlacement(it.Id, it.X, it.Y, CharacterSaves.ToSaved(it.Item, _mods))).ToList()))];
             _itemsInHeader = false;   // a rollback drops this whole copy
         }
-        Saves.PutStash(_account, header);
+        Saves.PutStash(_account, header, this);
         foreach (var (tab, items) in tabs) Saves.PutStashTab(_account, tab, items);
     });
 
@@ -401,7 +408,8 @@ public sealed partial class AccountStash
                 int n = 1;
                 string name;
                 do name = $"{prefix} {n++}"; while (!names.Add(name));
-                _tabs.Add(new TabState(new SavedTab(name, type, r, g, b, [])));
+                _tabs.Add(new TabState(new SavedTab(name, type, r, g, b, [], Public: type == StashRules.Trade)));
+                if (type == StashRules.Trade) _publicTabsDirty = true;
                 added.Add(_tabs.Count - 1);
             }
         }
@@ -475,7 +483,7 @@ public sealed partial class AccountStash
     {
         uint gold;
         lock (_lock) gold = _gold = (uint)Math.Clamp(_gold + delta, 0, uint.MaxValue);
-        Persist();
+        Persist(onlyGold: true);
         return gold;
     }
 
@@ -489,7 +497,7 @@ public sealed partial class AccountStash
             if (cost < 0 || cost > _gold) return null;
             gold = _gold -= (uint)cost;
         }
-        if (cost > 0) Persist();
+        if (cost > 0) Persist(onlyGold: true);
         return gold;
     }
 
@@ -560,6 +568,61 @@ public sealed partial class AccountStash
             }
             return best >= 0 ? best : null;
         }
+    }
+
+    const string LockerAffinitiesKey = "stash.locker-affinities";
+    const string LegacyChartLockerAffinitiesKey = "qol.chart-locker-affinities";
+    const string InvitedHideoutNpcsKey = "hideout.invited-npcs";
+
+    /// <summary>Saved bitmask of enabled league locker affinities (bits 22..28, matching S→C 0x0021 and C→S 0x00d3).</summary>
+    public uint LockerAffinities
+    {
+        get
+        {
+            if (ModuleData(LockerAffinitiesKey) is string raw && uint.TryParse(raw, out uint saved))
+                return saved & InstanceStash.AllLockerAffinitiesMask;
+            if (uint.TryParse(ModuleData(LegacyChartLockerAffinitiesKey), out uint legacy))
+                return legacy & InstanceStash.AllLockerAffinitiesMask;
+            return 0;
+        }
+    }
+
+    /// <summary>Updates the saved league locker affinity bitmask (C→S 0x00d3 with tab 0xffff).</summary>
+    public uint SetLockerAffinities(IEnumerable<(byte Affinity, bool On)> changes)
+    {
+        uint now = LockerAffinities;
+        foreach (var (affinity, on) in changes)
+            if (InstanceStash.IsLockerAffinity(affinity))
+                now = on ? now | (1u << affinity) : now & ~(1u << affinity);
+        ChangeModuleData(LockerAffinitiesKey, _ => now.ToString());
+        return now;
+    }
+
+    /// <summary>Whether the given hideout NPC metadata id has been invited to this league's Hideout.</summary>
+    public bool IsHideoutNpcInvited(string hideoutNpcId)
+    {
+        if (string.IsNullOrWhiteSpace(hideoutNpcId)) return false;
+        var raw = ModuleData(InvitedHideoutNpcsKey);
+        if (string.IsNullOrEmpty(raw)) return false;
+        foreach (var part in raw.Split('|', StringSplitOptions.RemoveEmptyEntries))
+            if (part.Equals(hideoutNpcId, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    /// <summary>Persists a hideout NPC invitation for this account &amp; league. Returns true when newly added.</summary>
+    public bool InviteHideoutNpc(string hideoutNpcId)
+    {
+        if (string.IsNullOrWhiteSpace(hideoutNpcId)) return false;
+        bool added = false;
+        ChangeModuleData(InvitedHideoutNpcsKey, old =>
+        {
+            var set = new HashSet<string>(
+                (old ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries),
+                StringComparer.OrdinalIgnoreCase);
+            added = set.Add(hideoutNpcId);
+            return string.Join('|', set.OrderBy(s => s, StringComparer.OrdinalIgnoreCase));
+        });
+        return added;
     }
 
     /// <summary>Turns tab affinities on or off (the tab settings' check mark, C→S 0xd3; rows of StashTabAffinityId, up to
@@ -730,7 +793,7 @@ public sealed partial class AccountStash
 
     /// <summary>Sets or clears a premium tab's Public flag (C→S 0xcf, bit 3 = 0x08 in S→C 0x136) and propagates it to
     /// any hidden child pages owned by that tab (matching 0x14216e103). False for no such tab, hidden/deleted tabs,
-    /// child pages, or non-premium tabs.</summary>
+    /// child pages, non-premium tabs, or clearing a merchant tab's flag.</summary>
     public bool SetPublic(int tab, bool isPublic)
     {
         bool changed = false;
@@ -739,6 +802,8 @@ public sealed partial class AccountStash
             if (tab < 0 || tab >= _tabs.Count) return false;
             var saved = _tabs[tab].Saved;
             if (saved.Hidden || saved.UniqueCategory != 0 || !IsPremium(saved.Type)) return false;
+            // A merchant tab stays Public: its items are listed by their price notes, which Place keeps only there.
+            if (saved.Type == StashRules.Trade && !isPublic) return false;
             if (saved.Public != isPublic)
             {
                 _tabs[tab].Saved = saved with { Public = isPublic };
@@ -1075,8 +1140,8 @@ public sealed partial class AccountStash
             var t = _tabs[tab];
             if (CellIn(t, held.Item, x, y, out _) is not var (cx, cy)) return null;
             int max = MaxStack(t, held.Item, shape, cx, cy);
-            if (max <= 1) return null;
-            if (InTheWay(t, cx, cy, shape, shapeOf) is not [var under] || under.Item.TypeHash != held.Item.TypeHash || under.Item.StackSize >= max) return null;
+            if (max <= 1 || held.Item.MercenaryContract is not null || held.Item.ContentData is { Count: > 0 }) return null;
+            if (InTheWay(t, cx, cy, shape, shapeOf) is not [var under] || under.Item.TypeHash != held.Item.TypeHash || under.Item.MercenaryContract is not null || under.Item.ContentData is { Count: > 0 } || under.Item.StackSize >= max) return null;
             int moved = Math.Min(Math.Min(held.Item.StackSize, most), max - under.Item.StackSize);
             var bigger = under with { Item = under.Item with { StackSize = (ushort)(under.Item.StackSize + moved) } };
             var grown = _rules.Slotted(t.Saved.Type) ? bigger : PlayerInventories.Completed(bigger, shape);
@@ -1124,7 +1189,10 @@ public sealed partial class AccountStash
             if (!t.Saved.Public && item.Note is not null) item = item with { Note = null };   // as in Place
             int SlotMax(int sx, int sy) => Math.Max(1, MaxStack(t, item, shape, sx, sy));
             left = item.StackSize;
-            foreach (var s in t.Items.Where(i => i.Item.TypeHash == item.TypeHash && SlotMax(i.X, i.Y) is int max && max > 1 && i.Item.StackSize < max && (!slotted || spots.Contains((i.X, i.Y))))
+            foreach (var s in t.Items.Where(i => item.MercenaryContract is null && i.Item.MercenaryContract is null
+                         && item.ContentData is not { Count: > 0 } && i.Item.ContentData is not { Count: > 0 }
+                         && i.Item.TypeHash == item.TypeHash && SlotMax(i.X, i.Y) is int max && max > 1 && i.Item.StackSize < max
+                         && (slotted ? spots.Contains((i.X, i.Y)) : string.Equals(i.Item.Note, item.Note, StringComparison.Ordinal)))
                          .OrderBy(i => slotted ? spots.IndexOf((i.X, i.Y)) : 0).ThenByDescending(i => i.Item.StackSize).ToList())
             {
                 if (left == 0) break;
@@ -1132,6 +1200,7 @@ public sealed partial class AccountStash
                 left -= take;
                 var bigger = s with { Item = s.Item with { StackSize = (ushort)(s.Item.StackSize + take) } };
                 var grown = slotted ? bigger : PlayerInventories.Completed(bigger, shape);
+                if (!string.Equals(s.Item.Note, grown.Item.Note, StringComparison.Ordinal)) _itemNotesDirty = true;
                 t.Items[t.Items.IndexOf(s)] = grown;
                 changed.Add(grown);
             }
@@ -1143,6 +1212,7 @@ public sealed partial class AccountStash
                 left -= take;
                 var placed = new InventoryItem(_nextItemId++, cell.Item1, cell.Item2, item with { StackSize = (ushort)take });
                 if (!slotted) placed = PlayerInventories.Completed(placed, shape);
+                if (placed.Item.Note is { Length: > 0 }) _itemNotesDirty = true;
                 t.Items.Add(placed);
                 added.Add(placed);
             }

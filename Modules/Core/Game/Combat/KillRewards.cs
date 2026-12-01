@@ -1,18 +1,39 @@
 using GameServer.Core.Protocol.Instance;
+using GameServer.Core.World;
 using GameServer.Modding;
 
 // Unified monster kill-reward & NoRewards funnel shared across melee/AoE/DoT (Combat.cs), projectiles
 // (ProjectileReactions.cs), minions/accepted hits (MinionOutcomes.cs), and party kill shares (SharedKills.cs).
 public static partial class Game
 {
-    /// <summary>Whether a monster gives no experience, loot, gold, or kill flask charges (either instance-flagged
+    /// <summary>Whether a monster gives no experience, loot, or gold (either instance-flagged
     /// <see cref="SpawnedMonster.NoRewards"/> or species mod <see cref="BossMods.NoRewards"/>).</summary>
     public static bool MonsterGivesNoRewards(SpawnedMonster m) =>
         m.NoRewards || BossMods.NoRewards(m.Variety);
 
+    static bool MonsterGrantsKillFlaskCharges(SpawnedMonster monster) =>
+        (!MonsterGivesNoRewards(monster) || monster.Variety?.Id == PenancePhantasmVariety)
+            && monster.Effects[Stat.MonsterGrantsNoFlaskCharges] == 0;
+
+    /// <summary>Death Rush (<c>gain_adrenaline_for_X_seconds_on_kill</c>): grants timed Adrenaline on kill when not
+    /// already active, applies Champion on-gain-Adrenaline effects if present, and returns true when Adrenaline started
+    /// so the caller can publish <see cref="SendWardBreak"/>.</summary>
+    public static bool AdrenalineOnKillLocked(Player player, double now, IReadOnlyDictionary<uint, int>? stats = null)
+    {
+        if (player.PlayerLife == 0 || player.RageRetired) return false;
+        var resolved = stats ?? PlayerStatValues(player);
+        int seconds = resolved.GetValueOrDefault(Stat.GainAdrenalineForXSecondsOnKill);
+        if (seconds <= 0 || player.WardBreak.Adrenaline(now)) return false;
+        if (!player.WardBreak.GrantAdrenaline(now, seconds * 1000, Stat.GainAdrenalineForXSecondsOnKill)) return false;
+        ApplyOnGainAdrenalineEffectsLocked(player, now, resolved);
+        EnsureWardBreakPools(player);
+        MarkPlayerStats(player, PlayerStatStep.Sources);
+        return true;
+    }
+
     /// <summary>Whether a monster drops no items or gold (includes <see cref="BossMods.NoDrops"/> and the tutorial zombie).</summary>
     public static bool MonsterGivesNoItems(SpawnedMonster m) =>
-        m.NoRewards || BossMods.GivesNoItems(m.Variety) || m.Variety?.Id == TutorialObjects.Zombie;
+        m.NoRewards || BossMods.GivesNoItems(m.Variety) || m.Variety?.Id is TutorialObjects.Zombie or BossForms.MaelstromFirst;
 
     /// <summary>Computes solo/party-scaled player XP and gem XP for a kill, uniformly honouring
     /// <see cref="MonsterGivesNoRewards"/> and species XP bonuses (<c>MonsterActBoss*</c> / <c>MonsterQuestBoss*</c>).</summary>
@@ -25,8 +46,11 @@ public static partial class Game
         int xpMultiplier = speciesXpBonus > 0
             ? (int)Math.Round(variety.ExperienceMultiplier * (1 + speciesXpBonus / 100.0))
             : variety.ExperienceMultiplier;
-        return KillExperience(PlayerOf(player), modMonster, baseXp, xpMultiplier, m.Rarity,
+        var experience = KillExperience(PlayerOf(player), modMonster, baseXp, xpMultiplier, m.Rarity,
             player.Pools.Level, m.Level, partyShare);
+        return NativeAreaRule(player.Layout.Hash, Stat.MapNoExperienceGain) > 0
+            || MapModsOf(player)?.Get(Stat.MapNoExperienceGain) > 0
+            ? (0u, experience.Gems) : experience;
     }
 
     /// <summary>Call BEFORE committing kill quest flags or quest item drops: returns true if this kill advances a
@@ -67,7 +91,7 @@ public static partial class Game
             bool carried = QuestItems.Carried(ItemsOf(player)).Any(c => c.Item.Item.TypeHash == type.Hash);
             bool onGround = player.Instance.Ground.All().Any(e => e.Item.Item.TypeHash == type.Hash
                 && QuestDropVisibleTo(player, e.Id));
-            if (QuestItems.Drops(type.Quest, f => ClientHasQuestFlag(player, f), carried, onGround))
+            if (QuestItems.Drops(type.Quest, f => ClientHasQuestFlag(player, f), carried, onGround, lqf => player.Character.LeagueQuestFlags.Contains(lqf)))
                 return true;
         }
 
@@ -113,17 +137,25 @@ public static partial class Game
     /// first-kill Act/Quest boss bonuses, King in the Mists / Encounter Jewels / Sirus / Party Currency / Map drops,
     /// and mod hooks.</summary>
     public static IReadOnlyList<ItemDrops.Drop> RollKillLoot(Player player, SpawnedMonster m, (int X, int Y) at,
-        Random rng, bool firstBossKill = false)
+        Random rng, bool firstBossKill = false) => RollKillLoot(player, m, at, rng, firstBossKill, award: false);
+
+    static IReadOnlyList<ItemDrops.Drop> RollKillLoot(Player player, SpawnedMonster m, (int X, int Y) at,
+        Random rng, bool firstBossKill, bool award)
     {
         if (Environment.GetEnvironmentVariable("Game_DROPS") == "0") return [];
         if (MonsterGivesNoItems(m)) return [];
+        // "Monsters drop no Items" (map_monster_no_drops, a Valdo modifier).
+        if (MapModsOf(player)?.Get(Stat.MapMonsterNoDrops) > 0) return [];
         if (!GameEvents.AllowsLoot(player)) return [];
 
+        var lootStats = PlayerStatValues(player);
         var league = LeagueFor(player);
         var balance = league.Rules;
         var modded = GameEvents.RunDrops(player, ModMonster(m, at));
         int iir = IncreasedItemRarity(player, m);
         double iiq = ItemQuantityFactor(player, m);
+        bool noMaps = m.Effects[Stat.MonsterNoMapDrops] > 0
+            || m.Rarity != MonsterRarity.Rare && m.Effects[Stat.MonsterNoMapDropsIfNotRare] > 0;
         int areaLevel = ServerLevels.AreaLevel(player.Layout.Id) is > 0 and var al ? al : m.Level;
         var mapMods = MapModsOf(player);
         bool isBoss = m.Rarity == MonsterRarity.Unique && m.Variety is { } variety
@@ -133,13 +165,24 @@ public static partial class Game
 
         // The King in the Mists always drops one of four uniques, plus its support gems and card.
         if (KingInMists.IsBoss3(m.Variety))
+        {
             drops.AddRange(DropsFor(player).KingInMists(m.Level, rng));
+            if (KingInMists.RollRitualCorpse(m.Level, rng) is { } corpse) drops.Add(corpse);
+        }
 
         if (modded is not { Cancel: true })
         {
+            var sirusRewards = Sirus.Rewards(player, m).ToList();
             if (m.Rarity == MonsterRarity.Unique && m.Variety is { } boss)
             {
                 drops.AddRange(DropsFor(player).EncounterJewels(boss.Id, m.Level, rng, DropDataProvider.Default.Current));
+                // Roll world.db drop_boss_items (fragments, crests, memory echoes, Uber fragments, boss-only currency,
+                // and boss unique pools), skipping bosses owned by dedicated module drop handlers.
+                bool hasDedicatedDrops = KingInMists.IsBoss3(boss)
+                    || sirusRewards.Count > 0
+                    || boss.Id.StartsWith("Metadata/Monsters/LeagueHarvest/", StringComparison.Ordinal);
+                if (!hasDedicatedDrops)
+                    drops.AddRange(DropsFor(player).BossDrops(boss.Id, m.Level, rng, DropDataProvider.Default.Current));
                 if (IsTwilightStrandHillock(player.Layout.Id, boss.Id))
                 {
                     drops.AddRange(DropsFor(player).RollHillockStarterDrop(player.Character.ClassRow, rng));
@@ -165,28 +208,34 @@ public static partial class Game
                 balance.EquipmentRarityMultiplier * (modded?.Rarity ?? 1),
                 mapTier, mapMods, dropAreaId, MapScarabQuantity(mapMods),
                 characterLevel: player.Pools.Level,
-                areaLevel: areaLevel, weights: modded?.Weights, context: killContext));
+                areaLevel: areaLevel, weights: modded?.Weights, context: killContext,
+                equipmentLevelBonus: Math.Max(0, m.Mods.Effects[Stat.MonsterDropHigherLevelGear] - ItemDrops.ItemLevelBonus(m.Rarity))));
             drops.AddRange(PartyCurrency(player, drops, rng));
-            if (RollMapDropForKill(player, m.Level, m.Rarity, mapTier, rng, modded?.MapRelated ?? 1) is { } mapDrop)
+            if (!noMaps && RollMapDropForKill(player, m.Level, m.Rarity, mapTier, rng, modded?.MapRelated ?? 1) is { } mapDrop)
                 drops.Add(mapDrop);
             // GoldAmountCore already applies the monster rarity multiplier (e.g. 15x Unique), so pass player+area IIR/IIQ
             // rather than monster/boss IIR/IIQ to avoid double-multiplying Act Boss gold stacks.
             if (DropsFor(player).Gold(
                 m.Level, m.Rarity, rng,
-                balance.GoldMultiplier * SystemSettings.Default.GoldDropMultiplier * (modded?.Gold ?? 1),
+                balance.GoldMultiplier * SystemSettings.Default.GoldDropMultiplier * (modded?.Gold ?? 1)
+                    * Math.Max(0, 1 + lootStats.GetValueOrDefault(Stat.ItemFoundGoldPlusPct) / 100d),
                 increasedRarity: IncreasedItemRarity(player),
                 quantityFactor: ItemQuantityFactor(player)) is { } gold)
                 drops.Add(gold);
+            if (RandomRolls.Chance(lootStats.GetValueOrDefault(Stat.AdditionalScrollOfWisdomDropChancePct), 100, rng)
+                && ItemsFor(player).Find("Metadata/Items/Currency/CurrencyIdentification") is { Supported: true } wisdom)
+                drops.Add(new(ItemCatalog.Create(wisdom) with { StackSize = 1 }, wisdom));
             var mapCurrencyContext = DropContext.MapCurrency(m.Rarity, isBoss, m.Variety?.Id,
                 areaId: player.Layout.Id, leagueId: league.Id, hardMode: league.HardMode);
             drops.AddRange(ExtraDropsFromMap(player, m.Level, m.Rarity, rng, modded?.Weights, mapCurrencyContext));
-            drops.AddRange(Sirus.Rewards(player, m));
+            drops.AddRange(sirusRewards);
         }
 
         if (modded is { Stacks.Count: > 0 }) drops.AddRange(ModStacks(player, modded));
         drops = ModdedDrops(player, modded, drops, m.Level, m.Rarity, iir, balance.EquipmentRarityMultiplier, rng);
         drops.AddRange(MadeDrops(player, modded));
         modded?.ApplyTransforms(drops);
+        if (noMaps) drops.RemoveAll(d => d.Type.Class is "Map" or "MapKey");
         if (MapBeyond.CorruptsDrops(player, m.Variety?.Id)) CorruptDrops(drops);
         else if (mapMods is not null)
         {
@@ -198,7 +247,13 @@ public static partial class Game
             };
             if (corruptionChance > 0) CorruptDrops(drops, corruptionChance, rng);
         }
-        return ItemDrops.Stacked(drops);
+        if (lootStats.GetValueOrDefault(Stat.MagicItemsDropIdentified) != 0)
+            for (int i = 0; i < drops.Count; i++)
+                if (drops[i].Item is { Rarity: ItemRarity.Magic, Identified: false } magic)
+                    drops[i] = drops[i] with { Item = magic with { Identified = true } };
+        var stacked = ItemDrops.Stacked(drops);
+        if (award) modded?.Award();
+        return stacked;
     }
 
     /// <summary>Scatters a dropped item 3 to 6 cells around <paramref name="at"/>, falling back to <paramref name="at"/>
