@@ -97,8 +97,9 @@ public static partial class Game
         SupportedGem? captured, IReadOnlyDictionary<uint, int>? sources, int addedEffect, double effectMultiplier,
         bool fromPlacement = false, MonsterCurses.EndTrigger? endTrigger = null)
     {
+        // An item's triggered variant is the curse it names (CurseFamily).
         var gem = captured ?? SupportedSkill(player, skill);
-        return gem.RequirementsMet && ApplyCurseDataLocked(player, monster, skill, SkillsFor(player).EffectId(gem.Effect) ?? "",
+        return gem.RequirementsMet && ApplyCurseDataLocked(player, monster, skill, CurseFamily(SkillsFor(player).EffectId(gem.Effect)),
             gem.Stats, now, aura, sources, addedEffect, effectMultiplier, fromPlacement: fromPlacement, endTrigger: endTrigger);
     }
 
@@ -157,7 +158,8 @@ public static partial class Game
         double rate = pacify ? 1 : RecipientEffectTime.Rate(5, n => recipientEffects[n], temporalChains);
         seconds *= Math.Max(0, 1 + Own(Stat.HextouchSupportCurseDurationPlusPctFinal) / 100d);
         uint caster = casterId ?? auraSource ?? player.Id;
-        int damageTaken = GolemStat(playerStats, Stat.EnemiesDamageTakenPlusPctWhileCursed);
+        int damageTaken = GolemStat(playerStats, Stat.EnemiesDamageTakenPlusPctWhileCursed)
+            + (definition.Mark ? GolemStat(playerStats, Stat.MarkedEnemyDamageTakenPlusPct) : 0);
         bool preventsCritical = Get(definition.Mark ? Stat.MarkedEnemiesCannotDealCriticalStrikes : Stat.HexedEnemiesCannotDealCriticalStrikes) != 0;
         int limit = curseLimit ?? CurseLimit(player, playerStats);
         int expandedCapacity = additionalCapacity > 0 ? ActorScale.Saturate((long)limit + additionalCapacity) : 0;
@@ -177,6 +179,11 @@ public static partial class Game
                 && (current.Aura || current.Until >= until)) return false;
         }
         var stats = RecipientStats(amplified ? amplify : 0);
+        if (Get(Stat.EnemiesYouCurseAreUnnerved) != 0) stats[Stat.EnemiesYouCurseAreUnnerved] = 1;
+        if (Get(Stat.EnemiesCursedByYouHaveLifeRegenerationRatePlusPct) is int curseRegen and not 0)
+            stats[Stat.LifeRegenerationRatePlusPct] = ActorScale.Saturate((long)stats.GetValueOrDefault(Stat.LifeRegenerationRatePlusPct) + curseRegen);
+        if (Get(Stat.EnemiesYouCurseCannotRechargeEnergyShield) != 0)
+            stats[Stat.EnemiesYouCurseCannotRechargeEnergyShield] = 1;
         if (aura && monster.Curses.All.GetValueOrDefault((caster, effect)) is { Aura: true } existing
             && existing.Skill == skill && existing.ExpandedCapacity == expandedCapacity && existing.CursedDamageTaken == damageTaken
             && existing.PreventsCriticalStrikes == preventsCritical && existing.IgnoresLimit == ignoresLimit
@@ -199,6 +206,15 @@ public static partial class Game
             {
                 [Stat.BaseDealNoDamage] = 1,
                 [Stat.EnemiesPacifiedByYouTakePlusPctDamage] = Get(Stat.EnemiesPacifiedByYouTakePlusPctDamage),
+            });
+        }
+        else if (transferred is null && later is null && !aura && !definition.Mark && double.IsFinite(until) && until > now
+            && Get(Stat.WhileCurseIs33PctExpiredMalediction) != 0)
+        {
+            const ushort maledictionBuff = 1090;
+            later = new(maledictionBuff, now + (until - now) / 3.0, new Dictionary<uint, int>
+            {
+                [Stat.WhileCurseIs33PctExpiredMalediction] = 1,
             });
         }
         var curse = new MonsterCurses.Curse(caster, effect, skill, definition.Buff, player.NextBuff++, now, until, aura, definition.Mark, stats)
@@ -225,6 +241,7 @@ public static partial class Game
         };
         monster.Curses.Put(curse, limit);
         if (!ReferenceEquals(monster.Curses.All.GetValueOrDefault((curse.Caster, curse.Effect)), curse)) return false;
+        OnWave7CurseAppliedLocked(monster, playerStats, now);
         if (!aura && !curse.Mark && !fromPlacement && caster == player.Id && transferred is null
             && Get(Stat.CursesReflectedToSelf) != 0)
             ReflectSocketedHexLocked(player, effect, definition.Buff, curseStats, now,
@@ -439,8 +456,9 @@ public static partial class Game
         if (target.Dead || target.Life == 0 || player.Reservations.Secondary) return;
         if (playerHit)
         {
-            TemporalChainsOnSuccessfulHitLocked(player, target, now, hitStats,
-                hitStats.GetValueOrDefault(Stat.CurseOnHitPctTemporalChains), random);
+            if (!EffectRules.LiveFor(player, Stat.CurseOnHitPctTemporalChains))
+                TemporalChainsOnSuccessfulHitLocked(player, target, now, hitStats,
+                    hitStats.GetValueOrDefault(Stat.CurseOnHitPctTemporalChains), random);
             ItemCursesOnHitLocked(player, target, hitStats, now, ownHit, random);
             if (meleeStrike)
                 ApplyItemCurseLocked(player, target, "Flammability",

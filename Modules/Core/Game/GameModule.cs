@@ -392,6 +392,7 @@ public sealed class GameModule : IModule, IDisposable
         GameEvents.Kill.Add(module.Manifest.Id, Rules.GrantLinkedMinionRareModifiers);
         GameEvents.Kill.Add(module.Manifest.Id, Rules.ItemMinionsOnKill);
         GameEvents.Kill.Add(module.Manifest.Id, Rules.HonouredAllianceOnKill);
+        GameEvents.Kill.Add(module.Manifest.Id, kill => { if (kill.PlayerKill) { double t = Rules.AreaTime(kill.Player); Rules.OnWave6KillLocked(kill.Player, kill.Monster, t); Rules.OnWave7KillLocked(kill.Player, kill.Monster, t); Rules.OnWave8KillLocked(kill.Player, kill.Monster, t); Rules.OnWave9KillLocked(kill.Player, kill.Monster, t); } });
         GameEvents.PlayerStatSources.Add(module.Manifest.Id, Rules.ItemMinionStatSources);
         GameEvents.PlayerStatSources.Add(module.Manifest.Id, Rules.ItemHarbingerStatSources);
         GameEvents.AreaTick.Add(id, GameEvents.Always((player, _) => global::Slayer.Tick(player)));
@@ -431,10 +432,12 @@ public sealed class GameModule : IModule, IDisposable
         GameEvents.Kill.Add(id, Rules.BrandOnMonsterKill);
         module.Lifetime.Own(Rules.CleanupBrandsOnUnload());
         GameEvents.AreaGenerated.Add(id, CharacterVoiceLines.OnAreaGenerated);
+        GameEvents.AreaGenerated.Add(id, global::Game.RaiseAreaMadeRules);
         GameEvents.Kill.Add(id, CharacterVoiceLines.OnKill);
         GameEvents.AreaHeader.Add(id, player => new AreaHeader(null, Rules.ActiveAchievementSets(player)));
         GameEvents.EnterMessages.Add(id, Rules.AchievementEnterMessages);
         GameEvents.PlayerEntered.Add(id, Rules.CheckAreaEntryAchievements);
+        GameEvents.PlayerEntered.Add(id, global::Game.RaiseAreaEnterRules);
         GameEvents.Kill.Add(id, Rules.OnMonsterKillAchievements);
     }
 }
@@ -580,6 +583,7 @@ public sealed class GameLogic : IGameLogic, IWorldAdmissionRules
         Rules.ClearEnemyMineAuras(player);
         Rules.EndAreaPlacedSkills(player);
         Rules.ForgetSourceValues(player);
+        Rules.ForgetGrants(player);
         Rules.EndAreaSporeguard(player);
         Rules.EndAreaVoltaxicBurst(player);
         // The instance keeps its monsters as they are now, for the next connection (#12); the player's minions go with him.

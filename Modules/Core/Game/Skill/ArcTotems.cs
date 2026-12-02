@@ -215,6 +215,7 @@ public static partial class Game
                 AilmentsOnHitLocked(player, id, m, mitigated, true, crit, 100, caster, skill.Stats, now, AreaRng(player),
                     sourceEffect: skill.Effect, blind: blind, hitOrigin: from, attackerSize: bodySize,
                     attackerHasReversedStat: false, playerHit: false,
+                    who: totem ? CombatActors.Totem : mine ? CombatActors.Mine : CombatActors.Trap,
                     decay: new(totem ? DecayActor.Totem : mine ? DecayActor.Mine : DecayActor.Trap,
                         totem ? emitter : 0, More: more));
             WriteSpellProxyHit(session, emitter, sequence, id, m, from, now, mitigated, damage, crit, accepted.Life);
