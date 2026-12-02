@@ -3,7 +3,6 @@
 
 begin Frame
 	id = qol_prices;
-	aspect_mode = scaley;
 	size = 760, 40;
 	float = centre;
 	y = 520;
@@ -21,7 +20,7 @@ begin Frame
 			size = 760, 32;
 			auto_size = false;
 			text_align = MiddleCentre;
-			font = Fonts.LargeSC;
+			font = Fonts.Normal;
 			foreground_colour = rgb( 255, 232, 150 );
 			outline_colour = rgb( 0, 0, 0 );
 			text = "";
@@ -31,7 +30,7 @@ begin Frame
 			size = 760, 32;
 			auto_size = false;
 			text_align = MiddleCentre;
-			font = Fonts.LargeSC;
+			font = Fonts.Normal;
 			foreground_colour = rgb( 255, 232, 150 );
 			outline_colour = rgb( 0, 0, 0 );
 			text = "";
@@ -41,7 +40,7 @@ begin Frame
 			size = 760, 32;
 			auto_size = false;
 			text_align = MiddleCentre;
-			font = Fonts.LargeSC;
+			font = Fonts.Normal;
 			foreground_colour = rgb( 255, 232, 150 );
 			outline_colour = rgb( 0, 0, 0 );
 			text = "";
@@ -51,7 +50,7 @@ begin Frame
 			size = 760, 32;
 			auto_size = false;
 			text_align = MiddleCentre;
-			font = Fonts.LargeSC;
+			font = Fonts.Normal;
 			foreground_colour = rgb( 255, 232, 150 );
 			outline_colour = rgb( 0, 0, 0 );
 			text = "";
@@ -61,7 +60,7 @@ begin Frame
 			size = 760, 32;
 			auto_size = false;
 			text_align = MiddleCentre;
-			font = Fonts.LargeSC;
+			font = Fonts.Normal;
 			foreground_colour = rgb( 255, 232, 150 );
 			outline_colour = rgb( 0, 0, 0 );
 			text = "";
@@ -71,7 +70,7 @@ begin Frame
 			size = 760, 32;
 			auto_size = false;
 			text_align = MiddleCentre;
-			font = Fonts.LargeSC;
+			font = Fonts.Normal;
 			foreground_colour = rgb( 255, 232, 150 );
 			outline_colour = rgb( 0, 0, 0 );
 			text = "";
@@ -81,7 +80,7 @@ begin Frame
 			size = 760, 32;
 			auto_size = false;
 			text_align = MiddleCentre;
-			font = Fonts.LargeSC;
+			font = Fonts.Normal;
 			foreground_colour = rgb( 255, 232, 150 );
 			outline_colour = rgb( 0, 0, 0 );
 			text = "";
@@ -91,7 +90,7 @@ begin Frame
 			size = 760, 32;
 			auto_size = false;
 			text_align = MiddleCentre;
-			font = Fonts.LargeSC;
+			font = Fonts.Normal;
 			foreground_colour = rgb( 255, 232, 150 );
 			outline_colour = rgb( 0, 0, 0 );
 			text = "";
@@ -101,7 +100,7 @@ begin Frame
 			size = 760, 32;
 			auto_size = false;
 			text_align = MiddleCentre;
-			font = Fonts.LargeSC;
+			font = Fonts.Normal;
 			foreground_colour = rgb( 255, 232, 150 );
 			outline_colour = rgb( 0, 0, 0 );
 			text = "";
@@ -111,7 +110,7 @@ begin Frame
 			size = 760, 32;
 			auto_size = false;
 			text_align = MiddleCentre;
-			font = Fonts.LargeSC;
+			font = Fonts.Normal;
 			foreground_colour = rgb( 255, 232, 150 );
 			outline_colour = rgb( 0, 0, 0 );
 			text = "";

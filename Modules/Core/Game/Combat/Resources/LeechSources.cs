@@ -5,6 +5,7 @@ using GameServer.Core.World;
 public sealed record LeechSources(DamagePacket Life, DamagePacket Mana, DamagePacket EnergyShield)
 {
     public bool Attack { get; init; }
+    public bool Spell { get; init; }
     // Whether the hit is melee damage: Vaal Pact's "Life Leech from Melee Damage is Instant" reads it (a bow attack is
     // Attack but not Melee). Molten Strike's melee hit sets it; its projectiles and other ranged attacks do not.
     public bool Melee { get; init; }
@@ -12,15 +13,50 @@ public sealed record LeechSources(DamagePacket Life, DamagePacket Mana, DamagePa
     public int InstantLeechPerEnemyPower { get; init; }
     public int LifeOnBlindedHit { get; init; }
     public int LifeLeechVsBleeding { get; init; }
+    public int LifeLeechOnAttackCritical { get; init; }
+    public int LifeAndManaLeechAfterKill { get; init; }
+    public int LifeLeechVsShocked { get; init; }
+    public int LifeLeechVsChilled { get; init; }
+    public int EnergyShieldLeechVsFrozen { get; init; }
+    public int LifeLeechVsMaimed { get; init; }
+    public int LifeLeechVsCursed { get; init; }
+    public int ManaLeechVsPoisoned { get; init; }
+    public int EnergyShieldLeechFromSpellPerCurse { get; init; }
     public int LifeOnBleedingHit { get; init; }
+    public int LifeOnIgnitedHit { get; init; }
+    public (int Life, int Mana) GainOnCursedAttackHit { get; init; }
     // Life, Mana and Energy Shield gained per enemy hit, instantly: "Gain X Life per Enemy Hit with Attacks" and a
     // weapon's local "Grants X Life per Enemy Hit". The aura-conditioned jewel stats apply to attacks and spells.
     public (int Life, int Mana, int EnergyShield) GainOnHit { get; init; }
     // "X% of Overkill Damage is Leeched as Life" (Slayer's Endless Hunger): the share of a killing hit's damage beyond
     // the target's remaining Life.
     public int OverkillLifePct { get; init; }
+    // The Retch: "200% of Life Leech applies to Enemies as Chaos Damage".
+    public int LifeLeechAppliesToEnemiesPct { get; init; }
     internal static DamagePacket Coefficients(string pool, Func<uint, int> get, bool attack, Func<uint, int>? local)
     {
+        if (pool == "life"
+            && get(Stat.LifeLeechUsesChaosDamageWhenXCorruptedItemsEquipped) is int required and > 0
+            && get(Stat.NumberOfEquippedCorruptedItems) >= required)
+        {
+            double chaos = (double)get(Stat.LifeLeechFromAnyDamagePermyriad)
+                + get(Stat.BaseLifeLeechFromElementalDamagePermyriad)
+                + (attack
+                    ? (double)get(Stat.BaseLifeLeechFromAttackDamagePermyriad)
+                        + (local?.Invoke(Stat.LocalLifeLeechFromAnyDamagePermyriad) ?? 0)
+                        + get(Stat.LifeLeechFromPhysicalAttackDamagePermyriad)
+                        + (local?.Invoke(Stat.LocalLifeLeechFromPhysicalDamagePermyriad) ?? 0)
+                        + get(Stat.LifeAndManaLeechFromPhysicalDamagePermyriad)
+                        + (local?.Invoke(Stat.LocalLifeAndManaLeechFromPhysicalDamagePermyriad) ?? 0)
+                    : get(Stat.BaseLifeLeechFromSpellDamagePermyriad));
+            foreach (var type in DamageTypes.ConversionOrder)
+            {
+                string name = DamageTypes.Name(type).ToLowerInvariant();
+                chaos += get(Stat.Of($"base_life_leech_from_{name}_damage_permyriad"))
+                    + get(Stat.Of($"horrible_ugly_life_leech_from_{name}_damage_perhundredthousand")) / 10.0;
+            }
+            return chaos > 0 ? DamagePacket.Of(DamageType.Chaos, chaos, chaos) : DamagePacket.Empty;
+        }
         var result = DamagePacket.Empty;
         foreach (var type in DamageTypes.ConversionOrder)
         {
@@ -49,8 +85,9 @@ public sealed record LeechSources(DamagePacket Life, DamagePacket Mana, DamagePa
         return result;
     }
 
-    public static LeechSources From(Func<uint, int> get, bool attack, Func<uint, int>? local = null)
+    public static LeechSources From(Func<uint, int> get, bool attack, Func<uint, int>? local = null, bool secondary = false)
     {
+        bool spell = !attack && !secondary;
         int Local(uint name) => local?.Invoke(name) ?? 0;
         long lifeOnHit = attack ? (long)get(Stat.BaseLifeGainPerTarget) + Local(Stat.LocalLifeGainPerTarget)
             + Local(Stat.LocalLifeAndManaGainPerTarget) : get(Stat.BaseLifeGainedOnSpellHit);
@@ -62,12 +99,25 @@ public sealed record LeechSources(DamagePacket Life, DamagePacket Mana, DamagePa
         return new(Coefficients("life", get, attack, local), Coefficients("mana", get, attack, local),
             Coefficients("energy_shield", get, attack, local))
         {
-            Attack = attack, GainOnHit = gain, OverkillLifePct = Math.Max(0, get(Stat.LifeLeechOnOverkillDamagePct)),
+            Attack = attack, Spell = spell, GainOnHit = gain, OverkillLifePct = Math.Max(0, get(Stat.LifeLeechOnOverkillDamagePct)),
+            LifeLeechAppliesToEnemiesPct = Math.Max(0, get(Stat.LifeLeechAppliesToEnemiesPct)),
             WeaponLifeLeechInstant = attack && Local(Stat.LocalLifeLeechIsInstant) != 0,
             InstantLeechPerEnemyPower = attack ? Local(Stat.HitsHaveLeechPctIsInstantPerMonsterPower) : 0,
             LifeOnBlindedHit = attack ? Math.Max(0, Local(Stat.LocalLifeGainPerTargetVsBlindedEnemies)) : 0,
             LifeLeechVsBleeding = attack ? Math.Max(0, get(Stat.LifeLeechFromAttackDamagePermyriadVsBleedingEnemies)) : 0,
+            LifeLeechOnAttackCritical = attack ? Math.Max(0, get(Stat.AttackCriticalStrikeDamageLifeLeechPermyriad)) : 0,
+            LifeAndManaLeechAfterKill = attack ? Math.Max(0, get(Stat.LifeAndManaLeechFromAttackDamagePermyriadIfKilledRecently)) : 0,
+            LifeLeechVsShocked = Math.Max(0, get(Stat.BaseLifeLeechPermyriadVsShockedEnemies)),
+            LifeLeechVsChilled = attack ? Math.Max(0, get(Stat.BaseLifeLeechFromAttackDamagePermyriadVsChilledEnemies)) : 0,
+            EnergyShieldLeechVsFrozen = Math.Max(0, get(Stat.EnergyShieldLeechPermyriadVsFrozenEnemies)),
+            LifeLeechVsMaimed = attack ? Math.Max(0, get(Stat.LifeLeechFromAttackDamagePermyriadVsMaimedEnemies)) : 0,
+            LifeLeechVsCursed = Math.Max(0, get(Stat.LifeLeechPermyriadVsCursedEnemies)),
+            ManaLeechVsPoisoned = attack ? Math.Max(0, get(Stat.ManaLeechFromAttackDamagePermyriadVsPoisonedEnemies)) : 0,
+            EnergyShieldLeechFromSpellPerCurse = spell ? Math.Max(0, get(Stat.EnergyShieldLeechFromSpellDamagePermyriadPerCurseOnEnemy)) : 0,
             LifeOnBleedingHit = Math.Max(0, get(Stat.LifeGainedOnBleedingEnemyHit)),
+            LifeOnIgnitedHit = attack ? Math.Max(0, get(Stat.LifeGainOnIgnitedEnemyHit)) : 0,
+            GainOnCursedAttackHit = attack ? (Positive(get(Stat.LifeGainedOnAttackHitVsCursedEnemies)),
+                Positive(get(Stat.ManaGainedOnAttackHitVsCursedEnemies))) : default,
         };
 
         static int Positive(long amount) => (int)Math.Clamp(amount, 0, int.MaxValue);
@@ -75,12 +125,25 @@ public sealed record LeechSources(DamagePacket Life, DamagePacket Mana, DamagePa
 
     // Preserve the existing whole direct-hit total while retaining its post-mitigation type proportions.
     // Impale reflection and damage over time never enter this method. Overkill is still damage dealt by the hit.
-    public (double Life, double Mana, double EnergyShield) Amounts(DamagePacket taken, int directDamage)
+    public (double Life, double Mana, double EnergyShield) Amounts(DamagePacket taken, int directDamage) =>
+        Amounts(taken, directDamage, 0, 0, 0);
+
+    public (double Life, double Mana, double EnergyShield) Amounts(DamagePacket taken, int directDamage,
+        long extraLife, long extraMana, long extraEnergyShield)
     {
         if (directDamage <= 0 || taken.MinTotal <= 0) return default;
         double scale = directDamage / taken.MinTotal / 10_000;
-        double Amount(DamagePacket coefficients) => taken.Components.Sum(c => c.Range.Min * coefficients[c.Type].Min) * scale;
-        return (Amount(Life), Amount(Mana), Amount(EnergyShield));
+        double Amount(DamagePacket coefficients, long extra)
+        {
+            double sum = 0;
+            foreach (var type in DamageTypes.ConversionOrder)
+            {
+                double val = taken[type].Min;
+                if (val > 0) sum += val * (coefficients[type].Min + extra);
+            }
+            return sum * scale;
+        }
+        return (Amount(Life, extraLife), Amount(Mana, extraMana), Amount(EnergyShield, extraEnergyShield));
     }
 
     /// <summary>The Life leeched from the hit's overkill: what it deals beyond <paramref name="targetLife"/>.</summary>

@@ -13,8 +13,16 @@ public static partial class Game
         public double Until;
     }
 
-    static int SpiritChargeLimit(int maximum, int perJewel, int jewels) =>
-        (int)Math.Clamp((long)maximum + (long)perJewel * jewels, 0, ushort.MaxValue);
+    static readonly string[] SpiritMaxInputs = ["base_max", "per_jewel", "jewels"];
+    static (int Version, Formula? Max) _spiritFormulas = (-1, null);
+
+    public static int SpiritChargeLimit(int maximum, int perJewel, int jewels)
+    {
+        int code = (int)Math.Clamp((long)maximum + (long)perJewel * jewels, 0, ushort.MaxValue);
+        int v = Quantities.Version;
+        if (_spiritFormulas.Version != v) _spiritFormulas = (v, Quantities.For("spirit_charge_maximum", SpiritMaxInputs));
+        return _spiritFormulas.Max is { } f ? (int)Math.Clamp(Quantities.Run(f, code, [maximum, perJewel, jewels]), 0, ushort.MaxValue) : code;
+    }
 
     static int SpiritChargeLimit(IReadOnlyDictionary<uint, int> stats) =>
         SpiritChargeLimit(stats.GetValueOrDefault(Stat.MaximumSpiritCharges),
@@ -73,7 +81,7 @@ public static partial class Game
             && ReferenceEquals(rules, CombatLifetime) && !player.Paused && player.PlayerLife > 0
             && player.PendingTransfer is null && SameTriggerSource(gem, SupportedSkill(player, skill.Id));
         var release = PrepareTriggeredPayload(player, session, skill.Id, aim, Current);
-        if (release is null || !PayMana(player, skill.Id, out uint mana, out uint life)) return;
+        if (release is null || !PayMana(player, skill.Id, out uint mana, out uint life, 100, triggered: true)) return;
         ChangeSpiritCharges(player, state, held - 1, at);
         release();
         if (mana > 0 || life > 0) session.Enqueue(() => SendSkillCost(player, life, "Spirit Burst cost"));

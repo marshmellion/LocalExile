@@ -30,6 +30,8 @@ public static class ThresholdJewels
     static readonly IReadOnlyDictionary<string, Alias> Aliases = new Dictionary<string, Alias>
     {
         ["disable_combust"] = new(Stat.CombustIsDisabled, 1),
+        ["infernal_cry_exerted_attacks_ignite_damage_+%_final"] =
+            new(Stat.InfernalCryExertedAttacksIgniteDamagePlusPctFinalFromJewel),
         ["frostbolt_additional_projectiles"] = new(Stat.FrostboltNumberOfAdditionalProjectiles),
         ["ice_shot_explosion_skill_area_of_effect_+%"] = new(Stat.IceShotRadiusPlusPct),
         ["spectres_gain_soul_eater_on_kill_%_chance"] =
@@ -43,6 +45,10 @@ public static class ThresholdJewels
             new(Stat.ColdSnapUsesAndGainsPowerChargesInsteadOfFrenzy, 1),
         ["vigilant_strike_fortifies_nearby_allies_for_x_seconds"] =
             new(Stat.VigilantStrikeAppliesToNearbyAlliesForXSeconds),
+        ["blight_applies_wither_for_two_seconds"] =
+            new(Stat.LocalUniqueJewelBlightAppliesWitherForTwoSecondsWith40IntInRadius, 1),
+        ["blight_hinder_duration_+%"] =
+            new(Stat.LocalUniqueJewelBlightHinderDurationPlusPctWith40IntInRadius),
     };
 
     /// <summary>The threshold effects on one item and the radius those effects use.</summary>

@@ -161,7 +161,8 @@ public static class ExpeditionWire
     /// </summary>
     public static byte[]? Object(string type, (int X, int Y) cell, double rotation, byte level = 0,
         string? ao = null, byte animated = 0x00, byte interaction = 0x00, float scale = 0,
-        IReadOnlyList<ItemMod>? mods = null, IReadOnlyList<int>? stateValues = null, Beam? beam = null, byte[]? baseData = null)
+        IReadOnlyList<ItemMod>? mods = null, IReadOnlyList<int>? stateValues = null, Beam? beam = null, byte[]? baseData = null,
+        bool hideMinimapIcon = false, bool opened = false)
     {
         var (components, states) = ExpeditionTables.ObjectType(type);
         if (components.Count == 0 || !components.All(Writable.Contains)) return null;
@@ -181,7 +182,7 @@ public static class ExpeditionWire
                     else w.U8(animated);
                     break;
                 case "InteractionAction": w.U8((byte)(interaction & ~0x04)); break; // u8 flags (bit 2 adds a u8 and a u16)
-                case "MinimapIcon": w.U8(0x00); break;
+                case "MinimapIcon": w.U8((byte)(hideMinimapIcon ? 0x06 : 0x00)); break;
                 // No stat pair, then the 9 bytes every Stats segment of an official create ends with: u32 0, f32 3.0, u8 1
                 // (all 13 remnant and 24 chest creates).
                 case "Stats": w.U8(0x00).U32(0).F32(3.0f).U8(0x01); break;
@@ -203,8 +204,8 @@ public static class ExpeditionWire
                         w.F32(wx).F32(wy).U32(end.Id).U32(kind);
                     }
                     break;
-                // The area level in the middle of three bytes (the official chest's 00 49 00 at level 73).
-                case "Chest": w.U8(0x00).U8(level).U8(0x00); break;
+                // The area level in the middle of three bytes (the official chest's 00 49 00 at level 73), with bit 0 = opened.
+                case "Chest": w.U8((byte)(opened ? 0x01 : 0x00)).U8(level).U8(0x00); break;
                 case "Transitionable": w.U8(0x01); break;
                 // BaseEvents, LimitedLifespan, Functions, Preload, Render, Targetable, WorldDescription: no data.
             }
@@ -246,4 +247,43 @@ public static class ExpeditionWire
     /// <summary>The kinds a Beam names its ends by [capture: a pole 9 (56 ends), an explosive 6 (9 ends); the detonator
     /// is 5 in one capture and 6 in the other, one end each, and 5 is sent].</summary>
     public const uint BeamDetonator = 5, BeamExplosive = 6, BeamPole = 9;
+
+    public const ushort CurrencyBalancesId = 0x028a;
+    public const ushort CurrencyAutoLootId = 0x028b;
+    public const int CurrencySlotCount = 16;
+
+    /// <summary>S→C <c>0x028a</c> (34 bytes, dispatcher case <c>0xd5</c> at <c>0x14215a822</c>): updates all 16
+    /// Expedition artifact balances (<c>uint16[16]</c> LE, indexed by <c>factionRow * 4 + (tier - 1)</c>) in
+    /// <c>InGameState+0xdaa8</c> and fires <c>InGameState+0x56f8</c> so both the Expedition Locker and vendor sidebars update.</summary>
+    public static byte[] CurrencyBalances(ReadOnlySpan<ushort> balances)
+    {
+        if (balances.Length != CurrencySlotCount)
+            throw new ArgumentException($"Expected {CurrencySlotCount} Expedition currency slots, got {balances.Length}.", nameof(balances));
+        var packet = new byte[2 + CurrencySlotCount * 2];
+        BinaryPrimitives.WriteUInt16BigEndian(packet, CurrencyBalancesId);
+        for (int i = 0; i < CurrencySlotCount; i++)
+            BinaryPrimitives.WriteUInt16LittleEndian(packet.AsSpan(2 + i * 2), balances[i]);
+        return packet;
+    }
+
+    /// <summary>S→C <c>0x028b</c> (<c>12 + 4 * entries.Count</c> bytes, dispatcher case <c>0xd6</c> at
+    /// <c>0x14215a853</c>): fires <c>InGameState+0x5778</c> (<c>0x140cbb100</c>) to spawn PoE's native floating
+    /// <c>ExpeditionCurrencyAutoLoot</c> popup and play each artifact's <c>LootSound</c> at grid (<paramref name="gridX"/>, <paramref name="gridY"/>).</summary>
+    public static byte[] CurrencyAutoLoot(IReadOnlyList<(byte CurrencyRow, ushort Amount)> entries, int gridX, int gridY)
+    {
+        var packet = new byte[12 + entries.Count * 4];
+        BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(0, 2), CurrencyAutoLootId);
+        BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(2, 2), (ushort)entries.Count);
+        int offset = 4;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            packet[offset] = entries[i].CurrencyRow;
+            packet[offset + 1] = 0;
+            BinaryPrimitives.WriteUInt16LittleEndian(packet.AsSpan(offset + 2, 2), entries[i].Amount);
+            offset += 4;
+        }
+        BinaryPrimitives.WriteInt32BigEndian(packet.AsSpan(offset, 4), gridX);
+        BinaryPrimitives.WriteInt32BigEndian(packet.AsSpan(offset + 4, 4), gridY);
+        return packet;
+    }
 }

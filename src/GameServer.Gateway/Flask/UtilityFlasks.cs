@@ -64,7 +64,7 @@ public static class UtilityFlasks
         ActorScale.IsInput(stat) || Modelled.Contains(stat) || ElementalAilmentInputs.Contains(stat) || HandedFlag(stat)
             ? Support.Modelled
         : PanelOnly.Contains(stat) ? Support.PanelOnly
-        : stat is Stat.BaseWard or Stat.WardPlusPct ? Support.Ward
+        : stat is Stat.BaseWard or Stat.WardPlusPct or Stat.UniqueExpeditionFlaskWardPlusPctFinal ? Support.Ward
         : Support.Unsupported;
 
     /// <summary>A flask's "during effect" mods (suffixes, utility flasks only in 3.29): the flask's local stat, the
@@ -83,6 +83,9 @@ public static class UtilityFlasks
         (Stat.LocalFlaskCastSpeedPlusPctWhileHealing, Stat.BaseCastSpeedPlusPct, 1, false),
         (Stat.LocalFlaskAttackSpeedPlusPctWhileHealing, Stat.AttackSpeedPlusPct, 1, false),
         (Stat.LocalFlaskWardPlusPctDuringEffect, Stat.WardPlusPct, 1, false),
+        (Stat.LocalFlaskWardDoesNotBreakDuringEffect, Stat.WardDoesNotBreak, 1, true),
+        (Stat.LocalUniqueExpeditionFlaskWardPlusPctFinalDuringFlaskEffect, Stat.UniqueExpeditionFlaskWardPlusPctFinal, 1, false),
+        (Stat.LocalLifeLossPctToPreventDuringFlaskEffectToLoseOverTime, Stat.LifeLossPctToPreventToLoseOverTime, 1, false),
         (Stat.LocalFlaskStunRecoveryPlusPctWhileHealing, Stat.BaseStunRecoveryPlusPct, 1, false),
         (Stat.LocalFlaskAvoidStunChancePctDuringFlaskEffect, Stat.BaseAvoidStunPct, 1, false),
         (Stat.LocalAvoidChillPctDuringFlaskEffect, Stat.BaseAvoidChillPct, 1, false),
@@ -109,6 +112,7 @@ public static class UtilityFlasks
         (Stat.LocalUniqueFlaskExplodeEnemiesFor10PctLifeAsRandomElementOnKillChancePctDuringFlaskEffect,
             Stat.ExplodeEnemiesFor10PctLifeAsRandomElementOnKillChancePct, 1, false),
         // Divination Distillate (a hybrid flask: RecoveryDuringEffects keeps these while its recovery runs).
+        (Stat.LocalFlaskEnergyShieldRechargeNotDelayedByDamageDuringEffect, Stat.EnergyShieldRechargeNotDelayedByDamage, 1, true),
         (Stat.LocalUniqueFlaskItemRarityPlusPctWhileHealing, Stat.BaseItemFoundRarityPlusPct, 1, false),
         (Stat.LocalUniqueFlaskItemQuantityPlusPctWhileHealing, Stat.BaseItemFoundQuantityPlusPct, 1, false),
         (Stat.LocalUniqueFlaskLightRadiusPlusPctWhileHealing, Stat.LightRadiusPlusPct, 1, false),
@@ -138,6 +142,8 @@ public static class UtilityFlasks
         // negative, the character stat is the reduction, so the sign flips.
         // The finished skill mana cost reads base_mana_cost_-% as its first percentage.
         (Stat.LocalFlaskSkillManaCostPlusPctDuringFlaskEffect, Stat.BaseManaCostMinusPct, -1, false),
+        // The Sorrow of the Divine: "Zealot's Oath during Effect".
+        (Stat.LocalFlaskZealotsOath, Stat.RegenerateEnergyShieldInsteadOfLife, 1, true),
     ];
 
     // The "during effect" flags modules handed over (HandOverDuringEffectFlags), in the order they were handed over.
@@ -182,6 +188,7 @@ public static class UtilityFlasks
     /// stats (<see cref="RawStats"/>), or both.</summary>
     public static readonly IReadOnlySet<uint> Modelled = new HashSet<uint>()
     {
+        Stat.NoManaCost, Stat.EnergyShieldRechargeNotDelayedByDamage,
         Stat.BaseFireDamageResistancePct, Stat.BaseColdDamageResistancePct, Stat.BaseLightningDamageResistancePct,
         Stat.BaseChaosDamageResistancePct, Stat.BaseResistAllElementsPct,
         Stat.BaseMaximumFireDamageResistancePct, Stat.BaseMaximumColdDamageResistancePct,
@@ -202,6 +209,9 @@ public static class UtilityFlasks
         Stat.AllDamageFromCriticalStrikesCanShock, Stat.AllDamageFromCriticalStrikesCanChill,
         Stat.AllDamageFromCriticalStrikesCanFreeze,   // Stormblood
         Stat.BaseManaCostMinusPct,   // "reduced Mana Cost of Skills during Effect"
+        Stat.RegenerateEnergyShieldInsteadOfLife,   // The Sorrow of the Divine
+        Stat.WardDoesNotBreak,   // Olroth's Resolve
+        Stat.LifeLossPctToPreventToLoseOverTime,   // Progenesis
     };
 
     /// <summary>The flask buff flag that stands for Onslaught (the Silver Flask's flask_utility_haste has no stats of its
@@ -250,10 +260,41 @@ public static class UtilityFlasks
             // RecoveryTime is in tenths of a second, as for life flasks (Quicksilver Flask: 60, 6 s; Path of Building and
             // RePoE 3.29 agree). RecoveryTime2 is the HardMode duration (Quicksilver 20, 2 s).
             result.TryAdd(b, new Utility(b, (ushort)bk, buff.Text("Id") ?? "", values,
-                f.Int(hardMode && !f.IsNull("RecoveryTime2") ? "RecoveryTime2" : "RecoveryTime") / 10.0,
+                ComputeBaseSeconds(f.Int(hardMode && !f.IsNull("RecoveryTime2") ? "RecoveryTime2" : "RecoveryTime")),
                 use.PerUse, use.Max, grantsOnslaught ? onslaughtBuff : null));
         }
         return result;
+    }
+
+    public static Func<double, int, double, int, int, double, double>? DurationSecondsFormula;
+    public static Func<double, int, double, double>? OnslaughtEffectFormula;
+    public static Func<double, double, double, double, double>? ExpiryDeadlineFormula;
+    public static Func<int, double, double>? BaseSecondsFormula;
+
+    public static double ComputeBaseSeconds(int recoveryTime)
+    {
+        double code = recoveryTime / 10.0;
+        return BaseSecondsFormula is { } f ? f(recoveryTime, code) : code;
+    }
+
+    public static double ComputeDurationSeconds(double baseSec, int localDur, double charDur, int quality, int localMore)
+    {
+        double code = Math.Max(0.1, baseSec * (100.0 + localDur) / 100.0
+            * (100.0 + charDur) / 100.0 * (100.0 + quality) / 100.0
+            * (100.0 + localMore) / 100.0);
+        return DurationSecondsFormula is { } f ? f(baseSec, localDur, charDur, quality, localMore, code) : code;
+    }
+
+    public static double ComputeOnslaughtEffect(double effect, int onslaughtPct)
+    {
+        double code = effect + onslaughtPct / 100.0;
+        return OnslaughtEffectFormula is { } f ? f(effect, onslaughtPct, code) : code;
+    }
+
+    public static double ComputeExpiryDeadline(double started, double ends, double expiryRate)
+    {
+        double code = started + (ends - started) / expiryRate;
+        return ExpiryDeadlineFormula is { } f ? f(started, ends, expiryRate, code) : code;
     }
 
     /// <summary>One use of a flask: its stats scaled by increased effect, and its duration with increased duration and
@@ -268,9 +309,8 @@ public static class UtilityFlasks
         int Get(uint name) => local.GetValueOrDefault(name);
         double durationInc = PanelStats.FlaskDurationIncrease(character, playerLevel);
         // PoB Item.lua2421-2447 applies local duration/quality first; global FlaskDuration multiplies that result.
-        double seconds = u.Seconds * (100.0 + Get(Stat.LocalFlaskDurationPlusPct)) / 100.0
-            * (100.0 + durationInc) / 100.0 * (100.0 + flask.Quality) / 100.0
-            * (100.0 + Get(Stat.LocalFlaskDurationPlusPctFinal)) / 100.0;
+        double seconds = ComputeDurationSeconds(u.Seconds, Get(Stat.LocalFlaskDurationPlusPct), durationInc,
+            flask.Quality, Get(Stat.LocalFlaskDurationPlusPctFinal));
         double effect = FlaskEffectScaling.Multiplier(character, playerLevel, Get(Stat.LocalFlaskEffectPlusPct),
             flask.Rarity == ItemRarity.Magic ? character(Stat.MagicUtilityFlaskEffectPlusPct) : 0, finalMultiplier);
         bool Applies(uint stat) => SupportOf(stat) != Support.Unsupported;
@@ -281,12 +321,12 @@ public static class UtilityFlasks
                     : Scale(s.Value, effect)))];
         // A flask's Onslaught scales with the flask's effect modifiers (wiki Silver Flask, Onslaught: since 3.20 Onslaught is
         // a buff and flask effect applies when a flask grants it), added to the character's increased Onslaught effect.
-        double onslaughtEffect = effect + character(Stat.OnslaughtEffectPlusPct) / 100.0;
+        double onslaughtEffect = ComputeOnslaughtEffect(effect, character(Stat.OnslaughtEffectPlusPct));
         if (u.Extra is { } x) stats.AddRange(OnslaughtSources(x, onslaughtEffect));
         // The flask's "during effect" mods, scaled by increased effect too (poewiki, Quality: increased flask effect
         // improves "any of the mods that the flask has rolled"); flags stay as they are.
         stats.AddRange(DuringEffectSources(local, effect));
-        return (stats, Math.Max(0.1, seconds));
+        return (stats, seconds);
     }
 
     /// <summary>Cinderswallow Urn's "Enemies Ignited by you during Effect take X% increased Damage", as a running
@@ -342,32 +382,55 @@ public static class UtilityFlasks
     /// stack: the strongest-per-(effect, stat) pass (CombineUtilitySources) counts one.</summary>
     public sealed class RecoveryDuringEffects
     {
-        readonly List<(IReadOnlyList<Flasks.Effect> Effects, IReadOnlyList<Source> Stats)> _uses = [];
+        // Changes are rare. Readers can share a published list without nesting this lock with the recovery queue's.
+        volatile (IReadOnlyList<Flasks.Effect> Effects, IReadOnlyList<Source> Stats)[] _uses = [];
         readonly Lock _lock = new();
 
         public void Start(IReadOnlyList<Flasks.Effect> effects, IReadOnlyList<Source> stats)
         {
             if (effects.Count == 0 || stats.Count == 0) return;
-            lock (_lock) _uses.Add((effects, stats));
+            lock (_lock) _uses = [.. _uses, (effects, stats)];
         }
 
-        (IReadOnlyList<Flasks.Effect> Effects, IReadOnlyList<Source> Stats)[] Snapshot()
+        static bool Running(IReadOnlyList<Flasks.Effect> effects, Flasks.Effects running)
         {
-            lock (_lock) return [.. _uses];
+            for (int i = 0; i < effects.Count; i++)
+                if (running.Remaining(effects[i]) > 0) return true;
+            return false;
         }
-
-        static bool Running(IReadOnlyList<Flasks.Effect> effects, Flasks.Effects running) =>
-            effects.Any(e => running.Remaining(e) > 0);
 
         public IEnumerable<Source> Sources(Flasks.Effects running) =>
-            [.. Snapshot().Where(u => Running(u.Effects, running)).SelectMany(u => u.Stats)];
+            [.. _uses.Where(u => Running(u.Effects, running)).SelectMany(u => u.Stats)];
+
+        /// <summary>Whether an effective recovery use currently supplies the requested flag.</summary>
+        public bool HasStat(Flasks.Effects running, uint stat, double at)
+        {
+            foreach (var use in _uses)
+                for (int i = 0; i < use.Stats.Count; i++)
+                {
+                    var source = use.Stats[i];
+                    if (source.Stat != stat || source.Value == 0) continue;
+                    for (int j = 0; j < use.Effects.Count; j++)
+                        if (running.ExpectedEnd(use.Effects[j], at) is double end && at < end) return true;
+                    break;
+                }
+            return false;
+        }
+
+        /// <summary>The recovery carriers of a flag, until the caller prunes completed uses.</summary>
+        public IEnumerable<Flasks.Effect> EffectsWithStat(uint stat)
+        {
+            foreach (var use in _uses)
+                if (use.Stats.Any(source => source.Stat == stat && source.Value != 0))
+                    foreach (var effect in use.Effects) yield return effect;
+        }
 
         /// <summary>Drops the uses whose recovery has ended: whether any were dropped (the stats changed).</summary>
         public bool Prune(Flasks.Effects running)
         {
-            var ended = Snapshot().Where(u => !Running(u.Effects, running)).ToList();
+            var ended = _uses.Where(u => !Running(u.Effects, running)).ToList();
             if (ended.Count == 0) return false;
-            lock (_lock) _uses.RemoveAll(u => ended.Any(e => ReferenceEquals(e.Effects, u.Effects)));
+            lock (_lock) _uses = [.. _uses.Where(u => !ended.Any(e => ReferenceEquals(e.Effects, u.Effects)))];
             return true;
         }
     }
@@ -394,6 +457,7 @@ public static class UtilityFlasks
     {
         public long Activation { get; set; }
         public int SelfChaosDamageLifePctPerMinute { get; set; }
+        public int SelfChaosDamageFlatPerMinute { get; set; }
         public IReadOnlyDictionary<uint, int>? LocalStats { get; init; }
         public double PeriodicThrough { get; set; } = Started;
         public double Ends { get; set; } = Ends;
@@ -434,17 +498,18 @@ public static class UtilityFlasks
         int _ticker, _lastTicket;
         long _activation;
         readonly Dictionary<uint, long> _latest = [];
+        volatile bool hasActiveEffects;
         double expiryRate = 1;
         public DamageProgress SelfDamage { get; } = new();
 
         public bool HasSelfDamage
         {
-            get { lock (_lock) return _active.Any(a => a.SelfChaosDamageLifePctPerMinute > 0); }
+            get { lock (_lock) return _active.Any(a => a.SelfChaosDamageLifePctPerMinute > 0 || a.SelfChaosDamageFlatPerMinute > 0); }
         }
 
         public IReadOnlyList<Active> SelfDamageEffects()
         {
-            lock (_lock) return [.. _active.Where(a => a.SelfChaosDamageLifePctPerMinute > 0)];
+            lock (_lock) return [.. _active.Where(a => a.SelfChaosDamageLifePctPerMinute > 0 || a.SelfChaosDamageFlatPerMinute > 0)];
         }
 
         public void SetExpiryRate(double now, double rate)
@@ -473,12 +538,17 @@ public static class UtilityFlasks
         }
 
         /// <summary>Gives a running effect new stats and self damage rate (its buff, cell and deadline stay).</summary>
-        public void Retune(Active effect, IReadOnlyList<Source> stats, int selfChaosDamageLifePctPerMinute)
+        public void Retune(Active effect, IReadOnlyList<Source> stats, int selfChaosDamageLifePctPerMinute) =>
+            Retune(effect, stats, selfChaosDamageLifePctPerMinute, effect.SelfChaosDamageFlatPerMinute);
+
+        public void Retune(Active effect, IReadOnlyList<Source> stats, int selfChaosDamageLifePctPerMinute,
+            int selfChaosDamageFlatPerMinute)
         {
             lock (_lock)
             {
                 effect.Stats = stats;
                 effect.SelfChaosDamageLifePctPerMinute = selfChaosDamageLifePctPerMinute;
+                effect.SelfChaosDamageFlatPerMinute = selfChaosDamageFlatPerMinute;
             }
         }
 
@@ -494,6 +564,17 @@ public static class UtilityFlasks
                 return _active.FirstOrDefault(effect => effect.LocalStats?.GetValueOrDefault(stat) > 0 && eligible(effect));
         }
 
+        /// <summary>Whether a paid utility effect with this local flag is active at the action's time.</summary>
+        public bool HasActiveLocalStat(uint stat, double now)
+        {
+            if (!hasActiveEffects) return false;
+            lock (_lock)
+                foreach (var effect in _active)
+                    if (effect.Started <= now && now < effect.Ends && effect.LocalStats?.GetValueOrDefault(stat) > 0)
+                        return true;
+            return false;
+        }
+
         /// <summary>Starts an effect, next to any other, of the same kind or not: each keeps its own duration
         /// (<see cref="Stats"/> applies only the strongest of one kind). Returns the ticket of a ticker to start now, or
         /// null when one runs.</summary>
@@ -502,11 +583,12 @@ public static class UtilityFlasks
             lock (_lock)
             {
                 effect.Activation = ++_activation;
-                effect.Ends = effect.Started + (effect.Ends - effect.Started) / expiryRate;
+                effect.Ends = ComputeExpiryDeadline(effect.Started, effect.Ends, expiryRate);
                 effect.ExpiryRate = expiryRate;
                 _latest[effect.ItemId] = effect.Activation;
                 _active.RemoveAll(a => a.ItemId == effect.ItemId);
                 _active.Add(effect);
+                hasActiveEffects = true;
                 if (_ticker != 0) return null;
                 _ticker = ++_lastTicket;
                 return _ticker;
@@ -523,6 +605,7 @@ public static class UtilityFlasks
                 List<Active> ended = [.. _active.Where(a => all || a.Ends <= now || gone?.Invoke(a) == true)];
                 foreach (var a in ended) _active.Remove(a);
                 stop = _active.Count == 0;
+                hasActiveEffects = !stop;
                 if (stop) _ticker = 0;
                 return ended;
             }
@@ -551,10 +634,23 @@ public static class UtilityFlasks
         /// (Mageblood's permanent ones) combine them before one strongest-per-(effect, stat) pass.</summary>
         public IReadOnlyList<Source> Sources() => Sources(null);
 
-        public IReadOnlyList<Source> Sources(double? at)
+        public IReadOnlyList<Source> Sources(double? at) => Sources(at, null);
+
+        /// <summary>The sources from each eligible effect, optionally filtered with the paid effect's identity.</summary>
+        public IReadOnlyList<Source> Sources(double? at, Func<Active, Source, bool>? include)
         {
-            lock (_lock) return [.. _active.Where(a => at is not double now || a.Started <= now && now < a.Ends)
-                .SelectMany(a => a.Stats)];
+            lock (_lock)
+            {
+                if (_active.Count == 0) return [];
+                List<Source> result = [];
+                foreach (var effect in _active)
+                {
+                    if (at is double now && (effect.Started > now || now >= effect.Ends)) continue;
+                    foreach (var source in effect.Stats)
+                        if (include is null || include(effect, source)) result.Add(source);
+                }
+                return result;
+            }
         }
 
         /// <summary>The strongest positive value of one stat without allocating a source snapshot.</summary>
@@ -631,6 +727,7 @@ public static class UtilityFlasks
             ChaosMaxResistance = b.ChaosMaxResistance + Get(Stat.BaseMaximumChaosDamageResistancePct),
             Armour = b.Armour + Get(Stat.BasePhysicalDamageReductionRating),
             Ward = b.Ward + Get(Stat.BaseWard), WardPct = b.WardPct + Get(Stat.WardPlusPct),
+            WardMorePct = More(b.WardMorePct, Get(Stat.UniqueExpeditionFlaskWardPlusPctFinal)),
             Evasion = b.Evasion + Get(Stat.BaseEvasionRating),
             ArmourPct = b.ArmourPct + Get(Stat.PhysicalDamageReductionRatingPlusPct),
             EvasionPct = b.EvasionPct + Get(Stat.EvasionRatingPlusPct),
@@ -685,6 +782,11 @@ public static class UtilityFlasks
                 // The flask's reduced skill mana cost: the finished cost reads it
                 // off the character's stats, and the running flasks reach those only here.
                 Stat.BaseManaCostMinusPct => stat,
+                // Recovery flasks supply this flag only while their paid effect is active.
+                Stat.EnergyShieldRechargeNotDelayedByDamage => stat,
+                Stat.RegenerateEnergyShieldInsteadOfLife => stat,   // The Sorrow of the Divine
+                Stat.WardDoesNotBreak => stat,   // Olroth's Resolve
+                Stat.LifeLossPctToPreventToLoseOverTime => stat,   // Progenesis
                 _ when ActorScale.IsInput(stat) || PanelOnly.Contains(stat) || ElementalAilmentInputs.Contains(stat)
                     || HandedFlag(stat) => stat,
                 _ => null,

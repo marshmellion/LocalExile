@@ -125,7 +125,11 @@ hit found it (`enemy_state`: bleeding, poisoned, chilled, shocked, blinded, curs
 `recover` gives or takes life, mana or energy shield at once (flat, or a percent of the maximum with `"of":"maximum"`).
 `raise` records an event by name for the duration timer (4 seconds), and a modifier row's `recently` condition can ask
 for it. A stat whose rule records the event its own condition waits for keeps its id in the sums whatever the condition
-says (`StatConditions.KeepsOwnId`), or the rule could never be live.
+says (`StatConditions.KeepsOwnId`), or the rule could never be live. A `recently` condition takes `seconds` for a window
+other than four (`{"if":"recently","event":"used_life_flask","seconds":10}`): crit for 8 and a curse cast for its
+history's seconds read the keys the game records; any other window is registered (`RecentEvents.AlsoWithin`), and
+the event is kept that long too. The buff action's `values` can be values (`[{"from":"roll"}, 30]`; up to 8). A timed
+rule takes several conditions; all must hold.
 
 An area modifier that gives the area's monsters a stat they already act on is a modifier row with the target
 `enemies_area` (the quantity is the monster's stat, the scale how many of it one point gives): `MapMonsterEffects` adds
@@ -203,16 +207,31 @@ by code, 8,902 by nothing); later updates correct rows and never regenerate the 
 - `who`: whose event (`self` by default; `totem`, `trap`, `mine`, `minion`, or `any`).
 - `carrier`: where the stat is read. Without it, the actor's own stats. `"skill"`: each skill a worn, active item grants,
   with that skill's own stats; `only` narrows the rule to one of them by its GrantedEffects Id.
-- `checks`: facts of the event, `!` for not; all must hold, or any with `"any":true`.
+- `checks`: facts of the event, `!` for not; all must hold, or any with `"any":true`. `groups` stands in their place:
+  a list of lists, and the rule passes when every check of any one list holds ("frozen and rare, or 5 poisons"). In
+  the tables, each `fx_rule_if.grp` is one list. A check can also be an object `{"fact", "not", "at_least",
+  "at_most"}` that holds a number of the event against bounds (VALUEs, worked out with the rule's other numbers):
+  any COUNT (below); the conditions `enemy_poison_count` and `count`.
   - hit: critical, spell, attack, melee, bow, killed, frozen, ignited, bleeding, marked, has_mark, normal, magic, rare,
     unique, rare_or_unique
   - kill: frozen, ignited, bleeding, poisoned, and the rarities
   - when_hit: critical. block: spell, attack. stun: melee.
   - skill_use: vaal, curse, trap, attack, spell, melee, bow, travel, movement, warcry, strike, slam, channelled, brand,
     aura, guard
-- `need`: stats of the actor, checked when its rules are worked out, never per event.
-- VALUE: `{"fixed":n}`, `{"from":"stat"}` (the rule's own stat), `{"stat":"name"}`, or `{"data":"name"}` (a number of
-  the carrier: a granted skill has `cooldown`, `uses`, `level`); each with optional `scale`, `fallback`, `min`, `max`.
+- `need`: stats of the actor, checked when its rules are worked out, never per event; `min` and `max` are VALUEs.
+- VALUE: `{"fixed":n}`, `{"from":"stat"}` (the rule's own stat), `{"stat":"name"}`, `{"data":"name"}` (a number of
+  the carrier: a granted skill has `cooldown`, `uses`, `level`) or `{"count":"name"}`; each with optional `scale`,
+  `fallback`, `min`, `max`, and `per` ("for each"): a count, or `{"of": count, "every": n, "max": m}` (whole steps of
+  `every`, at most `max` of them; the value's `min` and `max` hold for the product).
+- COUNTS (`Counters.cs`; `EffectRules.RegisterCounter` / `RegisterCounterFamily` for a module's or mod's own): read
+  when the rule fires: `poisons` (hit, kill), `curses` (hit), `physical_taken` (when_hit, block), `life`, `mana`,
+  `maximum_life`, `maximum_mana`, `missing_life`, `missing_mana`, `endurance_charges`, `frenzy_charges`,
+  `power_charges`, `charges`; read at the stat build: `stat:<any stat>`, `equipped:<total, normal, magic, rare, unique,
+  corrupted, uncorrupted, dagger, one_handed_sword, shaper, elder, crusader, redeemer, hunter, warlord>`,
+  `equipped:magic_ring_equipped`, `equipped:shield_block_chance`. A count read when the rule fires works in an
+  effect's values and the chance; the rest work anywhere a value does, and in a check's bounds. In the tables, the
+  condition `count` (`{"of", "at_least", "at_most"}`) and the value `{"from":"count","name":...}` take these names, or
+  the modifier rows' names (`strength`, `equipped_magic`).
 - `depth`: how many triggered effects may stand between the actor's own action and the event (the loop guard: by
   default a triggered skill's hits trigger no further skill).
 - `do`: effects, each a `kind` with its own parameters.
@@ -365,3 +384,25 @@ monsters carrying rules and granted skills of their own (a bundle is stats only)
 a life or mana flask's recovery as an effect, a flask's "increased effect" on its rule lines, scarabs as givers, a line without a stat of its own as a rule's source (an aura line whose only stat is
 the one it gives), and the debuff auras of `generic_buff_aura` templates (Crushed, Scorched, Chilled, Covered in Ash,
 Malediction, Debilitated: the template's second list names the debuff).
+
+## Quantities from table formulas
+
+A quantity whose `fx_quantities.formula` is `table` is worked out from its `expression` (`Formula.cs`: numbers,
+names, `+ - * / %`, comparisons, `&& || !`, `a ? b : c`, `floor ceil trunc round abs min max clamp pow`; decimal
+arithmetic). The code site hands its inputs over by name (`takes` lists them) and always `code`, its own value, so a
+formula can fall back for a case it does not cover. A formula that does not compile is logged once and the code's value
+stands. `Quantities.UseTable = false` turns all of them off; `Quantities.Set(id, text)` is a mod's own formula. A new
+formula is measured against the code before it ships (H82: 50,000 random characters, every field of the pools equal).
+In the table now: `maximum_life`, `maximum_mana`, `accuracy_rating_base`, `evasion_rating_base`,
+`evasion_rating_+%_from_dexterity`, `energy_shield_+%_from_intelligence`, `melee_physical_damage_+%_from_strength`,
+`maximum_resistance`, `maximum_block_chance`, `maximum_spell_block_chance`, and on every hit (the damage model's hooks,
+`QuantityHooks.cs`) `critical_strike_chance`, `hit_chance`, `armour_damage_reduction`, `effective_resistance`,
+`suppressed_damage`, `critical_damage`; the ailments' base durations and damage shares (`ignite_duration_seconds`,
+`bleed_damage_per_second_%` ...: `Ailments.*`, set by `QuantityHooks`), `life_regeneration_per_minute`,
+`mana_regeneration_per_minute`, `defence_scaled` (each part of a defence rating after its increases),
+`life_to_energy_shield`, `monster_base_life`, `monster_life_+%_from_rarity`, `party_monster_life_+%`, and leech's
+`leech_instance_maximum_%`, `leech_rate_maximum_%_per_minute`, `energy_shield_leech_rate_maximum_%_per_minute`,
+`leech_instance_rate_%_per_second` (cached while `Quantities.Version` stays the same). A site checks
+`Quantities.Active(id)` before it gathers its inputs: a quantity without a formula costs one dictionary lookup.
+Formulas compile to expression trees; a site whose code works in doubles asks for `inDoubles` (the per-hit ones:
+about 90 ns a formula, against a million cases equal to the code).

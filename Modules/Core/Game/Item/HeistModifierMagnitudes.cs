@@ -11,7 +11,7 @@ static class HeistModifierMagnitudes
         long enchantEffect = 0;
         long implicitEffect = 0;
         bool hasEffectStat = false;
-        foreach (var mod in item.Mods)
+        foreach (var mod in ItemModStats.AllMods(item))
             if (mods.ByHash(mod.Hash) is { } row)
                 for (int index = 0; index < row.Stats.Count && index < mod.Values.Count; index++)
                 {
@@ -22,6 +22,10 @@ static class HeistModifierMagnitudes
                     // here, like the enchant stat: the value itself is never scaled.
                     if (row.Stats[index].Id == Stat.LocalImplicitStatMagnitudePlusPct)
                     { implicitEffect += mod.Values[index]; hasEffectStat = true; continue; }
+                    if (row.Stats[index].Id == Stat.LocalImplicitModifierMagnitudesDoubled && mod.Values[index] != 0)
+                    { implicitEffect += 100; hasEffectStat = true; continue; }
+                    if (row.Stats[index].Id == Stat.LocalImplicitModifierMagnitudesTripled && mod.Values[index] != 0)
+                    { implicitEffect += 200; hasEffectStat = true; continue; }
                     if (Tag(row.Stats[index].Name) is not { } tag) continue;
                     hasEffectStat = true;
                     if (mod.Section != ModSection.Enchant) continue;
@@ -34,8 +38,10 @@ static class HeistModifierMagnitudes
         {
             var stat = row.Stats[index];
             int value = mod.Values[index];
-            if (Tag(stat.Name) is not null || stat.Id == Stat.LocalEnchantStatMagnitudePlusPct
-                || stat.Id == Stat.LocalImplicitStatMagnitudePlusPct) return value;
+            if (Tag(stat.Name) is not null || stat.Id is Stat.LocalEnchantStatMagnitudePlusPct
+                or Stat.LocalImplicitStatMagnitudePlusPct
+                or Stat.LocalImplicitModifierMagnitudesDoubled
+                or Stat.LocalImplicitModifierMagnitudesTripled) return value;
             if (row.GrantedEffects != 0 || ModScaling.Unscalable(row, index)) return null;
 
             long effect = 0;

@@ -117,10 +117,45 @@ public sealed class DamagePacket
 
     public DamageRange this[DamageType type] => _ranges[Index(type)];
 
-    public double MinTotal => _ranges.Sum(r => r.Min);
-    public double MaxTotal => _ranges.Sum(r => r.Max);
-    public double AverageTotal => _ranges.Sum(r => r.Average);
-    public bool IsZero => _ranges.All(r => r.IsZero);
+    public double MinTotal
+    {
+        get
+        {
+            double sum = 0;
+            for (int i = 0; i < _ranges.Length; i++) sum += _ranges[i].Min;
+            return sum;
+        }
+    }
+
+    public double MaxTotal
+    {
+        get
+        {
+            double sum = 0;
+            for (int i = 0; i < _ranges.Length; i++) sum += _ranges[i].Max;
+            return sum;
+        }
+    }
+
+    public double AverageTotal
+    {
+        get
+        {
+            double sum = 0;
+            for (int i = 0; i < _ranges.Length; i++) sum += _ranges[i].Average;
+            return sum;
+        }
+    }
+
+    public bool IsZero
+    {
+        get
+        {
+            for (int i = 0; i < _ranges.Length; i++)
+                if (!_ranges[i].IsZero) return false;
+            return true;
+        }
+    }
 
     /// <summary>The non-zero components, in the game's conversion order.</summary>
     public IEnumerable<(DamageType Type, DamageRange Range)> Components
@@ -202,14 +237,29 @@ public sealed class DamagePacket
     public DamagePacket Round() =>
         Select((_, range) => range.Round());
 
-    public DamagePacket Roll(Random random, int extraRolls = 0)
+    public DamagePacket Roll(Random random, int extraRolls = 0) => Roll(random, extraRolls, null, 0);
+
+    public DamagePacket Roll(Random random, int extraRolls, int physicalExtraRolls) =>
+        Roll(random, extraRolls, DamageType.Physical, physicalExtraRolls);
+
+    public DamagePacket Roll(Random random, int extraRolls, DamageType? extraRollType, int typeExtraRolls) =>
+        Roll(random, extraRolls, extraRollType, typeExtraRolls, null, 0);
+
+    public DamagePacket Roll(Random random, int extraRolls, int physicalExtraRolls, int lightningExtraRolls) =>
+        Roll(random, extraRolls, DamageType.Physical, physicalExtraRolls, DamageType.Lightning, lightningExtraRolls);
+
+    DamagePacket Roll(Random random, int extraRolls, DamageType? extraRollType, int typeExtraRolls,
+        DamageType? secondType, int secondTypeRolls)
     {
+        int changed = extraRollType is DamageType type ? (int)type : -1;
+        int second = secondType is DamageType otherType ? (int)otherType : -1;
         var ranges = new DamageRange[5];
         var physicalOrigin = _physicalOrigin is null ? null : new DamageRange[5];
         for (int i = 0; i < ranges.Length; i++)
         {
             var range = _ranges[i];
-            int roll = range.Roll(random, extraRolls);
+            int count = i == changed ? typeExtraRolls : i == second ? secondTypeRolls : extraRolls;
+            int roll = range.Roll(random, count);
             ranges[i] = new(roll, roll);
             if (physicalOrigin is null || _physicalOrigin![i].IsZero) continue;
             var physical = _physicalOrigin[i];
@@ -247,11 +297,22 @@ public sealed class DamageConversion
     private readonly int[,] _global = new int[5, 5];
     private readonly int[,] _skill = new int[5, 5];
     private readonly int[,] _gain = new int[5, 5];
+    private int _physicalRandomElementGain;
+    private int _physicalColdOrLightningGain;
+
+    /// <summary>Unresolved "gain X% of Physical Damage as Extra Damage of a random Element" percentage.
+    /// Real hits resolve this to one element via <see cref="ResolveRandomElement"/> or <see cref="WithRandomElement"/>;
+    /// unresolved panel/tooltip projections split it evenly across Fire, Cold, and Lightning.</summary>
+    public int PhysicalRandomElementGain => _physicalRandomElementGain;
+    /// <summary>Unresolved "gain X% of Physical Damage as Extra Cold or Lightning Damage" (Moonbender's Wing).</summary>
+    public int PhysicalColdOrLightningGain => _physicalColdOrLightningGain;
+    public bool HasRandomElementGain => _physicalRandomElementGain > 0 || _physicalColdOrLightningGain > 0;
 
     public bool IsEmpty
     {
         get
         {
+            if (_physicalRandomElementGain != 0 || _physicalColdOrLightningGain != 0) return false;
             for (int from = 0; from < 5; from++)
                 for (int to = 0; to < 5; to++)
                     if (_global[from, to] != 0 || _skill[from, to] != 0 || _gain[from, to] != 0) return false;
@@ -294,11 +355,81 @@ public sealed class DamageConversion
         return this;
     }
 
+    /// <summary>Add "gain <paramref name="percent"/>% of Physical Damage as Extra Damage of a random Element".</summary>
+    public DamageConversion AddPhysicalRandomElementGain(int percent)
+    {
+        if (percent <= 0) return this;
+        _physicalRandomElementGain = (int)Math.Clamp((long)_physicalRandomElementGain + percent, 0, int.MaxValue);
+        return this;
+    }
+
+    /// <summary>Add "gain <paramref name="percent"/>% of Physical Damage as Extra Cold or Lightning Damage" (Moonbender's Wing).</summary>
+    public DamageConversion AddPhysicalColdOrLightningGain(int percent)
+    {
+        if (percent <= 0) return this;
+        _physicalColdOrLightningGain = (int)Math.Clamp((long)_physicalColdOrLightningGain + percent, 0, int.MaxValue);
+        return this;
+    }
+
+    /// <summary>Resolve any pending random-element gain onto one specific element (<see cref="DamageType.Fire"/>,
+    /// <see cref="DamageType.Cold"/>, or <see cref="DamageType.Lightning"/>) for a single hit.</summary>
+    public DamageConversion WithRandomElement(DamageType element)
+    {
+        if (_physicalRandomElementGain <= 0) return this;
+        if (!DamageTypes.IsElemental(element))
+            throw new ArgumentOutOfRangeException(nameof(element), "Random element gain requires Fire, Cold, or Lightning.");
+        var result = new DamageConversion();
+        Array.Copy(_global, result._global, _global.Length);
+        Array.Copy(_skill, result._skill, _skill.Length);
+        Array.Copy(_gain, result._gain, _gain.Length);
+        result._physicalColdOrLightningGain = _physicalColdOrLightningGain;
+        return result.AddGain(DamageType.Physical, element, _physicalRandomElementGain);
+    }
+
+    /// <summary>Roll one random element (Fire, Cold, or Lightning) for any pending random-element gain, and
+    /// Cold or Lightning (50/50) for Moonbender's Wing.</summary>
+    public DamageConversion ResolveRandomElement(Random random)
+    {
+        if (!HasRandomElementGain) return this;
+        var result = new DamageConversion();
+        Array.Copy(_global, result._global, _global.Length);
+        Array.Copy(_skill, result._skill, _skill.Length);
+        Array.Copy(_gain, result._gain, _gain.Length);
+        if (_physicalRandomElementGain > 0)
+            result.AddGain(DamageType.Physical, random.Next(3) switch
+            {
+                0 => DamageType.Fire,
+                1 => DamageType.Cold,
+                _ => DamageType.Lightning,
+            }, _physicalRandomElementGain);
+        if (_physicalColdOrLightningGain > 0)
+            result.AddGain(DamageType.Physical, random.Next(2) == 0 ? DamageType.Cold : DamageType.Lightning, _physicalColdOrLightningGain);
+        return result;
+    }
+
+    public DamageConversion WithAdditionalGain(DamageType from, DamageType to, int percent)
+    {
+        if (percent <= 0) return this;
+        var result = Clone();
+        return result.AddGain(from, to, percent);
+    }
+
     /// <summary>The raw skill + global conversion for a pair, before the 100% cap.</summary>
     public int ConversionPercent(DamageType from, DamageType to) =>
         _skill[(int)from, (int)to] + _global[(int)from, (int)to];
 
     public int GainPercent(DamageType from, DamageType to) => _gain[(int)from, (int)to];
+
+    public DamageConversion Clone()
+    {
+        var copy = new DamageConversion();
+        Array.Copy(_global, copy._global, _global.Length);
+        Array.Copy(_skill, copy._skill, _skill.Length);
+        Array.Copy(_gain, copy._gain, _gain.Length);
+        copy._physicalRandomElementGain = _physicalRandomElementGain;
+        copy._physicalColdOrLightningGain = _physicalColdOrLightningGain;
+        return copy;
+    }
 
     // Shared coefficient calculation only. Apply retains its original quantity accumulation and floating order.
     double[] NormalizedConversions(int from, out double kept)
@@ -356,7 +487,13 @@ public sealed class DamageConversion
                     if (converted[to] != 0)
                         incoming[to, nextHistory] = incoming[to, nextHistory].Add(
                             new(range.Min * converted[to] / 100.0, range.Max * converted[to] / 100.0));
-                    double gained = _gain[from, to] / 100.0;
+                    double gainPct = _gain[from, to];
+                    if (from == (int)DamageType.Physical && _physicalRandomElementGain > 0 && DamageTypes.IsElemental((DamageType)to))
+                        gainPct += _physicalRandomElementGain / 3.0;
+                    if (from == (int)DamageType.Physical && _physicalColdOrLightningGain > 0
+                        && (DamageType)to is DamageType.Cold or DamageType.Lightning)
+                        gainPct += _physicalColdOrLightningGain / 2.0;
+                    double gained = gainPct / 100.0;
                     if (gained != 0)
                         incoming[to, nextHistory] = incoming[to, nextHistory].Add(
                             new(range.Min * gained, range.Max * gained));
@@ -387,7 +524,10 @@ public sealed class DamageConversion
 
             for (int to = from + 1; to < 5; to++)
             {
-                double gained = _gain[from, to] / 100.0;
+                double gainPct = _gain[from, to];
+                if (from == (int)DamageType.Physical && _physicalRandomElementGain > 0 && DamageTypes.IsElemental((DamageType)to))
+                    gainPct += _physicalRandomElementGain / 3.0;
+                double gained = gainPct / 100.0;
                 if (converted[to] != 0)
                 {
                     incomingMin[to] += min * converted[to] / 100.0;
@@ -437,21 +577,27 @@ public readonly record struct DamageOverTime(
 /// ignite fire (90%/s for 4 s), bleed physical (70%/s for 5 s) and poison physical + chaos (30%/s for 2 s, stacking).</summary>
 public static class Ailments
 {
-    public const double IgniteDurationSeconds = 4;
-    public const double BleedDurationSeconds = 5;
-    public const double PoisonDurationSeconds = 2;
+    // The base durations and the shares of the hit's damage dealt per second. Set from the game data's formulas
+    // (fx_quantities ignite_duration_seconds ... poison_damage_per_second_%, the Gateway's QuantityHooks); these are the
+    // game's own numbers until then.
+    public static double IgniteDurationSeconds { get; set; } = 4;
+    public static double BleedDurationSeconds { get; set; } = 5;
+    public static double PoisonDurationSeconds { get; set; } = 2;
+    public static double IgniteShare { get; set; } = 0.9;
+    public static double BleedShare { get; set; } = 0.7;
+    public static double PoisonShare { get; set; } = 0.3;
 
     public static DamageOverTime Ignite(DamagePacket baseHit, double increasedPct = 0, double more = 1) =>
-        new(DamageType.Fire, baseHit[DamageType.Fire].Average * 0.9 * Scale(increasedPct, more),
+        new(DamageType.Fire, baseHit[DamageType.Fire].Average * IgniteShare * Scale(increasedPct, more),
             IgniteDurationSeconds, Ailment.Ignite);
 
     public static DamageOverTime Bleed(DamagePacket baseHit, double increasedPct = 0, double more = 1) =>
-        new(DamageType.Physical, baseHit[DamageType.Physical].Average * 0.7 * Scale(increasedPct, more),
+        new(DamageType.Physical, baseHit[DamageType.Physical].Average * BleedShare * Scale(increasedPct, more),
             BleedDurationSeconds, Ailment.Bleed);
 
     public static DamageOverTime Poison(DamagePacket baseHit, double increasedPct = 0, double more = 1) =>
         new(DamageType.Chaos,
-            (baseHit[DamageType.Physical].Average + baseHit[DamageType.Chaos].Average) * 0.3 * Scale(increasedPct, more),
+            (baseHit[DamageType.Physical].Average + baseHit[DamageType.Chaos].Average) * PoisonShare * Scale(increasedPct, more),
             PoisonDurationSeconds, Ailment.Poison);
 
     private static double Scale(double increasedPct, double more) =>

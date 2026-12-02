@@ -6,14 +6,29 @@ using GameServer.Core.World;
 public static partial class Game
 {
     // Monsters are shared by the instance. Count the vines of every caster when updating movement.
-    sealed class ToxicPod(int slow, int cap, double until, double? withered, uint? source)
+    sealed class ToxicPod(int slow, int cap, double until, double? withered, uint? source,
+        ProjectileVector centre, int radius, KillLootSupport? loot)
     {
         public readonly int Slow = slow, Cap = cap;
         public readonly double Until = until;
         public readonly double? Withered = withered;
         public readonly uint? Source = source;
+        public readonly KillLootSupport? Loot = loot;
+        public bool Covers(SpawnedMonster monster, double at) =>
+            (ProjectileSession.Vector(monster.Walk.Position(at)) - centre).Length <= radius;
     }
-    static readonly RuleTable<SpawnedMonster, HashSet<ToxicPod>> ToxicVines = new();
+    static readonly RuleTable<SpawnedMonster, Dictionary<ToxicPod, double>> ToxicVines = new();
+
+    static DegenLootSource? EarliestToxicPodLootAt(SpawnedMonster monster, double at)
+    {
+        if (!ToxicVines.TryGetValue(monster, out var pods)) return null;
+        DegenLootSource? earliest = null;
+        lock (pods)
+            foreach (var (pod, start) in pods)
+                if (pod.Loot is { } loot && start <= at && at < pod.Until && pod.Covers(monster, at))
+                    earliest = DegenLootSource.Earliest(earliest, new(start, loot));
+        return earliest;
+    }
 
     internal static double ToxicWalkFactor(SpawnedMonster m)
     {
@@ -21,7 +36,7 @@ public static partial class Game
         lock (pods)
         {
             int sum = 0, cap = 0;
-            foreach (var pod in pods)
+            foreach (var (pod, _) in pods)
             {
                 sum += pod.Slow;
                 cap = Math.Max(cap, pod.Cap);
@@ -44,6 +59,42 @@ public static partial class Game
                 endClip: endClip is { } end ? (end.Clip, ProjectileRuntime.Time(end.Seconds)) : null);
         }
 
+        /// <summary>Spawns a falling rain or meteor effect slightly upwind and glides it horizontally into
+        /// <paramref name="at"/> over <paramref name="fallSeconds"/> while its animation drops in Z, creating a
+        /// diagonal streak across the sky instead of falling straight down.</summary>
+        internal void SlantedRainArt(ProjectileVector origin, ProjectileVector at, string? ao, double fallSeconds,
+            double lifetime, double slantCells, double? radius = null, uint? clip = null, double jitterRadians = 0)
+        {
+            if (ao is null || !Active) return;
+            var delta = at - origin;
+            var dir = delta.Length >= 1 ? delta.Unit : new ProjectileVector(-0.65, -0.76);
+            if (jitterRadians > 0)
+                dir = dir.Rotate((AreaRng(Player).NextDouble() * 2 - 1) * jitterRadians);
+            int landX = (int)Math.Round(at.X), landY = (int)Math.Round(at.Y);
+            int startX = (int)Math.Round(at.X - dir.X * slantCells);
+            int startY = (int)Math.Round(at.Y - dir.Y * slantCells);
+            if (Player.Layout.GridW > 0) startX = Math.Clamp(startX, 0, Player.Layout.GridW - 1);
+            if (Player.Layout.GridH > 0) startY = Math.Clamp(startY, 0, Player.Layout.GridH - 1);
+            float facing = (float)Math.Atan2(dir.X, -dir.Y);
+            byte flags0 = 0;
+            uint animWord = 0;
+            float animValue = 0;
+            uint? moveHeight = null;
+            if (TerrainHeightAt(at) is int marker)
+            {
+                flags0 = 4;
+                animWord = (uint)marker;
+                animValue = -marker * 7.8125f;
+                moveHeight = (uint)marker;
+            }
+            Action<int, int, float>? move = null;
+            Effect(startX, startY, ao, ProjectileRuntime.Time(Math.Max(lifetime, fallSeconds)), radius,
+                positionedFlags0: flags0, animationWord: animWord, animationValue: animValue,
+                rotation: facing, startClip: clip, captureMovement: m => move = m, moveHeight: moveHeight);
+            if ((startX != landX || startY != landY) && fallSeconds > .01)
+                move?.Invoke(landX, landY, (float)fallSeconds);
+        }
+
         void LeavePod(ToxicPod pod, SpawnedMonster m)
         {
             if (!ToxicVines.TryGetValue(m, out var pods)) return;
@@ -62,9 +113,11 @@ public static partial class Game
             double dps, int slow, int cap, string? burst, double? withered = null)
         {
             long previous = Runtime.Now, end = previous + Math.Max(1, ProjectileRuntime.Time(duration));
-            uint? source = use.Payload is ProjectileOffense { ActualCaster: null, FromTrapOrMine: false, FromTotem: false, Mirage: false }
+            var offense = use.Payload as ProjectileOffense;
+            uint? source = offense is { ActualCaster: null, FromTrapOrMine: false, FromTotem: false, Mirage: false }
                 ? use.Owner.Id : null;
-            var pod = new ToxicPod(slow, cap, end / (double)ProjectileRuntime.QuantaPerSecond, withered, source);
+            var pod = new ToxicPod(slow, cap, end / (double)ProjectileRuntime.QuantaPerSecond, withered, source,
+                centre, radius, dps > 0 ? KillLootSupport.Read(offense?.SkillStats) : null);
             var victims = podVictims[pod] = [];
             void Tick()
             {
@@ -75,7 +128,7 @@ public static partial class Game
                 foreach (var (id, monster) in Player.Area.Monsters.ToArray())
                 {
                     bool inside = monster.Hostile && !monster.Dead && monster.Life > 0
-                        && (Vector(monster.Walk.Position(at)) - centre).Length <= radius;
+                        && pod.Covers(monster, at);
                     if (!inside)
                     {
                         if (victims.Remove(monster)) LeavePod(pod, monster);
@@ -84,11 +137,12 @@ public static partial class Game
                     if (victims.Add(monster))
                     {
                         var vines = ToxicVines.GetValue(monster, _ => new(ReferenceEqualityComparer.Instance));
-                        lock (vines) vines.Add(pod);
+                        lock (vines) vines.Add(pod, at - seconds);
                         if (pod.Withered is not null) monster.PresentationChanged?.Invoke();
                     }
                     var carry = dotRemainders.GetValue(monster, _ => new PodDamage());
-                    double total = carry.Fraction + seconds * dps * MonsterDotTaken(monster, DamageType.Chaos, at);
+                    double total = carry.Fraction + seconds * dps
+                        * MonsterDotTakenOver(monster, DamageType.Chaos, at - seconds, at, at);
                     int damage = (int)Math.Clamp(Math.Floor(total), 0, int.MaxValue);
                     carry.Fraction = total - Math.Floor(total);
                     if (damage == 0) continue;
@@ -99,6 +153,7 @@ public static partial class Game
                     if (stage) CommitProjectileBossStage(this, id, monster, now);
                     if (life == 0)
                     {
+                        RecordDegenLoot(Player.Area, monster, Math.Min(at, Math.BitDecrement(pod.Until)));
                         SetStats(Player, id, [(Stat.HideMiniLifeBar, 1)]);
                         if (DotDeathKind(monster, life) is var deathKind && deathKind != InstanceProtocol.DeathKindNormal)
                             World(id, InstanceProtocol.LifeUpdate(id, life, u2c: deathKind,

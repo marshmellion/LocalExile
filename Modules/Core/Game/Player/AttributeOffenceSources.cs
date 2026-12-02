@@ -17,6 +17,7 @@ public static class AttributeOffenceSources
         (Stat.DamagePlusPctPer100Intelligence, Stat.DamagePlusPct, 2, 100),
         (Stat.ElementalDamagePlusPctPer10Dexterity, Stat.ElementalDamagePlusPct, 1, 10),
         (Stat.FireDamagePlusPctPer20Strength, Stat.FireDamagePlusPct, 0, 20),
+        (Stat.LightningDamagePlusPctPer10Intelligence, Stat.LightningDamagePlusPct, 2, 10),
         (Stat.SpellDamagePlusPctPer10Strength, Stat.SpellDamagePlusPct, 0, 10),
         (Stat.SpellDamagePlusPctPer10Int, Stat.SpellDamagePlusPct, 2, 10),
         (Stat.SpellDamagePlusPctPer16Strength, Stat.SpellDamagePlusPct, 0, 16),
@@ -34,6 +35,8 @@ public static class AttributeOffenceSources
         (Stat.NumberOfAdditionalMinesToPlaceWithAtLeast500Int, Stat.NumberOfAdditionalMinesToPlace, 2, 800),
         (Stat.ResistAllElementsPctWith200OrMoreStrength, Stat.BaseResistAllElementsPct, 0, 200),
         (Stat.CriticalStrikeChancePlusPctWithAtLeast200Int, Stat.CriticalStrikeChancePlusPct, 2, 200),
+        (Stat.PoisonDurationPlusPctWithOver150Intelligence, Stat.BasePoisonDurationPlusPct, 2, 151),
+        (Stat.ProjectileAttackDamagePlusPctWithAtLeast200Dex, Stat.ProjectileAttackDamagePlusPct, 1, 200),
     ];
 
     // The table's rows (fx_per_attribute), worked out once for each load of the game data; they count only while the

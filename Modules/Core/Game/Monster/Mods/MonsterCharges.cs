@@ -16,6 +16,7 @@ public static partial class Game
     const int MonsterMaxCharges = 3;
     const double MonsterChargeDurationSeconds = 10.0;
     const double MonsterDaemonChargeIntervalSeconds = 3.0;
+    const double MapMonsterChargeIntervalSeconds = 20.0;
     const double MonsterDaemonChargeRadiusCells = 45.0;
     const ushort EnduranceChargeBuffRow = 28;
     const ushort FrenzyChargeBuffRow = 27;
@@ -30,6 +31,7 @@ public static partial class Game
         public double PowerUntil = double.NegativeInfinity;
         public double LastEnduranceTickAt = double.NegativeInfinity;
         public double LastDaemonPulseAt = double.NegativeInfinity;
+        public double LastMapChargePulseAt = double.NegativeInfinity;
         public bool HasChargedMod, HasEnragingMod, ModFlagsChecked;
         public int AppliedEndurance, AppliedFrenzy, AppliedPower;
         public readonly Dictionary<uint, int> StatBuffer = new(6);
@@ -87,9 +89,10 @@ public static partial class Game
     /// <summary>Grants <paramref name="count"/> charges of <paramref name="type"/> to <paramref name="m"/>, capped by its maximum
     /// and lasting 10 s, and immediately syncs its temporary stats and client charge buff (refreshing duration even
     /// when already at max stacks).</summary>
-    public static void GrantMonsterChargeLocked(GameArea? area, uint id, SpawnedMonster m, ChargeType type, double now, int count = 1)
+    public static void GrantMonsterChargeLocked(GameArea? area, uint id, SpawnedMonster m, ChargeType type, double now, int count = 1, bool allowFriendly = false)
     {
-        if (count <= 0 || m.Dead || m.Life == 0 || !m.Hostile) return;
+        if (count <= 0 || m.Dead || m.Life == 0 || (!allowFriendly && !m.Hostile)) return;
+        if (area is not null && m.Hostile && NearbyPlayerBlocksMonsterChargesLocked(area, m, now)) return;
         var state = GetOrCreateChargeState(m);
         double until = now + MonsterChargeDurationSeconds;
         int maximum = MonsterChargeMaximum(m, type);
@@ -117,16 +120,19 @@ public static partial class Game
     {
         if (m.Dead || m.Life == 0 || !m.Hostile) return;
         var e = m.Effects;
+        bool protectedCharges = !blocked && (e[Stat.MapMonstersStealCharges] > 0
+            || e[Stat.BaseStealPowerFrenzyEnduranceChargesOnHitPct] > 0 || e[Stat.RemoveChargesOnHitPct] > 0)
+            && PlayerChargesProtectedFromMonsters(player);
         if (!blocked)
         {
-            StealMapChargesLocked(player, id, m, victim: null, now, random);
+            if (!protectedCharges) StealChargesOnMonsterHitLocked(player, id, m, victim: null, now, random);
             GainMonsterHitChargesLocked(player.Area, id, m, now, random);
         }
 
         if (spell && e[Stat.GainXPowerChargesOnCastingASpell] is int spellPower and > 0)
             GrantMonsterChargeLocked(player.Area, id, m, ChargeType.Power, now, spellPower);
 
-        if (!blocked && e[Stat.RemoveChargesOnHitPct] is int removePct and > 0
+        if (!blocked && !protectedCharges && e[Stat.RemoveChargesOnHitPct] is int removePct and > 0
             && RandomRolls.Chance(removePct, 100, random))
         {
             // of Enervation: removes one Endurance, Frenzy and Power charge from the hit player (respecting converted
@@ -136,6 +142,18 @@ public static partial class Game
                 if (!charges.Converted(type) && charges.CanSpend(type))
                     charges.Enqueue(new ChargeEvent.Spend(type, 1, "of Enervation"));
         }
+    }
+
+    static bool PlayerChargesProtectedFromMonsters(Player player)
+    {
+        if (CharacterPlayerStats(player).GetValueOrDefault(Stat.YourChargesCannotBeStolen) > 0) return true;
+        // Previously generated copies do not carry the missing explicit row. Their native unique name still identifies them.
+        const uint zanaName = 2258649698;
+        var items = ItemsOf(player);
+        return OldRing(PlayerInventories.Ring1) || OldRing(PlayerInventories.Ring2);
+
+        bool OldRing(byte row) => items.Items(row).Any(entry => entry.Item.Rarity == ItemRarity.Unique
+            && entry.Item.NameWords.Contains(zanaName) && !IsInactive(player, entry.Id));
     }
 
     static void GainMonsterHitChargesLocked(GameArea area, uint id, SpawnedMonster monster, double now, Random random)
@@ -157,16 +175,46 @@ public static partial class Game
 
     static void GainMonsterChargeWhenHitLocked(Player player, SpawnedMonster monster, double now)
     {
+        if (ItemEffectRules.Enabled)
+        {
+            foreach (var (stat, type) in ItemEffectRules.Current.MonsterWhenHitCharges)
+                if (RandomRolls.Chance(monster.Effects[stat], 100, AreaRng(player)))
+                    GrantMonsterChargeLocked(player.Area, monster.ObjectId, monster, type, now);
+            return;
+        }
         if (monster.Effects[Stat.ChanceToGainEnduranceChargeWhenHitPct] is > 0 and var chance
             && RandomRolls.Chance(chance, 100, AreaRng(player)))
             GrantMonsterChargeLocked(player.Area, monster.ObjectId, monster, ChargeType.Endurance, now);
     }
 
-    static void StealMapChargesLocked(Player player, uint attacker, SpawnedMonster monster, GolemState.Golem? victim,
+    static void GainFrenzyFromQuarterLifeLostLocked(GameArea area, SpawnedMonster monster, uint before, uint after, double now)
+    {
+        if (after == 0 || after >= before || monster.MaxLife == 0) return;
+        int perQuarter = monster.Effects[Stat.GainFrenzyChargeForEachQuarterLifeRemoved];
+        if (perQuarter <= 0) return;
+        uint maximum = monster.MaxLife;
+        int previousQuarter = (int)(4L * (maximum - Math.Min(before, maximum)) / maximum);
+        int currentQuarter = (int)(4L * (maximum - Math.Min(after, maximum)) / maximum);
+        if (currentQuarter > previousQuarter)
+            GrantMonsterChargeLocked(area, monster.ObjectId, monster, ChargeType.Frenzy, now,
+                ActorScale.Saturate((long)perQuarter * (currentQuarter - previousQuarter)));
+    }
+
+    static (uint Life, bool StageStarts) TakeAreaDamageLocked(GameArea area, SpawnedMonster monster, int damage, double now)
+    {
+        uint before = monster.Life;
+        var result = TakeDamageLocked(monster, damage, area);
+        GainFrenzyFromQuarterLifeLostLocked(area, monster, before, result.Life, now);
+        return result;
+    }
+
+    static void StealChargesOnMonsterHitLocked(Player player, uint attacker, SpawnedMonster monster, GolemState.Golem? victim,
         double now, Random random)
     {
         if (!monster.Hostile || monster.Dead || monster.Life == 0) return;
-        int chance = monster.Effects[Stat.MapMonstersStealCharges];
+        var effects = monster.Effects;
+        int chance = (int)Math.Clamp((long)effects[Stat.MapMonstersStealCharges]
+            + effects[Stat.BaseStealPowerFrenzyEnduranceChargesOnHitPct], 0, 100);
         if (chance <= 0 || !RandomRolls.Chance(chance, 100, random)) return;
         if (victim is null)
         {
@@ -190,6 +238,49 @@ public static partial class Game
         }
     }
 
+    static void StealMonsterChargesOnHitLocked(Player player, SpawnedMonster monster, double now, int chance, Random random)
+    {
+        if (chance <= 0 || player.PlayerLife == 0 || !monster.Hostile || monster.Dead || monster.Life == 0
+            || monster.Invulnerable || !MonsterCharges.TryGetValue(monster, out var source)) return;
+        bool endurance = source.Endurance > 0 && source.EnduranceUntil > now;
+        bool frenzy = source.Frenzy > 0 && source.FrenzyUntil > now;
+        bool power = source.Power > 0 && source.PowerUntil > now;
+        if (!(endurance || frenzy || power) || !RandomRolls.Chance(chance, 100, random)) return;
+        var recipient = ChargesOf(player);
+        if (endurance)
+        {
+            source.Endurance--;
+            recipient.Enqueue(new ChargeEvent.Grant(ChargeType.Endurance, 1, "stolen from a monster"));
+        }
+        if (frenzy)
+        {
+            source.Frenzy--;
+            recipient.Enqueue(new ChargeEvent.Grant(ChargeType.Frenzy, 1, "stolen from a monster"));
+        }
+        if (power)
+        {
+            source.Power--;
+            recipient.Enqueue(new ChargeEvent.Grant(ChargeType.Power, 1, "stolen from a monster"));
+        }
+        SyncMonsterChargeStatsLocked(player.Area, monster.ObjectId, monster, source, now);
+    }
+
+    /// <summary>Player hits with stolen <c>remove_charges_on_hit_%</c> ("of Enervation"): removes one Endurance, Frenzy
+    /// and Power charge from the hit monster on roll.</summary>
+    static void RemoveMonsterChargesOnHitLocked(Player player, SpawnedMonster monster, double now, int chance, Random random)
+    {
+        if (chance <= 0 || player.PlayerLife == 0 || !monster.Hostile || monster.Dead || monster.Life == 0
+            || monster.Invulnerable || !MonsterCharges.TryGetValue(monster, out var source)) return;
+        bool endurance = source.Endurance > 0 && source.EnduranceUntil > now;
+        bool frenzy = source.Frenzy > 0 && source.FrenzyUntil > now;
+        bool power = source.Power > 0 && source.PowerUntil > now;
+        if (!(endurance || frenzy || power) || !RandomRolls.Chance(chance, 100, random)) return;
+        if (endurance) source.Endurance--;
+        if (frenzy) source.Frenzy--;
+        if (power) source.Power--;
+        SyncMonsterChargeStatsLocked(player.Area, monster.ObjectId, monster, source, now);
+    }
+
     /// <summary>Steps monster charge expiry and periodic generators (<c>of Endurance</c>, <c>Charged</c>,
     /// <c>Enraging</c>) once per recovery tick (every 0.5 s).</summary>
     public static void StepMonsterChargesLocked(GameArea area, IReadOnlyList<(uint Id, SpawnedMonster Monster)> living, double now, Random rng)
@@ -201,6 +292,10 @@ public static partial class Game
             if (!m.Hostile || m.Dead || m.Life == 0) continue;
 
             bool hasEnduranceGen = m.Effects[Stat.GainEnduranceChargePerSecondIfHaveBeenHitRecently] > 0;
+            int mapFrenzy = m.Effects[Stat.MapMonstersGainXFrenzyChargesEvery20Seconds];
+            int mapPower = m.Effects[Stat.MapMonstersGainXPowerChargesEvery20Seconds];
+            int mapEndurance = m.Effects[Stat.MapMonstersGainXEnduranceChargesEvery20Seconds];
+            bool hasMapChargeGen = mapFrenzy > 0 || mapPower > 0 || mapEndurance > 0;
             bool hasState = MonsterCharges.TryGetValue(m, out var state);
             if (!hasState)
             {
@@ -218,7 +313,7 @@ public static partial class Game
                         }
                     }
                 }
-                if (!hasEnduranceGen && !hasDaemonMod) continue;
+                if (!hasEnduranceGen && !hasDaemonMod && !hasMapChargeGen) continue;
                 state = GetOrCreateChargeState(m);
             }
 
@@ -231,7 +326,8 @@ public static partial class Game
 
             ChargeType? refreshed = null;
             // of Endurance: +1 Endurance charge every 1 s while hit within the last 4 s.
-            if (hasEnduranceGen && now - m.PlayerHitAt <= RecentlySeconds && now - state.LastEnduranceTickAt >= 1.0)
+            if (hasEnduranceGen && now - m.PlayerHitAt <= RecentlySeconds && now - state.LastEnduranceTickAt >= 1.0
+                && !NearbyPlayerBlocksMonsterChargesLocked(area, m, now))
             {
                 state.LastEnduranceTickAt = now;
                 int gain = m.Effects[Stat.GainEnduranceChargePerSecondIfHaveBeenHitRecently];
@@ -260,8 +356,47 @@ public static partial class Game
                 }
             }
 
+            // Map mods: "Monsters gain N Frenzy/Power/Endurance Charge(s) every 20 seconds".
+            if (hasMapChargeGen && now - state.LastMapChargePulseAt >= MapMonsterChargeIntervalSeconds)
+            {
+                state.LastMapChargePulseAt = now;
+                for (int c = 0; c < mapEndurance; c++) GrantMonsterChargeLocked(area, id, m, ChargeType.Endurance, now);
+                for (int c = 0; c < mapFrenzy; c++) GrantMonsterChargeLocked(area, id, m, ChargeType.Frenzy, now);
+                for (int c = 0; c < mapPower; c++) GrantMonsterChargeLocked(area, id, m, ChargeType.Power, now);
+            }
+
             SyncMonsterChargeStatsLocked(area, id, m, state, now, refreshType: refreshed);
         }
+    }
+
+    /// <summary>Player "Steal Power, Frenzy and Endurance Charges on Hit" (<c>base_steal_power_frenzy_endurance_charges_on_hit_%</c>):
+    /// for each charge type the living hostile monster currently holds, rolls <paramref name="chancePct"/>; on success,
+    /// removes one charge from the monster and grants one charge of that type to the player. Returns total charges stolen.</summary>
+    public static int StealMonsterChargesOnHitLocked(Player player, uint monsterId, SpawnedMonster m, int chancePct, double now, Random random)
+    {
+        if (chancePct <= 0 || !m.Hostile || m.Dead || m.Life == 0 || player.PlayerLife == 0) return 0;
+        if (!MonsterCharges.TryGetValue(m, out var state)) return 0;
+        int stolen = 0;
+        if (state.Endurance > 0 && now < state.EnduranceUntil && RandomRolls.Chance(chancePct, 100, random))
+        {
+            state.Endurance--;
+            ChargesOf(player).Enqueue(new ChargeEvent.Grant(ChargeType.Endurance, 1, "steal_charge_on_hit"));
+            stolen++;
+        }
+        if (state.Frenzy > 0 && now < state.FrenzyUntil && RandomRolls.Chance(chancePct, 100, random))
+        {
+            state.Frenzy--;
+            ChargesOf(player).Enqueue(new ChargeEvent.Grant(ChargeType.Frenzy, 1, "steal_charge_on_hit"));
+            stolen++;
+        }
+        if (state.Power > 0 && now < state.PowerUntil && RandomRolls.Chance(chancePct, 100, random))
+        {
+            state.Power--;
+            ChargesOf(player).Enqueue(new ChargeEvent.Grant(ChargeType.Power, 1, "steal_charge_on_hit"));
+            stolen++;
+        }
+        if (stolen > 0) SyncMonsterChargeStatsLocked(player.Area, monsterId, m, state, now);
+        return stolen;
     }
 
     /// <summary>Clears monster charges, temporary stats, and charge buff icons (rows 27/28/29) on death.</summary>

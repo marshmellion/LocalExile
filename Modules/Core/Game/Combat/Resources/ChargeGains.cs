@@ -26,28 +26,55 @@ public abstract record ChargeEvent : CombatEvent
     /// the player's own: <paramref name="SelfBleeding"/>, <paramref name="SelfPoisoned"/>.</summary>
     public sealed record Hit(bool Critical, bool Spell, bool? Melee, MonsterRarity Rarity, string? SkillEffect = null,
         Func<uint, int>? Skill = null, bool Killed = false, bool Primary = true, bool Frozen = false,
-        bool Bleeding = false, bool Marked = false, bool SelfBleeding = false, bool SelfPoisoned = false) : ChargeEvent;
+        bool Bleeding = false, bool Marked = false, bool SelfBleeding = false, bool SelfPoisoned = false) : ChargeEvent
+    {
+        public bool NoArmour { get; init; }
+        public bool NoEvasion { get; init; }
+    }
 
     /// <summary>The player killed a hostile monster; <paramref name="Frozen"/>: it was frozen when it died, shattered
     /// included (MonsterElementalAilments.FrozenAtDeath); <paramref name="Poisons"/>: the poisons on it when it died;
     /// <paramref name="Skill"/>: the stats of the skill whose hit killed it (its supports' included), when the kill came
     /// from a hit that had them: a support's "on Kill" chance (Ice Bite's Frenzy Charge on Killing a Frozen Enemy) is
     /// its skill's stat, not the character's.</summary>
-    public sealed record Kill(MonsterRarity Rarity, bool Frozen = false, int Poisons = 0, Func<uint, int>? Skill = null) : ChargeEvent;
+    public sealed record Kill(MonsterRarity Rarity, bool Frozen = false, int Poisons = 0, Func<uint, int>? Skill = null) : ChargeEvent
+    {
+        public bool Chilled { get; init; }
+        public bool Shocked { get; init; }
+        public bool Cursed { get; init; }
+    }
 
     /// <summary>A monster's hit reached the player: it landed or was blocked, not evaded (blocking keeps the defender's
     /// when-hit effects, wiki Blocking). <paramref name="Critical"/>: the monster's hit was a critical strike.</summary>
-    public sealed record WhenHit(bool Critical = false) : ChargeEvent;
+    public sealed record WhenHit(bool Critical = false) : ChargeEvent
+    {
+        /// <summary>The hit was a spell's, and the player suppressed its damage.</summary>
+        public bool Spell { get; init; }
+        public bool Suppressed { get; init; }
+    }
+
+    /// <summary>The player inflicted something on a monster with a hit: <paramref name="What"/> is the ailment or effect
+    /// ("ignite", "chill", "freeze", "shock", "bleed", "poison", "knockback"); <paramref name="Melee"/> and
+    /// <paramref name="Spell"/> say what kind of hit it was. Raised where the hit's ailments and effects land, after
+    /// the hit itself (an "on Hit" rule sees the monster as the hit found it).</summary>
+    public sealed record Inflict(string What, bool Melee = false, bool Spell = false) : ChargeEvent
+    {
+        /// <summary>True when a chill landed on a monster that was not already chilled before this hit.</summary>
+        public bool WasNotChilledBefore { get; init; }
+    }
 
     /// <summary>The player's hit stunned a monster (<see cref="HitReaction"/>): <paramref name="Melee"/> a melee hit,
     /// <paramref name="Skill"/> the stunning skill's own stats (its supports' included).</summary>
-    public sealed record Stun(bool Melee = false, Func<uint, int>? Skill = null) : ChargeEvent;
+    public sealed record Stun(bool Melee = false, Func<uint, int>? Skill = null) : ChargeEvent
+    {
+        public string? SkillEffect { get; init; }
+    }
 
     /// <summary>The player used a skill (after its cost): a Vaal skill, a curse spell or a trap throw.
     /// <paramref name="Effect"/>: its GrantedEffects row; <paramref name="At"/>: where it was aimed;
     /// <paramref name="SkillId"/>: its id among the character's skills.</summary>
-    public sealed record SkillUse(bool Vaal, bool Curse, bool Trap, int Effect = -1, (int X, int Y)? At = null,
-        ushort SkillId = 0) : ChargeEvent;
+    public sealed record SkillUse(bool Vaal, bool Curse, bool Trap, bool Spell = false, int Effect = -1,
+        (int X, int Y)? At = null, ushort SkillId = 0) : ChargeEvent;
 
     /// <summary>The player used a flask and its charges were paid: the flask's item id, and what it is
     /// ("utility", "life", "mana" or "hybrid").</summary>
@@ -92,7 +119,7 @@ public static class ChargeGains
     public sealed record Rule(uint Stat, ChargeType? Type, Func<ChargeEvent, WeaponProfile, bool> When, bool Flag = false,
         Outcome Does = Outcome.Gain);
 
-    static bool Melee(ChargeEvent.Hit h, WeaponProfile w) => h.Melee ?? (!h.Spell && !w.Bow && !w.Wand);
+    internal static bool Melee(ChargeEvent.Hit h, WeaponProfile w) => h.Melee ?? (!h.Spell && !w.Bow && !w.Wand);
     static bool RareOrUnique(MonsterRarity r) => r is MonsterRarity.Rare or MonsterRarity.Unique;
 
     static readonly Rule[] LegacyKillChances =
@@ -123,14 +150,16 @@ public static class ChargeGains
 
     static readonly Rule[] LegacyHitChances =
     [
-        new(Stat.AddFrenzyChargeOnSkillHitPct, ChargeType.Frenzy, (e, _) => e is ChargeEvent.Hit),
+        // Once per skill use (primary hit only): Flicker Strike's 15% and other on-skill-hit frenzy chances
+        // cannot grant multiple charges from one swing hitting several enemies (Ancestral Call + Melee Splash).
+        new(Stat.AddFrenzyChargeOnSkillHitPct, ChargeType.Frenzy, (e, _) => e is ChargeEvent.Hit { Primary: true }),
         new(Stat.AddPowerChargeOnHitPct, ChargeType.Power, (e, _) => e is ChargeEvent.Hit),
         new(Stat.AddPowerChargeOnSkillHitPct, ChargeType.Power, (e, _) => e is ChargeEvent.Hit),
     ];
 
     internal static readonly IReadOnlyList<Rule> OtherRules =
     [
-        new(Stat.GainFrenzyChargeOnHitWhileBleeding, ChargeType.Frenzy, (e, _) => e is ChargeEvent.Hit, Flag: true),
+        new(Stat.GainFrenzyChargeOnHitWhileBleeding, ChargeType.Frenzy, (e, _) => e is ChargeEvent.Hit { SelfBleeding: true }, Flag: true),
         new(Stat.GainFrenzyChargeOnHittingRareOrUniqueEnemyPct, ChargeType.Frenzy, (e, _) => e is ChargeEvent.Hit h && RareOrUnique(h.Rarity)),
         new(Stat.ChanceToGainPowerChargeOnRareOrUniqueEnemyHitPct, ChargeType.Power, (e, _) => e is ChargeEvent.Hit h && RareOrUnique(h.Rarity)),
         // On critical strike
@@ -164,6 +193,8 @@ public static class ChargeGains
         new(Stat.GainFrenzyChargeOnHittingUniqueEnemyPct, ChargeType.Frenzy, (e, _) => e is ChargeEvent.Hit { Rarity: MonsterRarity.Unique }),
         new(Stat.GainPowerChargeOnHitPctChanceAgainstFrozenEnemy, ChargeType.Power, (e, _) => e is ChargeEvent.Hit { Frozen: true }),
         new(Stat.ChanceToGainEnduranceChargeOnHitPctVsBleedingEnemy, ChargeType.Endurance, (e, _) => e is ChargeEvent.Hit { Bleeding: true }),
+        new(Stat.EnduranceChargeOnHitPctVsNoArmour, ChargeType.Endurance, (e, _) => e is ChargeEvent.Hit { NoArmour: true }),
+        new(Stat.FrenzyChargeOnHitPctVsNoEvasionRating, ChargeType.Frenzy, (e, _) => e is ChargeEvent.Hit { NoEvasion: true }),
         new(Stat.GainFrenzyChargeOnHittingMarkedEnemyPct, ChargeType.Frenzy, (e, _) => e is ChargeEvent.Hit { Marked: true }),
         new(Stat.GainPowerChargeOnHitWhileBleeding, ChargeType.Power, (e, _) => e is ChargeEvent.Hit { SelfBleeding: true }, Flag: true),
         new(Stat.AddPowerChargeOnHitWhilePoisonedPct, ChargeType.Power, (e, _) => e is ChargeEvent.Hit { SelfPoisoned: true }),
@@ -183,6 +214,8 @@ public static class ChargeGains
         new(Stat.ChanceToGainPowerChargeOnStunPct, ChargeType.Power, (e, _) => e is ChargeEvent.Stun),
         new(Stat.ChanceToGainFrenzyChargeOnStunPct, ChargeType.Frenzy, (e, _) => e is ChargeEvent.Stun),
         new(Stat.ChanceToGainPowerChargeOnMeleeStunPct, ChargeType.Power, (e, _) => e is ChargeEvent.Stun { Melee: true }),
+        new(Stat.GroundSlamChanceToGainEnduranceChargePctOnStun, ChargeType.Endurance,
+            (e, _) => e is ChargeEvent.Stun { SkillEffect: "GroundSlam" or "VaalGroundSlam" }),
         new(Stat.GainEnduranceChargeOnMeleeStunPct, ChargeType.Endurance, (e, _) => e is ChargeEvent.Stun { Melee: true }),
         new(Stat.GainEnduranceChargeOnMeleeStun, ChargeType.Endurance, (e, _) => e is ChargeEvent.Stun { Melee: true }, Flag: true),
         // When hit: Ambu's Charge on a critical strike taken, Daresso's Defiance and the power one's losses
@@ -225,14 +258,18 @@ public static class ChargeGains
     /// rolls those, the skill's own part included, so they are left out here.
     public static List<Gain> Roll(ChargeEvent e, Func<uint, int> get, WeaponProfile weapon, Random rng, Func<uint, bool>? ruled = null)
     {
-        var rules = e switch
-        {
-            ChargeEvent.Kill => ItemEffectRules.Enabled ? ItemEffectRules.Current.ChargeRules : Rules,
-            ChargeEvent.Hit => ItemEffectRules.Enabled ? ItemEffectRules.Current.HitChargeRules : LegacyHitRules,
-            _ => OtherRules
-        };
+        var rules = ItemEffectRules.Enabled ? ItemEffectRules.Current.PlayerCharges(e) : LegacyRules(e);
         return Roll(e, get, weapon, rng, rules, ruled);
     }
+
+    /// <summary>The original C# rules for an event: what <c>Game_EFFECT_RULES=0</c> rolls, and what the world rules
+    /// must match.</summary>
+    internal static IReadOnlyList<Rule> LegacyRules(ChargeEvent e) => e switch
+    {
+        ChargeEvent.Kill => Rules,
+        ChargeEvent.Hit => LegacyHitRules,
+        _ => OtherRules,
+    };
 
     internal static List<Gain> Roll(ChargeEvent e, Func<uint, int> get, WeaponProfile weapon, Random rng, IReadOnlyList<Rule> rules,
         Func<uint, bool>? ruled = null)
@@ -257,6 +294,8 @@ public static class ChargeGains
         {
             if (!rule.When(e, weapon)) continue;
             if (ruled is not null && ruled(rule.Stat)) continue;
+            // Once-per-skill-use cap for add_frenzy_charge_on_skill_hit_% across both world fx_rules and legacy rules.
+            if (e is ChargeEvent.Hit { Primary: false } && rule.Stat == Stat.AddFrenzyChargeOnSkillHitPct) continue;
             int value = get(rule.Stat) + (skill?.Invoke(rule.Stat) ?? 0);
             int chance = rule.Flag ? (value != 0 ? 100 : 0) : value;
             if (!Rolls(chance, rng)) continue;
@@ -275,6 +314,11 @@ public static class ChargeGains
             // Once per use: an area hit on several monsters gives one charge (its first target).
             if (hit.SkillEffect == "Frenzy" && hit.Primary) gains.Add(new(ChargeType.Frenzy, 1, "Frenzy hit"));
         }
+        else if (e is ChargeEvent.SkillUse { Spell: true }
+            && get(Stat.GainXPowerChargesOnCastingASpell) is int spellPower and > 0)
+        {
+            gains.Add(new(ChargeType.Power, spellPower, Stats.Name(Stat.GainXPowerChargesOnCastingASpell)));
+        }
         return gains;
     }
 
@@ -287,9 +331,14 @@ public static class ChargeGains
 
     /// <summary>A charge granted over time, while its condition holds: every <c>Period</c> seconds, <c>Count</c>
     /// charges.</summary>
-    public sealed record Periodic(uint Stat, ChargeType? Type, PeriodicCondition Condition, Func<int, (double Period, int Count)> Rate);
+    public sealed record Periodic(uint Stat, ChargeType? Type, PeriodicCondition Condition, Func<int, (double Period, int Count)> Rate,
+        bool Chance = false)
+    {
+        /// <summary>Further conditions that must all hold with <see cref="Condition"/> (a timed rule's other rows).</summary>
+        public PeriodicCondition[] Also { get; init; } = [];
+    }
 
-    public enum PeriodicCondition { Always, HitRecently, Stationary, Moving, NoMineDetonatedRecently, NotLostRecently }
+    public enum PeriodicCondition { Always, HitRecently, Stationary, Moving, NoMineDetonatedRecently, NotLostRecently, NotHitRecently, Channelling }
 
     /// <summary>
     /// The "gain a … Charge every …" stats the server can time (game clock, alive, outside towns): each second, every
@@ -316,6 +365,8 @@ public static class ChargeGains
             PeriodicCondition.NotLostRecently, v => (1, v)),
         new(Stat.LosePowerChargeEachSecondIfNotDetonatedMinesRecently, ChargeType.Power,
             PeriodicCondition.NoMineDetonatedRecently, _ => (1, -1)),
+        new(Stat.PctChanceToGainEnduranceChargeEachSecondWhileChannelling, ChargeType.Endurance,
+            PeriodicCondition.Channelling, _ => (1, 1), Chance: true),
     ];
 
     /// <summary>
@@ -363,7 +414,7 @@ public static class ChargeGains
             Advance(seconds, get, hitRecently, moving, rng, mineDetonatedRecently: false);
 
         public List<Gain> Advance(double seconds, Func<uint, int> get, bool hitRecently, bool moving, Random rng,
-            bool mineDetonatedRecently, Func<ChargeType, bool>? lostRecently = null)
+            bool mineDetonatedRecently, Func<ChargeType, bool>? lostRecently = null, bool channelling = false)
         {
             var gains = new List<Gain>();
             var periodics = ActivePeriodics;
@@ -373,15 +424,18 @@ public static class ChargeGains
                 var p = periodics[i];
                 int value = get(p.Stat);
                 // Not zero rather than above zero: the per-second jewel stats store -1 for their one charge.
-                bool holds = value != 0 && p.Condition switch
+                bool Holds(PeriodicCondition condition) => condition switch
                 {
                     PeriodicCondition.HitRecently => hitRecently,
+                    PeriodicCondition.NotHitRecently => !hitRecently,
                     PeriodicCondition.Stationary => !moving,
                     PeriodicCondition.Moving => moving,
                     PeriodicCondition.NoMineDetonatedRecently => !mineDetonatedRecently,
                     PeriodicCondition.NotLostRecently => p.Type is { } lost && lostRecently?.Invoke(lost) != true,
+                    PeriodicCondition.Channelling => channelling,
                     _ => true,
                 };
+                bool holds = value != 0 && Holds(p.Condition) && Array.TrueForAll(p.Also, Holds);
                 var (period, count) = value != 0 ? p.Rate(value) : (0, 0);
                 // A negative count takes charges away (Replica Fragility and its two siblings); a random type
                 // ("gain X random charges") only ever adds them.
@@ -390,6 +444,7 @@ public static class ChargeGains
                 while (elapsed[i] >= period)
                 {
                     elapsed[i] -= period;
+                    if (p.Chance && rng.Next(100) >= Math.Clamp(value, 0, 100)) continue;
                     if (p.Type is { } type) gains.Add(new(type, count, Stats.Name(p.Stat)));
                     else for (int n = 0; n < count; n++) gains.Add(new(Charges.Types[rng.Next(Charges.Types.Length)], 1, Stats.Name(p.Stat)));
                 }

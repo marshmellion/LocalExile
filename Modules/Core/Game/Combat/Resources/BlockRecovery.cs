@@ -42,9 +42,13 @@ public static partial class Game
         }
         if (life > 0) player.PlayerLife = PetrifiedBlood.RecoverLife(player, player.PlayerLife, life, ref leech.LifeInstantCarry, minimum: 1);
         if (mana > 0) player.PlayerMana = RecoveryPool.Advance(player.PlayerMana, (uint)UnreservedMana(player), mana, ref leech.ManaInstantCarry);
-        if (shield > 0) player.EnergyShield.Recover(shield);
+        if (shield > 0) player.EnergyShield.Gain(shield, EnergyShieldCapForKeystones(player, player.EnergyShield.Maximum, stats));
         if (RandomRolls.Chance(Get(Stat.EnergyShieldRechargesOnBlockPct), 100, player.IncomingHitRandom))
             player.EnergyShield.StartRecharge(now, Get);
+        ScorchCloseEnemiesOnBlockLocked(player, stats, now);
+        OnWave7PlayerBlockLocked(player, attacker: null, stats, now);
+        OnWave8PlayerBlockLocked(player, stats, now);
+        TryRestoreBrokenWard(player, now, Get(Stat.RestoreWardOnBlockPct), player.IncomingHitRandom);
         TrimLeechLocked(player);
     }
 }

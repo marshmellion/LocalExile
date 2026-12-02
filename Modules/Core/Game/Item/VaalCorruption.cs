@@ -36,7 +36,8 @@ public static class VaalCorruption
     public static Item? Apply(ItemCatalog catalog, ItemRolls rolls, UniqueCatalog uniques,
         MapDevice? maps, Func<string, double>? uniqueWeight, Item item, Random random)
     {
-        if (item.Corrupted || item.Mirrored || item.Vestigial) return null;
+        bool allowCorrupted = item.Corrupted && ItemModStats.Local(item, catalog.Mods).GetValueOrDefault(Stat.LocalItemAllowModificationWhileCorrupted) != 0;
+        if ((item.Corrupted && !allowCorrupted) || item.Mirrored || item.Vestigial) return null;
         if (catalog.ByHash(item.TypeHash) is not { Supported: true } type) return null;
 
         if (item.Components.Contains("SkillGem"))
@@ -155,10 +156,8 @@ public static class VaalCorruption
 
     static Item CorruptEquipmentImplicit(ItemCatalog catalog, ItemRolls rolls, ItemCatalog.BaseType type, Item item, Random random)
     {
-        var pool = rolls.CorruptedImplicitPool(type, item.ItemLevel);
-        if (pool.Count == 0) return item with { Corrupted = true };
-
-        var chosen = PickWeighted(pool, random).Roll(ModSection.Implicit, random);
+        if (rolls.RollCorruptedImplicit(type, item.ItemLevel, random) is not { } chosen)
+            return item with { Corrupted = true };
         if (rolls.HasEldritchImplicit(item))
         {
             // Retail: corrupting an Eldritch-implicit item replaces only one randomly chosen existing implicit.
@@ -172,6 +171,24 @@ public static class VaalCorruption
                 mods[implicitIndices[random.Next(implicitIndices.Count)]] = chosen;
             else
                 mods.Insert(0, chosen);
+            return item with { Mods = mods, Corrupted = true };
+        }
+
+        // Hands of the High Templar / Glimpse of Chaos: append corrupted implicits up to local_item_implicit_modifier_limit.
+        int implicitLimit = ItemModStats.Local(item, catalog.Mods).GetValueOrDefault(Stat.LocalItemImplicitModifierLimit);
+        if (implicitLimit > 1)
+        {
+            var mods = item.Mods.ToList();
+            int currentImplicits = mods.Count(m => m.Section == ModSection.Implicit);
+            if (!mods.Any(m => m.Section == ModSection.Implicit && m.Hash == chosen.Hash))
+            {
+                if (currentImplicits < implicitLimit) mods.Insert(currentImplicits, chosen);
+                else
+                {
+                    var indices = Enumerable.Range(0, mods.Count).Where(i => mods[i].Section == ModSection.Implicit).ToList();
+                    if (indices.Count > 0) mods[indices[random.Next(indices.Count)]] = chosen;
+                }
+            }
             return item with { Mods = mods, Corrupted = true };
         }
 
@@ -398,9 +415,8 @@ public static class VaalCorruption
             case 1:
             {
                 int domain = type.Class == "AbyssJewel" ? AbyssJewelDomain : JewelDomain;
-                var pool = rolls.CorruptedImplicitPool(type, item.ItemLevel, domainOverride: domain);
-                if (pool.Count == 0) return item with { Corrupted = true };
-                var chosen = PickWeighted(pool, random).Roll(ModSection.Implicit, random);
+                if (rolls.RollCorruptedImplicit(type, item.ItemLevel, random, domain) is not { } chosen)
+                    return item with { Corrupted = true };
                 return ReplaceImplicits(item, chosen) with { Corrupted = true };
             }
 
@@ -487,14 +503,4 @@ public static class VaalCorruption
         return item with { Mods = kept };
     }
 
-    static ModCatalog.Mod PickWeighted(IReadOnlyList<(ModCatalog.Mod Mod, int Weight)> pool, Random random)
-    {
-        long pick = random.NextInt64(pool.Sum(p => (long)p.Weight));
-        foreach (var (mod, weight) in pool)
-        {
-            if (pick < weight) return mod;
-            pick -= weight;
-        }
-        return pool[^1].Mod;
-    }
 }

@@ -4,15 +4,21 @@ Written by the publish step: what `EXile-Testing-Grounds` / `EXile-Release` was 
 
 | Part | Commit |
 |---|---|
-| LocalExile main (pinned) | `60fb08af9` |
-| `effect-rules-tables` | `40a5ffda8` |
-| `modding-api` | `cc6d06946` |
-| `private-hooks` | `1216a9043` |
-| `local-hooks` | `3fbbeb8b0` |
-| `jewel-allocates` | `fcb236409` |
-| `piety-crash-fix` | `5be776900` |
+| LocalExile main (pinned) | `48e381b6c` |
+| `modding-api` | `3e951ca9e` |
+| `effect-rules-tables` | `5dd6da17b` |
+| `private-hooks` | `ef2063b33` |
+| `local-hooks` (applied via `apply-local-hooks.ps1`) | `local-hooks` |
+| `jewel-allocates` | `26b040230` |
+| `piety-crash-fix` | `69b50448e` |
 | `le-trade-patch` | `ceb76d31f` |
-| LocalExile main's own fix: players walk through their minions, monsters do not (picked) | `be30d268d`, `311fd77db` |
-| `exciting-kit` | `9144a88f9` |
+| `keep-auras-on-death` | `40ff1a381` |
+| `spectre-spell-hits` | `288310562` |
+| `profane-bloom-area` | `007eb21f0` |
+| `minion-shot-height` | `3d0b39118` |
+| `settlers-map-ores-switch` | `00f73920b` |
+| `fix/rain-and-firestorm-visuals` | `046a9465a` |
+| `fix/expedition-artifact-scaling` | `b89231e5d` |
+| `exciting-kit` | `50a245ac6` |
 
-Published 2026-11-30.
+Published 2026-12-02.

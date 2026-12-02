@@ -134,7 +134,8 @@ function Get-SessionName([string]$name) {
 # worktree nested in it (.claude\worktrees\<name>) is another checkout.
 function Test-Here($process) {
     $s = [regex]::Escape([IO.Path]::DirectorySeparatorChar)
-    $null -ne $process -and [regex]::IsMatch("$($process.CommandLine)|$($process.ExecutablePath)",
+    $paths = "$($process.CommandLine)|$($process.ExecutablePath)".Replace([IO.Path]::AltDirectorySeparatorChar, [IO.Path]::DirectorySeparatorChar)
+    $null -ne $process -and [regex]::IsMatch($paths,
         [regex]::Escape($repo) + $s + "(?!\.claude${s}worktrees$s)", [Text.RegularExpressions.RegexOptions]::IgnoreCase)
 }
 
@@ -161,6 +162,25 @@ function Get-OwnClients([string]$session) {
         -not @($pending | Where-Object { $p.CreationDate.ToFileTimeUtc() -ge $_ }).Count })
 }
 
+# Servers started with relative paths can only inherit ownership from their original launcher.
+function Test-ServerHere($process, $parent) {
+    if (Test-Here $process) { return $true }
+    if ($null -eq $parent.CreationDate -or $null -eq $process.CreationDate -or
+        $parent.CreationDate -gt $process.CreationDate -or -not (Test-Here $parent)) { return $false }
+
+    $root = '(?:[a-z]:[\\/]|\\\\|/)'
+    $serverPath = '(?:src[\\/]GameServer\.|logs[\\/]live-)'
+    $absolute = "^$root(?:.*[\\/])?$serverPath"
+    if ($process.ExecutablePath -match $absolute) { return $false }
+    if ($null -ne $process.ArgumentList) { return -not ($process.ArgumentList -match $absolute) }
+
+    # Windows supplies one command line. A quoted path can contain spaces. An unquoted path ends
+    # at the next argument, so an absolute dotnet.exe followed by a relative DLL still inherits.
+    $quoted = '"' + $root + '(?:[^"]*[\\/])?'
+    $unquoted = '(?:^|[\s=>])' + $root + '(?:[^\s"]*[\\/])?'
+    return $process.CommandLine -notmatch "(?:$quoted|$unquoted)$serverPath"
+}
+
 # This checkout's processes of the given servers: `dotnet <server>.dll`, an older run's `dotnet watch`, and their cmd
 # wrappers, found by their command line (one still loading its game data holds no port yet, and its cmd wrapper keeps the
 # log open), with everything they started (`dotnet watch` runs `dotnet run`, which runs GameServer.Gateway.exe). They
@@ -176,7 +196,7 @@ function Get-OwnServers([string[]]$names) {
         foreach ($s in $names) {
             $server = $p.Name -eq "GameServer.$s.exe" -or ($p.Name -in 'dotnet.exe', 'cmd.exe' -and $line -like "*GameServer.$s*" -and
                 $line -notmatch "GameServer\.$s\.Tests|\s(build|test)\s" -and ($line -like "*GameServer.$s.dll*" -or $line -match '\bwatch\b|DOTNET_WATCH'))
-            if ($server -and ((Test-Here $p) -or (Test-Here $byId[[int]$p.ParentProcessId]))) { $queue.Enqueue($p); break }
+            if ($server -and (Test-ServerHere $p $byId[[int]$p.ParentProcessId])) { $queue.Enqueue($p); break }
         }
     }
     $found = @{}
@@ -316,7 +336,7 @@ function Get-Python([string]$purpose) {
     if (-not $python) { $python = (Get-Command py -ErrorAction SilentlyContinue).Source }
     Need $python "Python not found (needed for $purpose)"
     if (-not ($IsLinux -and $purpose -eq '-Walkmaps')) {
-        Quiet { & $python -c 'import frida' }
+        & $python -c 'import frida' 2>$null
         Need ($LASTEXITCODE -eq 0) 'the frida Python package is missing: python -m pip install frida'
     }
     if ($IsLinux -and $purpose -eq '-Walkmaps') {
@@ -347,53 +367,6 @@ function Stop-Wrapper($wrapper) {
     Stop-Process -Id $wrapper.Id -Force -ErrorAction SilentlyContinue
 }
 
-# Windows PowerShell 5.1 turns a native program's redirected error text into an error that stops the script (with
-# $ErrorActionPreference 'Stop'). These run one with its error text dropped (Quiet) or returned as plain lines (WithErrors).
-function Quiet([scriptblock]$Command) { $ErrorActionPreference = 'Continue'; & $Command 2>$null }
-function WithErrors([scriptblock]$Command) { $ErrorActionPreference = 'Continue'; & $Command 2>&1 | ForEach-Object { "$_" } }
-
-# A patched client started on its own (Game.patched.exe, not this script) asks the real patching server, starts to patch
-# and leaves a small Content.ggpk beside a Steam layout's Bundles2\. Every tool then takes Client\ for a standalone
-# client with nothing in it, and a root hash saved from that file makes the next client try to patch again (and write
-# the file again). So: the small file is moved aside, and a Steam layout's saved root hash is zero (what the Patch
-# server expects for one).
-function Repair-ClientLeftover {
-    $client = Join-Path $repo 'Client'
-    if (-not (Test-Path (Join-Path $client 'Bundles2\_.index.bin'))) { return }
-    $ggpk = Join-Path $client 'Content.ggpk'
-    if (Test-Path $ggpk) {
-        if ((Get-Item $ggpk).Length -ge 1GB) { return }
-        $aside = "$ggpk.leftover-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
-        try { Move-Item $ggpk $aside -ErrorAction Stop }
-        catch { Write-Warning "Client\Content.ggpk is a leftover of a client that tried to patch, and could not be moved aside (close every client, then start again): $($_.Exception.Message)"; return }
-        Write-Host "  moved a leftover Client\Content.ggpk aside (the game files are Client\Bundles2): $(Split-Path $aside -Leaf)"
-    }
-    # A patched copy made while that file lay there does not read the loose files: it writes the file again and asks to
-    # patch ("Disconnected from patching server"). verify-patch says so, and the copy is made again.
-    $auth = Join-Path $repo "src\GameServer.Auth\bin\$configuration\net10.0\GameServer.Auth.dll"
-    $original = Join-Path $client 'Game.exe'
-    $patched = Join-Path $client 'Game.patched.exe'
-    $keys = Join-Path $repo 'data\login-keys.json'
-    if ((Test-Path $auth) -and (Test-Path $original) -and (Test-Path $patched) -and (Test-Path $keys)) {
-        Quiet { & dotnet $auth verify-patch $patched $keys } | Out-Null
-        if ($LASTEXITCODE -ne 0) {
-            $made = @(WithErrors { & dotnet $auth patch $original $patched $keys })
-            if ($LASTEXITCODE -eq 0) { Write-Host '  made Client\Game.patched.exe again: the old copy did not fit this client folder or these login keys' }
-            else { Write-Warning "Client\Game.patched.exe does not fit this client folder and could not be made again (close every client, then start again): $($made -join ' ')" }
-        }
-    }
-    $file = Join-Path $repo 'data\client-constants.json'
-    if (-not (Test-Path $file)) { return }
-    try {
-        $constants = Get-Content $file -Raw | ConvertFrom-Json
-        if ("$($constants.GgpkRootHash)" -match '[1-9A-Fa-f]') {
-            $constants.GgpkRootHash = '0' * 64
-            [IO.File]::WriteAllText($file, ($constants | ConvertTo-Json -Compress))
-            Write-Host '  the saved root hash was a Content.ggpk''s: set to zero for the Steam layout, so the client does not try to patch'
-        }
-    } catch { Write-Warning "could not check the root hash in data\client-constants.json: $($_.Exception.Message)" }
-}
-
 # The client's own Log In goes to the login server of the cached gateway list (in the GGPK, or a loose file in a Steam
 # install); the control bridge (client_control.py) connects to this stack's Auth by port and needs no list. The client
 # files are shared by every checkout and cannot be written while any client runs, so only the default stack points it at its Auth, and only when the list
@@ -402,20 +375,11 @@ function Repair-ClientLeftover {
 function Select-LocalGateway([int]$loginPort, [switch]$Strict) {
     $patch = Join-Path $repo "src\GameServer.Patch\bin\$configuration\net10.0\GameServer.Patch.dll"
     $ggpk = Join-Path $repo 'Client'
-    $read = @(WithErrors { & dotnet $patch gateway $ggpk })
-    # No list at all is not a running client's lock: Client\ is not a whole client (a download that stopped, or a
-    # folder copied without its loose files).
-    if ($LASTEXITCODE -ne 0 -and @($read | Where-Object { $_ -match 'no gateway_list\.txt' }).Count) {
-        $missing = "Client\ has no gateway_list.txt, so its game files are incomplete. Get the missing files (Exciting\get-client.cmd fetches only what is missing; in Steam: Verify integrity of game files), then start again"
-        if ($Strict) { throw $missing }
-        Write-Warning "$missing. The client's own Log In may not find the login server."
-        return
-    }
-    $list = @($read | Where-Object { $_ -match '^[^;]*;[^;]*;' })
+    $list = @(& dotnet $patch gateway $ggpk 2>$null | Where-Object { "$_" -match '^[^;]*;[^;]*;' })
     if ($LASTEXITCODE -eq 0 -and $list.Count -and -not @($list | Where-Object { "$_" -notmatch "^[^;]*;[^;]*;127\.0\.0\.1:$loginPort;" }).Count) { return }
     # Windows' file lock fails this write while a client runs. Linux has no such lock: the same refusal comes from here.
     if (-not ($IsLinux -and @(Get-CimInstance Win32_Process -Filter "Name = 'Game.patched.exe'" -ErrorAction SilentlyContinue).Count)) {
-        Quiet { & dotnet $patch gateway $ggpk --login "127.0.0.1:$loginPort" } | Out-Null
+        & dotnet $patch gateway $ggpk --login "127.0.0.1:$loginPort" 2>$null | Out-Null
         if ($LASTEXITCODE -eq 0) { return }
     }
     $message = 'could not select local login server (a client holds the client files); close all clients and retry'
@@ -444,11 +408,11 @@ function Start-Client([string]$session, $stack, [string]$seedConfig, [bool]$null
     if ($LASTEXITCODE -ne 0) { throw 'Client login key preflight failed. Rebuild Auth if needed, then explicitly regenerate Client\Game.patched.exe with GameServer.Auth patch; see Agents/GettingStarted.md.' }
     # The Patch server answers with the hash saved in data\: another checkout's run may have changed the GGPK since.
     # --repair gives a zero root hash a value (the client never skips patching with one).
-    Quiet { & dotnet (Join-Path $repo "src\GameServer.Patch\bin\$configuration\net10.0\GameServer.Patch.dll") root-hash $client --repair --save } | Out-Null
+    & dotnet (Join-Path $repo "src\GameServer.Patch\bin\$configuration\net10.0\GameServer.Patch.dll") root-hash $client --repair --save 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) { Write-Warning 'could not refresh the GGPK root hash in data\client-constants.json; the saved one is used' }
     # Which allowed client build this is, and the versions LocalExile supports (ClientBuilds).
     if (Test-Path $authTool) {
-        Quiet { & dotnet $authTool build (Join-Path $client 'Game.exe') } | Where-Object { $_ -like 'This client is *' } |
+        & dotnet $authTool build (Join-Path $client 'Game.exe') 2>$null | Where-Object { $_ -like 'This client is *' } |
             ForEach-Object { Write-Host $_ }
     }
     $folder = $client
@@ -532,6 +496,17 @@ function Read-PortBase([string]$file) {
 }
 # The first block of 100 from 21000 to 29900 that no other checkout (a sibling of this one, or a worktree nested in
 # .claude\worktrees of either) records and on whose five ports nothing listens.
+# Whether something accepts a TCP connection on 127.0.0.1:<port> (a server bound elsewhere is still found by the
+# listener table, which the callers keep as the other way to tell). Get-NetTCPConnection can return a partial table
+# (seen on Windows 11 26300: -ClientOnly refused with "missing port" while all three servers ran), so a port is
+# checked by connecting to it.
+function Test-LocalPort([int]$port) {
+    $client = [System.Net.Sockets.TcpClient]::new()
+    try { return $client.ConnectAsync('127.0.0.1', $port).Wait(500) -and $client.Connected }
+    catch { return $false }
+    finally { $client.Dispose() }
+}
+
 function Find-FreePortBase {
     $parent = Split-Path $repo
     $checkouts = @(Get-ChildItem $parent -Directory -ErrorAction SilentlyContinue | ForEach-Object {
@@ -542,7 +517,7 @@ function Find-FreePortBase {
     $listening = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | ForEach-Object { [int]$_.LocalPort })
     for ($base = 21000; $base -le 29900; $base += 100) {
         if (@($claimed | Where-Object { [math]::Abs($_ - $base) -lt 5 }).Count) { continue }
-        if (-not @($base..($base + 4) | Where-Object { $_ -in $listening }).Count) { return $base }
+        if (-not @($base..($base + 4) | Where-Object { $_ -in $listening -or (Test-LocalPort $_) }).Count) { return $base }
     }
     throw 'no free port block between 21000 and 29900: give -PortBase'
 }
@@ -646,10 +621,10 @@ if ($ClientOnly) {
         return
     }
     foreach ($port in @($stack.Ports.patch, $stack.Ports.login, $stack.Ports.gateway)) {
-        Need (@(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue).Count -gt 0) "local servers must be running before -ClientOnly (missing port $port)"
+        Need ((Test-LocalPort $port) -or @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue).Count -gt 0) "local servers must be running before -ClientOnly (missing port $port)"
     }
     if ($session -eq 'default') { Assert-GlobalSlot }
-    if (-not $stack.Base) { Repair-ClientLeftover; Select-LocalGateway $stack.Ports.login -Strict }
+    if (-not $stack.Base) { Select-LocalGateway $stack.Ports.login -Strict }
     if ($Walkmaps) { Start-Recorder $python }
     Start-Client $session $stack $SeedConfig $nullifierMode
     return
@@ -695,9 +670,9 @@ Stop-Processes (Get-OwnServers $servers)
 foreach ($port in ($servers | ForEach-Object { $ports[$_] })) {
     foreach ($c in Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {
         $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $($c.OwningProcess)" -ErrorAction SilentlyContinue
-        if (-not $proc) { continue }
+        if (-not $proc -or [int]$c.OwningProcess -eq 0) { continue }
         $parent = Get-CimInstance Win32_Process -Filter "ProcessId = $($proc.ParentProcessId)" -ErrorAction SilentlyContinue
-        if ($proc.Name -in 'dotnet.exe', 'GameServer.Gateway.exe' -and ((Test-Here $proc) -or (Test-Here $parent))) {
+        if ($proc.Name -in 'dotnet.exe', 'GameServer.Gateway.exe' -and (Test-ServerHere $proc $parent)) {
             Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue
         }
         else {
@@ -767,14 +742,13 @@ $env:Game_WALKMAPS = if ($Walkmaps) { '1' } else { $null }
 # install gets our bundle and a patched index among its loose Bundles2\ files.
 $contentPatch = Join-Path $repo 'tools\ContentPatch\ContentPatch.csproj'
 $clientFolder = Join-Path $repo 'Client'
-if (-not $NoClient -and -not $stack.Base) { Repair-ClientLeftover }
 $clientData = (Test-Path (Join-Path $clientFolder 'Content.ggpk')) -or (Test-Path (Join-Path $clientFolder 'Bundles2\_.index.bin'))
 if (-not $NoClient -and -not $stack.Base -and (Test-Path $contentPatch) -and $clientData -and
     -not ((Get-Item $clientFolder -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
     Step "applying mods' content packs to the client (only when they changed) ..."
     $contentLog = Join-Path $repo 'logs\content-patch.log'
     Push-Location $repo
-    try { WithErrors { & dotnet run --project $contentPatch -c Release -- apply --if-changed } | Set-Content $contentLog } finally { Pop-Location }
+    try { & dotnet run --project $contentPatch -c Release -- apply --if-changed *> $contentLog } finally { Pop-Location }
     Get-Content $contentLog | Where-Object { $_ -match '^\[content\]' } | ForEach-Object { Write-Host "  $_" }
     if ($LASTEXITCODE -ne 0) { Write-Warning "content packs not applied (see $contentLog); the client keeps its last data" }
 }

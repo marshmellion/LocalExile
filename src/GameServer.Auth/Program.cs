@@ -87,15 +87,6 @@ switch (cmd)
             Console.Error.WriteLine("[auth] patched client login keys do not match this server; regenerate the patched copy with GameServer.Auth patch before starting the client.");
         else
             Console.WriteLine("[auth] patched client login keys match this server");
-        // A copy made while a Content.ggpk lay in a Steam install's folder has no loose-files patch: it creates an empty
-        // Content.ggpk and asks the patch server for everything ("Requesting root contents").
-        string patchedFolder = Path.GetDirectoryName(Path.GetFullPath(args[1]))!;
-        if (matches && File.Exists(Path.Combine(patchedFolder, "Bundles2", "_.index.bin")) && !LooseFilesPatch.IsApplied(image.Bytes)
-            && !(File.Exists(Path.Combine(patchedFolder, "Content.ggpk")) && new FileInfo(Path.Combine(patchedFolder, "Content.ggpk")).Length >= 1L << 30))
-        {
-            Console.Error.WriteLine("[auth] this patched client does not read the loose game files of its Steam install folder (it was made while a Content.ggpk lay there): it would create an empty Content.ggpk and try to patch. Regenerate it with GameServer.Auth patch.");
-            return 1;
-        }
         return matches ? 0 : 1;
     }
     case "patch" when args.Length >= 3:
@@ -109,9 +100,7 @@ switch (cmd)
         Console.WriteLine($"[auth] login key blobs at file offset 0x{image.Offset:x}");
         image.Patch(keys);
         string folder = Path.GetDirectoryName(Path.GetFullPath(args[2]))!;
-        // A small Content.ggpk beside Bundles2\ is what a copy without this patch leaves behind, not a standalone client.
-        string leftover = Path.Combine(folder, "Content.ggpk");
-        if (File.Exists(Path.Combine(folder, "Bundles2", "_.index.bin")) && !(File.Exists(leftover) && new FileInfo(leftover).Length >= 1L << 30))
+        if (GameServer.Data.Ggpk.ClientFiles.Resolve(folder)?.Layout == GameServer.Data.Ggpk.ClientLayout.Steam)
         {
             LooseFilesPatch.Apply(image.Bytes);
             Console.WriteLine("[auth] Steam install: the copy reads the loose game files instead of Content.ggpk");
@@ -263,11 +252,19 @@ static async Task HandleConnection(TcpClient tcp, LoginServerKeys keys, AccountS
             int have = 0;
             KeyExchange? hello;
             int used;
-            while (!KeyExchange.TryDecode(buf.AsSpan(0, have), out hello, out used))
+            using (var handshakeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
             {
-                int n = await stream.ReadAsync(buf.AsMemory(have));
-                if (n == 0) { Console.WriteLine($"[auth] {peer} closed before key exchange"); return; }
-                have += n;
+                while (!KeyExchange.TryDecode(buf.AsSpan(0, have), out hello, out used))
+                {
+                    if (have == buf.Length)
+                    {
+                        Console.WriteLine($"[auth] {peer} key exchange exceeded {buf.Length} bytes; closing");
+                        return;
+                    }
+                    int n = await stream.ReadAsync(buf.AsMemory(have), handshakeTimeout.Token);
+                    if (n == 0) { Console.WriteLine($"[auth] {peer} closed before key exchange"); return; }
+                    have += n;
+                }
             }
             Console.WriteLine($"[auth] {peer} 0x0002 client key {hello!.Key.Length} bytes, sig {hello.Signature.Length} bytes");
 
@@ -300,7 +297,7 @@ static async Task HandleConnection(TcpClient tcp, LoginServerKeys keys, AccountS
             try
             {
                 if (rest.Length > 0) await Reply(link, Receive(peer, ciphers, incoming, rest));
-                while (!session.Failed)
+                while (!session.Failed && !incoming.Desynced)
                 {
                     int n = await stream.ReadAsync(buf);
                     if (n == 0) break;
@@ -309,11 +306,12 @@ static async Task HandleConnection(TcpClient tcp, LoginServerKeys keys, AccountS
             }
             finally { directory.Forget(link); }
             if (session.Failed) Console.WriteLine($"[auth] {peer} login failed; closing so the client can retry");
+            if (incoming.Desynced) Console.WriteLine($"[auth] {peer} login stream desynced; closing");
             if (incoming.Undecoded.Count > 0 && !incoming.Desynced)
                 Console.WriteLine($"[auth] {peer} closed with {incoming.Undecoded.Count} bytes of an incomplete message");
         }
     }
-    catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or InvalidDataException or System.Security.Cryptography.CryptographicException)
+    catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or OperationCanceledException or InvalidDataException or System.Security.Cryptography.CryptographicException)
     {
         Console.WriteLine($"[auth] {peer} error: {GameServer.Core.Diagnostics.ServerLog.Describe(ex)}");
     }
@@ -403,10 +401,14 @@ static async Task Reply(InstanceDirectory.LoginLink link, List<ILoginMessage> re
 
 static void Dump(byte[] data)
 {
-    for (int i = 0; i < data.Length; i += 16)
+    const int MaxDumpBytes = 256;
+    int shown = Math.Min(data.Length, MaxDumpBytes);
+    for (int i = 0; i < shown; i += 16)
     {
-        var row = data.AsSpan(i, Math.Min(16, data.Length - i));
+        var row = data.AsSpan(i, Math.Min(16, shown - i));
         string ascii = new(row.ToArray().Select(b => b is >= 0x20 and < 0x7f ? (char)b : '.').ToArray());
         Console.WriteLine($"        {i:x4}  {Convert.ToHexString(row).ToLowerInvariant(),-32}  {ascii}");
     }
+    if (data.Length > shown)
+        Console.WriteLine($"        ... ({data.Length - shown} more bytes truncated)");
 }

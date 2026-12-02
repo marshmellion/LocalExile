@@ -86,6 +86,7 @@ public static class ChargeEffects
         E(Stat.MinimumAddedPhysicalDamagePerEnduranceCharge, Stat.AttackMinimumAddedPhysicalDamage, Stat.SpellMinimumAddedPhysicalDamage),
         E(Stat.MaximumAddedPhysicalDamagePerEnduranceCharge, Stat.AttackMaximumAddedPhysicalDamage, Stat.SpellMaximumAddedPhysicalDamage),
         E(Stat.FireDamagePctToAddAsChaosPerEnduranceCharge, Stat.FireDamagePctToAddAsChaos),
+        E(Stat.BleedingDotMultiplierPlusPerEnduranceCharge, Stat.BleedingDotMultiplierPlus),
         // Frenzy
         F(Stat.BaseAttackSpeedPlusPctPerFrenzyCharge, Stat.AttackSpeedPlusPct),
         F(Stat.BaseCastSpeedPlusPctPerFrenzyCharge, Stat.BaseCastSpeedPlusPct),
@@ -125,6 +126,7 @@ public static class ChargeEffects
         P(Stat.SkillAreaOfEffectPlusPctPerPowerCharge, Stat.BaseSkillAreaOfEffectPlusPct),
         new(Stat.SkillAreaOfEffectPlusPctPerPowerChargeUpTo50Pct, ChargeType.Power, [Stat.BaseSkillAreaOfEffectPlusPct], Cap: 50),
         P(Stat.SpellDamagePlusPctPerPowerCharge, Stat.SpellDamagePlusPct),
+        P(Stat.WandDamagePlusPctPerPowerCharge, Stat.WandDamagePlusPct),
         P(Stat.ProjectileDamagePlusPctPerPowerCharge, Stat.ProjectileDamagePlusPct),
         P(Stat.DamagePlusPctPerPowerCharge, Stat.DamagePlusPct),
         P(Stat.ElementalDamagePlusPctPerPowerCharge, Stat.ElementalDamagePlusPct),
@@ -287,7 +289,7 @@ public static class ChargeEffects
         foreach (var c in ActiveConditional)
             if (get(c.Stat) is int value and not 0 && (Standard(c.Type) == 0) == c.WhenNone)
                 foreach (uint target in c.Targets) Add(target, value);
-        if (includePhysicalReduction)
+        if (includePhysicalReduction && get(Stat.NoPhysicalDamageReduction) == 0)
             Add(AdditionalPhysicalReduction, (long)get(PhysicalReduction) + added.GetValueOrDefault(PhysicalReduction));
         return added;
     }
@@ -311,7 +313,7 @@ public static class ChargeEffects
             yield return (names.Current, count);
             yield return (names.ActualCurrent, count);
             yield return (names.Minimum, minimum);
-            yield return (names.CurrentRemovable, Math.Max(0, count - minimum));
+            yield return (names.CurrentRemovable, ComputeRemovableCount(count, minimum));
             yield return (names.CurrentSpecial, isConverted ? held(type) : 0);
             yield return (names.MinimumSpecial, isConverted && minimumConverted?.Invoke(type) == true ? minimum : 0);
         }
@@ -338,19 +340,48 @@ public static class ChargeEffects
     /// CalcPerform's Damage MORE with KeywordFlag.Ailment).
     /// <paramref name="get"/> reads the character's final stats, which hold both the per-charge values and the counts.
     /// </summary>
+    public static Func<int, int, double, double>? DamageMoreFormula;
+
+    public static double MoreFactor(int perCharge, int charges)
+    {
+        double code = Math.Max(0L, 100L + (long)perCharge * charges) / 100.0;
+        return DamageMoreFormula is { } f ? f(perCharge, charges, code) : code;
+    }
+
     public static double DamageMore(Func<uint, int> get, bool spell = false, bool ailment = false)
     {
-        static double More(long percent) => Math.Max(0, 100 + percent) / 100.0;
-        double more = More((long)get(Stat.ObjectInherentDamagePlusPctFinalPerFrenzyCharge) * get(Stat.CurrentFrenzyCharges));
+        double more = MoreFactor(get(Stat.ObjectInherentDamagePlusPctFinalPerFrenzyCharge), get(Stat.CurrentFrenzyCharges));
         if (spell)
         {
             int power = get(Stat.CurrentPowerCharges);
-            more *= More((long)get(Stat.ObjectInherentSpellDamagePlusPctFinalPerPowerCharge) * power)
-                * More((long)get(Stat.QuietMightKeystoneSpellDamagePlusPctFinalPerPowerCharge) * power);
+            more *= MoreFactor(get(Stat.ObjectInherentSpellDamagePlusPctFinalPerPowerCharge), power)
+                * MoreFactor(get(Stat.QuietMightKeystoneSpellDamagePlusPctFinalPerPowerCharge), power);
         }
         if (ailment)
-            more *= More((long)get(Stat.AilmentDamagePlusPctFinalPerAfflictionCharge) * get(Stat.CurrentAfflictionCharges));
+            more *= MoreFactor(get(Stat.AilmentDamagePlusPctFinalPerAfflictionCharge), get(Stat.CurrentAfflictionCharges));
         return more;
+    }
+
+    public static Func<bool, int, int, int>? PhysicalReductionFormula;
+    public static Func<int, int, int>? ElementalReductionFormula;
+    public static Func<int, int, int, int>? RemovableCountFormula;
+
+    public static int ComputeRemovableCount(int count, int minimum)
+    {
+        int code = Math.Max(0, count - minimum);
+        return RemovableCountFormula is { } f ? f(count, minimum, code) : code;
+    }
+
+    public static int ComputePhysicalReduction(bool noPhysicalReduction, int flatPdr)
+    {
+        int code = noPhysicalReduction ? 0 : Math.Clamp(flatPdr, 0, GameServer.Core.World.DamageModel.DamageReductionCap);
+        return PhysicalReductionFormula is { } f ? f(noPhysicalReduction, flatPdr, code) : code;
+    }
+
+    public static int ComputeElementalReduction(int flatEle)
+    {
+        int code = Math.Clamp(flatEle, 0, GameServer.Core.World.DamageModel.DamageReductionCap);
+        return ElementalReductionFormula is { } f ? f(flatEle, code) : code;
     }
 
     /// <summary>
@@ -361,6 +392,6 @@ public static class ChargeEffects
     /// resistance (DamageModel.MitigatePhysical, DamageModel.Reduce).
     /// </summary>
     public static (int Physical, int Elemental) Reduction(Func<uint, int> get) =>
-        (Math.Clamp(get(PhysicalReduction), 0, GameServer.Core.World.DamageModel.DamageReductionCap),
-         Math.Clamp(get(AdditionalElementalReduction), 0, GameServer.Core.World.DamageModel.DamageReductionCap));
+        (ComputePhysicalReduction(get(Stat.NoPhysicalDamageReduction) != 0, get(PhysicalReduction)),
+         ComputeElementalReduction(get(AdditionalElementalReduction)));
 }

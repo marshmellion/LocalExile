@@ -99,4 +99,106 @@ public sealed partial class QolMod
         Tell(player, moved.Count == 0 ? "no loot to bring" + (hidden > 0 ? $" ({hidden} hidden by the filter)" : "")
             : $"brought {moved.Count} item(s)" + (hidden > 0 ? $", left {hidden} the filter hides" : ""));
     }
+
+    // ---- auto-collect gold upon spawning (no ground drops) ----
+
+    bool AutoCollectGoldOn(Player player) =>
+        _autoGoldOn.TryGetValue(player.Character.Name ?? "", out bool on) ? on : _choices.Loot.AutoCollectGold;
+
+    void HookAutoGold(string id)
+    {
+        GameEvents.Drops.Add(id, d =>
+        {
+            if (!AutoCollectGoldOn(d.Player) || !GameEvents.AllowsLoot(d.Player)) return;
+            d.AddTransform(drops => InterceptGoldDrops(d.Player, drops));
+        });
+        if (typeof(GameEvents).GetField("ChestDrops")?.GetValue(null) is GameEvent<Action<Player, string, string, List<ItemDrops.Drop>>> chests)
+            chests.Add(id, (player, _, _, drops) =>
+            {
+                if (!AutoCollectGoldOn(player) || !GameEvents.AllowsLoot(player)) return;
+                InterceptGoldDrops(player, drops);
+            });
+        if (typeof(GameEvents).GetField("GroundItemPreparing")?.GetValue(null) is GameEvent<Func<Player, Item, Item>> preparing)
+            preparing.Add(id, (player, item) =>
+            {
+                if (AutoCollectGoldOn(player) && Game.ItemsFor(player).ByHash(item.TypeHash)?.Class == ItemDrops.GoldClass)
+                    Volatile.Write(ref StateOf(player).SawGroundGold, 1);
+                return item;
+            });
+        GameEvents.PlayerLeaving.Add(id, (player, _) =>
+        {
+            FlushPendingGoldSilent(player);
+            return Task.CompletedTask;
+        });
+    }
+
+    void InterceptGoldDrops(Player player, List<ItemDrops.Drop> drops)
+    {
+        if (player.Closed || Game.HardcoreProgressBlocked(player)) return;
+        long collected = 0;
+        for (int i = drops.Count - 1; i >= 0; i--)
+        {
+            if (drops[i].Type.Class != ItemDrops.GoldClass) continue;
+            collected += Math.Max(1, (int)drops[i].Item.StackSize);
+            drops.RemoveAt(i);
+        }
+        if (collected > 0) Interlocked.Add(ref StateOf(player).PendingGold, collected);
+    }
+
+    void FlushPendingGoldSilent(Player player)
+    {
+        if (!_states.TryGetValue(player, out var state)) return;
+        long pending = Interlocked.Exchange(ref state.PendingGold, 0);
+        if (pending <= 0 || Game.HardcoreProgressBlocked(player)) return;
+        try { Game.PersonalStashOf(player).AddGold(pending); }
+        catch (Exception e) { _log($"auto-gold: failed to save {pending} gold on area leave: {e.Message}"); }
+    }
+
+    async Task FlushAutoGold(Player player, PlayerState state)
+    {
+        if (player.Closed || player.LeavingArea || Game.HardcoreProgressBlocked(player) || !GameEvents.AllowsLoot(player)) return;
+        long added = 0;
+        if (Interlocked.Exchange(ref state.SawGroundGold, 0) != 0 && AutoCollectGoldOn(player) && player.PlayerLife > 0)
+        {
+            // Only runs on the rare tick when gold was added directly to InstanceGround outside Drops/ChestDrops.
+            var ground = player.Instance.Ground;
+            List<uint>? removed = null;
+            foreach (var (id, lying) in ground.All())
+            {
+                if (lying.PlayerDropped || !Game.IsGold(lying)) continue;
+                var (by, shared) = ground.Origin(id);
+                if (!shared && !ReferenceEquals(by, player)) continue;
+                if (ground.Take(id, lying) is null) continue;
+                added += Math.Max(1, (int)lying.Item.StackSize);
+                (removed ??= []).Add(id);
+            }
+            if (removed is not null)
+                foreach (uint id in removed)
+                    await Game.SendWorldRemoval(player, id, $"qol: auto-collected ground gold 0x{id:x}");
+        }
+        added += Interlocked.Exchange(ref state.PendingGold, 0);
+        if (added <= 0) return;
+        uint total = Game.PersonalStashOf(player).AddGold(added);
+        var here = player.Walk.Position(Game.AreaTime(player));
+        int popupAmount = (int)Math.Min(added, int.MaxValue);
+        byte[] packet =
+        [
+            .. InstanceEntities.Gold(total),
+            .. InstanceEntities.WorldPopupIcon(here.X, here.Y, player.Id, Game.WorldPopupGoldCoin, popupAmount),
+        ];
+        await Program.Send(player, packet, $"qol: auto-collected {added} gold (total {total})");
+    }
+
+    // ---- open a portal without requiring a Portal Scroll ----
+
+    async Task OpenFreePortal(Player player, PlayerState state)
+    {
+        if (!_choices.FreePortalKey) return;
+        if (player.Closed || player.LeavingArea || player.Paused || player.PlayerLife == 0) return;
+        var now = DateTime.UtcNow;
+        if (now - state.LastPortalAt < TimeSpan.FromMilliseconds(400)) return;
+        state.LastPortalAt = now;
+        var pos = Program.PlayerOf(player).Position;
+        await GameEvents.RequestPortal(player, pos.X, pos.Y, "QoL portal keybind");
+    }
 }

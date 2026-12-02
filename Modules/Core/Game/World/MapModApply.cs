@@ -12,13 +12,13 @@ public static partial class Game
     {
         if (MapRunOf(player) is not { } run) return null;
         if (player.Instance?.KeptAreaStats is not { Count: > 0 } stats) return run.Mods;
-        return MapModsByStats.GetValue(stats, s =>
+        return MapModsByStats.GetOrAdd(stats, static (s, run) =>
         {
             var byId = new Dictionary<uint, int>();
             foreach (var (key, value) in s)
                 if (key >= 1 && key <= Stats.Names.Count) byId[key] = byId.GetValueOrDefault(key) + value;
             return new MapMods(byId, run.Mods.Quality) { ContentFlags = run.Mods.ContentFlags };
-        });
+        }, run);
     }
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyDictionary<uint, int>, MapMods> MapModsByStats = new();
@@ -112,13 +112,22 @@ public static partial class Game
         Gain(Stat.MapMonsterProjectileChainFromTerrainChancePct, Stat.ProjectileChainFromTerrainChancePct);
         if (mods.Get(Stat.DelveBiomeMonsterProjectilesAlwaysPierce) != 0)
             extra[Stat.AlwaysPierce] = 1;
-        if (mods.Get(Stat.MapMonstersMovementSpeedCannotBeReducedBelowBase) != 0)
+        if (mods.Get(Stat.MapMonstersMovementSpeedCannotBeReducedBelowBase) != 0
+            || mods.Get(Stat.MapMonsterMovementSpeedCannotBeReducedBelowBase) != 0)
             extra[Stat.MovementSpeedCannotBeReducedBelowBase] = 1;
         if (mods.Get(Stat.MapMonsterActionSpeedCannotBeReducedBelowBase) != 0)
             extra[Stat.ActionSpeedCannotBeReducedBelowBase] = 1;
         Gain(Stat.MapMonsterDebuffTimePassedPlusPct, Stat.DebuffTimePassedPlusPct);
         Gain(Stat.MapMonstersAddFrenzyChargeOnHitPct, Stat.AddFrenzyChargeOnSkillHitPct);
         Gain(Stat.MapMonstersAddPowerChargeOnHitPct, Stat.AddPowerChargeOnSkillHitPct);
+        Gain(Stat.MapMonstersAddEnduranceChargeOnHitPct, Stat.AddEnduranceChargeOnSkillHitPct);
+        Gain(Stat.MapMonstersGainXFrenzyChargesEvery20Seconds, Stat.MapMonstersGainXFrenzyChargesEvery20Seconds);
+        Gain(Stat.MapMonstersGainXPowerChargesEvery20Seconds, Stat.MapMonstersGainXPowerChargesEvery20Seconds);
+        Gain(Stat.MapMonstersGainXEnduranceChargesEvery20Seconds, Stat.MapMonstersGainXEnduranceChargesEvery20Seconds);
+        Gain(Stat.MapMonstersAccuracyRatingPlusPct, Stat.AccuracyRatingPlusPct);
+        Gain(Stat.MapMonstersAccuracyRatingPlusPctHidden, Stat.AccuracyRatingPlusPct);
+        Gain(Stat.MapMonstersAdditionalNumberOfProjecitles, Stat.NumberOfAdditionalProjectiles);
+        Gain(Stat.MapKillEnemyOnHitIfUnder20PctLife, Stat.KillEnemyOnHitIfUnder20PctLife);
         Gain(Stat.MapMonsterChanceToGainEnduranceChargeWhenHitPct, Stat.ChanceToGainEnduranceChargeWhenHitPct);
         Gain(Stat.MapMonsterMaximumEnduranceCharges, Stat.MapMonsterMaximumEnduranceCharges);
         Gain(Stat.MapMonsterMaximumFrenzyCharges, Stat.MapMonsterMaximumFrenzyCharges);
@@ -164,7 +173,7 @@ public static partial class Game
         // The bundles the area gives its monsters (a rule whose source is the area). Flat maximum life is not counted
         // here: a monster's life is worked out from its percent modifiers when it is made.
         foreach (var grant in EffectRules.AreaGrants)
-            if (!grant.Players && mods.Get(grant.Stat) is int has and not 0)
+            if (grant.Target == "enemies_area" && mods.Get(grant.Stat) is int has and not 0)
                 foreach (var (stat, value) in ForMonsters(BundleAt(grant.Bundle, grant.Roll + grant.RollPerPoint * has, grant.Effect + grant.EffectPerPoint * has, has)))
                     extra[stat] = ActorScale.Saturate((long)extra.GetValueOrDefault(stat) + value);
         return extra;
@@ -191,7 +200,7 @@ public static partial class Game
             if (mods.Get(map) is int value and not 0)
                 sources[own] = ActorScale.Saturate((long)sources.GetValueOrDefault(own) + (long)Math.Round(value * scale));
         foreach (var grant in grants)
-            if (grant.Players && mods.Get(grant.Stat) is int has and not 0)
+            if (grant.Target == "players_area" && mods.Get(grant.Stat) is int has and not 0)
                 foreach (var (stat, value) in BundleAt(grant.Bundle, grant.Roll + grant.RollPerPoint * has, grant.Effect + grant.EffectPerPoint * has, has))
                     sources[stat] = ActorScale.Saturate((long)sources.GetValueOrDefault(stat) + value);
     }
@@ -237,6 +246,7 @@ public static partial class Game
         [Stat.DamagePlusPct] = mods.Get(Stat.MapBossDamagePlusPct),
         [Stat.AttackSpeedPlusPct] = mods.Get(Stat.MapBossAttackAndCastSpeedPlusPct),
         [Stat.BaseCastSpeedPlusPct] = mods.Get(Stat.MapBossAttackAndCastSpeedPlusPct),
+        [Stat.BaseSkillAreaOfEffectPlusPct] = mods.Get(Stat.MapBossAreaOfEffectPlusPct),
         [Stat.BaseItemFoundQuantityPlusPct] = mods.Get(Stat.MapBossDroppedItemQuantityPlusPct),
         [Stat.BaseItemFoundRarityPlusPct] = mods.Get(Stat.MapBossItemRarityPlusPct),
     };
@@ -265,21 +275,16 @@ public static partial class Game
                 Stat.MapUnscaledMapItemDropChancePlusPctFinalFromUberMod);
         }
         chanceFactor *= ItemQuantityFactor(player);
-        int voidstones = 0;
-        if (tier > 0 && MapBossFights.Current is { } fights)
-        {
-            int mask = 0;
-            var catalog = ItemsFor(player);
-            foreach (var entry in ItemsOf(player).Items(PlayerInventories.AtlasUpgrades))
-                if (catalog.ByHash(entry.Item.TypeHash) is { } type && fights.StoneByItem(type.Id) is { } stone)
-                    mask |= 1 << stone.Slot;
-            voidstones = System.Numerics.BitOperations.PopCount((uint)mask);
-        }
+        int voidstones = tier > 0 ? System.Numerics.BitOperations.PopCount((uint)SocketedVoidstoneMask(player)) : 0;
         int upgrade = mods?.Get(Stat.MapTierBonusPermillage) ?? 0;
         bool corruptEightMods = (mods?.Get(Stat.MapDroppedMapsAreCorruptedWith8Mods) ?? 0) > 0;
         return DropsFor(player).Map(level, rarity, tier, rng, voidstones, chanceFactor, upgrade,
-            IncreasedItemRarity(player), corruptEightMods);
+            IncreasedItemRarity(player), corruptEightMods, nightmareChancePermyriad: 0,
+            elevatedRegion: mods?.ContentFlags.Contains(MapInfluence.ElevatedVoidstoneQuadrant) == true);
     }
+
+    internal static int SocketedVoidstoneMask(Player player) =>
+        MapBossFights.CachedVoidstoneMask(PersonalStashOf(player), ItemsFor(player));
 
     /// <summary>A map's extra drops: a card from each monster of the card-dropping magic packs, and the map's card and
     /// scarab drop factors (its increased and more modifiers multiplied, 1 for none) on the base map chances

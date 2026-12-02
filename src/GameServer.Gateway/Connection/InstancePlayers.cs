@@ -61,7 +61,7 @@ public static class InstanceEvents
         LeagueRuntime league, AreaStatsRequest request)
     {
         var sum = new Dictionary<uint, int>();
-        foreach (var compose in ev.For(league))
+        foreach (var compose in ev.For(league, request))
         {
             IReadOnlyDictionary<uint, int>? part;
             try { part = compose(request); }
@@ -84,7 +84,7 @@ public static class InstanceEvents
     /// <summary>The league's first answer to <see cref="LeagueCategory"/>, or 60; a failing answer counts as none.</summary>
     public static int ComposeLeagueCategory(LeagueRuntime league, AreaStatsRequest request)
     {
-        foreach (var compose in LeagueCategory.For(league))
+        foreach (var compose in LeagueCategory.For(league, request))
         {
             int? value;
             try { value = compose(request); }
@@ -112,7 +112,7 @@ public static class InstanceEvents
     public static IReadOnlyList<(ushort Plugin, byte[] State)> ComposeTerrainPluginStates(LeagueRuntime league, AreaStatsRequest request)
     {
         var states = new Dictionary<ushort, byte[]>();
-        foreach (var compose in TerrainPluginStates.For(league))
+        foreach (var compose in TerrainPluginStates.For(league, request))
         {
             IReadOnlyList<(ushort Plugin, byte[] State)>? part;
             try { part = compose(request); }
@@ -132,7 +132,7 @@ public static class InstanceEvents
         {
             if (GameServer.Data.Terrain.Generation.LevelGenerator.SupportsPluginState(plugin, states[plugin], own?.Id, own?.Name)) continue;
             if ((own is not { } o || o.Id != plugin)
-                && GameServer.Data.Terrain.Generation.LevelGenerator.LeaguePluginFeature(AreaTerrainPlugins.NameOf(plugin), states[plugin]) is not null) continue;
+                && GameServer.Data.Terrain.Generation.LevelGenerator.PortsLeaguePlugin(AreaTerrainPlugins.NameOf(plugin), states[plugin])) continue;
             Console.WriteLine($"[gateway] unsupported terrain plugin {plugin} state of 0x{request.Area:x4} dropped");
             states.Remove(plugin);
         }

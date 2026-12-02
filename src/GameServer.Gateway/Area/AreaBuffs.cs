@@ -22,16 +22,18 @@ public sealed record Buff(ushort Row, uint Source = 0, ushort SourceSkill = 0, I
     /// <summary>The client's u68: a countdown of this many seconds from the instance's creation.</summary>
     public static uint Seconds(double seconds) => BitConverter.SingleToUInt32Bits((float)Math.Max(0, seconds));
 
-    /// <summary>The bytes of this buff for <paramref name="entity"/> on <paramref name="instance"/>. Only an IsRecovery
-    /// row carries GrantedStats values and only a __col44 row carries u82: an extra one makes the client read it as the
-    /// counted list's header and over-read the following messages. Callers can supply either anyway, so write only what
-    /// this row's definition reads, as <see cref="BuffRows.Spec"/> does.</summary>
+    /// <summary>The bytes of this buff for <paramref name="entity"/> on <paramref name="instance"/>. Shapes every
+    /// definition-driven tail field to the exact layout the <c>0x01c1</c> reader expects: <c>IsRecovery</c> rows always
+    /// carry exactly <c>GrantedStats.Count</c> u32 values (<see cref="BuffRows.WireValues"/>), <c>__col44</c> rows
+    /// always carry u82 (<see cref="BuffRows.WireU82"/>), and rows whose native client behaviour dereferences
+    /// <c>Buff+0x80</c> unchecked always receive at least their minimum list words (<see cref="BuffRows.WireList"/>).
+    /// Callers can supply or omit any of these safely, as <see cref="BuffRows.Spec"/> does.</summary>
     public byte[] Add(uint entity, ushort instance)
     {
         var info = BuffRows.Of(Row);
         return InstanceEntities.AddBuff(entity, instance, Row, Source, SourceSkill,
-            info is { IsRecovery: true } ? Values : null, U68, F6c, Visual, ActiveSkill, AuraSource, DisplayState, Stacks,
-            info is { HasU82: true } ? U82 : null, List);
+            BuffRows.WireValues(info, Values), U68, F6c, Visual, ActiveSkill, AuraSource, DisplayState, Stacks,
+            BuffRows.WireU82(info, U82), BuffRows.WireList(info, List));
     }
 }
 
@@ -107,6 +109,23 @@ public sealed class AreaBuffs(GameArea area)
         lock (gate)
             return pending.Any(p => p.Key.Entity == entity && p.Key.Row == row && p.Value is not null)
                 || written.Any(w => w.Key.Entity == entity && w.Key.Row == row && w.Value.Ends > area.Time && !pending.ContainsKey(w.Key));
+    }
+
+    /// <summary>All active BuffDefinitions row indices currently on <paramref name="entity"/>.</summary>
+    public HashSet<ushort> ActiveRows(uint entity)
+    {
+        var rows = new HashSet<ushort>();
+        lock (gate)
+        {
+            double now = area.Time;
+            foreach (var (key, entry) in written)
+                if (key.Entity == entity && entry.Ends > now && !pending.ContainsKey(key))
+                    rows.Add(key.Row);
+            foreach (var (key, buff) in pending)
+                if (key.Entity == entity && buff is not null)
+                    rows.Add(key.Row);
+        }
+        return rows;
     }
 
     /// <summary>The live buff on <paramref name="entity"/> published under wire <paramref name="instance"/>, or null

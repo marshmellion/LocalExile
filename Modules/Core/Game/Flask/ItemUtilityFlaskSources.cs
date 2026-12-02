@@ -11,19 +11,69 @@ public static partial class Game
         (Stat.LocalUniqueFlaskPhysicalDamagePctToAddAsChaosWhileHealing, Stat.PhysicalDamagePctToAddAsChaos, false),
         (Stat.LocalUniqueFlaskElementalDamagePctToAddAsChaosWhileHealing, Stat.ElementalDamagePctToAddAsChaos, false),
         (Stat.LocalUniqueFlaskLifeLeechFromChaosDamagePermyriadWhileHealing, Stat.BaseLifeLeechFromChaosDamagePermyriad, false),
+        (Stat.LocalUniqueFlaskLeechLightningDamagePctAsLifeDuringFlaskEffect, Stat.BaseLifeLeechFromLightningDamagePermyriad, false),
+        (Stat.LocalUniqueFlaskMinimumAddedLightningDamageToAttacksDuringFlaskEffect, Stat.AttackMinimumAddedLightningDamage, false),
+        (Stat.LocalUniqueFlaskMaximumAddedLightningDamageToAttacksDuringFlaskEffect, Stat.AttackMaximumAddedLightningDamage, false),
+        (Stat.LocalFlaskZealotsOath, Stat.KeystoneZealotsOath, true),
+        (Stat.LocalFlaskLifeRecoveryFromFlasksAlsoRecoversEnergyShield, Stat.LifeRecoveryFromFlasksAlsoRecoversEnergyShield, true),
+        (Stat.LocalFlaskLifeLeechFromAttackDamagePermyriadWhileHealing, Stat.BaseLifeLeechFromAttackDamagePermyriad, false),
+        (Stat.LocalFlaskEnergyShieldLeechFromSpellDamagePermyriadWhileHealing, Stat.BaseEnergyShieldLeechFromSpellDamagePermyriad, false),
         (Stat.LocalUniqueFlaskPhysicalDamagePctToAddAsColdWhileHealing, Stat.PhysicalDamagePctToAddAsCold, false),
         (Stat.LocalUniqueFlaskAvoidChillPctWhileHealing, Stat.BaseAvoidChillPct, false),
         (Stat.LocalUniqueFlaskAvoidFreezePctWhileHealing, Stat.BaseAvoidFreezePct, false),
+        (Stat.LocalUniqueFlaskKiarasDetermination, Stat.BaseImmuneToFreeze, true),
+        (Stat.LocalUniqueFlaskKiarasDetermination, Stat.BaseImmuneToChill, true),
+        (Stat.LocalUniqueFlaskKiarasDetermination, Stat.ImmuneToCurses, true),
+        (Stat.LocalUniqueFlaskKiarasDetermination, Stat.BaseCannotBeStunned, true),
+        (Stat.LocalFlaskNonDamagingAilmentEffectPlusPctDuringFlaskEffect, Stat.NonDamagingAilmentEffectPlusPct, false),
+        (Stat.LocalChanceToPoisonOnHitPctDuringFlaskEffect, Stat.BaseChanceToPoisonOnHitPct, false),
+        (Stat.LocalFlaskAddsKnockbackWhileHealing, Stat.MeleeKnockback, true),
+        (Stat.LocalUniqueLionsRoarMeleePhysicalDamagePlusPctFinalDuringFlaskEffect,
+            Stat.UniqueLionsRoarMeleePhysicalDamagePlusPctFinal, false),
+        (Stat.LocalUniqueFlaskCriticalPoisonDotMultiplierPlusDuringFlaskEffect, Stat.CriticalPoisonDotMultiplierPlus, false),
         (Stat.LocalNoCriticalStrikeMultiplierDuringFlaskEffect, Stat.NoCriticalStrikeMultiplier, true),
+        (Stat.LocalUniqueChaosDamageDoesNotBypassEnergyShieldDuringFlaskEffect, Stat.ChaosDamageDoesNotBypassEnergyShield, true),
         (Stat.LocalFlaskCullingStrikeDuringFlaskEffect, Stat.KillEnemyOnHitIfUnder10PctLife, true),
         (Stat.LocalUniqueFlaskVaalSkillDamagePlusPctDuringFlaskEffect, Stat.VaalSkillDamagePlusPct, false),
+        (Stat.LocalUniqueFlaskVaalSkillDamagePlusPctFinalDuringFlaskEffect, Stat.SoulRipperVaalSkillDamagePlusPctFinal, false),
         (Stat.LocalUniqueFlaskVaalSkillCriticalStrikeChancePlusPctDuringFlaskEffect, Stat.VaalSkillCriticalStrikeChancePlusPct, false),
+        (Stat.LocalUniqueFlaskVaalSkillDoesNotApplySoulGainPreventionDuringFlaskEffect, Stat.VaalSkillDoesNotApplySoulGainPrevention, true),
+        (Stat.LocalUniqueFlaskVaalSkillSoulGainPreventationDurationPlusPctDuringFlaskEffect, Stat.VaalSkillSoulGainPreventationDurationPlusPct, false),
+        (Stat.LocalUniqueFlaskVaalSkillSoulCostPlusPctDuringFlaskEffect, Stat.VaalSkillSoulRequirementPlusPct, false),
+        (Stat.LocalGrantPerfectAgonyDuringFlaskEffect, Stat.KeystoneAilmentCrit, true),
+        (Stat.LocalFlaskLifeLeechIsInstantDuringFlaskEffect, Stat.LifeLeechIsInstant, true),
+        (Stat.LocalUniqueFlaskLeechIsInstantDuringFlaskEffect, Stat.LeechIsInstant, true),
+        (Stat.LocalUniqueFlaskAdditionalMaximumAllElementalResistancesPctWhileHealing, Stat.BaseMaximumFireDamageResistancePct, false),
+        (Stat.LocalUniqueFlaskAdditionalMaximumAllElementalResistancesPctWhileHealing, Stat.BaseMaximumColdDamageResistancePct, false),
+        (Stat.LocalUniqueFlaskAdditionalMaximumAllElementalResistancesPctWhileHealing, Stat.BaseMaximumLightningDamageResistancePct, false),
+        (Stat.LocalUniqueVinktarsFlaskShockProliferationRadiusDuringFlaskEffect, Stat.UniqueVinktarsFlaskShockProliferationRadius, false),
+        (Stat.LocalUniqueSoulRipperFlaskCannotGainFlaskChargesDuringFlaskEffect, Stat.CannotGainFlaskCharges, true),
+        (Stat.LocalFlaskLifeLeechOnDamageTakenPctPermyriadDuringFlaskEffect, Stat.LocalFlaskLifeLeechOnDamageTakenPctPermyriadDuringFlaskEffect, false),
+        (Stat.LocalFlaskNoManaRecoveryDuringEffect, Stat.NoManaRecovery, true),
+        (Stat.LocalFlaskLifeGainOnSkillUsePctManaCost, Stat.LocalFlaskLifeGainOnSkillUsePctManaCost, false),
         (WiseOakPenetration, WiseOakPenetration, false),
         (WiseOakDamageTaken, WiseOakDamageTaken, false),
         (TasteOfHateShift, Stat.FireDamageTakenPctAsCold, false),
         (TasteOfHateShift, Stat.LightningDamageTakenPctAsCold, false),
         (Stat.LocalUniqueFlaskPhysicalDamageTakenPctAsColdWhileHealing, Stat.PhysicalDamageTakenPctAsCold, false),
     ];
+
+    // Combat and the wire read the paid effect at their own time. Baking these flags into the character graph
+    // would let an action in the frame that starts or ends the effect see the previous frame's immunity.
+    static bool KiaraImmunityAt(Player player, double now) =>
+        player.UtilityFlaskEffects.HasActiveLocalStat(Stat.LocalUniqueFlaskKiarasDetermination, now);
+
+    public static Func<uint, int> PlayerElementalDefencesAt(Player player, double now, Func<uint, int> read) =>
+        KiaraImmunityAt(player, now)
+            ? stat => stat is Stat.ImmuneToChill or Stat.ImmuneToFreeze ? 1 : read(stat)
+            : read;
+
+    static readonly uint[] KiaraClientImmunities = [Stat.BaseImmuneToChill, Stat.ImmuneToChill,
+        Stat.BaseImmuneToFreeze, Stat.ImmuneToFreeze, Stat.BaseCannotBeStunned, Stat.CannotBeStunned, Stat.ImmuneToCurses];
+
+    static bool CharacterUtilitySource(UtilityFlasks.Active effect, UtilityFlasks.Source source) =>
+        Array.IndexOf(KiaraClientImmunities, source.Stat) < 0
+        || !(effect.LocalStats?.GetValueOrDefault(Stat.LocalUniqueFlaskKiarasDetermination) > 0);
 
     static readonly (uint Uncapped, uint Penetration, uint Taken)[] WiseOakElements =
     [

@@ -75,17 +75,30 @@ public sealed class SoulEaterState
         return true;
     }
 
-    public void Clear()
+    public void LoseSouls()
     {
         bool had = stacks != 0;
         stacks = 0;
         lastSoul = double.NegativeInfinity;
+        Souls.Clear();
+        if (had) Changed?.Invoke();
+    }
+
+    public void Clear()
+    {
         lastHitSoul = double.NegativeInfinity;
         Enabled = false;
         FlaskFed = false;
         HitFed = false;
-        Souls.Clear();
-        if (had) Changed?.Invoke();
+        LoseSouls();
+    }
+
+    public static Func<double, double, int, int>? DecayLostFormula;
+
+    public static int ComputeDecayLost(double idleSeconds, double intervalSeconds)
+    {
+        int code = idleSeconds < 0 ? 0 : (int)Math.Floor(idleSeconds / intervalSeconds);
+        return DecayLostFormula is { } f ? f(idleSeconds, intervalSeconds, code) : code;
     }
 
     void Decay(double now)
@@ -94,7 +107,7 @@ public sealed class SoulEaterState
         if (stacks == 0) { lastSoul = now; return; }
         double idle = now - lastSoul - RecentlySeconds;
         if (idle < 0) return;
-        int lost = (int)Math.Floor(idle / DecayIntervalSeconds);
+        int lost = ComputeDecayLost(idle, DecayIntervalSeconds);
         if (lost <= 0) return;
         stacks = Math.Max(0, stacks - lost);
         lastSoul = stacks > 0 ? lastSoul + lost * DecayIntervalSeconds : now;

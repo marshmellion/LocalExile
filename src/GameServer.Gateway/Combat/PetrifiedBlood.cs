@@ -181,9 +181,21 @@ public static class PetrifiedBlood
     public static bool OnLowLife(Player player) =>
         LowLife.Is(player.PlayerLife, player.PlayerMaxLife, player.PetrifiedBlood.LowLifeThresholdPct);
 
+    public static Func<uint, int, uint, uint>? LowLifeMaxFormula;
+    public static Func<long, uint, int, int, int, int>? ImmediateLossFormula;
+    public static Func<long, uint, int, int, int, int, double, double>? DeferredLossFormula;
+    public static Func<int, int, int, int>? LifeCostFormula;
+    public static Func<uint, int, int, int, int, int>? RequiredFormula;
+
     /// <summary>The largest whole Life total that is still Low Life under the buff's threshold.</summary>
     public static uint LowLifeMaximum(Player player) =>
-        (uint)((long)player.PlayerMaxLife * player.PetrifiedBlood.LowLifeThresholdPct / 100);
+        LowLifeMaximum(player.PlayerMaxLife, player.PetrifiedBlood.LowLifeThresholdPct);
+
+    public static uint LowLifeMaximum(uint maxLife, int thresholdPct)
+    {
+        uint code = (uint)((long)maxLife * thresholdPct / 100);
+        return LowLifeMaxFormula is { } f ? f(maxLife, thresholdPct, code) : code;
+    }
 
     /// <summary>Whether the buff currently stops non-flask recovery: it runs and Life is at or above Low Life.</summary>
     public static bool BlocksRecovery(Player player) =>
@@ -204,23 +216,43 @@ public static class PetrifiedBlood
         long belowHalf = lifeLoss - aboveHalf;
         if (belowHalf <= 0) return (lifeLoss, 0);
         double prevented = belowHalf * preventPct / 100.0;
-        int immediate = (int)Math.Round(lifeLoss - prevented, MidpointRounding.AwayFromZero);
+        int immediateCode = (int)Math.Round(lifeLoss - prevented, MidpointRounding.AwayFromZero);
+        int immediate = ImmediateLossFormula is { } imf ? imf(life, maxLife, lifeLoss, preventPct, immediateCode) : immediateCode;
         // The integer immediate part can move the split by less than one point; never defer more than the hit still
         // has left to lose, or a level-1 Petrified Blood could take more Life than the hit dealt.
-        double deferred = Math.Min(prevented * loseOverTimePct / 100.0, Math.Max(0, lifeLoss - immediate));
+        double deferredCode = Math.Min(prevented * loseOverTimePct / 100.0, Math.Max(0, lifeLoss - immediate));
+        double deferred = DeferredLossFormula is { } def ? def(life, maxLife, lifeLoss, preventPct, loseOverTimePct, immediate, deferredCode) : deferredCode;
         return (immediate, deferred);
     }
 
-    /// <summary>Applies the buff to a hit's life loss and records the deferred amount. Returns the life loss the
-    /// caller takes at once.</summary>
-    public static int PreventHitLifeLoss(Player player, int lifeLoss, double now)
+    /// <summary>Applies the buff and/or flask deferral (Progenesis) to a hit's life loss and records the deferred
+    /// amount. Returns the life loss the caller takes at once.</summary>
+    public static int PreventHitLifeLoss(Player player, int lifeLoss, double now) =>
+        PreventHitLifeLoss(player, lifeLoss, now, flaskPreventPct: 0);
+
+    public static int PreventHitLifeLoss(Player player, int lifeLoss, double now, int flaskPreventPct)
     {
         var state = player.PetrifiedBlood;
-        if (!state.Active || lifeLoss <= 0) return lifeLoss;
-        var (immediate, deferred) = SplitHitLoss(player.PlayerLife, player.PlayerMaxLife, lifeLoss,
-            state.PreventPct, state.LoseOverTimePct);
-        state.AddDeferred(now, deferred);
-        return immediate;
+        if (lifeLoss <= 0) return lifeLoss;
+        int remaining = lifeLoss;
+        double totalDeferred = 0;
+        int clampedFlaskPct = Math.Clamp(flaskPreventPct, 0, 100);
+        if (clampedFlaskPct > 0)
+        {
+            double prevented = remaining * clampedFlaskPct / 100.0;
+            int immediate = (int)Math.Round(remaining - prevented, MidpointRounding.AwayFromZero);
+            totalDeferred += Math.Max(0, remaining - immediate);
+            remaining = immediate;
+        }
+        if (state.Active && remaining > 0)
+        {
+            var (immediate, deferred) = SplitHitLoss(player.PlayerLife, player.PlayerMaxLife, remaining,
+                state.PreventPct, state.LoseOverTimePct);
+            remaining = immediate;
+            totalDeferred += deferred;
+        }
+        if (totalDeferred > 0) state.AddDeferred(now, totalDeferred);
+        return remaining;
     }
 
     /// <summary>
@@ -248,6 +280,14 @@ public static class PetrifiedBlood
         return cap;
     }
 
+    public static Func<uint, int, uint, uint>? RecoveryCeilingLifeFormula;
+
+    public static uint ComputeRecoveryCeilingLife(uint maxLife, int ceilingPct)
+    {
+        uint code = (uint)((long)maxLife * ceilingPct / 100);
+        return RecoveryCeilingLifeFormula is { } f ? f(maxLife, ceilingPct, code) : code;
+    }
+
     public static uint RecoverLife(Player player, uint current, double amount, ref double carry, uint minimum = 0, int ceilingPct = 100)
     {
         uint maximum = player.PlayerUnreservedLife;
@@ -260,7 +300,7 @@ public static class PetrifiedBlood
             }
             if (ceilingPct is > 0 and < 100)
             {
-                uint ceil = (uint)((long)player.PlayerMaxLife * ceilingPct / 100);
+                uint ceil = ComputeRecoveryCeilingLife(player.PlayerMaxLife, ceilingPct);
                 maximum = Math.Min(maximum, current >= ceil ? current : ceil);
             }
         }
@@ -273,7 +313,13 @@ public static class PetrifiedBlood
     {
         var state = player.PetrifiedBlood;
         if (!state.Active || manaCost <= 0 || OnLowLife(player)) return 0;
-        return (int)Math.Round(manaCost * (double)state.LifeCostPct / 100.0, MidpointRounding.AwayFromZero);
+        return ComputeLifeCost(manaCost, state.LifeCostPct);
+    }
+
+    public static int ComputeLifeCost(int manaCost, int lifeCostPct)
+    {
+        int code = manaCost <= 0 ? 0 : (int)Math.Round(manaCost * (double)lifeCostPct / 100.0, MidpointRounding.AwayFromZero);
+        return LifeCostFormula is { } f ? f(manaCost, lifeCostPct, code) : code;
     }
 
     /// <summary>The mana the buff reserves, using the same efficiency and per-skill percent rounding as
@@ -291,9 +337,14 @@ public static class PetrifiedBlood
 
     public static int Required(uint maximum, int efficiencyPct, int percent, int additionalEfficiency)
     {
-        if (percent <= 0) return 0;
-        double efficiency = Math.Max(-99L, (long)efficiencyPct + additionalEfficiency) / 100.0 + 1;
-        double reservedPercent = Math.Round(percent / 100.0 / efficiency, 2, MidpointRounding.AwayFromZero);
-        return (int)Math.Clamp(Math.Ceiling(maximum * reservedPercent / 100.0), 0, int.MaxValue);
+        int code;
+        if (percent <= 0) code = 0;
+        else
+        {
+            double efficiency = Math.Max(-99L, (long)efficiencyPct + additionalEfficiency) / 100.0 + 1;
+            double reservedPercent = Math.Round(percent / 100.0 / efficiency, 2, MidpointRounding.AwayFromZero);
+            code = (int)Math.Clamp(Math.Ceiling(maximum * reservedPercent / 100.0), 0, int.MaxValue);
+        }
+        return RequiredFormula is { } f ? f(maximum, efficiencyPct, percent, additionalEfficiency, code) : code;
     }
 }

@@ -38,6 +38,8 @@ public sealed class MonsterCatalog
     {
         public MonsterLifeData LifeData { get; init; } = new(null, null, null);
         public bool RangedWeapon { get; init; }
+        /// <summary>The MonsterCategories row reported by this variety, when it has one.</summary>
+        public int? Category { get; init; }
         /// <summary>What its row says it holds (Weapon1, Weapon2: the first of each, with the MainHand and OffHand classes), as
         /// the Inventories component lists it. Only an encounter that passes it on sends it (Izaro's).</summary>
         public IReadOnlyList<GameServer.Core.Protocol.Instance.VisibleItem> Weapons { get; init; } = [];
@@ -79,6 +81,11 @@ public sealed class MonsterCatalog
         public IReadOnlyList<int>? Part2Mods { get; init; }
         public IReadOnlyList<int>? EndgameMods { get; init; }
         public IReadOnlyList<string> ComponentsOrBase => Components ?? MonsterObject.BaseComponents;
+        /// <summary>Index of the <c>StateMachine</c> component in <see cref="ComponentsOrBase"/>, or −1 when absent.</summary>
+        public int StateMachineComponentIndex => IndexOfComponent(ComponentsOrBase, "StateMachine");
+        /// <summary>Per-shared-state metadata from <c>object_type_state_meta</c> (client listeners, client GEAL writers,
+        /// and default-hidden rendering flags), merged with <c>AddonMonsterTypeIndex</c>.</summary>
+        public IReadOnlyDictionary<string, ObjectTypes.StateFlagMeta> StateMeta { get; init; } = EmptyStateMeta;
         /// <summary>The type's .ot chain from object-types.json, for lineage-gated extras
         /// (<see cref="MonsterObject.CanSerialize"/>): empty when object-types.json is absent.</summary>
         public IReadOnlyList<string> Chain { get; init; } = [];
@@ -90,6 +97,16 @@ public sealed class MonsterCatalog
         public IReadOnlyList<int> EndgameModsOrEmpty => EndgameMods ?? [];
         public bool Supported => MonsterObject.CanSerialize(ComponentsOrBase, StateMachine is not null, Chain);
         public override string ToString() => $"{Name} ({Id}, row {Row})";
+    }
+
+    static readonly IReadOnlyDictionary<string, ObjectTypes.StateFlagMeta> EmptyStateMeta =
+        new Dictionary<string, ObjectTypes.StateFlagMeta>();
+
+    static int IndexOfComponent(IReadOnlyList<string> components, string name)
+    {
+        for (int i = 0; i < components.Count; i++)
+            if (components[i] == name) return i;
+        return -1;
     }
 
     private readonly (List<Variety> Rows, string? Error) _rows;
@@ -177,21 +194,31 @@ public sealed class MonsterCatalog
         var row = t.Levels[level - 1];
         var type = v.MonsterType >= 0 && v.MonsterType < t.Types.Count ? t.Types[v.MonsterType] : default;
         int column = type.AltLife1 ? row.AltLife1 : type.AltLife2 ? row.AltLife2 : type.Minion ? row.MinionLife : row.MonsterLife;
-        return Math.Max(1, column * v.LifeMultiplier / 100);
+        int code = Math.Max(1, column * v.LifeMultiplier / 100);
+        return Quantities.Active("monster_base_life")
+            ? (int)Math.Clamp(Quantities.Of("monster_base_life", code, BaseLifeInputs, [column, v.LifeMultiplier, level]), 1, int.MaxValue) : code;
     }
+
+    static readonly string[] BaseLifeInputs = ["column", "multiplier", "level"], RarityInputs = ["rarity"],
+        BaseDamageInputs = ["column", "multiplier", "attack_ms", "ignores_attack_speed", "level"];
 
     /// <summary>
     /// monster_life_+%_final_from_rarity of the rarity's own monster mod (Mods.dat MonsterMagic2 148, MonsterRare2 390,
     /// MonsterUnique2 698): the life a magic, rare or unique monster has more than a normal one. Hillock at level 1:
     /// 39 → 311.
     /// </summary>
-    public static int RarityLifePct(MonsterRarity rarity) => rarity switch
+    public static int RarityLifePct(MonsterRarity rarity)
     {
-        MonsterRarity.Magic => 148,
-        MonsterRarity.Rare => 390,
-        MonsterRarity.Unique => 698,
-        _ => 0,
-    };
+        int code = rarity switch
+        {
+            MonsterRarity.Magic => 148,
+            MonsterRarity.Rare => 390,
+            MonsterRarity.Unique => 698,
+            _ => 0,
+        };
+        return Quantities.Active("monster_life_+%_from_rarity")
+            ? (int)Quantities.Of("monster_life_+%_from_rarity", code, RarityInputs, [(int)rarity]) : code;
+    }
 
     /// <summary>The maximum life with the rarity's monster_life_+%_final_from_rarity (<see cref="RarityLifePct"/>).</summary>
     public static int LifeWithRarity(int baseLife, MonsterRarity rarity) => (int)((long)baseLife * (100 + RarityLifePct(rarity)) / 100);
@@ -209,7 +236,9 @@ public sealed class MonsterCatalog
         var type = v.MonsterType >= 0 && v.MonsterType < t.Types.Count ? t.Types[v.MonsterType] : default;
         var row = t.Levels[level - 1];
         double baseDmg = type.AltLife1 ? row.AltDamage1 : type.AltLife2 ? row.AltDamage2 : type.Minion ? row.MinionDamage : row.Damage;
-        double d = baseDmg * v.DamageMultiplier / 100.0 * (type.IgnoresAttackSpeed ? 1 : v.AttackMs / 1000.0);
+        double code = baseDmg * v.DamageMultiplier / 100.0 * (type.IgnoresAttackSpeed ? 1 : v.AttackMs / 1000.0);
+        double d = Quantities.For("monster_base_damage", BaseDamageInputs, inDoubles: true) is { } formula
+            ? Quantities.RunDouble(formula, code, [baseDmg, v.DamageMultiplier, v.AttackMs, type.IgnoresAttackSpeed ? 1 : 0, level]) : code;
         double spread = (type.DamageSpread > 0 ? type.DamageSpread : 20) / 100.0;
         return (Math.Max(1, (int)Math.Round(d * (1 - spread))), Math.Max(1, (int)Math.Round(d * (1 + spread))));
     }
@@ -220,13 +249,17 @@ public sealed class MonsterCatalog
     /// hit). Hillock: × 1.7 × 0.67 per hit, 1.65 s → 1.24 s.</summary>
     public static (double DamageFactor, double SpeedFactor) RarityAttack(MonsterRarity rarity)
     {
-        var (more, faster) = rarity switch
+        var (moreCode, fasterCode) = rarity switch
         {
             MonsterRarity.Magic => (30, 20),
             MonsterRarity.Rare => (50, 33),
             MonsterRarity.Unique => (70, 33),
             _ => (0, 0),
         };
+        double more = Quantities.For("monster_damage_+%_from_rarity", RarityInputs, inDoubles: true) is { } moreFormula
+            ? Quantities.RunDouble(moreFormula, moreCode, [(int)rarity]) : moreCode;
+        double faster = Quantities.For("monster_attack_speed_+%_from_rarity", RarityInputs, inDoubles: true) is { } fasterFormula
+            ? Quantities.RunDouble(fasterFormula, fasterCode, [(int)rarity]) : fasterCode;
         return ((1 + more / 100.0) * (1 - faster / 100.0), 1 + faster / 100.0);
     }
 
@@ -261,6 +294,32 @@ public sealed class MonsterCatalog
     public int? BaseEvasion(int level) =>
         _life is { } t && level >= 1 && level <= t.Levels.Count ? t.Levels[level - 1].Evasion : null;
 
+    public static Func<int, int, int, int, int>? BaseEvasionFormula;
+    public static Func<int, int, int, int>? BaseArmourFormula;
+    public static Func<long, int, int, int, int>? BaseEnergyShieldFormula;
+
+    public static int ComputeBaseEvasion(int baseEvasion, int evasiveEvasion, int pct)
+    {
+        int code = pct <= 0 ? baseEvasion
+            : pct == 50 ? evasiveEvasion
+            : Math.Max(0, baseEvasion + (int)((long)(evasiveEvasion - baseEvasion) * pct / 50));
+        return BaseEvasionFormula is { } f ? f(baseEvasion, evasiveEvasion, pct, code) : code;
+    }
+
+    public static int ComputeBaseArmour(int levelArmour, int pct)
+    {
+        int code = pct <= 0 ? 0 : (int)Math.Clamp((long)levelArmour * pct / 100, 0, int.MaxValue);
+        return BaseArmourFormula is { } f ? f(levelArmour, pct, code) : code;
+    }
+
+    public static int ComputeBaseEnergyShield(long baseLife, int esRatio, int pct)
+    {
+        if (baseLife <= 0 || pct <= 0) return BaseEnergyShieldFormula is { } f0 ? f0(baseLife, esRatio, pct, 0) : 0;
+        long ratio = baseLife * esRatio / 100;
+        int code = (int)Math.Clamp(ratio * pct / 100, 0, int.MaxValue);
+        return BaseEnergyShieldFormula is { } f ? f(baseLife, esRatio, pct, code) : code;
+    }
+
     /// <summary>A variety's evasion rating at this level: interpolates/extrapolates from DefaultMonsterStats `Evasion`
     /// (MonsterTypes.Evasion = 0) through `EvasiveEvasion` (MonsterTypes.Evasion = 50), matching Game.exe 0x141e7813b.</summary>
     public int? BaseEvasion(Variety? variety, int level)
@@ -268,10 +327,7 @@ public sealed class MonsterCatalog
         if (_life is not { } t || level < 1 || level > t.Levels.Count) return null;
         var row = t.Levels[level - 1];
         if (variety is null || variety.MonsterType < 0 || variety.MonsterType >= t.Types.Count) return row.Evasion;
-        int pct = t.Types[variety.MonsterType].Evasion;
-        if (pct <= 0) return row.Evasion;
-        if (pct == 50) return row.EvasiveEvasion;
-        return Math.Max(0, row.Evasion + (int)((long)(row.EvasiveEvasion - row.Evasion) * pct / 50));
+        return ComputeBaseEvasion(row.Evasion, row.EvasiveEvasion, t.Types[variety.MonsterType].Evasion);
     }
 
     /// <summary>The evasion of an evasive (high-dexterity) monster at this level: DefaultMonsterStats `EvasiveEvasion`.
@@ -285,8 +341,7 @@ public sealed class MonsterCatalog
     {
         if (_life is not { } t || level < 1 || level > t.Levels.Count) return null;
         if (variety is null || variety.MonsterType < 0 || variety.MonsterType >= t.Types.Count) return 0;
-        int pct = t.Types[variety.MonsterType].Armour;
-        return pct <= 0 ? 0 : (int)Math.Clamp((long)t.Levels[level - 1].Armour * pct / 100, 0, int.MaxValue);
+        return ComputeBaseArmour(t.Levels[level - 1].Armour, t.Types[variety.MonsterType].Armour);
     }
 
     /// <summary>A variety's base energy shield at this level: ((baseLife × GameConstants.EnergyShieldRatioOfLife / 100)
@@ -295,10 +350,7 @@ public sealed class MonsterCatalog
     {
         if (_life is not { } t || level < 1 || level > t.Levels.Count) return null;
         if (variety is null || baseLife <= 0 || variety.MonsterType < 0 || variety.MonsterType >= t.Types.Count) return 0;
-        int pct = t.Types[variety.MonsterType].EnergyShield;
-        if (pct <= 0) return 0;
-        long ratio = baseLife * t.EnergyShieldRatioOfLife / 100;
-        return (int)Math.Clamp(ratio * pct / 100, 0, int.MaxValue);
+        return ComputeBaseEnergyShield(baseLife, t.EnergyShieldRatioOfLife, t.Types[variety.MonsterType].EnergyShield);
     }
 
     /// <summary>A variety's ailment threshold for a monster with <paramref name="maxLife"/>: scales <paramref name="maxLife"/>
@@ -672,6 +724,7 @@ public sealed class MonsterCatalog
         if (!ClientTables.Has("MonsterVarieties")) return ([], $"the MonsterVarieties client table is missing from {ClientTables.DefaultPath}");
         var components = new Dictionary<string, IReadOnlyList<string>>();
         var stateMachines = new Dictionary<string, StateMachineData>();
+        var stateMetas = new Dictionary<string, IReadOnlyDictionary<string, ObjectTypes.StateFlagMeta>>();
         var transitionStates = new Dictionary<string, byte>();
         var chains = new Dictionary<string, string[]>();
         var lifeData = new Dictionary<string, MonsterLifeData>();
@@ -682,6 +735,7 @@ public sealed class MonsterCatalog
         if (ClientTables.TableOrNull("object_types") is { } objectTypes)
         {
             var sharedStates = ObjectTypes.SharedStates();
+            var stateMetaLookup = ObjectTypes.StateMeta();
             foreach (var t in objectTypes)
             {
                 string type = t.Text("type")!;
@@ -693,6 +747,7 @@ public sealed class MonsterCatalog
                 idleSlowAnimations[type] = t.BoolOrNull("actor_slow_animations_go_to_idle");
                 // Data generated before the StateMachine data has no shared timers: those types stay unsupported.
                 if (ObjectTypes.StateMachine(t, sharedStates) is { } machine) stateMachines[type] = machine;
+                if (ObjectTypes.StateMetaFor(t, stateMetaLookup) is { } meta) stateMetas[type] = meta;
                 if (t.IntOrNull("transitionable_num_states") is int numStates)
                     transitionStates[type] = (byte)Math.Clamp(numStates, 1, 127);
                 // A type with Life has its three flags; one without has none.
@@ -789,14 +844,45 @@ public sealed class MonsterCatalog
                 // The add-on types (AddonMonsterTypeIndex) join the client's type after the base: their shared states and
                 // timers follow the base's in the StateMachine data. Without them a Coconut Crab (add-on
                 // DeepwaterBaseWaveOnly: state size, timer despawn) gave "Buffer Underflow" (live 2026-11-19, the client
-                // read wave_monster, size and one timer). Add-on components are not merged (not traced). An add-on the type
+                // read wave_monster, size and one timer). Other add-on components are not merged (not traced). An add-on the type
                 // already inherits adds nothing (Abberath2Gauntlet lists itself).
+                var typeComponents = components.Count == 0 ? null : components.GetValueOrDefault(type);
+                List<string>? mergedComponents = null;
+                bool hasStateMachine = typeComponents?.Contains("StateMachine") == true;
                 var machine = stateMachines.GetValueOrDefault(type);
+                var meta = stateMetas.GetValueOrDefault(type);
+                Dictionary<string, ObjectTypes.StateFlagMeta>? mergedMeta = null;
                 var chain = chains.GetValueOrDefault(type) ?? [];
                 foreach (string addon in r.Texts("AddonMonsterTypeIndex"))
-                    if (machine is not null && addon != type && !chain.Contains(addon) && stateMachines.GetValueOrDefault(addon) is { } extra)
+                {
+                    if (addon == type || chain.Contains(addon)) continue;
+                    bool addonHasSm = components.GetValueOrDefault(addon)?.Contains("StateMachine") == true;
+                    if (!addonHasSm || stateMachines.GetValueOrDefault(addon) is not { } extra) continue;
+                    if (hasStateMachine && machine is not null)
+                    {
                         machine = new StateMachineData([.. machine.SharedStates, .. extra.SharedStates], machine.SharedTimers + extra.SharedTimers,
-                            [.. machine.Names ?? machine.SharedStates.Select(_ => ""), .. extra.Names ?? extra.SharedStates.Select(_ => "")]);
+                            [.. machine.Names ?? machine.SharedStates.Select(_ => ""), .. extra.Names ?? extra.SharedStates.Select(_ => "")])
+                        {
+                            TimerNames = [.. machine.TimerNames ?? Enumerable.Repeat("", machine.SharedTimers),
+                                .. extra.TimerNames ?? Enumerable.Repeat("", extra.SharedTimers)],
+                        };
+                    }
+                    else if (!hasStateMachine && typeComponents is not null)
+                    {
+                        mergedComponents ??= [.. typeComponents];
+                        if (!mergedComponents.Contains("StateMachine"))
+                            mergedComponents.Add("StateMachine");
+                        machine = extra;
+                        hasStateMachine = true;
+                    }
+                    if (hasStateMachine && stateMetas.GetValueOrDefault(addon) is { } extraMeta)
+                    {
+                        if (mergedMeta is null)
+                            mergedMeta = meta is null ? new Dictionary<string, ObjectTypes.StateFlagMeta>() : new Dictionary<string, ObjectTypes.StateFlagMeta>(meta);
+                        foreach (var (k, v) in extraMeta)
+                            mergedMeta.TryAdd(k, v);
+                    }
+                }
                 int[] speciesMods = new[] { "ModsKeys", "ModsKeys2", "Special_ModsKeys" }
                     .SelectMany(r.Ints)
                     .Distinct().ToArray();
@@ -809,7 +895,7 @@ public sealed class MonsterCatalog
                 int lifeMult = r.Int("LifeMultiplier");
                 int ailmentThreshold = r.IntOrNull("AilmentThreshold") is int at and > 0 ? at : lifeMult;
                 rows.Add(new Variety(rows.Count, id, r.Text("Name") ?? "", baseType, ao,
-                    components.Count == 0 ? null : components.GetValueOrDefault(type),
+                    (IReadOnlyList<string>?)mergedComponents ?? typeComponents,
                     lifeMult,
                     !r.IsNull("MonsterTypesKey") ? r.Int("MonsterTypesKey") : -1,
                     machine, transitionStates.GetValueOrDefault(type, (byte)1),
@@ -822,8 +908,10 @@ public sealed class MonsterCatalog
                         LifeData = lifeData.GetValueOrDefault(type) ?? new(null, null, null), RangedWeapon = RangedWeapon(r), Weapons = Weapons(r),
                         PositionedBlocking = blocking.GetValueOrDefault(type, true), Phases = phasing.Contains(type), Immobile = immobile.Contains(type),
                         Chain = chain,
+                        StateMeta = mergedMeta ?? meta ?? EmptyStateMeta,
                         SlowAnimationsGoToIdle = r.Texts("AddonMonsterTypeIndex").Length == 0 ? idleSlowAnimations.GetValueOrDefault(type) : null,
                         Hash16 = (ushort)r.Int("HASH16"),
+                        Category = r.IntOrNull("MonsterCategory"),
                         SpeedRollMin = Column(r, "__col75"), SpeedRollMax = Column(r, "__col76"),
                         ModelScale = Column(r, "ModelSizeMultiplier") is int scale and > 0 ? scale / 100.0 : 1,
                         MinAgroRange = r.IntOrNull("MinAgroRange") ?? 0,

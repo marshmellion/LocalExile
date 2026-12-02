@@ -118,40 +118,59 @@ public static partial class Game
         return lines;
     }
 
-    /// <summary>Everything of the player that can turn a carrier's rules on: the skills its items grant, and each worn
-    /// item that has a local stat one of the "item" rules names. Asked once per stat build; with no "item" rule
-    /// loaded it costs one lookup.</summary>
+    /// <summary>Everything of the player that can turn a carrier's rules on: item-granted skills, worn items and flasks
+    /// (utility, life, mana, hybrid), area/map/scarab modifiers, allocated passives, and active buffs.</summary>
     public static IReadOnlyList<EffectRules.Source> RuleSources(Player player)
     {
         var skills = TriggeredSkillSources(player);
-        if (!EffectRules.HasCarrierRules(ItemCarrier)) return skills;
-        var mods = ItemsFor(player).Mods;
         List<EffectRules.Source>? all = null;
-        foreach (var (_, worn) in ItemsOf(player).EquipmentSnapshot())
+        if (EffectRules.HasCarrierRules(ItemCarrier))
         {
-            if (IsInactive(player, worn.Id)) continue;
-            var item = worn.Item;
-            var lines = OwnLines.GetValue(item, i => OwnLinesOf(i, mods));
-            if (lines.Count == 0) continue;
-            int Get(uint key) => lines.GetValueOrDefault(key);
-            if (!EffectRules.CarrierRuleFor(ItemCarrier, Get)) continue;
-            // The key tells two worn items apart and changes when the item itself does (a new roll is a new item).
-            (all ??= [.. skills]).Add(new(ItemCarrier, (worn.Id, System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(item)),
-                Get, NoSourceData, item, $"worn item 0x{worn.Id:x}") { ItemId = worn.Id });
+            var mods = ItemsFor(player).Mods;
+            foreach (var (slot, worn) in ItemsOf(player).EquipmentSnapshot())
+            {
+                if (IsInactive(player, worn.Id)) continue;
+                var item = worn.Item;
+                var lines = OwnLines.GetValue(item, i => OwnLinesOf(i, mods));
+                if (lines.Count == 0) continue;
+                int Get(uint key) => lines.GetValueOrDefault(key);
+                if (!EffectRules.CarrierRuleFor(ItemCarrier, Get)) continue;
+                // The key tells two worn items apart and changes when the item itself does (a new roll is a new item).
+                (all ??= [.. skills]).Add(new(ItemCarrier, (worn.Id, System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(item)),
+                    Get, NoSourceData, item, $"worn item 0x{worn.Id:x}") { ItemId = worn.Id, Slot = slot });
+            }
+            // The flasks in the flask bar: each carries its "when used" rules, and its "during Effect" rules while
+            // active (both utility flasks and recovering life/mana/hybrid flasks), scaled by flask effect.
+            var playerStats = CurrentFrameStatSources(player);
+            int playerLevel = Math.Max(1, player.Pools.Level);
+            foreach (var flask in ItemsOf(player).Items(PlayerInventories.Flask))
+            {
+                var item = flask.Item;
+                var lines = OwnLines.GetValue(item, i => OwnLinesOf(i, mods));
+                if (lines.Count == 0) continue;
+                bool isUtilityActive = player.UtilityFlaskEffects.Of(flask.Id) is not null;
+                bool active = isUtilityActive || player.FlaskEffects.ActiveInSlot((byte)flask.X);
+                double scale = 1;
+                if (active && playerStats is not null)
+                    scale = FlaskEffectScaling.Multiplier(k => playerStats.GetValueOrDefault(k), playerLevel,
+                        lines.GetValueOrDefault(Stat.LocalFlaskEffectPlusPct),
+                        item.Rarity == ItemRarity.Magic && isUtilityActive ? playerStats.GetValueOrDefault(Stat.MagicUtilityFlaskEffectPlusPct) : 0);
+                int Get(uint key)
+                {
+                    int raw = lines.GetValueOrDefault(key);
+                    if (raw == 0 || scale == 1 || ModScaling.Unscalable(key)) return raw;
+                    return (int)Math.Truncate(raw * scale);
+                }
+                if (!EffectRules.CarrierRuleFor(ItemCarrier, Get)) continue;
+                IReadOnlyDictionary<string, double> flaskData = scale == 1
+                    ? NoSourceData
+                    : new Dictionary<string, double> { ["effect"] = scale * 100 };
+                (all ??= [.. skills]).Add(new(ItemCarrier, (flask.Id, System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(item)),
+                    Get, flaskData, item, $"flask 0x{flask.Id:x}")
+                    { ItemId = flask.Id, Slot = PlayerInventories.Flask, Standing = active });
+            }
         }
-        // The flasks in the flask bar: each carries its "when used" rules, and its "during Effect" rules while its
-        // effect runs (a utility flask's; a life or mana flask's recovery is not followed yet).
-        foreach (var flask in ItemsOf(player).Items(PlayerInventories.Flask))
-        {
-            var item = flask.Item;
-            var lines = OwnLines.GetValue(item, i => OwnLinesOf(i, mods));
-            if (lines.Count == 0) continue;
-            int Get(uint key) => lines.GetValueOrDefault(key);
-            if (!EffectRules.CarrierRuleFor(ItemCarrier, Get)) continue;
-            (all ??= [.. skills]).Add(new(ItemCarrier, (flask.Id, System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(item)),
-                Get, NoSourceData, item, $"flask 0x{flask.Id:x}")
-                { ItemId = flask.Id, Standing = player.UtilityFlaskEffects.Of(flask.Id) is not null });
-        }
+        all = AppendExtraRuleSources(player, skills, all);
         return all ?? skills;
     }
 
@@ -178,19 +197,24 @@ public static partial class Game
         EffectRules.RegisterCarrier(SkillCarrier);
         EffectRules.RegisterCarrier(ItemCarrier);
 
-        // Releases the granted skill whose stat turned the rule on, "at" the event's monster (the hit or killed one)
-        // or at the character itself ("self": a skill that targets its user). What it releases can hit and kill, so the
-        // loop guard applies (Chains): by default a triggered skill's own hits and kills trigger no further skill.
-        EffectRules.Register(skillKind = new("skill", [], ["at"], fire =>
+        // Releases the granted skill whose stat turned the rule on, "at" the event's monster (the hit or killed one),
+        // the character itself ("self"), or resolved ground point(s) ("ground"). What it releases can hit and kill, so
+        // the loop guard applies (Chains): by default a triggered skill's own hits and kills trigger no further skill.
+        EffectRules.Register(skillKind = new("skill", ["count", "radius"], ["at", "ground_at", "ground_of"], fire =>
         {
             if (fire.Source?.Thing is not WornGrantedSkills.Grant grant || TriggeredSkillExecutorFor(fire.Conn, grant) is not { } executor) return;
-            // "Consumes a Void Charge to Trigger ..." (Voidfletcher's Void Shot): no charge, no trigger.
-            if (GrantedSkillStatsOf(fire.Conn, grant).ContainsKey(Stat.TriggerOnSkillUsePctIfYouHaveAVoidArrow)
-                && !TakeVoidChargeLocked(fire.Conn, fire.Now)) return;
             executor.Run(fire, grant);
-        }, (_, word) => word is "monster" or "self")
+        }, (parameter, word) => parameter switch
         {
-            Chains = true, NameDefaults = new Dictionary<string, string> { ["at"] = "monster" },
+            "at" => word is "monster" or "self" or "ground",
+            "ground_at" => word is "self" or "enemy" or "random",
+            "ground_of" => word is "self" or "enemy",
+            _ => true,
+        })
+        {
+            Chains = true,
+            Defaults = new Dictionary<string, double> { ["count"] = 1, ["radius"] = 0 },
+            NameDefaults = new Dictionary<string, string> { ["at"] = "monster", ["ground_at"] = "self", ["ground_of"] = "self" },
             // A "worn" rule: the skill is on while its item is worn, as its executor has it (an aura, a pulse).
             Stand = standing =>
             {
@@ -273,11 +297,12 @@ public static partial class Game
                         return true;
                     },
                     Active = () => player.PlayerLife > 0 && !InGracePeriod(player) && !InTown(player),
+                    SourceCurrent = () => standing.On() && !player.Closed && !player.LeavingArea && player.PlayerLife > 0,
                     Damage = seconds =>
                     {
                         using var scope = new PlayerStatScope(player, fresh: true);
                         var stats = new Dictionary<uint, int>(CharacterPlayerStats(player));
-                        return (new SkillDamageContext(SkillHitKind.Spell, stats).OverTime(new DamageOverTime(perMinute.Type, perMinute.PerSecond, seconds)), stats);
+                        return (new SkillDamageContext(SkillHitKind.Spell, stats).OverTime(new DamageOverTime(perMinute.Type, perMinute.PerSecond, seconds)), stats, default(KillLootSupport));
                     },
                 });
             },
@@ -311,7 +336,9 @@ public static partial class Game
                         || ActorSkillOf(player, grant) is not var (actor, gem) || !gem.RequirementsMet
                         || GemSkillInstanceDisabled(player, gem.Effect, actor, triggered: true) is not null) return;
                     double now = AreaTime(player);
-                    aim = fire.Word("at") == "self" ? player.Walk.Position(now)
+                    aim = fire.Word("at") == "ground"
+                        ? GroundPointsLocked(player, fire.Event, fire.Word("ground_at") ?? "self", fire.Word("ground_of") ?? "self", 1, fire.Number("radius"), now)[0]
+                        : fire.Word("at") == "self" ? player.Walk.Position(now)
                         : fire.Event.Monster is { } monster ? monster.Walk.Position(now)
                         : fire.Event is ChargeEvent.SkillUse { At: { } spot } ? spot : player.Walk.Position(now);
                     if (!PayMana(player, actor, out mana, out life)) return;
@@ -344,9 +371,17 @@ public static partial class Game
                     || ActorSkillOf(player, grant) is not var (actor, gem) || !gem.RequirementsMet
                     || GemSkillInstanceDisabled(player, gem.Effect, actor, triggered: true) is not null) return;
                 double now = AreaTime(player);
-                var at = player.Walk.Position(now);
-                if (fire.Word("at") != "self" && fire.Event.Monster is { } monster && kind != FlaskGrounds.Kind.ShockedGround)
-                    at = monster.Walk.Position(now);
+                (int X, int Y)[] points;
+                if (fire.Word("at") == "ground")
+                    points = GroundPointsLocked(player, fire.Event, fire.Word("ground_at") ?? "self", fire.Word("ground_of") ?? "self",
+                        fire.Number("count"), fire.Number("radius"), now);
+                else
+                {
+                    var single = player.Walk.Position(now);
+                    if (fire.Word("at") != "self" && fire.Event.Monster is { } monster && kind != FlaskGrounds.Kind.ShockedGround)
+                        single = monster.Walk.Position(now);
+                    points = [single];
+                }
                 if (!PayMana(player, actor, out _, out _)) return;
                 var own = SupportedSkill(player, actor).Stats;
                 var playerStats = CharacterPlayerStats(player);
@@ -354,11 +389,12 @@ public static partial class Game
                 if (seconds <= 0) seconds = row.Seconds;
                 int radius = SkillRadius(player, row.Radius ?? 12, gem.Stats, spell: true, gem.Effect);
                 // Consecrated Ground made by the character: main's own creation (its Zealotry and flask modifiers).
-                player.FlaskGrounds.Add(kind == FlaskGrounds.Kind.ConsecratedGround
-                    ? CreateOwnConsecratedGroundLocked(player, at, radius, now + seconds, playerStats)
-                    : new(kind, at.X, at.Y, radius, now + seconds, QueueGroundArtLocked(player, kind, at, radius), 0));
+                foreach (var at in points)
+                    player.FlaskGrounds.Add(kind == FlaskGrounds.Kind.ConsecratedGround
+                        ? CreateOwnConsecratedGroundLocked(player, at, radius, now + seconds, playerStats)
+                        : new(kind, at.X, at.Y, radius, now + seconds, QueueGroundArtLocked(player, kind, at, radius), 0));
                 PresentNearby(player);
-                Console.WriteLine($"[gateway] {grant.EffectId}: {kind} at ({at.X}, {at.Y}) radius {radius} for {seconds:0.##} s");
+                Console.WriteLine($"[gateway] {grant.EffectId}: {kind} at ({points[0].X}, {points[0].Y}){(points.Length > 1 ? $" x{points.Length}" : "")} radius {radius} for {seconds:0.##} s");
             }));
         // A skill that gives its user a buff (effect_buffs): the skill's own routine (Blood Rage's, with its degeneration
         // and its refresh on kill), or a timed buff with the row's values for the skill's duration.
@@ -423,7 +459,9 @@ public static partial class Game
                     double now = AreaTime(player);
                     from = player.Walk.Position(now);
                     aim = from;
-                    if (fire.Word("at") != "self" && fire.Event.Monster is { } monster)
+                    if (fire.Word("at") == "ground")
+                        aim = GroundPointsLocked(player, fire.Event, fire.Word("ground_at") ?? "self", fire.Word("ground_of") ?? "self", 1, fire.Number("radius"), now)[0];
+                    else if (fire.Word("at") != "self" && fire.Event.Monster is { } monster)
                     {
                         aim = monster.Walk.Position(now);
                         foreach (var (objectId, known) in player.Area.Monsters)
@@ -575,7 +613,7 @@ public static partial class Game
             if (now < next || p.PlayerLife == 0 || InTown(p) || InGracePeriod(p) || !p.Walk.Moving(now)) return Task.CompletedTask;
             next = now + every;
             var here = p.Walk.Position(now);
-            area.Run(new EffectRules.Fire(p, new ChargeEvent.SkillUse(false, false, false, grant.Effect, here), now, skillKind!, [], ["self"], null)
+            area.Run(new EffectRules.Fire(p, new ChargeEvent.SkillUse(false, false, false, Effect: grant.Effect, At: here), now, skillKind!, [], ["self"], null)
                 { Source = standing.Source }, grant);
             return Task.CompletedTask;
         });

@@ -172,13 +172,29 @@ public sealed partial class ExcitingItemsMod
         Tell(player, $"Compass of Heresy: the next Compass inverts {found}.");
     }
 
-    Item CompassUse(Player player, Item target, CraftOrbChoices c)
+    async Task<bool> CompassItemUse(Player player, byte row, InventoryItem used, ItemCatalog.BaseType type)
+    {
+        if (type.Id != CompassId) return false;
+        var c = _choices.CraftOrbs ?? new();
+        if (!c.Enabled) { Tell(player, "Cartographer's Compass of Heresy: turned off in Exciting Items' settings."); return true; }
+        if (!TryApplyCompass(player, c)) return true;
+        var inventory = Game.ItemsOf(player);
+        if (inventory.ConsumeOne(row, used.Id) is { } taken)
+            await Program.Send(player, InstanceItems.InventoryChange(PlayerInventories.InventoryId(row), inventory.NextRevision(row),
+                [used.Id], taken.Left is { } left ? [left] : []), "excitingitems: compass of heresy used");
+        return true;
+    }
+
+    Item CompassUse(Player player, Item target, CraftOrbChoices c) =>
+        TryApplyCompass(player, c) ? target with { Quality = target.Quality } : target;
+
+    bool TryApplyCompass(Player player, CraftOrbChoices c)
     {
         const string name = "Cartographer's Compass of Heresy";
-        if (!_atlasHooked) { Tell(player, $"{name}: this server has no Atlas hook yet (update the server, then start again); nothing was spent."); return target; }
+        if (!_atlasHooked) { Tell(player, $"{name}: this server has no Atlas hook yet (update the server, then start again); nothing was spent."); return false; }
         var rules = HeresyRules();
         var can = AllocatedKeystones(player).Select(n => n.Name).Where(rules.ContainsKey).ToList();
-        if (can.Count == 0) { Tell(player, $"{name}: none of your allocated Atlas keystones can be inverted."); return target; }
+        if (can.Count == 0) { Tell(player, $"{name}: none of your allocated Atlas keystones can be inverted."); return false; }
         string keystone;
         if (_heresyChoice.TryGetValue(player, out var chosen) && can.Contains(chosen.Value!, StringComparer.OrdinalIgnoreCase)) keystone = chosen.Value!;
         else if (can.Count == 1) keystone = can[0];
@@ -187,7 +203,7 @@ public sealed partial class ExcitingItemsMod
             lock (_heresyLock)
             {
                 if (Heresies().TryGetValue(Program.CharacterName(player), out var now) && now.Maps > 0 && can.Contains(now.Keystone, StringComparer.OrdinalIgnoreCase)) keystone = now.Keystone;
-                else { Tell(player, $"{name}: choose the keystone first with /exciting heresy <name>: {string.Join(", ", can)}. Nothing was spent."); return target; }
+                else { Tell(player, $"{name}: choose the keystone first with /exciting heresy <name>: {string.Join(", ", can)}. Nothing was spent."); return false; }
             }
         }
         int maps = Math.Max(1, c.HeresyMaps), total;
@@ -206,7 +222,7 @@ public sealed partial class ExcitingItemsMod
             SaveHeresies();
         }
         Tell(player, $"{name}: {keystone} is inverted for your next {total} Atlas map(s); rare monsters are more often Possessed in them.");
-        return target with { Quality = target.Quality };
+        return true;
     }
 
     Item PendulumUse(Player player, Item target, Random random, CraftOrbChoices c)

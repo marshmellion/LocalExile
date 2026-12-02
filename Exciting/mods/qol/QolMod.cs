@@ -18,14 +18,16 @@ public sealed partial class QolMod : IMod, IDisposable
     sealed record PriceChoices(bool Enabled = true, double MinimumChaos = 1, bool Standard = false, bool Overlay = true, double OverlayMinimum = 0.01,
         bool Remember = true, bool OverlayWithPopups = false, string PopupIcon = "orbs", string Style = "float", double FloatSeconds = 3, double FloatHold = 1, string Place = "feet", int Scatter = 40, int FeetX = 0, int FeetY = 0, int FloatRise = 120, int FloatSize = 14);
     sealed record ButtonChoices(string Place = "below", int X = -1, int Y = 852);
-    sealed record LootChoices(int MaxItems = 250, bool Gold = true, bool PlayerDropped = false, int LeaveWithin = 12,
+    sealed record LootChoices(int MaxItems = 250, bool Gold = true, bool AutoCollectGold = false, bool PlayerDropped = false, int LeaveWithin = 12,
         string FilterFolder = "", bool IgnoreFilter = false);
     sealed record DepositChoices(string[] Keep, bool ShownTabLast = true, bool ChartLocker = true, bool SulphurToLocker = true);
+    sealed record StashOpenChoices(bool DefaultLeftmost = true, bool ShiftOpensCurrency = true, bool CollapseTabList = true);
     sealed record MapChoices(string[] Rarities, bool Corrupted = false, int Top = 16);
     sealed record Choices(int Port, DepositChoices Deposit, LootChoices Loot, PriceChoices Prices, MapChoices Maps,
         int StackSize = 65000, bool UniqueCopies = true, bool VendorConfirm = true, bool StartOverlay = true,
         RequirementChoices? Requirements = null, bool HarvestPanel = true, bool Toasts = true, bool ToastSounds = true,
-        int ToastSeconds = 7, ButtonChoices? StashButtons = null, bool OverlayWithInGameUi = false);
+        int ToastSeconds = 7, ButtonChoices? StashButtons = null, bool OverlayWithInGameUi = false, bool FreePortalKey = true,
+        StashOpenChoices? StashOpen = null);
 
     Choices _choices = new(6170, new(["Portal Scroll", "Scroll of Wisdom"]), new(), new(), new(["normal", "magic", "rare"]));
     Action<string> _log = _ => { };
@@ -46,6 +48,9 @@ public sealed partial class QolMod : IMod, IDisposable
         public DateTime VendorArmedUntil;
         public int VendorArmedTab = -1;
         public bool Prices = true;
+        public long PendingGold;
+        public int SawGroundGold;
+        public DateTime LastPortalAt;
         public bool Busy;
         public DateTime NextWatch;
         // The overlay's price lines: what was picked up and its worth, newest last.
@@ -61,6 +66,7 @@ public sealed partial class QolMod : IMod, IDisposable
     // The Player object is new in every area, so the price switch is kept by character name (and saved, unless the
     // settings say otherwise): it no longer goes back to its default on each area change.
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _pricesOn = new(StringComparer.OrdinalIgnoreCase);
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _autoGoldOn = new(StringComparer.OrdinalIgnoreCase);
     string _pricesFile = "";
 
     PlayerState StateOf(Player player) => _states.GetValue(player, p =>
@@ -100,6 +106,9 @@ public sealed partial class QolMod : IMod, IDisposable
         LoadPrices();
         GameEvents.AreaTick.Add(id, GameEvents.Always(Tick));
         HookChartLocker(id);
+        HookStashOpen(id);
+        HookAutoGold(id);
+        HookPriceWatch(id);
         // Any mod can show a pop-up on the overlay: (player, text, the full path of a .wav to play or null).
         AppDomain.CurrentDomain.SetData("localexile.qol.toast", (Action<Player, string, string?>)((player, text, sound) =>
         {
@@ -114,11 +123,11 @@ public sealed partial class QolMod : IMod, IDisposable
             }
         }));
         GameEvents.Command(id, "qol",
-            "/qol deposit | vendor | sort | sorttab | maps | loot | prices [on|off] | status (quality of life; the overlay does the same)",
+            "/qol deposit | vendor | sort | sorttab | maps | loot | portal | autogold [on|off] | prices [on|off] | status (quality of life; the overlay does the same)",
             async (player, args) =>
             {
                 string what = args.Length > 0 ? args[0].ToLowerInvariant() : "status";
-                if (what == "prices" && args.Length > 1) what = "prices-" + args[1].ToLowerInvariant();
+                if (what is "prices" or "autogold" && args.Length > 1) what = what + "-" + args[1].ToLowerInvariant();
                 Ask(player, what);
                 await Task.CompletedTask;
             });
@@ -176,10 +185,16 @@ public sealed partial class QolMod : IMod, IDisposable
         state.LastTick = now;
         lock (_seen)
         {
-            _seen.RemoveAll(w => !w.TryGetTarget(out var p) || ReferenceEquals(p, player) || p.Closed);
-            _seen.Add(new(player));
+            int count = _seen.Count;
+            if (count == 0 || !_seen[count - 1].TryGetTarget(out var last) || !ReferenceEquals(last, player))
+            {
+                _seen.RemoveAll(w => !w.TryGetTarget(out var p) || ReferenceEquals(p, player) || p.Closed);
+                _seen.Add(new(player));
+            }
         }
         if (player.Closed || player.LeavingArea || !player.Connection.PlayerSent) return;
+        if (Interlocked.Read(ref state.PendingGold) > 0 || Volatile.Read(ref state.SawGroundGold) != 0)
+            await FlushAutoGold(player, state);
         // The watches run ten times a second at most; the asked actions on every tick.
         if (DateTime.UtcNow >= state.NextWatch)
         {
@@ -203,20 +218,54 @@ public sealed partial class QolMod : IMod, IDisposable
 
     async Task Run(Player player, PlayerState state, string what)
     {
+        int? tabOverride = null;
+        int q = what.IndexOf('?');
+        if (q >= 0)
+        {
+            string query = what[(q + 1)..];
+            what = what[..q].ToLowerInvariant();
+            foreach (string part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (part.StartsWith("tab=", StringComparison.OrdinalIgnoreCase) && int.TryParse(part[4..], out int parsed))
+                    tabOverride = parsed;
+            }
+        }
+        else
+        {
+            what = what.ToLowerInvariant();
+        }
         switch (what)
         {
-            case "deposit": await DepositAll(player); break;
-            case "vendor": await VendorTab(player, state); break;
+            case "deposit": await DepositAll(player, tabOverride); break;
+            case "vendor": await VendorTab(player, state, tabOverride); break;
             case "sort": await SortInventory(player); break;
-            case "sorttab": await SortTab(player); break;
+            case "sorttab": await SortTab(player, tabOverride); break;
             case "maps": await UpgradeMaps(player); break;
             case "loot": await BringLoot(player); break;
+            case "portal": await OpenFreePortal(player, state); break;
+            case "autogold":
+            {
+                bool next = !AutoCollectGoldOn(player);
+                _autoGoldOn[player.Character.Name ?? ""] = next;
+                if (next) Volatile.Write(ref state.SawGroundGold, 1);
+                Tell(player, $"auto-collect gold {(next ? "on" : "off")}");
+                break;
+            }
+            case "autogold-on":
+                _autoGoldOn[player.Character.Name ?? ""] = true;
+                Volatile.Write(ref state.SawGroundGold, 1);
+                Tell(player, "auto-collect gold on");
+                break;
+            case "autogold-off":
+                _autoGoldOn[player.Character.Name ?? ""] = false;
+                Tell(player, "auto-collect gold off");
+                break;
             case "prices": SetPrices(player, state, !state.Prices); Tell(player, $"price popups {(state.Prices ? "on" : "off")}"); break;
             case "prices-on": SetPrices(player, state, true); Tell(player, "price popups on"); break;
             case "prices-off": SetPrices(player, state, false); Tell(player, "price popups off"); break;
             case "status":
                 Tell(player, $"stash {(player.StashOpen ? "open" : "closed")}, price popups {(state.Prices ? "on" : "off")}, " +
-                    $"overlay port 127.0.0.1:{_choices.Port}");
+                    $"auto-collect gold {(AutoCollectGoldOn(player) ? "on" : "off")}, overlay port 127.0.0.1:{_choices.Port}");
                 break;
             case var hc when hc.StartsWith("hc:", StringComparison.Ordinal):
                 // A Harvest craft from the overlay's Harvest panel, run by the harvestcrafts mod as /hc would.
@@ -294,22 +343,29 @@ public sealed partial class QolMod : IMod, IDisposable
     // itself (unless overlayWithInGameUi is on) and shows again when they stop: NativeMods off, or the panels did
     // not load.
     long _panelsSeenTicks;
+    long _overlayFloatsSeenTicks;
     bool PanelsLive => DateTime.UtcNow.Ticks - Interlocked.Read(ref _panelsSeenTicks) < TimeSpan.FromSeconds(5).Ticks;
+    bool OverlayFloatsLive => DateTime.UtcNow.Ticks - Interlocked.Read(ref _overlayFloatsSeenTicks) < TimeSpan.FromSeconds(5).Ticks;
 
     string Answer(string path)
     {
-        if (path.Contains("panels=1", StringComparison.Ordinal))
+        bool isPanels = path.Contains("panels=1", StringComparison.Ordinal);
+        bool isFloats = path.Contains("floats=1", StringComparison.Ordinal);
+        if (isPanels)
             Interlocked.Exchange(ref _panelsSeenTicks, DateTime.UtcNow.Ticks);
-        // The overlay asks without panels=1. While the panels run it is told there is nothing to show, which hides
-        // every copy of it, also one started before it knew about the panels.
-        if (!path.Contains("panels=1", StringComparison.Ordinal) && !path.StartsWith("/do/", StringComparison.Ordinal)
+        if (isFloats)
+            Interlocked.Exchange(ref _overlayFloatsSeenTicks, DateTime.UtcNow.Ticks);
+        // Legacy overlay copies ask without panels=1 or floats=1: hide them while the in-game panels run.
+        // Updated overlay copies pass floats=1 so they can hide their button bars while still drawing smooth floating price text.
+        if (!isPanels && !isFloats
+            && !path.StartsWith("/do/", StringComparison.Ordinal)
             && PanelsLive && !_choices.OverlayWithInGameUi)
             return JsonSerializer.Serialize(new { connected = false, panels = true });
         var player = Current();
         if (path.StartsWith("/do/", StringComparison.Ordinal))
         {
             if (player is null) return JsonSerializer.Serialize(new { ok = false, message = "no character in game" });
-            string what = Uri.UnescapeDataString(path[4..]).ToLowerInvariant();
+            string what = Uri.UnescapeDataString(path[4..]);
             Ask(player, what);
             return JsonSerializer.Serialize(new { ok = true, message = $"{what} asked" });
         }
@@ -343,12 +399,15 @@ public sealed partial class QolMod : IMod, IDisposable
         {
             connected = true,
             panels = PanelsLive,
+            overlayFloats = OverlayFloatsLive,
             overlayWithPanels = _choices.OverlayWithInGameUi,
             character = Program.PlayerOf(player).Character,
             stash = player.StashOpen,
             tabType,
             tabName,
             prices = state.Prices,
+            freePortalKey = _choices.FreePortalKey,
+            collapseTabList = (_choices.StashOpen ?? new()).CollapseTabList,
             vendorArmed = DateTime.UtcNow < state.VendorArmedUntil,
             message = fresh ? state.Message : "",
             pickups = Pickups(state, false),

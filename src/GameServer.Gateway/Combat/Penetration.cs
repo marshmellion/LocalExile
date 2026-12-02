@@ -43,9 +43,11 @@ public static class Penetration
         || HandDisplays.Contains(stat);
 
     /// <summary>The hit's penetration per damage type, in whole percents; <paramref name="ColdVsChilled"/> adds to cold
-    /// against a chilled target.</summary>
+    /// against a chilled target and <paramref name="FireVsBlinded"/> adds to fire against a blinded target.</summary>
     public readonly record struct PerType(int Fire, int Cold, int Lightning, int Chaos, int ColdVsChilled = 0)
     {
+        public int FireVsBlinded { get; init; }
+
         /// <summary>The penetration one type of the hit takes; physical has none.</summary>
         public int Of(DamageType type) => type switch
         {
@@ -55,6 +57,18 @@ public static class Penetration
             DamageType.Chaos => Chaos,
             _ => 0,
         };
+
+        public PerType ResolveTarget(bool blinded) => FireVsBlinded != 0 && blinded
+            ? this with { Fire = (int)Math.Clamp((long)Fire + FireVsBlinded, int.MinValue, int.MaxValue), FireVsBlinded = 0 }
+            : this;
+    }
+
+    public static Func<bool, long, long, long, long, long, int, int>? TotalFormula;
+
+    public static int ComputeTotal(bool blocked, long general, long attackOnly, long withWeapon, long localPen, long extra)
+    {
+        int code = blocked ? 0 : (int)Math.Clamp(general + attackOnly + withWeapon + localPen + extra, int.MinValue, int.MaxValue);
+        return TotalFormula is { } f ? f(blocked, general, attackOnly, withWeapon, localPen, extra, code) : code;
     }
 
     /// <summary>The penetration of one hit: the general stats on every hit, the attack-only ones added for an attack.
@@ -77,12 +91,18 @@ public static class Penetration
             : Get(ElementStats[element].Attack) + Get(Stat.BaseAttackDamagePenetratesElementalResistPct);
         long WithWeapon(int element) => !withWeapon ? 0
             : Get(ElementStats[element].Weapons) + Get(Stat.ReduceEnemyElementalResistanceWithWeaponsPct);
-        int Element(int element) => elementalBlocked ? 0 : Project(General(element) + AttackOnly(element)
-            + WithWeapon(element) + Local(ElementStats[element].Local) + Local(Stat.LocalElementalPenetrationPct));
-        return new(
+        int Element(int element) => ComputeTotal(elementalBlocked, General(element), AttackOnly(element),
+            WithWeapon(element), Local(ElementStats[element].Local) + Local(Stat.LocalElementalPenetrationPct),
+            element == 2 && (skill?.ContainsKey(Stat.DisplayManabondLength) == true
+                || (skill?.GetValueOrDefault(Stat.ManabondLightningPenetrationPctWhileOnLowMana) ?? 0) != 0)
+                ? Get(Stat.ManabondLightningPenetrationPctWhileOnLowMana) : 0);
+        return new PerType(
             Element(0), Element(1), Element(2),
             Project(Get(Stat.ReduceEnemyChaosResistancePct) + Local(Stat.LocalChaosPenetrationPct)
                 + (attack ? Get(Stat.BaseAttackDamagePenetratesChaosResistPct) : 0)),
-            elementalBlocked ? 0 : Project(Get(Stat.ColdPenetrationPctVsChilledEnemies)));
+            elementalBlocked ? 0 : Project(Get(Stat.ColdPenetrationPctVsChilledEnemies)))
+        {
+            FireVsBlinded = elementalBlocked ? 0 : Project(Get(Stat.ReduceEnemyFireResistancePctVsBlindedEnemies)),
+        };
     }
 }

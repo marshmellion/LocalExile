@@ -12,15 +12,57 @@ public static class ItemModStats
     /// <summary>A rule's replacement for one modifier value, or null to use the existing effect calculation.</summary>
     public delegate int? ModifierValueRule(ItemMod mod, ModCatalog.Mod row, int statIndex, long ordinaryEffect);
 
+    /// <summary>Zero-allocation view over an item's own <see cref="Item.Mods"/> followed by any
+    /// <see cref="GameEvents.ItemExtraMods"/> derived for it.</summary>
+    public readonly struct ItemModList(IReadOnlyList<ItemMod> primary, IReadOnlyList<ItemMod>? extra)
+    {
+        readonly IReadOnlyList<ItemMod> _primary = primary;
+        readonly IReadOnlyList<ItemMod>? _extra = extra;
+
+        public int Count => _primary.Count + (_extra?.Count ?? 0);
+        public ItemMod this[int index] => index < _primary.Count ? _primary[index] : _extra![index - _primary.Count];
+        public Enumerator GetEnumerator() => new(_primary, _extra);
+
+        public struct Enumerator(IReadOnlyList<ItemMod> primary, IReadOnlyList<ItemMod>? extra)
+        {
+            readonly IReadOnlyList<ItemMod> _primary = primary;
+            readonly IReadOnlyList<ItemMod>? _extra = extra;
+            int _index = -1;
+
+            public readonly ItemMod Current => _index < _primary.Count ? _primary[_index] : _extra![_index - _primary.Count];
+            public bool MoveNext() => ++_index < _primary.Count + (_extra?.Count ?? 0);
+        }
+    }
+
+    /// <summary>All modifiers that count for <paramref name="item"/>: its persisted <see cref="Item.Mods"/> plus any
+    /// derived modifiers supplied by <see cref="GameEvents.ItemExtraMods"/>.</summary>
+    public static ItemModList AllMods(Item item) => new(item.Mods, GameEvents.ResolveItemExtraMods(item));
+
     /// <summary>The equipment rows whose items count: body armour, the first weapon set, helmet, amulet, rings, gloves,
     /// boots and belt (Inventories.dat rows 1-10), and the third ring slot (row 102, Ring3, shown by The Unseen Hand's
     /// <c>enable_ring_slot_3</c>). The second weapon set (14, 15) and the flasks (11) do not.</summary>
     public static readonly byte[] EquipmentRows = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 102];
 
+    /// <summary>Local stats that grant a global stat to the wearer only when the item carrying them is Corrupted.</summary>
+    static readonly Dictionary<uint, uint> CorruptedItemLocalStats = new()
+    {
+        [Stat.LocalMovementSpeedPlusPctIfItemCorrupted] = Stat.BaseMovementVelocityPlusPct,
+        [Stat.LocalAttackAndCastSpeedPlusPctIfItemCorrupted] = Stat.AttackAndCastSpeedPlusPct,
+        [Stat.LocalResistAllElementsPctIfItemCorrupted] = Stat.BaseResistAllElementsPct,
+        [Stat.LocalDamageTakenPlusPctIfItemCorrupted] = Stat.DamageTakenPlusPct,
+        [Stat.LocalMaximumLifePlusPctIfItemCorrupted] = Stat.MaximumLifePlusPct,
+        [Stat.LocalMaximumEnergyShieldPlusPctIfItemCorrupted] = Stat.MaximumEnergyShieldPlusPct,
+        [Stat.LocalDamagePlusPctIfItemCorrupted] = Stat.DamagePlusPct,
+        [Stat.LocalCriticalStrikeChancePlusPctIfItemCorrupted] = Stat.CriticalStrikeChancePlusPct,
+        [Stat.LocalImmuneToCursesIfItemCorrupted] = Stat.ImmuneToCurses,
+        [Stat.LocalAttackDamagePlusPctIfItemCorrupted] = Stat.AttackDamagePlusPct,
+        [Stat.LocalSpellDamagePlusPctIfItemCorrupted] = Stat.SpellDamagePlusPct,
+    };
+
     /// <summary>The item-local stats that raise the effect of the item's own explicit modifiers: every explicit one,
     /// or only that side (Simplex and Focused Amulets, the Simplex ring bases, Subsume the Source).</summary>
     const uint ExplicitEffect = Stat.LocalExplicitModEffectPlusPct, PrefixEffect = Stat.LocalPrefixModEffectPlusPct,
-        SuffixEffect = Stat.LocalSuffixModEffectPlusPct;
+        SuffixEffect = Stat.LocalSuffixModEffectPlusPct, UnveiledEffect = Stat.UnveiledModEffectPlusPct;
 
     /// <summary>The summed values of the stats on these items' mods, by Stats.dat Id: global ones, or with
     /// <paramref name="local"/> the item's own. An explicit modifier counts with the item's increased effect applied
@@ -97,7 +139,7 @@ public static class ItemModStats
         }
         var effect = Effect(item, mods);
         var rule = game?.ItemModifierValues(item, mods);
-        foreach (var mod in item.Mods)
+        foreach (var mod in AllMods(item))
             if (mods.ByHash(mod.Hash) is { } row)
             {
                 // A mod that displays an aura for other creatures ("Nearby Enemies have 50% increased Fire and Cold
@@ -120,7 +162,15 @@ public static class ItemModStats
                 // The same gate for "while a Unique Enemy is in your Presence" (Stats 15801, 1,362 Mods rows).
                 if (!local && RequiresUniquePresence(row, mod) && !UniqueEnemyInPresence(subject)) continue;
                 for (int s = 0; s < row.Stats.Count && s < mod.Values.Count; s++)
-                    if (row.Stats[s].Local == local
+                    if (!local && row.Stats[s].Local && CorruptedItemLocalStats.TryGetValue(row.Stats[s].Id, out uint corruptedTarget))
+                    {
+                        if (!item.Corrupted) continue;
+                        int value = (percent != 0 || rule is not null) && ModScaling.Unscalable(row, s)
+                            ? mod.Values[s]
+                            : rule?.Invoke(mod, row, s, percent) ?? Scale(mod.Values[s], percent);
+                        yield return (corruptedTarget, value);
+                    }
+                    else if (row.Stats[s].Local == local
                         || !local && sourceBound && StatConditions.SourceLocalCondition(row.Stats[s].Name))
                     {
                         uint id = row.Stats[s].Id;
@@ -151,12 +201,13 @@ public static class ItemModStats
             }
     }
 
-    /// <summary>The item's own increased-effect stats, summed raw: explicit (every explicit modifier), prefix and
-    /// suffix (only that side). The stats are local, so they are read here rather than from the character's list.</summary>
-    static (long Explicit, long Prefix, long Suffix) Effect(Item item, ModCatalog mods)
+    /// <summary>The item's own increased-effect stats, summed raw: explicit (every explicit modifier), prefix,
+    /// suffix, and unveiled explicit modifiers (Cane of Kulemak). The stats are local, so they are read here rather
+    /// than from the character's list.</summary>
+    static (long Explicit, long Prefix, long Suffix, long Unveiled) Effect(Item item, ModCatalog mods)
     {
-        long explicitAll = 0, prefix = 0, suffix = 0;
-        foreach (var mod in item.Mods)
+        long explicitAll = 0, prefix = 0, suffix = 0, unveiled = 0;
+        foreach (var mod in AllMods(item))
             if (mods.ByHash(mod.Hash) is { } row)
                 for (int s = 0; s < row.Stats.Count && s < mod.Values.Count; s++)
                     switch (row.Stats[s].Id)
@@ -164,25 +215,34 @@ public static class ItemModStats
                         case ExplicitEffect: explicitAll += mod.Values[s]; break;
                         case PrefixEffect: prefix += mod.Values[s]; break;
                         case SuffixEffect: suffix += mod.Values[s]; break;
+                        case UnveiledEffect: unveiled += mod.Values[s]; break;
                     }
-        return (explicitAll, prefix, suffix);
+        return (explicitAll, prefix, suffix, unveiled);
     }
 
+    static bool IsVeiledMod(ModCatalog.Mod row) =>
+        row.Domain == 28
+        || row.Tags.Contains("unveiled_mod")
+        || row.Id.StartsWith("JunMasterVeiled", StringComparison.Ordinal);
+
     /// <summary>How much the item's effect stats raise this modifier: only explicit affixes are affected, by the
-    /// all-explicit stat plus the stat for their own side.</summary>
-    static long EffectPercent(ItemMod mod, ModCatalog.Mod row, (long Explicit, long Prefix, long Suffix) effect) =>
+    /// all-explicit stat, the stat for their own side, plus unveiled modifier effect when unveiled.</summary>
+    static long EffectPercent(ItemMod mod, ModCatalog.Mod row, (long Explicit, long Prefix, long Suffix, long Unveiled) effect) =>
         mod.Section != ModSection.Explicit ? 0
-        : effect.Explicit + (row.GenerationType == ItemRolls.Prefix ? effect.Prefix
-            : row.GenerationType == ItemRolls.Suffix ? effect.Suffix : 0);
+        : effect.Explicit
+            + (row.GenerationType == ItemRolls.Prefix ? effect.Prefix
+                : row.GenerationType == ItemRolls.Suffix ? effect.Suffix : 0)
+            + (effect.Unveiled != 0 && IsVeiledMod(row) ? effect.Unveiled : 0);
 
     /// <summary>Whether a stat marks its mod as an aura for other creatures. The marker is a display stat: "nearby"
     /// (enemies or allies) or a debuff the wearer puts on them.</summary>
     static bool IsOthersAura(ModCatalog.ModStat stat) => stat.Name is var id && id.StartsWith("local_display_", StringComparison.Ordinal)
+        && stat.Id != Stat.LocalDisplayEnemiesKilledNearbyCountAsBeingKilledByYou
         && !StatConditions.SourceLocalCondition(id)
         && (id.Contains("nearby", StringComparison.OrdinalIgnoreCase)
             || id.EndsWith("_debuff", StringComparison.OrdinalIgnoreCase));
 
-    static bool IsEffectStat(uint id) => id is ExplicitEffect or PrefixEffect or SuffixEffect;
+    static bool IsEffectStat(uint id) => id is ExplicitEffect or PrefixEffect or SuffixEffect or UnveiledEffect;
 
     /// <summary>The Eldritch condition stat (Stats 15802, IsLocal): a mod carrying it with a nonzero value only
     /// applies while a Pinnacle Boss is in the wearer's presence (1,362 Mods rows, value 1).</summary>
@@ -212,10 +272,38 @@ public static class ItemModStats
     static bool CelestialBossInPresence(StatConditions.Subject subject) =>
         subject.Flags is null || !subject.Flags.TryGetValue(StatConditions.CelestialBossInPresence, out bool present) || present;
 
+    public static Func<int, long, int, int>? ScaledValueFormula;
+    public static Func<bool, int, int, int, int, int>? ShieldBlockFormula;
+    public static Func<int, int, int, int, int, int>? AttributeRequirementFormula;
+    public static Func<int, int, int>? ModLevelRequirementFormula;
+
     /// <summary>The game's increased-effect multiplication on one integer value, rounded down like the Adorned's
     /// jewel effect (Items.AdornedJewel).</summary>
-    static int Scale(int value, long percent) => percent == 0 ? value
-        : (int)Math.Clamp(Math.Floor((decimal)value * (100 + percent) / 100), int.MinValue, int.MaxValue);
+    public static int Scale(int value, long percent)
+    {
+        int code = percent == 0 ? value
+            : (int)Math.Clamp(Math.Floor((decimal)value * (100 + percent) / 100), int.MinValue, int.MaxValue);
+        return ScaledValueFormula is { } f ? f(value, percent, code) : code;
+    }
+
+    public static int ComputeShieldBlock(bool noBlock, int baseBlock, int addedBlock, int incPct)
+    {
+        int code = noBlock ? 0
+            : (int)(Math.Max(0L, (long)baseBlock + addedBlock) * Math.Max(0L, 100L + incPct) / 100L);
+        return ShieldBlockFormula is { } f ? f(noBlock, baseBlock, addedBlock, incPct, code) : code;
+    }
+
+    public static int ComputeAttributeRequirement(int basis, int flat, int allPct, int attrPct)
+    {
+        int code = (int)Math.Clamp(Math.Floor((basis + (double)flat) * (100L + allPct + attrPct) / 100.0), 0, int.MaxValue);
+        return AttributeRequirementFormula is { } f ? f(basis, flat, allPct, attrPct, code) : code;
+    }
+
+    public static int ComputeModLevelRequirement(int modLevel)
+    {
+        int code = modLevel * 4 / 5;
+        return ModLevelRequirementFormula is { } f ? f(modLevel, code) : code;
+    }
 
     /// <summary>Wide per-key attribute totals: retain them until complete raw-key replacement and bucket scaling.</summary>
     public static Dictionary<uint, long> RawAttributes(IEnumerable<Item> items, ModCatalog mods,
@@ -250,7 +338,7 @@ public static class ItemModStats
     }
 
     /// <summary>One item's local stats by Stats.dat Id (local_critical_strike_chance_+% …).</summary>
-    sealed record LocalValues(long Revision, Dictionary<uint, int> Stats);
+    sealed record LocalValues(long Revision, long ExtraRevision, LeagueRuntime? League, Dictionary<uint, int> Stats);
     sealed class LocalItems
     {
         public readonly System.Runtime.CompilerServices.ConditionalWeakTable<Item, LocalValues> Items = new();
@@ -275,10 +363,13 @@ public static class ItemModStats
         var rules = LocalCatalogs.GetOrCreateValue(mods);
         var cache = (game is null ? rules.Default : rules.Games.GetOrCreateValue(game)).Items;
         long revision = mods.Revision;
-        if (cache.TryGetValue(item, out var existing) && existing.Revision == revision)
+        long extraRevision = GameEvents.ItemExtraMods.Revision;
+        LeagueRuntime? extraLeague = GameEvents.ItemExtraMods.Any ? GameEvents.CurrentLeague() : null;
+        if (cache.TryGetValue(item, out var existing) && existing.Revision == revision
+            && existing.ExtraRevision == extraRevision && ReferenceEquals(existing.League, extraLeague))
             return existing.Stats;
         var stats = SumValues(Values(item, mods, local: true, subject: default, statExists: null, game: game));
-        cache.AddOrUpdate(item, new LocalValues(revision, stats));
+        cache.AddOrUpdate(item, new LocalValues(revision, extraRevision, extraLeague, stats));
         return stats;
     }
 
@@ -287,12 +378,17 @@ public static class ItemModStats
         Func<string, bool> statExists) => Sum([item], mods, local: true, subject: subject, statExists: statExists);
 
     /// <summary>A shield's block chance: the base type's from ShieldTypes.dat plus the shield's own local added block
-    /// ("+X% Chance to Block" is a local modifier). A local no-block modifier (Kongming's Stratagem) removes it.</summary>
+    /// ("+X% Chance to Block" is a local modifier), that sum raised by the shield's own local increased block
+    /// ("X% increased Chance to Block", the Adamant prefix's local_block_chance_+% ). Path of Building computes the
+    /// same item value: Item.lua:2411 floors (base + local BASE) * (1 + local INC / 100). A local no-block modifier
+    /// (Kongming's Stratagem) removes it.</summary>
     public static int ShieldBlock(ItemCatalog items, Item item, ItemCatalog.BaseType type)
     {
-        var local = Local(item, items.Mods);
-        return local.GetValueOrDefault(Stat.LocalNoBlockChance) != 0 ? 0
-            : items.ShieldBlock(type) + local.GetValueOrDefault(Stat.LocalAdditionalBlockChancePct);
+        var local = LocalCached(item, items.Mods);
+        return ComputeShieldBlock(local.GetValueOrDefault(Stat.LocalNoBlockChance) != 0,
+            items.ShieldBlock(type),
+            local.GetValueOrDefault(Stat.LocalAdditionalBlockChancePct),
+            local.GetValueOrDefault(Stat.LocalBlockChancePlusPct));
     }
 
     /// <summary>An item's attribute requirements after its own local modifiers: the base's requirement raised or lowered
@@ -301,10 +397,23 @@ public static class ItemModStats
     /// base implicit and an explicit mod counts once (Queen's Escape).</summary>
     public static (int Str, int Dex, int Int) AttributeRequirements(ItemCatalog items, Item item, ItemCatalog.BaseType type)
     {
-        var local = Local(item, items.Mods);
+        var local = LocalCached(item, items.Mods);
         if (local.GetValueOrDefault(Stat.LocalNoAttributeRequirements) != 0
             || local.GetValueOrDefault(Stat.LocalUniqueTabulaRasaNoRequirementOrEnergyShield) != 0) return (0, 0, 0);
-        int Percent(uint id) => item.Mods.GroupBy(mod => mod.Hash).Sum(group => ValueOf(group.First(), id));
+        var allMods = AllMods(item);
+        int Value(uint id)
+        {
+            int total = 0;
+            for (int i = 0; i < allMods.Count; i++)
+            {
+                var mod = allMods[i];
+                bool seen = false;
+                for (int j = 0; j < i; j++)
+                    if (allMods[j].Hash == mod.Hash) { seen = true; break; }
+                if (!seen) total += ValueOf(mod, id);
+            }
+            return total;
+        }
         int ValueOf(ItemMod mod, uint id)
         {
             if (items.Mods.ByHash(mod.Hash) is not { } row) return 0;
@@ -312,14 +421,12 @@ public static class ItemModStats
                 if (row.Stats[s].Id == id) return mod.Values[s];
             return 0;
         }
-        int all = Percent(Stat.LocalAttributeRequirementsPlusPct);
-        int Scale(int value, int percent) => (int)Math.Floor(value * (100L + all + percent) / 100.0);
+        int all = Value(Stat.LocalAttributeRequirementsPlusPct);
+        int ScaleReq(int basis, uint flat, uint percent) => ComputeAttributeRequirement(basis, Value(flat), all, Value(percent));
         var (str, dex, intel) = items.Requirements(type);
-        // "+# Strength Requirement" (Mjölner's +300, Cospri's Malice): a flat amount on top, never below none.
-        int Flat(int value, uint id) => Math.Max(0, value + Percent(id));
-        return (Flat(Scale(str, Percent(Stat.LocalStrengthRequirementPlusPct)), Stat.LocalStrengthRequirementPlus),
-            Flat(Scale(dex, Percent(Stat.LocalDexterityRequirementPlusPct)), Stat.LocalDexterityRequirementPlus),
-            Flat(Scale(intel, Percent(Stat.LocalIntelligenceRequirementPlusPct)), Stat.LocalIntelligenceRequirementPlus));
+        return (ScaleReq(str, Stat.LocalStrengthRequirementPlus, Stat.LocalStrengthRequirementPlusPct),
+            ScaleReq(dex, Stat.LocalDexterityRequirementPlus, Stat.LocalDexterityRequirementPlusPct),
+            ScaleReq(intel, Stat.LocalIntelligenceRequirementPlus, Stat.LocalIntelligenceRequirementPlusPct));
     }
 
     /// <summary>A worn item with what it needs: strength, dexterity, intelligence and character level.</summary>
@@ -431,7 +538,10 @@ public static class ItemModStats
         if (item.RequiredLevel is int recorded) return recorded;
         var local = Sum([item], mods, local: true);
         if (local.GetValueOrDefault(Stat.LocalLevelRequirementOverride) is int over and not 0) return Math.Max(0, over);
-        int required = Math.Max(dropLevel, item.Mods.Select(m => (mods.ByHash(m.Hash)?.Level ?? 0) * 4 / 5).DefaultIfEmpty(0).Max());
+        int required = dropLevel;
+        foreach (var mod in AllMods(item))
+            if (mods.ByHash(mod.Hash) is { } row)
+                required = Math.Max(required, ComputeModLevelRequirement(row.Level));
         return Math.Max(0, required + local.GetValueOrDefault(Stat.LocalLevelRequirementPlus));
     }
 

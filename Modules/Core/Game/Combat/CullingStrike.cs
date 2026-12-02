@@ -11,10 +11,16 @@ public static partial class Game
     public readonly record struct Cull(int Threshold, int RecoverLifePct, int NormalMagicThreshold = 0, bool CannotKill = false)
     {
         public bool AgainstBleedingWithWeapon { get; init; }
+        public bool IfCritRecentlyWithWeapon { get; init; }
+        public bool BowAttack { get; init; }
         internal bool ShatterFrozen { get; init; }
 
         public Cull WithWeapon(IReadOnlyDictionary<uint, int>? local) => local is null ? this
-            : this with { AgainstBleedingWithWeapon = local.GetValueOrDefault(Stat.LocalCullingStrikeVsBleedingEnemies) != 0 };
+            : this with
+            {
+                AgainstBleedingWithWeapon = local.GetValueOrDefault(Stat.LocalCullingStrikeVsBleedingEnemies) != 0,
+                IfCritRecentlyWithWeapon = local.GetValueOrDefault(Stat.LocalCullingStrikeIfCritRecently) != 0,
+            };
 
         // The character's stats and the skill's own (support gems included); pass them apart, not merged.
         public static Cull Of(IReadOnlyDictionary<uint, int>? player, IReadOnlyDictionary<uint, int>? skill, bool critical,
@@ -55,9 +61,14 @@ public static partial class Game
             ? Math.Max(cull.Threshold, cull.NormalMagicThreshold) : cull.Threshold;
         if (cull.AgainstBleedingWithWeapon && m.Bleeds.IgnitedAt(ProjectileWorldTime(player)))
             threshold = Math.Max(10, threshold);
+        if (cull.IfCritRecentlyWithWeapon && player.RecentEvents.Happened(StatConditions.Crit, AreaTime(player)))
+            threshold = Math.Max(10, threshold);
+        bool cannotKill = cull.CannotKill
+            || (cullStats is not null && cullStats.GetValueOrDefault(Stat.HitsCanOnlyKillFrozenEnemies) != 0
+                && m.Ailments.Magnitude(MonsterElementalAilments.Kind.Freeze, AreaTime(player)) <= 0);
         // Conditional culling sources that depend on the target's state grant the standard 10% cull.
-        // Pacifism (CannotKill) still governs the hit.
-        if (threshold == 0 && !cull.CannotKill && cullStats is not null)
+        // Pacifism / Southbound (cannotKill) still governs the hit.
+        if (threshold == 0 && !cannotKill && cullStats is not null)
         {
             int Get(uint k) => cullStats.GetValueOrDefault(k);
             bool applies = false;
@@ -69,11 +80,12 @@ public static partial class Game
             if (Get(Stat.CullingStrikeOnEnemiesAffectedByPoachersMark) != 0
                 && m.Curses.All.Values.Any(c => c.Effect == "PoachersMark")) applies = true;
             if (Get(Stat.CulledIfHitWhileUnder10PctLife) != 0 && m.Life * 100L <= m.MaxLife * 10L) applies = true;
+            if (Get(Stat.BowAttacksHaveCullingStrike) != 0 && WeaponProfileFor(player).Bow) applies = true;
             if (applies) threshold = 10;
         }
-        if (cull.CannotKill)
+        if (cannotKill)
         {
-            // Pacifism: the hit cannot kill, so it leaves one Life and the cull below has nothing left to take.
+            // Pacifism / Southbound: the hit cannot kill, so it leaves one Life and the cull below has nothing left to take.
             damage = (int)Math.Min(damage, Math.Max(0, (long)m.Life - 1));
             threshold = 0;
         }
@@ -81,21 +93,24 @@ public static partial class Game
         bool shatter = cull.ShatterFrozen && !cull.CannotKill && m.Rarity != MonsterRarity.Unique
             && beforeHit * 3L < m.MaxLife
             && m.Ailments.Magnitude(MonsterElementalAilments.Kind.Freeze, ProjectileWorldTime(player)) > 0;
-        var hit = TakeOwnerDamageLocked(player, m, damage, rampageSource, playerStats);
+        var hit = TakeOwnerDamageLocked(player, m, damage, rampageSource, playerStats, deferLifeLoss: true);
         // Glacial Hammer's shatter has its own condition and leaves no overkill damage or cull recovery.
         if (shatter && hit.Life > 0 && !hit.StageStarts && !m.StageRunning)
         {
             m.Overkill = 0;
             m.Life = hit.Life;
-            return TakeOwnerDamageLocked(player, m, (int)Math.Min(int.MaxValue, hit.Life), rampageSource, playerStats);
+            hit = TakeOwnerDamageLocked(player, m, (int)Math.Min(int.MaxValue, hit.Life), rampageSource, playerStats, deferLifeLoss: true);
+            return Complete(hit);
         }
         // The direct hit's excess feeds overkill effects; a subsequent cull contributes no overkill.
         m.Overkill = beforeHit > 0 && hit.Life == 0
             ? (int)Math.Clamp((long)damage - beforeHit, 0, int.MaxValue) : 0;
         if (threshold == 0 || hit.Life == 0 || hit.StageStarts || m.StageRunning
-            || hit.Life * 100L > m.MaxLife * (long)threshold || m.Mods.Effects[Stat.ImmuneToCullingStrike] != 0) return hit;
+            || hit.Life * 100L > m.MaxLife * (long)threshold || m.Mods.Effects[Stat.ImmuneToCullingStrike] != 0) return Complete(hit);
         m.Life = hit.Life;
-        hit = TakeOwnerDamageLocked(player, m, (int)hit.Life, rampageSource, playerStats);
+        hit = TakeOwnerDamageLocked(player, m, (int)hit.Life, rampageSource, playerStats, deferLifeLoss: true);
+        if (hit.Life == 0 && m.Hostile && cullStats is not null)
+            player.RecentEvents.Record(StatConditions.Culled, AreaTime(player));
         bool cannotRecoverLife = cullStats is not null && LifeRecovery.NonLeechBlocked(
             key => cullStats.GetValueOrDefault(key));
         if (!cannotRecoverLife && hit.Life == 0 && cull.RecoverLifePct > 0 && player.PlayerLife > 0)
@@ -112,6 +127,10 @@ public static partial class Game
             int Get(uint k) => cullStats.GetValueOrDefault(k);
             int lifeGained = Get(Stat.LifeGainedOnCull);
             int manaGained = Get(Stat.ManaGainedOnCull);
+            if (m.Hostile && player.PlayerLife > 0
+                && Get(Stat.OnslaughtBuffDurationOnCullingStrikeMs) is > 0 and var onslaughtMs
+                && KillOnslaughtOf(player).Gain(AreaTime(player), onslaughtMs / 1000d))
+                Marked(player, PlayerStatStep.Onslaught);
             if (!cannotRecoverLife && lifeGained > 0 && player.PlayerLife > 0)
             {
                 // The same capped recovery the other instant Life sources use: reserved Life and Petrified Blood apply.
@@ -131,7 +150,14 @@ public static partial class Game
                 leech.InstantManaChanged |= before != player.PlayerMana;
             }
         }
-        return hit;
+        return Complete(hit);
+
+        (uint Life, bool StageStarts) Complete((uint Life, bool StageStarts) result)
+        {
+            if (result.Life > 0 && result.Life < beforeHit)
+                GainFrenzyFromQuarterLifeLostLocked(player.Area, m, beforeHit, result.Life, ProjectileWorldTime(player));
+            return result;
+        }
     }
 
     // Burning covers the supported non-ignite sources too. Righteous Fire only puts its aura on the monsters in range
@@ -146,13 +172,10 @@ public static partial class Game
         foreach (var other in player.Instance?.Presence.PlayersExcept(player.Id) ?? [])
             if (other.PlayerLife > 0 && other.Instance == player.Instance
                 && InfernalLegionFields.TryGetValue(other, out var otherField) && otherField.Burning.Contains(m)) return true;
-        if (player.Placed.Grounds.Count > 0)
-        {
-            var position = m.Walk.Position(now);
-            foreach (var ground in player.Placed.Grounds)
-                if (now < ground.Until && Dist(position, ground.At) <= ground.Radius) return true;
-        }
-        return player.RighteousFire is { } rf && player.Area.Monsters.Any(pair =>
-            pair.Value == m && rf.Auras.ContainsKey(pair.Key));
+        if (player.RighteousFire is not { } rf || rf.Auras.Count == 0) return false;
+        if (m.ObjectId != 0 && rf.Auras.ContainsKey(m.ObjectId)) return true;
+        foreach (var id in rf.Auras.Keys)
+            if (player.Area.Monsters.TryGetValue(id, out var target) && ReferenceEquals(target, m)) return true;
+        return false;
     }
 }

@@ -94,7 +94,9 @@ public sealed partial class QolMod
         if (!_lockerLooked)
         {
             _lockerLooked = true;
-            var type = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("DeepwaterLocker", false)).FirstOrDefault(t => t is not null);
+            var type = AppDomain.CurrentDomain.GetAssemblies()
+                .Select(a => a.GetType("GameServer.Modules.Deepwater.DeepwaterLocker", false) ?? a.GetType("DeepwaterLocker", false))
+                .FirstOrDefault(t => t is not null);
             _lockerRegion = type?.GetMethod("RegionOf", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
             _lockerStore = type?.GetMethod("Store", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
             if (_lockerRegion is null || _lockerStore is null || _lockerStore.GetParameters().Length != 3)
@@ -111,7 +113,10 @@ public sealed partial class QolMod
 
     // ---- deposit all ----
 
-    async Task DepositAll(Player player)
+    static int ResolveTab(AccountStash stash, int? tabOverride) =>
+        tabOverride is int t && t >= 0 && t < stash.Count && stash.IsShownTab(t) ? t : stash.LastTab;
+
+    async Task DepositAll(Player player, int? tabOverride = null)
     {
         if (!player.StashOpen) { Tell(player, "open your stash first"); return; }
         var stash = Game.StashOf(player);
@@ -131,6 +136,13 @@ public sealed partial class QolMod
                 where["Chart Locker"] = where.GetValueOrDefault("Chart Locker") + 1;
                 continue;
             }
+            if (AppDomain.CurrentDomain.GetData("localexile.expandedcurrencies.tryDeposit") is Func<Player, InventoryItem, Task<bool>> depositExpanded
+                && await depositExpanded(player, it))
+            {
+                moved++;
+                where["Expanded Currencies"] = where.GetValueOrDefault("Expanded Currencies") + 1;
+                continue;
+            }
             var affinities = AffinitiesOf(stash, type.Hash);
             bool isMap = MapTier(stash, type.Hash) is not null;
             // Special tabs first (currency, fragments, essences, maps, uniques ...), then a tab given the item's affinity,
@@ -141,7 +153,8 @@ public sealed partial class QolMod
             order.AddRange(tabs.Where(t => !IsGridType(t.Type) && t.Type is not (4 or 5) && stash.Holds(t.Index, type.Hash)));
             order.AddRange(tabs.Where(t => IsGridType(t.Type) && t.Type != 2 && affinities.Any(a => a < 32 && (t.Affinities & (1u << a)) != 0)));
             order.AddRange(tabs.Where(t => IsGridType(t.Type) && t.Type != 2 && NameHolds(t.Name, type.Class)));
-            if (_choices.Deposit.ShownTabLast && tabs.FirstOrDefault(t => t.Index == stash.LastTab) is { } shown && IsGridType(shown.Type) && shown.Type != 2)
+            int activeTab = ResolveTab(stash, tabOverride);
+            if (_choices.Deposit.ShownTabLast && tabs.FirstOrDefault(t => t.Index == activeTab) is { } shown && IsGridType(shown.Type) && shown.Type != 2)
                 order.Add(shown);
             // A unique the unique tab already holds goes to the copies tab, right after the unique tab refuses it.
             if (_choices.UniqueCopies && it.Item.Rarity == ItemRarity.Unique && tabs.Any(t => t.Type == 4))
@@ -193,11 +206,11 @@ public sealed partial class QolMod
         return _vendor = field?.GetValue(null);
     }
 
-    async Task VendorTab(Player player, PlayerState state)
+    async Task VendorTab(Player player, PlayerState state, int? tabOverride = null)
     {
         if (!player.StashOpen) { Tell(player, "open your stash first"); return; }
         var stash = Game.StashOf(player);
-        int tab = stash.LastTab;
+        int tab = ResolveTab(stash, tabOverride);
         if (stash.TabType(tab) is not { } type || !IsGridType(type) || type == 2)
         {
             Tell(player, "vendor all works on normal, premium and quad tabs only");
@@ -369,12 +382,12 @@ public sealed partial class QolMod
         return placed;
     }
 
-    async Task SortTab(Player player)
+    async Task SortTab(Player player, int? tabOverride = null)
     {
         if (!player.StashOpen) { Tell(player, "open your stash first"); return; }
         var stash = Game.StashOf(player);
         var catalog = Game.ItemsFor(player);
-        int tab = stash.LastTab;
+        int tab = ResolveTab(stash, tabOverride);
         // NormalStash, PremiumStash (12 x 12) and QuadStash (24 x 24).
         if (stash.TabType(tab) is not (0 or 1 or 7) || stash.TabType(tab) is not { } type)
         { Tell(player, "sort tab works on normal, premium and quad tabs only"); return; }
@@ -469,5 +482,107 @@ public sealed partial class QolMod
         Tell(player, counts.Count == 0
             ? problem ?? "no tier has three maps to upgrade"
             : $"made {string.Join(", ", counts.Select(c => $"{c.Value} tier {c.Key}"))}" + (problem is null ? "" : $"; stopped: {problem}"));
+    }
+
+    // ---- Default stash tab on open (leftmost tab including folders, or Currency tab while holding Shift) ----
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern short GetAsyncKeyState(int vKey);
+
+    static bool IsShiftHeld(InstanceTransfer.UseSkillOnObject use)
+    {
+        if ((use.Flags & 0x0001) != 0) return true;
+        if (OperatingSystem.IsWindows())
+        {
+            try { return (GetAsyncKeyState(0x10) & 0x8000) != 0; }
+            catch { }
+        }
+        return false;
+    }
+
+    void HookStashOpen(string id)
+    {
+        GameEvents.ObjectUse.Add(id, HandleStashObjectUse);
+    }
+
+    async Task<bool> HandleStashObjectUse(Player player, InstanceTransfer.UseSkillOnObject use, double requestedAt)
+    {
+        if (player.Closed || player.LeavingArea || player.StashObject == 0 || use.TargetId != player.StashObject)
+            return false;
+
+        var so = _choices.StashOpen ?? new();
+        if (!so.DefaultLeftmost && !so.ShiftOpensCurrency)
+            return false;
+
+        bool shiftHeld = so.ShiftOpensCurrency && IsShiftHeld(use);
+        var stash = Game.PersonalStashOf(player);
+        var allTabs = stash.Records(null);
+        int? target = shiftHeld
+            ? (FindCurrencyTab(allTabs) ?? (so.DefaultLeftmost ? FindLeftmostTab(allTabs) : null))
+            : (so.DefaultLeftmost ? FindLeftmostTab(allTabs) : null);
+
+        if (target is not int dest)
+            return false;
+
+        int prevLast = stash.LastTab;
+        stash.SetLastTab(dest);
+        if (player.StashOpened || dest != prevLast)
+        {
+            var updated = stash.Records(0, player.Connection.StashTabsSent, Game.ItemsFor(player));
+            await Program.Send(player, InstanceStash.TabList(updated),
+                $"qol: default stash tab {dest} \"{stash.NameOf(dest)}\" (shift={shiftHeld})");
+        }
+        // Reset StashOpened so Game.OpenStash sends S->C 0x007b with StashSelectAffinity (0), selecting dest.
+        player.StashOpened = false;
+        return false;
+    }
+
+    /// <summary>Finds the leftmost visible stash tab in visual panel order, descending into a leftmost folder if present.</summary>
+    static int? FindLeftmostTab(IReadOnlyList<InstanceStash.Tab> tabs)
+    {
+        const byte FolderType = 16;
+        var visible = tabs.Where(t => !t.Hidden && t.HiddenKey == 0).ToList();
+        var topLevel = visible
+            .Where(t => t.Parent == ushort.MaxValue)
+            .OrderBy(t => t.Position)
+            .ThenBy(t => t.Index);
+
+        foreach (var entry in topLevel)
+        {
+            if (entry.Type != FolderType)
+                return entry.Index;
+
+            var child = visible
+                .Where(t => t.Parent == entry.Index && t.Type != FolderType)
+                .OrderBy(t => t.Position)
+                .ThenBy(t => t.Index)
+                .FirstOrDefault();
+            if (child is not null)
+                return child.Index;
+        }
+
+        return visible
+            .Where(t => t.Type != FolderType)
+            .OrderBy(t => t.Position)
+            .ThenBy(t => t.Index)
+            .Select(t => (int?)t.Index)
+            .FirstOrDefault();
+    }
+
+    /// <summary>Finds the leftmost visible Currency stash tab (Type == 3), accounting for folder visual ordering.</summary>
+    static int? FindCurrencyTab(IReadOnlyList<InstanceStash.Tab> tabs)
+    {
+        const byte CurrencyType = 3;
+        var visible = tabs.Where(t => !t.Hidden && t.HiddenKey == 0).ToList();
+        var byIndex = visible.ToDictionary(t => t.Index);
+
+        return visible
+            .Where(t => t.Type == CurrencyType)
+            .OrderBy(t => t.Parent != ushort.MaxValue && byIndex.TryGetValue(t.Parent, out var f) ? f.Position : t.Position)
+            .ThenBy(t => t.Parent != ushort.MaxValue ? 1 : 0)
+            .ThenBy(t => t.Position)
+            .ThenBy(t => t.Index)
+            .Select(t => (int?)t.Index)
+            .FirstOrDefault();
     }
 }

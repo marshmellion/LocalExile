@@ -22,58 +22,76 @@ public sealed class QolClientMod : IClientMod
     HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
     CancellationTokenSource? _stop;
     volatile string _stateJson = "";
+    string _parsedJson = "";
+    State _parsedState = State.None;
     volatile bool _wantGems, _wantCrafts;
+    volatile bool _dirty = true;
     bool _hidden, _unloading;
-    double _sinceApply;
+    double _sinceApply, _sinceHeartbeat;
 
-    /// <summary>One button: its own small window (a dark box with a border around the game's button), placed by the
-    /// settings in the game's 1600-high coordinates. A negative x counts from the right edge of the screen.</summary>
-    sealed class Btn(string id, string path, string action, Place place)
+    /// <summary>One button: either a HUD window (placed in 1600-high screen coordinates) or a child window attached
+    /// directly inside its owning panel (Stash or Inventory) so it renders on top of that panel.</summary>
+    sealed class Btn(string id, string path, string action, Place place, GamePanel panel)
     {
         public readonly string Id = id, Path = path, Action = action;
         public readonly Place Place = place;
+        public readonly GamePanel Panel = panel;
         public IUiWindow? Window;
         public IUiControl? Face;
+        public nint ParentHandle;
         public bool Failed;
+        public int RetryTicks;
         public float SetX = float.NaN, SetY = float.NaN;
         public string Text = "", Ui = "";
     }
     readonly List<Btn> _buttons = [];
-    bool _buttonsFailed, _firstWindowMade;
-    // The game rebuilds its interface on every area change and frees the windows made under the old one; their
-    // wrappers still say they are open. After an area change (or when the game's root control is another one) every
-    // window is forgotten and made again the next time it shows.
-    volatile bool _uiStale;
-    nint _root;
-    // After an area change or a new interface, windows wait until the game has settled (in game, the same interface for
-    // a second); a window the game could not make is tried again a few seconds later, up to five times.
-    int _settle, _tries, _retryTicks, _priceRetryTicks;
-    // Each making of the windows uses new names: the game's loader keeps a window by its name, and after an area change
-    // it tries to put the old one back under a parent the game has freed ("reloading fresh"), which fails and can
-    // crash the game. A new name makes a new window the way the first one was made.
-    int _gen;
-    const string FirstUi = "Metadata/UI/Mods/Qol/First.ui";
-    const string FirstText = "// QoL (in-game panels): the first window (see Show)\n<DEFINITIONS>\n\nbegin Frame\n\tid = qol_first;\n\tsize = 4, 4;\n\tvisible = false;\n\tmouse_enabled = false;\nend\n";
+    bool _buttonsFailed;
+    // PoE reuses InGameUI panels (Hud, Stash, Inventory) across area transitions, so panel-attached buttons remain
+    // alive when zoning. Only drop and re-attach windows when GamePanel.Hud (or a button's owning panel) gets a new
+    // NativeHandle (e.g., after logging out to Character Select and back in).
+    volatile bool _areaTransition;
+    nint _hudHandle;
+    int _settle = 15, _tries, _retryTicks, _priceRetryTicks;
+    int _gen, _panelSeq;
     readonly HashSet<string> _freshPaths = [];
 
-    /// <summary>The file to load a window from: the first time its own path, after that the same layout under a new
-    /// path for each making (".../g3/Button_loot.ui"). The game's loader keeps a window by its file and, after an area
-    /// change, tries to put the old one back under a parent the game has freed ("reloading fresh"), which fails and can
-    /// crash the game; a file it has not seen is loaded the way the first window was.</summary>
-    string Fresh(string path, string text)
+    string FreshPanel(string path, string text, int seq)
     {
-        if (_gen == 0) return path;
         int slash = path.LastIndexOf('/');
-        string fresh = path[..slash] + "/g" + _gen + path[slash..];
-        if (_freshPaths.Add(fresh)) _ctx!.TrackDisposable(_ctx.Game.Files.RegisterVirtualTextFile(fresh, text, priority: 50));
+        string fresh = path[..slash] + "/p" + seq + path[slash..];
+        string seqStr = seq.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string uniqueUi = text.Contains("__SEQ__", StringComparison.Ordinal)
+            ? text.Replace("__SEQ__", seqStr)
+            : MakeRootIdUnique(text, seqStr);
+        if (_freshPaths.Add(fresh)) _ctx!.TrackDisposable(_ctx.Game.Files.RegisterVirtualTextFile(fresh, uniqueUi, priority: 50));
         return fresh;
     }
+
+    static string MakeRootIdUnique(string ui, string seqStr)
+    {
+        int at = ui.IndexOf("id = ", StringComparison.Ordinal);
+        if (at < 0) return ui;
+        int semi = ui.IndexOf(';', at);
+        if (semi < 0) return ui;
+        return ui[..semi] + "_p" + seqStr + ui[semi..];
+    }
     Btn? _loot, _invSort, _prices, _deposit, _vendor, _sortTab, _maps;
+    int? _activeTabIndex;
+    bool _wasStashOpen;
+    int _collapseTabListTicks;
 
     string _lastMessage = "";
     int _lastToastId = -1;
 
+    IDisposable? _portalKeyHandle;
+    KeyChord _portalKeyChord = KeyChord.None;
+    DateTime _portalConfigCheckedAt;
+    DateTime _portalConfigWritten;
+    string? _portalConfigPath;
+    KeyChord _poePortalChord = KeyChord.None;
+
     IUiWindow? _priceWindow, _gemWindow, _harvestWindow;
+    nint _priceParentHandle, _gemParentHandle, _harvestParentHandle;
     bool _showGems, _harvestDismissed;
     int _gemPage, _harvestPage, _harvestPick = -1;
     readonly List<(string Args, string Label)> _crafts = [];
@@ -91,15 +109,14 @@ public sealed class QolClientMod : IClientMod
             context.TrackDisposable(game.Files.RegisterVirtualTextFile("Metadata/UI/Mods/Qol/" + name, Resource(name), priority: 50));
 
         Buttons bs = _s.Buttons;
-        context.TrackDisposable(game.Files.RegisterVirtualTextFile(FirstUi, FirstText, priority: 50));
-        _loot = Button("loot", "Loot", "loot", bs.Loot, "Bring the loot your filter shows to your feet");
-        _invSort = Button("invsort", "Sort", "sort", bs.InventorySort, "Sort the inventory");
-        _prices = Button("prices", "Prices: on", "prices", bs.Prices, "Price lines on picking up currency: on or off");
+        _loot = Button("loot", "Loot", "loot", bs.Loot, "Bring the loot your filter shows to your feet", GamePanel.Hud);
+        _invSort = Button("invsort", "Sort", "sort", bs.InventorySort, "Sort the inventory", GamePanel.Inventory);
+        _prices = Button("prices", "Prices: on", "prices", bs.Prices, "Price lines on picking up currency: on or off", GamePanel.Hud);
         _deposit = Button("deposit", "Deposit all", "deposit", bs.Deposit,
-            "Put the inventory into the stash: special tabs, affinity tabs, tabs named after the item's kind, then this tab");
-        _sortTab = Button("sorttab", "Sort tab", "sorttab", bs.SortTab, "Sort the normal, premium or quad tab shown");
-        _vendor = Button("vendor", "Vendor tab", "vendor", bs.Vendor, "Sell everything in the tab shown (press twice)");
-        _maps = Button("maps", "Upgrade maps", "maps", bs.Maps, "Three maps of a tier make one of the next tier");
+            "Put the inventory into the stash: special tabs, affinity tabs, tabs named after the item's kind, then this tab", GamePanel.Stash);
+        _sortTab = Button("sorttab", "Sort tab", "sorttab", bs.SortTab, "Sort the normal, premium or quad tab shown", GamePanel.Stash);
+        _vendor = Button("vendor", "Vendor tab", "vendor", bs.Vendor, "Sell everything in the tab shown (press twice)", GamePanel.Stash);
+        _maps = Button("maps", "Upgrade maps", "maps", bs.Maps, "Three maps of a tier make one of the next tier", GamePanel.Stash);
 
         foreach (var (action, label) in new[] { ("loot", "QoL: bring loot"), ("sort", "QoL: sort inventory"), ("deposit", "QoL: deposit all"),
                      ("prices", "QoL: price lines on/off"), ("hide", "QoL: hide/show the QoL buttons"), ("gems", "QoL: alternate quality gems"),
@@ -113,6 +130,8 @@ public sealed class QolClientMod : IClientMod
         }
 
         game.Frame += OnFrame;
+        game.Screens.ScreenChanged += OnScreenChanged;
+        game.Screens.ActiveStashTabChanged += OnActiveStashTabChanged;
         game.Lifecycle.AreaLeft += OnAreaLeft;
         game.Lifecycle.AreaEntered += OnAreaEntered;
         _stop = new CancellationTokenSource();
@@ -121,13 +140,21 @@ public sealed class QolClientMod : IClientMod
         context.Logger.Info($"qol in-game panels: asking 127.0.0.1:{_s.Port}");
     }
 
+    void OnScreenChanged(ScreenChangedEventArgs _) => _dirty = true;
+    void OnActiveStashTabChanged(ActiveStashTabChangedEventArgs _) => _dirty = true;
+
     public void Unload()
     {
         _unloading = true;
         _stop?.Cancel();
+        try { _portalKeyHandle?.Dispose(); } catch (Exception) { }
+        _portalKeyHandle = null;
+        _portalKeyChord = KeyChord.None;
         if (_ctx is { } ctx)
         {
             ctx.Game.Frame -= OnFrame;
+            ctx.Game.Screens.ScreenChanged -= OnScreenChanged;
+            ctx.Game.Screens.ActiveStashTabChanged -= OnActiveStashTabChanged;
             ctx.Game.Lifecycle.AreaLeft -= OnAreaLeft;
             ctx.Game.Lifecycle.AreaEntered -= OnAreaEntered;
         }
@@ -136,7 +163,6 @@ public sealed class QolClientMod : IClientMod
         foreach (Btn b in _buttons) try { b.Window?.Close(); } catch (Exception) { }
         _buttons.Clear();
         _buttonsFailed = false;
-        _firstWindowMade = false;
         _gen = 0;
         _freshPaths.Clear();
         _crafts.Clear();
@@ -151,20 +177,22 @@ public sealed class QolClientMod : IClientMod
         return r.ReadToEnd();
     }
 
-    Btn? Button(string id, string text, string action, Place place, string tip)
+    Btn? Button(string id, string text, string action, Place place, string tip, GamePanel panel)
     {
         if (!place.Show) return null;
         float w = Math.Clamp(place.Width, 20, 600), h = Math.Clamp(place.Height, 12, 200);
         string path = $"Metadata/UI/Mods/Qol/Button_{id}.ui";
         string clean(string t) => t.Replace('"', '\'').Replace('\n', ' ').Replace('\r', ' ');
+        // HUD windows sit on the root control and need aspect_mode = scaley; panel-attached windows inherit their
+        // parent panel's scaling (StashPanel / InventoryPanel) so setting scaley again would double-scale them.
+        string aspectLine = panel == GamePanel.None ? "\taspect_mode = scaley;\n" : "";
         string ui = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"""
             // QoL (in-game panels): the {id} button
             <DEFINITIONS>
 
             begin Frame
-            	id = qol_button_{id};
-            	aspect_mode = scaley;
-            	size = {w}, {h};
+            	id = qol_button_{id}_p__SEQ__;
+            {aspectLine}	size = {w}, {h};
             	location = 0, 0;
             	visible = false;
             	mouse_enabled = true;
@@ -182,65 +210,110 @@ public sealed class QolClientMod : IClientMod
 
             """);
         _ctx!.TrackDisposable(_ctx.Game.Files.RegisterVirtualTextFile(path, ui, priority: 50));
-        var b = new Btn(id, path, action, place) { Text = text, Ui = ui };
+        var b = new Btn(id, path, action, place, panel) { Text = text, Ui = ui };
         _buttons.Add(b);
         return b;
     }
 
-    /// <summary>Shows or hides a button; its window is made the first time it shows. A window that cannot be made is
-    /// logged once and left alone (the keys and chat commands still work).</summary>
-    void Show(Btn? b, bool visible, float screenWidth, float dx = 0, string? text = null)
+    /// <summary>Shows or hides a button; its window is made the first time it shows. Every button attaches directly
+    /// inside a live game panel (Hud, Stash, or Inventory) via CreateWindowInto so we never call Ui.Load on a freed
+    /// loading-screen root.</summary>
+    void Show(Btn? b, bool visible, float screenWidth, IUiControl hud, IUiControl? stashPanel, UiRect stashRect,
+        IUiControl? invPanel, UiRect invRect, float dx = 0, string? text = null)
     {
-        // The game's layout reader throws on a file it does not like and is not safe to use again after that, so one
-        // failure stops every button from being made (the keys and chat commands still work).
-        if (b is null || _buttonsFailed) return;
+        if (b is null) return;
+        IUiControl? panel = b.Panel switch
+        {
+            GamePanel.Hud => hud,
+            GamePanel.Stash => stashPanel,
+            GamePanel.Inventory => invPanel,
+            _ => null,
+        };
+        UiRect panelRect = b.Panel switch
+        {
+            GamePanel.Stash => stashRect,
+            GamePanel.Inventory => invRect,
+            _ => default,
+        };
+        ShowInPanel(b, visible, screenWidth, panel, panelRect, dx, text);
+    }
+
+    void ShowInPanel(Btn b, bool visible, float screenWidth, IUiControl? panel, UiRect panelRect, float dx, string? text)
+    {
+        // One native UI creation failure means the game's UI loader is unsafe in this area; stop all button creation
+        // until the next area transition so we never cascade into a client crash.
+        if (_buttonsFailed) return;
+
+        if (panel is null || panel.NativeHandle == 0)
+        {
+            if (!visible && b.Window is { IsOpen: true } w && w.Visible)
+                try { w.Visible = false; } catch (Exception) { }
+            return;
+        }
+
+        // If the owning panel was rebuilt (e.g. after an area transition), drop the stale wrapper and re-attach cleanly.
+        if (b.Window is { IsOpen: true } && b.ParentHandle != panel.NativeHandle)
+        {
+            b.Window = null;
+            b.Face = null;
+            b.ParentHandle = 0;
+            b.Failed = false;
+            b.SetX = b.SetY = float.NaN;
+        }
+
         if (b.Window is not { IsOpen: true })
         {
-            if (!visible) return;
-            // Every button's window is made together, the first time one shows: the game then puts them all under
-            // the same parent (the one it has at that moment), so their places are measured from the same thing.
-            // The first window made after entering the game goes under a different parent from the ones after it and
-            // never shows, so a throwaway window is made first.
-            if (!_firstWindowMade)
+            if (!visible || (b.Panel != GamePanel.Hud && (!panel.Visible || panelRect.Width <= 100f || panelRect.Height <= 100f))) return;
+            if (b.Failed) return;
+            try
             {
-                _firstWindowMade = true;
-                try { _ctx!.Game.Ui.Load(Fresh(FirstUi, FirstText), "qol_first" + _gen).Visible = false; }
-                catch (Exception e) { _firstWindowMade = false; Failed($"no buttons yet: {e.Message}"); return; }
-            }
-            foreach (Btn each in _buttons)
-            {
-                if (each.Window is { IsOpen: true }) continue;
-                try
+                int seq = ++_panelSeq;
+                b.Window = _ctx!.Game.Ui.CreateWindowInto(panel, FreshPanel(b.Path, b.Ui, seq), $"qol_button_{b.Id}_p{seq}");
+                b.Window.Visible = false;
+                b.Face = b.Window.Find<IButton>("btn");
+                // NativeHost returns a managed fallback wrapper with NativeHandle == 0 when ui_create_window fails.
+                // Treat NativeHandle == 0 as a hard failure and stop creating UI in this area immediately.
+                if (b.Window.NativeHandle == 0 || b.Face is null)
                 {
-                    each.Window = _ctx!.Game.Ui.Load(Fresh(each.Path, each.Ui), "qol_button_" + each.Id + _gen);
-                    each.Window.Visible = false;
-                    each.Face = each.Window.Find<IButton>("btn");
-                    // The game can refuse a window without an error reaching here (the log says "ui_create_window
-                    // failed"): the window then has no controls. Dropped and tried again a little later.
-                    if (each.Face is null)
-                    {
-                        try { each.Window.Close(); } catch (Exception) { }
-                        each.Window = null;
-                        _firstWindowMade = false;
-                        Failed($"the game did not make the {each.Id} button");
-                        return;
-                    }
-                    if (each.Face is IButton face) { string action = each.Action; face.Clicked += () => Do(action); }
-                    each.SetX = each.SetY = float.NaN;
+                    try { b.Window.Close(); } catch (Exception) { }
+                    b.Window = null;
+                    b.Face = null;
+                    b.Failed = true;
+                    _buttonsFailed = true;
+                    _ctx.Logger.Warn($"qol: the game did not attach the {b.Id} button to {b.Panel} (stopping UI creation until next area)");
+                    return;
                 }
-                catch (Exception e) { Failed($"the {each.Id} button was not made: {e.Message}"); return; }
+                if (b.Face is IButton face) { string action = b.Action; face.Clicked += () => Do(action); }
+                b.ParentHandle = panel.NativeHandle;
+                b.SetX = b.SetY = float.NaN;
             }
-            if (b.Window is not { IsOpen: true }) return;
+            catch (Exception e)
+            {
+                b.Window = null;
+                b.Face = null;
+                b.ParentHandle = 0;
+                b.Failed = true;
+                _buttonsFailed = true;
+                _ctx!.Logger.Warn($"qol: the {b.Id} button was not attached to {b.Panel}: {e.Message}");
+                return;
+            }
         }
+
         if (visible)
         {
-            float x = (b.Place.X < 0 ? screenWidth + b.Place.X : b.Place.X) + dx, y = b.Place.Y;
-            // The game places a window from the middle of the screen: (0, 0) is a window centred on it. The settings
-            // count from the top left corner, so they are converted (buttons.origin "topleft" passes them through).
+            // GamePanel.Hud centres children relative to the full 1600-high screen width (2844.4 at 16:9),
+            // even though hud.Rect.Width reports the 16:10 reference box (2560).
+            float panelW = b.Panel == GamePanel.Hud ? screenWidth : (panelRect.Width > 100f ? panelRect.Width : 986f);
+            float panelH = b.Panel == GamePanel.Hud ? 1600f : (panelRect.Height > 100f ? panelRect.Height : 1600f);
+            float x = (b.Place.X < 0 ? panelW + b.Place.X : b.Place.X) + dx;
+            float y = b.Place.Y;
+            // A panel child Frame's SetPosition is measured from the centre of its parent panel:
+            // (0, 0) centres the button inside the panel. Convert top-left panel coordinates to centre-relative unless
+            // buttons.origin is "topleft".
             if (!string.Equals(_s.Buttons.Origin, "topleft", StringComparison.OrdinalIgnoreCase))
             {
-                x -= (screenWidth - b.Place.Width) / 2;
-                y -= (1600f - b.Place.Height) / 2;
+                x -= (panelW - b.Place.Width) / 2f;
+                y -= (panelH - b.Place.Height) / 2f;
             }
             if (!(Math.Abs(b.SetX - x) < 0.5f && Math.Abs(b.SetY - y) < 0.5f)) { b.Window.SetPosition(x, y); b.SetX = x; b.SetY = y; }
             if (text is not null && b.Face is { } f && b.Text != text) { f.Text = text; b.Text = text; }
@@ -257,7 +330,13 @@ public sealed class QolClientMod : IClientMod
         if (!_s.Buttons.LogPlaces || _reports >= 12 || _buttons.TrueForAll(b => b.Window is null)) return;
         var sb = new System.Text.StringBuilder();
         sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"stash={stash} inventory={inventory} screenWidth={sw:0.#}");
-        try { if (_ctx!.Game.Ui.GetRootControl() is { } root) sb.Append(System.Globalization.CultureInfo.InvariantCulture, $" root={root.Rect.X:0.#},{root.Rect.Y:0.#} {root.Rect.Width:0.#}x{root.Rect.Height:0.#}"); }
+        try
+        {
+            if (_ctx!.Game.Ui.GetRootControl() is { } root) sb.Append(System.Globalization.CultureInfo.InvariantCulture, $" root={root.Rect.X:0.#},{root.Rect.Y:0.#} {root.Rect.Width:0.#}x{root.Rect.Height:0.#}");
+            if (_ctx!.Game.Screens.GetPanelControl(GamePanel.Hud) is { } hp) sb.Append(System.Globalization.CultureInfo.InvariantCulture, $" hudPanel={hp.Rect.X:0.#},{hp.Rect.Y:0.#} {hp.Rect.Width:0.#}x{hp.Rect.Height:0.#}");
+            if (_ctx!.Game.Screens.GetPanelControl(GamePanel.Stash) is { } sp) sb.Append(System.Globalization.CultureInfo.InvariantCulture, $" stashPanel={sp.Rect.X:0.#},{sp.Rect.Y:0.#} {sp.Rect.Width:0.#}x{sp.Rect.Height:0.#}");
+            if (_ctx!.Game.Screens.GetPanelControl(GamePanel.Inventory) is { } ip) sb.Append(System.Globalization.CultureInfo.InvariantCulture, $" invPanel={ip.Rect.X:0.#},{ip.Rect.Y:0.#} {ip.Rect.Width:0.#}x{ip.Rect.Height:0.#}");
+        }
         catch (Exception) { }
         foreach (Btn b in _buttons)
         {
@@ -283,17 +362,131 @@ public sealed class QolClientMod : IClientMod
 
     void Key(string action)
     {
-        if (action == "hide") { _hidden = !_hidden; return; }
-        if (action == "gems") { _showGems = !_showGems; _wantGems = _showGems; _gemPage = 0; return; }
+        if (action == "hide") { _hidden = !_hidden; _dirty = true; return; }
+        if (action == "gems") { _showGems = !_showGems; _wantGems = _showGems; _gemPage = 0; _dirty = true; return; }
         Do(action);
+    }
+
+    /// <summary>Watches PoE's own <c>use_portal_scroll</c> binding in <c>production_Config.ini</c> and registers it with
+    /// <c>suppressGameInput: true</c> while QoL's free-portal setting is on, so pressing the game's portal keybind opens
+    /// a portal directly without needing or consuming a Portal Scroll.</summary>
+    void SyncPortalKeybind(IClientContext ctx, State st)
+    {
+        if (!st.Connected || !st.FreePortalKey)
+        {
+            if (_portalKeyHandle is not null)
+            {
+                try { _portalKeyHandle.Dispose(); } catch (Exception) { }
+                _portalKeyHandle = null;
+                _portalKeyChord = KeyChord.None;
+            }
+            return;
+        }
+        DateTime now = DateTime.UtcNow;
+        if (now - _portalConfigCheckedAt >= TimeSpan.FromSeconds(2))
+        {
+            _portalConfigCheckedAt = now;
+            RefreshPoePortalChord();
+        }
+        KeyChord desired = _poePortalChord;
+        if (desired.IsEmpty)
+        {
+            if (_portalKeyHandle is not null)
+            {
+                try { _portalKeyHandle.Dispose(); } catch (Exception) { }
+                _portalKeyHandle = null;
+                _portalKeyChord = KeyChord.None;
+            }
+            return;
+        }
+        if (_portalKeyHandle is not null && _portalKeyChord == desired) return;
+        try { _portalKeyHandle?.Dispose(); } catch (Exception) { }
+        _portalKeyHandle = null;
+        _portalKeyChord = KeyChord.None;
+        try
+        {
+            const string bindId = "qol.poe_portal";
+            _portalKeyHandle = ctx.Game.Input.Keybinds.Register(
+                bindId,
+                "QoL: PoE portal keybind (no scroll)",
+                desired,
+                () => { if (_ctx is { Game.Screens.IsInGame: true } && !_unloading) Do("portal"); },
+                allowWhenTextInputFocused: false,
+                suppressGameInput: true);
+            if (ctx.Game.Input.Keybinds.GetBinding(bindId) != desired)
+                ctx.Game.Input.Keybinds.Rebind(bindId, desired, out _);
+            _portalKeyChord = desired;
+            ctx.Logger.Info($"qol: bound PoE portal key ({desired}) without requiring a Portal Scroll");
+        }
+        catch (Exception e)
+        {
+            ctx.Logger.Warn($"qol: failed to bind PoE portal key {desired}: {e.Message}");
+        }
+    }
+
+    void RefreshPoePortalChord()
+    {
+        string docs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Games", "Path of Exile");
+        string? path = null;
+        foreach (string candidate in new[] { Path.Combine(docs, "LocalExile", "production_Config.ini"), Path.Combine(docs, "production_Config.ini") })
+            if (File.Exists(candidate)) { path = candidate; break; }
+        if (path is null) { _poePortalChord = KeyChord.None; return; }
+        DateTime written;
+        try { written = File.GetLastWriteTimeUtc(path); }
+        catch (Exception) { return; }
+        if (path == _portalConfigPath && written == _portalConfigWritten) return;
+        _portalConfigPath = path;
+        _portalConfigWritten = written;
+        _poePortalChord = ReadPoePortalChord(path);
+    }
+
+    static KeyChord ReadPoePortalChord(string path)
+    {
+        try
+        {
+            bool inKeys = false;
+            foreach (string raw in File.ReadLines(path))
+            {
+                string line = raw.Trim().TrimStart('\uFEFF');
+                if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
+                if (line[0] == '[')
+                {
+                    inKeys = line.Equals("[ACTION_KEYS]", StringComparison.OrdinalIgnoreCase);
+                    continue;
+                }
+                if (!inKeys || !line.StartsWith("use_portal_scroll=", StringComparison.OrdinalIgnoreCase)) continue;
+                string[] parts = line["use_portal_scroll=".Length..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 0 || !int.TryParse(parts[0], out int vk) || vk <= 0) return KeyChord.None;
+                KeyModifiers mods = KeyModifiers.None;
+                if (parts.Length >= 2 && int.TryParse(parts[1], out int mask))
+                {
+                    if ((mask & 1) != 0) mods |= KeyModifiers.Shift;
+                    if ((mask & 2) != 0) mods |= KeyModifiers.Control;
+                    if ((mask & 4) != 0) mods |= KeyModifiers.Alt;
+                }
+                return vk switch
+                {
+                    1 => KeyChord.FromMouse(MouseButton.Left, mods),
+                    2 => KeyChord.FromMouse(MouseButton.Right, mods),
+                    4 => KeyChord.FromMouse(MouseButton.Middle, mods),
+                    5 => KeyChord.FromMouse(MouseButton.X1, mods),
+                    6 => KeyChord.FromMouse(MouseButton.X2, mods),
+                    _ => KeyChord.FromKey(vk, mods),
+                };
+            }
+        }
+        catch (Exception) { }
+        return KeyChord.None;
     }
 
     void Do(string action)
     {
         int port = _s.Port;
+        string suffix = _activeTabIndex is int tab && action is "deposit" or "sorttab" or "vendor" or "maps"
+            ? $"?tab={tab}" : "";
         _ = Task.Run(async () =>
         {
-            try { await _http.GetStringAsync($"http://127.0.0.1:{port}/do/{Uri.EscapeDataString(action)}"); }
+            try { await _http.GetStringAsync($"http://127.0.0.1:{port}/do/{Uri.EscapeDataString(action)}{suffix}"); }
             catch (Exception) { }
         });
     }
@@ -303,18 +496,24 @@ public sealed class QolClientMod : IClientMod
         while (!stop.IsCancellationRequested)
         {
             string query = "panels=1&" + (_wantGems ? "gems=1&" : "") + (_wantCrafts ? "crafts=1" : "");
-            try { _stateJson = await _http.GetStringAsync($"http://127.0.0.1:{_s.Port}/state?{query}", stop); }
+            string next;
+            try { next = await _http.GetStringAsync($"http://127.0.0.1:{_s.Port}/state?{query}", stop); }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
-            catch (Exception) { _stateJson = ""; }
-            try { await Task.Delay(_stateJson.Length == 0 ? 1500 : Math.Max(50, _s.PollMilliseconds), stop); }
+            catch (Exception) { next = ""; }
+            if (!string.Equals(_stateJson, next, StringComparison.Ordinal))
+            {
+                _stateJson = next;
+                _dirty = true;
+            }
+            try { await Task.Delay(next.Length == 0 ? 1500 : Math.Max(100, _s.PollMilliseconds), stop); }
             catch (OperationCanceledException) { return; }
         }
     }
 
-    // ---- applied on the game thread, ten times a second ----
+    // ---- event-driven on the game thread (no 10x/sec polling when idle) ----
 
-    void OnAreaLeft(string area) => _uiStale = true;
-    void OnAreaEntered(AreaEventArgs area) => _uiStale = true;
+    void OnAreaLeft(string area) { _areaTransition = true; _dirty = true; }
+    void OnAreaEntered(AreaEventArgs area) { _areaTransition = true; _dirty = true; }
 
     /// <summary>Drops every window this mod made (without closing them: the game has freed them already), so each is
     /// made again under the game's new interface the next time it shows.</summary>
@@ -323,18 +522,17 @@ public sealed class QolClientMod : IClientMod
         _buttonsFailed = true;
         _tries++;
         _retryTicks = 100;
-        _ctx!.Logger.Warn(_tries < 2 ? $"qol: {what} (trying once more in 10 s)" : $"qol: {what} (no more tries until the next area)");
+        _ctx!.Logger.Warn(_tries < 2 ? $"qol: {what} (trying once more in 10 s)" : $"qol: {what} (no more tries until HUD rebuild)");
     }
 
     void ForgetWindows(string why)
     {
-        _uiStale = false;
         _gen++;
-        _settle = 30;
+        _settle = 15;
         _tries = 0;
-        foreach (Btn b in _buttons) { b.Window = null; b.Face = null; b.Failed = false; b.SetX = b.SetY = float.NaN; }
+        foreach (Btn b in _buttons) { b.Window = null; b.Face = null; b.ParentHandle = 0; b.Failed = false; b.RetryTicks = 0; b.SetX = b.SetY = float.NaN; }
         _priceWindow = _gemWindow = _harvestWindow = null;
-        _firstWindowMade = false;
+        _priceParentHandle = _gemParentHandle = _harvestParentHandle = 0;
         _buttonsFailed = false;
         _reports = 0;
         _lastReport = "";
@@ -345,8 +543,19 @@ public sealed class QolClientMod : IClientMod
     {
         if (_unloading || _ctx is null) return;
         _sinceApply += dt;
-        if (_sinceApply < 0.1) return;
+        _sinceHeartbeat += dt;
+        bool needWork = _dirty || _areaTransition || _settle > 0 || _buttonsFailed || _priceRetryTicks > 0 || _collapseTabListTicks > 0;
+        if (!needWork)
+        {
+            // Calm 1.5s fallback resync when completely idle (zero per-frame native calls).
+            if (_sinceHeartbeat < 1.5) return;
+        }
+        else if (_sinceApply < 0.08)
+        {
+            return;
+        }
         _sinceApply = 0;
+        _sinceHeartbeat = 0;
         try { Apply(); }
         catch (Exception e) { _ctx.Logger.Warn("qol: " + e.Message); }
     }
@@ -354,41 +563,119 @@ public sealed class QolClientMod : IClientMod
     void Apply()
     {
         var ctx = _ctx!;
-        if (_uiStale) ForgetWindows("area change");
+        _dirty = false;
+        if (_areaTransition)
+        {
+            _areaTransition = false;
+            _settle = Math.Max(_settle, 15);
+        }
+        if (!ctx.Game.Screens.IsInGame)
+        {
+            _settle = Math.Max(_settle, 15);
+            return;
+        }
+        IUiControl? hud = null;
+        UiRect hudRect = default;
         try
         {
-            nint root = ctx.Game.Ui.GetRootControl()?.NativeHandle ?? 0;
-            if (root != 0 && _root != 0 && root != _root) ForgetWindows("the game's interface changed");
-            if (root != 0) _root = root;
-            if (root == 0 || !ctx.Game.Screens.IsInGame) _settle = Math.Max(_settle, 30);
+            hud = ctx.Game.Screens.GetPanelControl(GamePanel.Hud);
+            if (hud is not null && hud.NativeHandle != 0) hudRect = hud.Rect;
         }
         catch (Exception) { }
-        if (_settle > 0) { _settle--; if (_buttons.TrueForAll(b => b.Window is null)) return; }
+        if (hud is null || hud.NativeHandle == 0 || hudRect.Width <= 100f || hudRect.Height <= 100f)
+        {
+            _settle = Math.Max(_settle, 15);
+            return;
+        }
+        if (_hudHandle != 0 && _hudHandle != hud.NativeHandle)
+            ForgetWindows("HUD panel recreated");
+        _hudHandle = hud.NativeHandle;
+
+        if (_settle > 0) { _settle--; return; }
         if (_buttonsFailed && _tries < 2 && --_retryTicks <= 0)
         {
             _buttonsFailed = false;
             foreach (Btn b in _buttons) b.Failed = false;
         }
-        State st = State.Parse(_stateJson);
+        string raw = _stateJson;
+        if (!ReferenceEquals(raw, _parsedJson) && !string.Equals(raw, _parsedJson, StringComparison.Ordinal))
+        {
+            _parsedJson = raw;
+            _parsedState = State.Parse(raw);
+        }
+        State st = _parsedState;
+        SyncPortalKeybind(ctx, st);
         bool show = st.Connected && !_hidden && ctx.Game.Screens.IsInGame;
         float sw = ScreenWidth();
-        bool stash = show && st.TabType.Length > 0;
-        bool gridTab = st.TabType is "NormalStash" or "PremiumStash" or "QuadStash";
+        // Prefer the client's live ActiveStashTab (accurate even when switching back to already-loaded tabs where PoE
+        // does not re-send C->S 0x00c7), falling back to the server's last-loaded TabType when unavailable.
+        StashTabInfo? activeTab = null;
+        try { activeTab = ctx.Game.Screens.ActiveStashTab; } catch (Exception) { }
+        _activeTabIndex = activeTab?.Index;
+        bool stash = show && (activeTab is not null || st.TabType.Length > 0);
+        bool gridTab = activeTab is not null
+            ? activeTab.Type is StashTabType.Normal or StashTabType.Premium or StashTabType.Quad
+            : st.TabType is "NormalStash" or "PremiumStash" or "QuadStash";
+        bool mapTab = activeTab is not null
+            ? activeTab.Type == StashTabType.Map
+            : st.TabType == "MapStash";
         bool inventory = show && (stash || ctx.Game.Screens.IsPanelOpen(GamePanel.Inventory) || _s.Buttons.InventorySortAlways);
-        Show(_loot, show, sw);
-        Show(_prices, show, sw, 0, st.Prices ? "Prices: on" : "Prices: off");
-        Show(_invSort, inventory, sw);
+
+        // Fetch Stash / Inventory panels ONCE per Apply (instead of per-button).
+        IUiControl? stashPanel = null;
+        UiRect stashRect = default;
+        if (stash || _deposit?.Window is { IsOpen: true } || _sortTab?.Window is { IsOpen: true }
+            || _vendor?.Window is { IsOpen: true } || _maps?.Window is { IsOpen: true })
+        {
+            try
+            {
+                stashPanel = ctx.Game.Screens.GetPanelControl(GamePanel.Stash);
+                if (stashPanel is not null && stashPanel.NativeHandle != 0) stashRect = stashPanel.Rect;
+            }
+            catch (Exception) { }
+        }
+        IUiControl? invPanel = null;
+        UiRect invRect = default;
+        if (inventory || _invSort?.Window is { IsOpen: true })
+        {
+            try
+            {
+                invPanel = ctx.Game.Screens.GetPanelControl(GamePanel.Inventory);
+                if (invPanel is not null && invPanel.NativeHandle != 0) invRect = invPanel.Rect;
+            }
+            catch (Exception) { }
+        }
+
+        Show(_loot, show, sw, hud, stashPanel, stashRect, invPanel, invRect);
+        Show(_prices, show, sw, hud, stashPanel, stashRect, invPanel, invRect, 0, st.Prices ? "Prices: on" : "Prices: off");
+        Show(_invSort, inventory, sw, hud, stashPanel, stashRect, invPanel, invRect);
         // The stash row: the buttons that fit the tab shown, one after the other from the first one's place.
         float dx = 0, gap = _s.Buttons.StashGap;
         void Row(Btn? b, bool on, string? text = null)
         {
-            Show(b, on, sw, b is not null && b.Place.InRow ? dx : 0, text);
+            Show(b, on, sw, hud, stashPanel, stashRect, invPanel, invRect, b is not null && b.Place.InRow ? dx : 0, text);
             if (on && b is { Failed: false } && b.Place.InRow) dx += b.Place.Width + gap;
         }
         Row(_deposit, stash);
         Row(_sortTab, stash && gridTab);
         Row(_vendor, stash && gridTab, st.VendorArmed ? "Sell all?" : "Vendor tab");
-        Row(_maps, stash && st.TabType == "MapStash");
+        Row(_maps, stash && mapTab);
+
+        // Collapse the top-right stash tab list drawer(s) automatically when opening the stash (toggleable in QoL settings).
+        bool stashVisiblyOpen = stash && stashPanel is { Visible: true } && stashRect.Width > 100f;
+        if (stashVisiblyOpen && !_wasStashOpen)
+            _collapseTabListTicks = st.CollapseTabList ? 6 : 0;
+        else if (!stashVisiblyOpen)
+            _collapseTabListTicks = 0;
+        _wasStashOpen = stashVisiblyOpen;
+
+        if (stashVisiblyOpen && st.CollapseTabList && _collapseTabListTicks > 0)
+        {
+            _collapseTabListTicks--;
+            if (TryCollapseStashTabLists(hud, stashPanel!, stashRect))
+                _collapseTabListTicks = 0;
+        }
+
         Report(sw, stash, inventory);
 
         if (_s.MessagesAsToasts && st.Message.Length > 0 && st.Message != _lastMessage)
@@ -405,14 +692,144 @@ public sealed class QolClientMod : IClientMod
             _lastToastId = st.ToastId;
         }
 
-        PriceLines(show ? st.Pickups : "");
+        // When price style is "float" (or QolOverlay is running its floating price text), let QolOverlay render the
+        // smooth rising/fading/sized text instead of the static in-game Prices.ui box.
+        bool showStaticPrices = show && !st.OverlayFloats && string.Equals(st.PickupStyle, "box", StringComparison.OrdinalIgnoreCase);
+        PriceLines(showStaticPrices ? st.Pickups : "");
         Gems(show, st);
         Harvest(show, st);
+    }
+
+    /// <summary>Collapses PoE's right-side stash tab list drawer if it started open when the stash opened.
+    /// Clicks only the matching <c>tab_list_button</c> and never touches a drawer that is already closed.</summary>
+    static bool TryCollapseStashTabLists(IUiControl hud, IUiControl stashPanel, UiRect stashRect)
+    {
+        try
+        {
+            var drawer = FindVisibleTabListDrawer(stashPanel, stashPanel.NativeHandle, hud.NativeHandle, stashRect, maxDepth: 6)
+                ?? FindVisibleTabListDrawer(hud, stashPanel.NativeHandle, hud.NativeHandle, stashRect, maxDepth: 3);
+            if (drawer is null) return false;
+
+            var buttons = new List<IButton>(4);
+            CollectTabListButtons(stashPanel, buttons, maxDepth: 8);
+            if (buttons.Count == 0 && stashPanel.Find<IButton>("tab_list_button") is { Visible: true } fallbackBtn)
+                buttons.Add(fallbackBtn);
+            if (buttons.Count == 0) return false;
+
+            UiRect drawerRect = drawer.Rect;
+            // Pick the visible tab_list_button closest vertically to the open drawer (handles top-level & folder bars).
+            IButton best = buttons[0];
+            float bestDist = Math.Abs(best.Rect.Y - drawerRect.Y);
+            for (int i = 1; i < buttons.Count; i++)
+            {
+                float d = Math.Abs(buttons[i].Rect.Y - drawerRect.Y);
+                if (d < bestDist) { bestDist = d; best = buttons[i]; }
+            }
+            best.Click();
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    static bool IsModOwnedControl(IUiControl c)
+    {
+        string id = c.Id ?? "";
+        return id.StartsWith("qol_", StringComparison.OrdinalIgnoreCase)
+            || id.StartsWith("ec_", StringComparison.OrdinalIgnoreCase);
+    }
+
+    static IUiControl? FindVisibleTabListDrawer(IUiControl root, nint stashHandle, nint hudHandle, UiRect stashRect, int maxDepth)
+    {
+        if (maxDepth < 0 || root.NativeHandle == 0) return null;
+        IReadOnlyList<IUiControl> children;
+        try { children = root.GetChildren(); }
+        catch (Exception) { return null; }
+
+        float rightEdge = stashRect.X + stashRect.Width;
+        for (int i = 0; i < children.Count; i++)
+        {
+            var c = children[i];
+            if (c.NativeHandle == 0 || !c.Visible || IsModOwnedControl(c)) continue;
+            if (c.NativeHandle != stashHandle && c.NativeHandle != hudHandle)
+            {
+                UiRect r = c.Rect;
+                // PoE's StashTabList drawer protrudes directly to the right of the 986-wide stash frame.
+                if (r.X >= rightEdge - 100f && r.X <= rightEdge + 80f
+                    && r.Y >= 0f && r.Y < 450f
+                    && r.Width >= 120f && r.Width <= 520f
+                    && r.Height >= 250f)
+                {
+                    return c;
+                }
+            }
+            if (maxDepth > 0)
+            {
+                var found = FindVisibleTabListDrawer(c, stashHandle, hudHandle, stashRect, maxDepth - 1);
+                if (found is not null) return found;
+            }
+        }
+        return null;
+    }
+
+    static void CollectTabListButtons(IUiControl root, List<IButton> results, int maxDepth)
+    {
+        if (maxDepth < 0 || root.NativeHandle == 0) return;
+        IReadOnlyList<IUiControl> children;
+        try { children = root.GetChildren(); }
+        catch (Exception) { return; }
+
+        for (int i = 0; i < children.Count; i++)
+        {
+            var c = children[i];
+            if (c.NativeHandle == 0 || !c.Visible || IsModOwnedControl(c)) continue;
+            if (string.Equals(c.Id, "tab_list_button", StringComparison.OrdinalIgnoreCase))
+            {
+                if (c is IButton btn) results.Add(btn);
+                else if (root.Find<IButton>("tab_list_button") is { } wrapped) results.Add(wrapped);
+            }
+            if (maxDepth > 0)
+                CollectTabListButtons(c, results, maxDepth - 1);
+        }
+    }
+
+    IUiWindow? LoadIntoHud(string virtualPath, string text, string windowIdPrefix, out nint parentHandle)
+    {
+        parentHandle = 0;
+        if (_buttonsFailed || _ctx is null) return null;
+        IUiControl? hud = null;
+        try { hud = _ctx.Game.Screens.GetPanelControl(GamePanel.Hud); } catch (Exception) { }
+        if (hud is null || hud.NativeHandle == 0 || hud.Rect.Width <= 100f || hud.Rect.Height <= 100f) return null;
+        try
+        {
+            int seq = ++_panelSeq;
+            var w = _ctx.Game.Ui.CreateWindowInto(hud, FreshPanel(virtualPath, text, seq), $"{windowIdPrefix}_p{seq}");
+            if (w.NativeHandle == 0)
+            {
+                try { w.Close(); } catch (Exception) { }
+                _buttonsFailed = true;
+                _tries = 2;
+                _ctx.Logger.Warn($"qol: the game did not create {windowIdPrefix} (stopping UI creation until HUD rebuild)");
+                return null;
+            }
+            parentHandle = hud.NativeHandle;
+            return w;
+        }
+        catch (Exception e)
+        {
+            _buttonsFailed = true;
+            _tries = 2;
+            _ctx.Logger.Warn($"qol: {windowIdPrefix} failed: {e.Message}");
+            return null;
+        }
     }
 
     void PriceLines(string text)
     {
         string[] lines = _s.PriceLines ? text.Split('\n', StringSplitOptions.RemoveEmptyEntries) : [];
+        if (_priceWindow is { IsOpen: true } && _priceParentHandle != _hudHandle) { _priceWindow = null; _priceParentHandle = 0; }
         if (lines.Length == 0)
         {
             if (_priceWindow is { IsOpen: true } && _priceWindow.Visible) _priceWindow.Visible = false;
@@ -421,12 +838,12 @@ public sealed class QolClientMod : IClientMod
         if (_priceWindow is not { IsOpen: true })
         {
             if (_priceRetryTicks > 0) { _priceRetryTicks--; return; }
-            _priceWindow = _ctx!.Game.Ui.Load(Fresh(PricesUi, Resource("Prices.ui")), "qol_prices" + _gen);
-            if (_priceWindow.Find<ILabel>("line_0") is null)
+            _priceWindow = LoadIntoHud(PricesUi, Resource("Prices.ui"), "qol_prices", out _priceParentHandle);
+            if (_priceWindow is null || _priceWindow.Find<ILabel>("line_0") is null)
             {
-                // Refused by the game (see the buttons): tried again in 3 s.
-                try { _priceWindow.Close(); } catch (Exception) { }
+                try { _priceWindow?.Close(); } catch (Exception) { }
                 _priceWindow = null;
+                _priceParentHandle = 0;
                 _priceRetryTicks = 100;
                 return;
             }
@@ -447,18 +864,21 @@ public sealed class QolClientMod : IClientMod
     void Gems(bool show, State st)
     {
         _wantGems = _showGems;
+        if (_gemWindow is { IsOpen: true } && _gemParentHandle != _hudHandle) { _gemWindow = null; _gemParentHandle = 0; }
         if (!_showGems || !show)
         {
-            if (_gemWindow is { IsOpen: true }) { _gemWindow.Close(); }
+            if (_gemWindow is { IsOpen: true }) { try { _gemWindow.Close(); } catch (Exception) { } }
             _gemWindow = null;
+            _gemParentHandle = 0;
             return;
         }
         if (st.Gems.Length > 0) _gemLines = st.Gems.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         if (_gemWindow is not { IsOpen: true })
         {
-            var w = _ctx!.Game.Ui.Load(Fresh(GemsUi, Resource("Gems.ui")), "qol_gems" + _gen);
+            var w = LoadIntoHud(GemsUi, Resource("Gems.ui"), "qol_gems", out _gemParentHandle);
+            if (w is null) return;
             _gemWindow = w;
-            w.Closed += () => { if (ReferenceEquals(_gemWindow, w)) { _gemWindow = null; _showGems = false; } };
+            w.Closed += () => { if (ReferenceEquals(_gemWindow, w)) { _gemWindow = null; _gemParentHandle = 0; _showGems = false; } };
             if (w.Find<IButton>("close_button") is { } c) c.Clicked += () => { _showGems = false; };
             if (w.Find<IButton>("prev_button") is { } pr) pr.Clicked += () => _gemPage = Math.Max(0, _gemPage - 1);
             if (w.Find<IButton>("next_button") is { } nx) nx.Clicked += () => _gemPage++;
@@ -481,11 +901,13 @@ public sealed class QolClientMod : IClientMod
     void Harvest(bool show, State st)
     {
         if (!st.Harvest) _harvestDismissed = false;
+        if (_harvestWindow is { IsOpen: true } && _harvestParentHandle != _hudHandle) { _harvestWindow = null; _harvestParentHandle = 0; }
         if (!_s.HarvestPanel || !show || !st.Harvest || _harvestDismissed)
         {
             _wantCrafts = false;
-            if (_harvestWindow is { IsOpen: true }) _harvestWindow.Close();
+            if (_harvestWindow is { IsOpen: true }) { try { _harvestWindow.Close(); } catch (Exception) { } }
             _harvestWindow = null;
+            _harvestParentHandle = 0;
             return;
         }
         if (_crafts.Count == 0)
@@ -501,9 +923,10 @@ public sealed class QolClientMod : IClientMod
         }
         if (_harvestWindow is not { IsOpen: true })
         {
-            var w = _ctx!.Game.Ui.Load(Fresh(HarvestUi, Resource("Harvest.ui")), "qol_harvest" + _gen);
+            var w = LoadIntoHud(HarvestUi, Resource("Harvest.ui"), "qol_harvest", out _harvestParentHandle);
+            if (w is null) return;
             _harvestWindow = w;
-            w.Closed += () => { if (ReferenceEquals(_harvestWindow, w)) _harvestWindow = null; };
+            w.Closed += () => { if (ReferenceEquals(_harvestWindow, w)) { _harvestWindow = null; _harvestParentHandle = 0; } };
             if (w.Find<IButton>("close_button") is { } c) c.Clicked += () => _harvestDismissed = true;
             if (w.Find<IButton>("prev_button") is { } pr) pr.Clicked += () => _harvestPage = Math.Max(0, _harvestPage - 1);
             if (w.Find<IButton>("next_button") is { } nx) nx.Clicked += () => _harvestPage++;
@@ -551,10 +974,10 @@ public sealed class QolClientMod : IClientMod
 
     // ---- the server mod's /state answer ----
 
-    sealed record State(bool Connected, bool Prices, string TabType, bool VendorArmed, string Message, string Pickups,
-        string Toast, string ToastSound, int ToastId, string Gems, bool Harvest, string Crafts)
+    sealed record State(bool Connected, bool Prices, bool FreePortalKey, bool CollapseTabList, string TabType, bool VendorArmed, string Message, string Pickups,
+        string Toast, string ToastSound, int ToastId, string Gems, bool Harvest, string Crafts, bool OverlayFloats, string PickupStyle)
     {
-        static readonly State None = new(false, false, "", false, "", "", "", "", -1, "", false, "");
+        public static readonly State None = new(false, false, false, true, "", false, "", "", "", "", -1, "", false, "", false, "float");
 
         public static State Parse(string json)
         {
@@ -564,10 +987,12 @@ public sealed class QolClientMod : IClientMod
                 using var doc = JsonDocument.Parse(json);
                 var r = doc.RootElement;
                 string S(string n) => r.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
-                bool B(string n) => r.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.True;
+                bool B(string n, bool def = false) => r.TryGetProperty(n, out var v)
+                    ? (v.ValueKind == JsonValueKind.True ? true : v.ValueKind == JsonValueKind.False ? false : def)
+                    : def;
                 int I(string n) => r.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int x) ? x : -1;
-                return new(B("connected"), B("prices"), S("tabType"), B("vendorArmed"), S("message"), S("pickups"), S("toast"),
-                    S("toastSound"), I("toastId"), S("gems"), B("harvest"), S("crafts"));
+                return new(B("connected"), B("prices"), B("freePortalKey"), B("collapseTabList", true), S("tabType"), B("vendorArmed"), S("message"), S("pickups"), S("toast"),
+                    S("toastSound"), I("toastId"), S("gems"), B("harvest"), S("crafts"), B("overlayFloats"), S("pickupStyle"));
             }
             catch (JsonException) { return None; }
         }
@@ -602,7 +1027,7 @@ public sealed class QolClientMod : IClientMod
         public float StashGap { get; set; } = 6;
         public string Origin { get; set; } = "centre";
         public float ScreenAspect { get; set; }
-        public bool LogPlaces { get; set; } = true;
+        public bool LogPlaces { get; set; } = false;
     }
 
     sealed class Settings
