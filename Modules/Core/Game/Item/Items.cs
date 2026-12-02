@@ -2049,6 +2049,7 @@ public static partial class Game
     /// AreaRng(player) normally and <see cref="ItemRolls.ForeseeRandom"/> for a Hinekora preview/commit.</summary>
     internal static Item? CurrencyResult(Player player, Item target, uint currencyTypeHash, Random random)
     {
+        if (LocalHooks.RunCurrencyUse(player, target, currencyTypeHash, random) is { } local) return local;
         const string Wisdom = "Metadata/Items/Currency/CurrencyIdentification";
         var type = ItemsFor(player).ByHash(currencyTypeHash);
         bool isEssence = type is not null && EssencesFor(player).Contains(type.Hash);
@@ -2162,6 +2163,7 @@ public static partial class Game
         }
         bool foreseeing = target.Item.Foreseeing;
         var random = foreseeing ? ItemRolls.ForeseeRandom(target.Item, used.Item.TypeHash) : AreaRng(player);
+        LocalHooks.UsedItem = used.Item;
         // A module's or a mod's own currency first (GameEvents.CurrencyOnItem), before the server's refusals (the corrupted
         // and mirrored ones here included): it decides for itself what it may change. Its answer is the new item, the target
         // itself to refuse (nothing is spent and the server's own currencies are not asked), or null when the currency is
