@@ -11,7 +11,11 @@ public static partial class Game
     /// and testing tools. False when the player cannot be hit now.</summary>
     // Admission, prior-history decision, pool mutation and recording are a single combat commit.
     public static bool TrySyntheticEnemyHit(Player player, DamageType type, int amount, bool block, bool spell, bool suppress,
-        out SyntheticEnemyHit hit, bool ranged = false)
+        out SyntheticEnemyHit hit, bool ranged = false) =>
+        TrySyntheticEnemyHit(player, type, amount, block, spell, suppress, out hit, null, ranged);
+
+    internal static bool TrySyntheticEnemyHit(Player player, DamageType type, int amount, bool block, bool spell, bool suppress,
+        out SyntheticEnemyHit hit, SpawnedMonster? source, bool ranged = false)
     {
         {
             hit = null!;
@@ -82,14 +86,17 @@ public static partial class Game
                 PreventedDamageOf(player).Add(now, shifted[DamageType.Physical].Min - physicalDealt);
             uint lifeBefore = player.PlayerLife;
             int lifeDamage = DamagePlayerHitFrom(player, physicalDealt, Math.Max(0, dealt - physicalDealt - chaosDealt), chaosDealt,
-                now, stats, recouped, attacker: 0, enemyHit: true);
+                now, stats, recouped, attacker: 0, enemyHit: true, reportHit: source is not null && GameEvents.MonsterHitTaken.Any,
+                out var report);
             player.PlayerLife = (uint)Math.Max(0, (long)lifeBefore - lifeDamage);
             TrimLeechLocked(player);
             RecordIncomingHitLocked(player, now, spell, blocked, suppressed, lifeDamage, dealt > 0, attack: !spell);
             RecentHitLifeLossOnHitLocked(player, now);
             UnhingedHitRecoveryLocked(player, now, stats);
             RageWhenHitLocked(player);
-            if (player.PlayerLife == 0) { player.InvalidateIncomingHits(); ClearWardBreakOnDeath(player); }
+            if (source is not null && report.Taken is { } hitTaken)
+                GameEvents.RunMonsterHitTaken(new(player, source.ObjectId, source, shifted, hitTaken, report.Damage, blocked, now));
+            if (player.PlayerLife == 0) { ClearIncomingHitTriggers(player); player.InvalidateIncomingHits(); ClearWardBreakOnDeath(player); }
             RecordHardcoreDeath(player);
             hit = new(dealt, mitigation, player.PlayerLife, player.PlayerMana, manaBefore,
                 blocked, blockChance, suppressed, suppression, recouped);
@@ -107,7 +114,7 @@ public static partial class Game
         {
             bool ninetyPart = ninety && DamageTypes.IsElemental(part);
             labels.Add(avoided.Contains(part) ? "avoidance" : immune.Contains(part) ? "immunity"
-                : MitigationLabel(player, part, (int)Math.Round(range.Min), ninetyPart ? 90 : Resistance(player, part),
+                : MitigationLabel(player, part, (int)Math.Round(range.Min), ninetyPart ? 90 : DamageTakenResistance(player, part),
                     ninetyPart ? 90 : MaxResistance(player, part), effectiveArmour, stats));
         }
         return labels.Count == 1 ? labels[0]

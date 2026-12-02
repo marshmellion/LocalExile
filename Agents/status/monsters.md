@@ -237,6 +237,11 @@ Part of [Status](../Status.md); what to build next in this area is in
   Docs: [league encounters](../docs/game/league-encounters.md).
 - Ritual: maps and Act 2 campaign altars, waves, Tribute, Favour window, Vessels, Scarabs, Atlas, and Omens.
   Docs: [league encounters](../docs/game/league-encounters.md).
+- Forbidden Sanctum: Foyer (Relic Altar and Locker, slot unlocks by league flag), 4 floors with airlocks and the
+  Sanctum Map, Lycia (two halves, transformation) and Beyond, the final reward room (Gilded Font), Resolve/Inspiration/
+  Aegis, fountains, Merchant, Offer (now/floor/Sanctum)/Pact windows, every Boon/Affliction/Pact
+  (`SanctumPersistentEffects`), and room hazards (server-run approximations of the `.arm` hazards). Not yet: retail
+  numbers for Arcane Aegis, Musty Wine's duration and Lycia's phase timings, which the client data does not give.
 - Population follows local gates and waits for walkability; isolated pockets stay empty and cleared saves stay cleared.
 
 - Native variety weapons, helmets, back attachments, `MonsterArmours` slots, and deterministic non-zero `Actor`
@@ -264,6 +269,8 @@ Part of [Status](../Status.md); what to build next in this area is in
   Dread run dedicated multi-phase controllers with `world.db` `drop_boss_items` tables.
   Code: `Modules/Core/Game/Monster/PinnacleBosses/`, `ItemDrops.cs`, `sql/updates/pending_world/`.
   Docs: [21](../docs/protocol/21-hideouts.md).
+
+- Enemy Ancestral Protector attacks use the native parent range ([14](../docs/protocol/14-monster-packs.md)).
 
 - Monsters using the ordinary AI can acquire an in-range fighting golem even while its owner is outside aggro range.
 - Campaign bosses play their whole skill kit rather than one attack: a monster an act's area names as its boss

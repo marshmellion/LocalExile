@@ -3795,8 +3795,9 @@ evidence and limits: [Paladin](../game/paladin.md#link-skills).
     duration) are not. Skill-specific reservation efficiency/effect stats are not modelled.
   - **Systems:** party/minion auras and reservation-declining or special supports.
 - **Life reservation.** GEPL `LifeReservationFlat` / `LifeReservationPercent` share the active aura's source identity
-  with Mana reservation. `base_skill_reserve_life_instead_of_mana` moves the whole skill cost to Life; Mana-only aura
-  exemptions leave Life untouched. Worn `life_reserved_by_stat_%` is permanent while its item qualifies (Midnight
+  with Mana reservation. A character stat paired with `base_skill_no_reservation` on the skill's `ActiveSkills` row
+  waives both pools. Otherwise `base_skill_reserve_life_instead_of_mana` moves the Mana reservation to Life.
+  Worn `life_reserved_by_stat_%` is permanent while its item qualifies (Midnight
   Bargain rolls 30), while Life reservation efficiency reprices skills per skill before summation. Full maximum Life
   remains `Pools.Life`; the owner exposes a separate unreserved cap used by payment, leech, flask/recovery, level,
   resurrection and wire publication. Proposed aura sets use a pure budget check; invalid or over-capacity sets are
@@ -4431,7 +4432,7 @@ ActiveAuras records per-character enabled intent by GrantedEffects Id. LoadProgr
 
 Campaign towns (WorldAreas.IsTown via WaypointCatalog) instantiate no aura runtime entries: no reservation, bonuses, source/recipient buffs, icons or floor effects. Saved intent stays untouched and restores automatically in hideouts, maps and campaign combat areas. Ground skill requests allow only Move in towns; gem/default attacks on objects and the shared gem cast entry point are refused there. NPC, stash and waypoint interactions remain available.
 
-Skill removal suspends runtime effects without deleting enabled intent. A skill-list refresh resumes remembered effects when their gems become available again. Manual toggles update intent normally. Actual death paths clear saved intent and runtime auras before the death screen; the player tick also handles death cleanup. Resurrection resets the per-death cleanup guard but does not reactivate cleared auras. Switching characters never changes another character's intent. Live lifecycle verification pending.
+Skill removal suspends runtime effects without deleting enabled intent. A skill-list refresh resumes remembered effects when their gems become available again. Manual toggles update intent normally. Actual death paths end the runtime auras, stance and Petrified Blood before the death screen but keep their saved intent (current PoE: reserved skills persist through death); the player tick also handles death cleanup. Resurrection resets the per-death cleanup guard, and the next own-aura reconcile restores the remembered auras outside towns. Switching characters never changes another character's intent. Live lifecycle verification pending.
 
 #### Aura restoration bootstrap correction
 

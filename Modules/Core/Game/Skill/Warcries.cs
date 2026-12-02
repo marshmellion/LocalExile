@@ -497,9 +497,11 @@ public static partial class Game
                 await DropLoot(player, monster, corpseAt);
     }
 
-    // A corpse the engine has: a monster killed in this area visit whose Life type allows corpse use, not yet consumed.
+    // A corpse the engine has: a hostile monster killed in this area visit whose Life type allows corpse use, not yet consumed.
+    // A dead summon owns its body for a while (the death clip), and owned actors are no corpses (MonsterLifeData.IsUsableAsCorpse);
+    // the rampage and Raise Zombie both agree only hostile bodies are corpses.
     static bool IsCorpse(SpawnedMonster m) =>
-        m.Dead && m.Life == 0 && !m.CorpseConsumed && CorpseTypeAllowsUse(m);
+        m.Hostile && m.Dead && m.Life == 0 && !m.CorpseConsumed && CorpseTypeAllowsUse(m);
 
     // The explosion's hit before the target's mitigation: the corpse's maximum Life x percent as physical damage, with the
     // owner's global increases and more multipliers, then his global conversion and gain as extra (poewiki Explode: global,
@@ -511,7 +513,7 @@ public static partial class Game
         DamageRange addedPhysical)
     {
         double damage = corpseMaxLife * (double)percent / 100;
-        long increased = (long)get(Stat.DamagePlusPct) + get(Stat.PhysicalDamagePlusPct) + get(Stat.AreaDamagePlusPct);
+        long increased = (long)get(Stat.DamagePlusPct) + get(Stat.OnWeaponGlobalDamagePlusPct) + get(Stat.PhysicalDamagePlusPct) + get(Stat.AreaDamagePlusPct);
         return DamagePacket.Of(DamageType.Physical, new DamageRange(damage, damage).Add(addedPhysical))
             .Scale(Math.Max(0, 1 + increased / 100.0) * ChargeEffects.DamageMore(get)).Convert(conversion);
     }
@@ -551,7 +553,8 @@ public static partial class Game
                     var rng = AreaRng(player);
                     var added = PoachersAddedPhysical(m, now);
                     var contact = added.IsZero ? hit : CorpseExplosionHit(corpse.MaxLife, percent, Get, conversion, added);
-                    var resisted = MitigateMonsterHit(m, contact.Roll(rng), now, penetration, cannotPenetrate, lowestElemental);
+                    var resisted = MitigateMonsterHit(m, contact.Roll(rng), now, PenetrationAgainst(player, targetId, now, penetration),
+                        cannotPenetrate, lowestElemental);
                     int witheredElemental = WitheredElementalHitTaken(m, player.Id, now, witherElementalPerStack);
                     int damage = MonsterTakesMitigated(m, resisted, false, now, random: rng, additionalElementalTakenPct: witheredElemental);
                     int chaosDamage = MonsterHitChaosDamage(m, resisted, false, now, damage,

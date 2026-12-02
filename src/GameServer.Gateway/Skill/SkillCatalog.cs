@@ -19,6 +19,7 @@ public sealed class SkillCatalog
     {
         this.folder = folder;
         this.hardMode = hardMode;
+        LoadActiveSkillRows();
         _tables = Tables.Load(folder);
         _skillTypes = new(folder);
         _modeEffects = LoadModeEffects();
@@ -581,6 +582,16 @@ public sealed class SkillCatalog
         _tables is { } t && t.EffectRows.TryGetValue(effectId, out var effect)
             ? _modeEffects.GetValueOrDefault(effect.Row, effect.Row) : -1;
 
+    /// <summary>Whether a GrantedEffects row's skill is the named base ActiveSkill, or a variant of it:
+    /// its ActiveSkills row is the base row, or its TransfigureBase points at the base row. A Royale
+    /// effect has no ActiveSkills row of its own and points at the base's row, so it answers yes too.
+    /// This answers "is a variant of", never "behaves identically": a variant may lack (or add) an
+    /// ActiveSkillType its base has, so a grouping whose behaviour depends on such a type must not be
+    /// widened on this alone. False when the tables are missing or the rows do not resolve.</summary>
+    public bool IsVariantOf(int effectRow, string baseActiveSkillId) =>
+        effectRow >= 0 && _activeSkillRows.TryGetValue(baseActiveSkillId, out int baseRow)
+        && _baseActiveSkillOfEffect.GetValueOrDefault(effectRow, -1) == baseRow;
+
     /// <summary>
     /// The resources a skill reserves at a level: GrantedEffectsPerLevel's mana and life flat/percent fields
     /// (permyriad: 5000 = 50%). Null when the row reserves neither resource.
@@ -594,6 +605,11 @@ public sealed class SkillCatalog
         return r.ManaFlat == 0 && r.ManaPercent == 0 && r.LifeFlat == 0 && r.LifePercent == 0
             ? null : new(r.ManaFlat, r.ManaPercent, r.LifeFlat, r.LifePercent);
     }
+
+    /// <summary>The input paired with base_skill_no_reservation on this effect's ActiveSkills row.</summary>
+    public uint? ReservationExemptionInput(int effectRow) =>
+        _activeSkillOfEffect.TryGetValue(effectRow, out int active) && _reservationInputs.TryGetValue(active, out uint input)
+            ? input : null;
 
     // Unmodified mana and life costs from GrantedEffectsPerLevel. Percentage costs use whole percentage points.
     public (int ManaFlat, int ManaPercent, int LifeFlat, int LifePercent) BaseResourceCosts(int effectRow, int level)
@@ -714,6 +730,8 @@ public sealed class SkillCatalog
     public bool IsExceptional(int gemRow, int variantIndex) => _families.IsExceptional(gemRow, variantIndex);
 
     public bool GemHasTag(int gemRow, int variantIndex, string tag) => _families.HasTag(gemRow, variantIndex, tag);
+
+    public bool IndexableGemMatches(int index, int gemRow) => _families.IndexableMatches(index, gemRow);
 
     readonly SkillGemFamilies _families;
 
@@ -1034,6 +1052,47 @@ public sealed class SkillCatalog
         foreach (var e in ClientTables.Table("GrantedEffects"))
         {
             if (e.IntOrNull("ActiveSkill") is int a) result[row] = a;
+            row++;
+        }
+        return result;
+    }
+
+    /// <summary>An ActiveSkills row by its Id, or nothing when the tables are missing.</summary>
+    private readonly Dictionary<string, int> _activeSkillRows = new(StringComparer.Ordinal);
+    private readonly Dictionary<int, uint> _reservationInputs = [];
+
+    void LoadActiveSkillRows()
+    {
+        if (ClientTables.TableOrNull("ActiveSkills") is not { } active) return;
+        _activeSkillRows.EnsureCapacity(active.Count);
+        foreach (var skill in active)
+        {
+            if (skill.Text("Id") is { } id) _activeSkillRows.TryAdd(id, skill.Index);
+            int slot = Array.IndexOf(skill.Ints("Output_StatKeys"), (int)Stat.BaseSkillNoReservation - 1);
+            if (slot < 0) continue;
+            int[] inputs = skill.Ints("Input_StatKeys");
+            if (slot < inputs.Length && inputs[slot] >= 0) _reservationInputs.Add(skill.Index, (uint)inputs[slot] + 1);
+        }
+    }
+
+    /// <summary>Each GrantedEffects row's base ActiveSkills row: its own ActiveSkills row, or the row its
+    /// TransfigureBase points at (-1 when the row does not resolve).</summary>
+    private readonly Dictionary<int, int> _baseActiveSkillOfEffect = LoadBaseActiveSkillOfEffect();
+
+    static Dictionary<int, int> LoadBaseActiveSkillOfEffect()
+    {
+        Dictionary<int, int> result = [];
+        if (ClientTables.TableOrNull("GrantedEffects") is not { } effects
+            || ClientTables.TableOrNull("ActiveSkills") is not { } active) return result;
+        int[] transfigure = [.. active.Select(r => r.IntOrNull("TransfigureBase") ?? -1)];
+        int row = 0;
+        foreach (var e in effects)
+        {
+            if (e.IntOrNull("ActiveSkill") is int a && a >= 0 && a < transfigure.Length)
+            {
+                int b = transfigure[a];
+                result[row] = b >= 0 && b < transfigure.Length ? b : a;
+            }
             row++;
         }
         return result;
@@ -1508,8 +1567,12 @@ public sealed class SkillCatalog
         /// <summary>The GrantedEffects row the summoned body acts with (a totem's totemified skill); -1 for a minion that
         /// fights with its own.</summary>
         public int Effect { get; init; } = -1;
+        public bool FillTotemFormation { get; init; }
+        public int ParentActivationRange { get; init; }
         public bool DiesWithParent { get; init; }
         public bool DiesWhenParentDeleted { get; init; }
+        /// <summary>The summon is an additional effect of a normal attack, which still performs its contact.</summary>
+        public bool KeepsAttack { get; init; }
     }
 
     public MonsterSummonInfo? MonsterSummon(int effectRow, int level)
@@ -1546,9 +1609,11 @@ public sealed class SkillCatalog
         if (ActionTypeId(effectRow)?.StartsWith("SummonSpecificMonsters", StringComparison.Ordinal) != true) return null;
         if (Get(Stat.AlternateMinion) is not (> 0 and var minion) || !_summonedMonsters.TryGetValue(minion, out int variety)) return null;
         return new(variety, Math.Max(1, Get(Stat.NumberOfMonstersToSummon)), Get(Stat.SummonSpecificMonstersInFrontOffset),
-            Get(Stat.SummonedMonstersNoDropsOrExperience) != 0, CastMs(effectRow) / 1000.0, CooldownMs(effectRow, level) / 1000.0)
+            Get(Stat.SummonedMonstersNoDropsOrExperience) != 0 || Get(Stat.MonsterNoDropsOrExperience) != 0,
+            CastMs(effectRow) / 1000.0, CooldownMs(effectRow, level) / 1000.0)
         {
             DiesWithParent = Get(Stat.MinionDiesWhenParentDies) != 0,
+            AtTarget = ActionTypeId(effectRow) == "SummonSpecificMonstersOnTarget",
             DiesWhenParentDeleted = Get(Stat.MinionDiesWhenParentDeleted) != 0,
         };
     }
@@ -1561,12 +1626,17 @@ public sealed class SkillCatalog
     /// 5-cell drop area.</summary>
     public sealed record StormInfo(int DurationMs, int DelayMs, double Radius, DamagePacket Damage)
     {
+        public double FirstDamageFactor { get; init; } = 1;
+        public double FirstAreaFactor { get; init; } = 1;
+        public double FirstPlacementFactor { get; init; } = 1;
         /// <summary>Each individual fall's explosion radius in cells. Kept separate from <see cref="Radius"/> (the drop
         /// scatter zone) so large-spread storms like Gravicius's (+600% storm area) do not inflate each fireball's blast
         /// to the whole arena, and zero-spread storms (-100% storm area) keep their base blast radius.</summary>
         public double ImpactRadius { get; init; }
+        /// <summary>Ordered falls in a directed cascade. Zero uses the ordinary random storm placement.</summary>
+        public int CascadeCount { get; init; }
         /// <summary>The falls one cast brings: the duration over the delay (30 for Fire Fury's 3000 ms / 100 ms).</summary>
-        public int Falls => Math.Clamp(DurationMs / DelayMs, 1, MaxFalls);
+        public int Falls => Math.Clamp(CascadeCount > 0 ? CascadeCount : DurationMs / DelayMs, 1, MaxFalls);
         public double IntervalSeconds => DelayMs / 1000.0;
         /// <summary>The most falls one cast schedules: a guard on a mis-typed row, above the longest fire storm the
         /// tables ship (FireWitchFirestorm and GladiatorBossFirestorm, 15000/125 and 12000/100, are 120).</summary>
@@ -1574,21 +1644,32 @@ public sealed class SkillCatalog
     }
 
     /// <summary>A downpour spell's falls for a monster at <paramref name="level"/>, or null for every other skill. The
-    /// gate is ActionTypes <c>FireStorm</c> with <c>fire_storm_fireball_delay_ms</c>, a duration, a base radius and fire
-    /// damage: the ice and chaos storms (an Icestorm's cold, a Chaosstorm's chaos, all sharing ActiveSkills row 206 with
-    /// Firestorm) and non-FireStorm cascades drop nothing extra here.</summary>
-    public StormInfo? MonsterStorm(int effectRow, int level)
+    /// gate is ActionTypes <c>FireStorm</c> with <c>fire_storm_fireball_delay_ms</c>, a duration, a base radius and a
+    /// native hit damage range. All damage types use the same fall timing.</summary>
+    public StormInfo? MonsterStorm(int effectRow, int level) => MonsterStorm(effectRow, level, cascadeBaseRadius: null);
+
+    /// <summary>Reads a directed cascade when the caller provides its fallback radius.</summary>
+    public StormInfo? MonsterStorm(int effectRow, int level, int? cascadeBaseRadius)
     {
-        if (ActionTypeId(effectRow) != "FireStorm") return null;
+        var action = ActionTypeId(effectRow);
+        bool directedCascade = action == "FireStormCascade" && cascadeBaseRadius.HasValue;
+        if (action != "FireStorm" && !directedCascade) return null;
         int effectLevel = MonsterEffectLevel(effectRow, level);
         var stats = EffectStats(effectRow, effectLevel);
         int Get(uint key) => stats.FirstOrDefault(s => s.Item1 == key).Item2;
         int delay = Get(Stat.FireStormFireballDelayMs), duration = Get(Stat.BaseSkillEffectDuration);
         if (delay <= 0 || duration <= 0) return null;
         int baseRadius = Get(Stat.ActiveSkillBaseAreaOfEffectRadius);
+        if (directedCascade && baseRadius <= 0) baseRadius = cascadeBaseRadius.GetValueOrDefault();
         if (baseRadius <= 0) return null;
         var damage = HitDamage(effectRow, effectLevel);
-        if (damage[DamageType.Fire].Max <= 0) return null;
+        if (damage.IsZero) return null;
+        if (directedCascade)
+        {
+            int count = Get(Stat.UpheavalNumberOfSpikes);
+            double radius = baseRadius * Math.Max(0, 1 + Get(Stat.ActiveSkillAreaOfEffectRadiusPlusPctFinal) / 100d);
+            return count > 0 && radius > 0 ? new(duration, delay, radius, damage) { ImpactRadius = radius, CascadeCount = count } : null;
+        }
         // SkillArea.Radius's rule, over the storm's own base area stat: the radius times the square root of its area.
         double area = Math.Max(0, 1 + Get(Stat.FirestormBaseAreaOfEffectPlusPct) / 100.0);
         double dropRadius = baseRadius * Math.Sqrt(area);
@@ -1943,7 +2024,7 @@ public sealed class SkillCatalog
         public long IncreasedDamage(IReadOnlyDictionary<uint, int>? player)
         {
             long increased = 0;
-            foreach (uint k in (uint[])[Stat.DamagePlusPct, Stat.AttackDamagePlusPct, Stat.PhysicalDamagePlusPct])
+            foreach (uint k in (uint[])[Stat.DamagePlusPct, Stat.OnWeaponGlobalDamagePlusPct, Stat.AttackDamagePlusPct, Stat.PhysicalDamagePlusPct])
                 increased += player?.GetValueOrDefault(k) ?? 0;
             if (Melee) increased += (long)(player?.GetValueOrDefault(Stat.MeleeDamagePlusPct) ?? 0)
                 + (player?.GetValueOrDefault(Stat.MeleePhysicalDamagePlusPct) ?? 0);

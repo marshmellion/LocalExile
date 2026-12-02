@@ -132,7 +132,19 @@ public static partial class Game
     }
 
     static readonly RuleTable<Player, AscendancyBuffState> AscendancyBuffStates = new();
+    static readonly RuleTable<Player, System.Runtime.CompilerServices.StrongBox<bool>> StatTailwindStates = new();
     static readonly RuleTable<SpawnedMonster, FullLifeHitMark> FullLifeHitMarks = new();
+
+    static void SetStatTailwindActive(Player player, bool active)
+    {
+        if (StatTailwindStates.TryGetValue(player, out var box))
+            box.Value = active;
+        else if (active)
+            StatTailwindStates.AddOrUpdate(player, new System.Runtime.CompilerServices.StrongBox<bool>(true));
+    }
+
+    static bool HasStatTailwindActive(Player player) =>
+        player.PlayerLife > 0 && StatTailwindStates.TryGetValue(player, out var box) && box.Value;
 
     static int ascendancyBuffsInstalled;
 
@@ -235,9 +247,10 @@ public static partial class Game
     static DamagePacket ObserveFullLifeHitForIntimidate(Player player, IReadOnlyDictionary<uint, int> playerStats,
         SpawnedMonster monster, DamagePacket rolled)
     {
-        if (playerStats.GetValueOrDefault(Stat.PermanentlyIntimidateEnemiesYouHitOnFullLife) != 0
-            && monster is { Hostile: true, Dead: false, MaxLife: > 0 } && monster.Life >= monster.MaxLife
-            && !double.IsPositiveInfinity(monster.IntimidatedUntil))
+        if ((playerStats.GetValueOrDefault(Stat.PermanentlyIntimidateEnemiesYouHitOnFullLife) != 0
+                && !double.IsPositiveInfinity(monster.IntimidatedUntil)
+                || playerStats.GetValueOrDefault(Stat.CrushOnHitMsVsFullLifeEnemies) > 0)
+            && monster is { Hostile: true, Dead: false, MaxLife: > 0 } && monster.Life >= monster.MaxLife)
             FullLifeHitMarks.GetOrCreateValue(monster).MarkedAt = AreaTime(player);
         return rolled;
     }
@@ -572,6 +585,8 @@ public static partial class Game
 
     static bool HasPassiveBuffTick(Player player) =>
         HasRelevantPassiveBuffs(player)
+        || HasStatTailwindActive(player)
+        || (AscendancyBuffStates.TryGetValue(player, out var twState) && twState.ShownTailwind)
         || (player.PlayerLife > 0 && player.StatSourcesCache?.Sources is { } cached
             && cached.GetValueOrDefault(Stat.GainAdrenalineForXSecondsOnLowLifeUnlessYouHaveAdrenaline) > 0)
         || AnyPeerHasRelevantPassiveBuffs(player);
@@ -624,7 +639,7 @@ public static partial class Game
         // 3. Player + nearby ally buff icons (Tailwind, Master of Metal, Replenishing Presence).
         var allyAuras = CollectAllyPassiveAuras(player, now, player.StatSourcesCache?.Sources);
         bool vaalTailwind = VaalTailwindUntil(player) > 0;
-        bool tailwind = allyAuras.HasTailwind || vaalTailwind;
+        bool tailwind = allyAuras.HasTailwind || vaalTailwind || HasStatTailwindActive(player);
         if (!vaalTailwind && player.ResourceEffectsState is ResourceEffectsState { VaalTailwindUses: not null } resources)
             resources.VaalTailwindUses = null;
         int tailwindSpeed = allyAuras.HasTailwind ? allyAuras.TailwindActionSpeedMinusPct : -8;

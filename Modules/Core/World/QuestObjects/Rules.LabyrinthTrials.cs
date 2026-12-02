@@ -47,7 +47,7 @@ static partial class QuestobjectsRules
     internal static async Task UsePlazaReturnPortal(Player player)
     {
         ushort town = player.Character.LastTown != 0 ? player.Character.LastTown : AreaTransitionCatalog.HashOf(Act3Areas.SarnEncampment) ?? 0;
-        if (town != 0) await ChangeArea(player, new PendingTransfer(town, 0, false), "the plaza's portal back to town");
+        if (town != 0) await ChangeArea(player, new PendingTransfer(town, 0, false) { TransitionType = InstanceTransfer.TransitionTownPortal }, "the plaza's portal back to town");
     }
 
     // The Sarn Encampment's Ascendancy plaque (Act3Objects.LabyrinthPlaque), once the player is at it: with the six Normal
@@ -1232,11 +1232,13 @@ static partial class QuestobjectsRules
     // on the trap for as long as it plays.
     static async Task PressureClick(Player player, AreaPopulation.RoomObject trap)
     {
+        var instance = player.Instance;
         uint id = player.TakeObjectId();
         await global::Game.SendWorldCreate(player, id, () => InstanceEntities.CreateObject(id, InstanceEntities.ObjectTypeHash(EffectObject.TypePath),
             new EffectObject(trap.X, trap.Y, LabyrinthTrials.PressureSpikeClick).Blob()), null, wake: true, awaitBirth: false);
         await AreaDelay(player, LabyrinthTrials.PressureSpikeDelaySeconds);
-        if (!player.Closed) await global::Game.SendWorldRemoval(player, id, null);
+        if (instance is not null && global::Game.LiveAreaPlayer(player, instance) is { } live)
+            await global::Game.SendWorldRemoval(live, id, null);
     }
 
     // Risen spikes are impassable (wiki: "Spike traps are impassable and block movement while they are out"): the trap's
@@ -1352,11 +1354,12 @@ static partial class QuestobjectsRules
 
     // Whether the player cannot bleed (the character panel's cannot_gain_bleeding, virtual_immune_to_bleeding: a flask's
     // immunity too): no spike trap bleed. A roomba's cut is no bleed: it harms such a player too (live 2026-11-01).
-    static bool CannotBleed(Player player)
+    static bool CannotBleed(Player player, double now)
     {
         var stats = CharacterPlayerStats(player);
         int Get(uint key) => stats.GetValueOrDefault(key);
-        return Get(Stat.CannotGainBleeding) != 0 || Get(Stat.VirtualImmuneToBleeding) != 0;
+        return Get(Stat.CannotGainBleeding) != 0 || Get(Stat.VirtualImmuneToBleeding) != 0
+            || !MasteryMechanics.AllowsPlayerDamagingAilment(player, Get, now);
     }
 
     // A trial hit contributes to the shared incoming ailment owner. The recovery writer advances it;
@@ -1364,8 +1367,9 @@ static partial class QuestobjectsRules
     static Task SpikeBleed(Player player, int hit,
         double share = LabyrinthTrials.SpikeBleedPerSecond, double seconds = LabyrinthTrials.SpikeBleedSeconds)
     {
-        if (!CannotBleed(player))
-            player.IncomingAilments.ApplyBleed(AreaTime(player), hit * share, seconds);
+        double now = AreaTime(player);
+        if (!CannotBleed(player, now))
+            player.IncomingAilments.ApplyBleed(now, hit * share, seconds);
         return Task.CompletedTask;
     }
 
@@ -1534,8 +1538,10 @@ static partial class QuestobjectsRules
         if (hit <= 0) return Task.CompletedTask;
         var stats = CharacterPlayerStats(player);
         int Get(uint key) => stats.GetValueOrDefault(key);
-        if (Get(Stat.CannotBePoisoned) == 0 && Get(Stat.ImmuneToPoison) == 0)
-            player.IncomingAilments.ApplyPoison(AreaTime(player),
+        double now = AreaTime(player);
+        if (Get(Stat.CannotBePoisoned) == 0 && Get(Stat.ImmuneToPoison) == 0
+            && MasteryMechanics.AllowsPlayerDamagingAilment(player, Get, now))
+            player.IncomingAilments.ApplyPoison(now,
                 hit * LabyrinthTrials.ArrowPoisonPerSecond, LabyrinthTrials.ArrowPoisonSeconds);
         return Task.CompletedTask;
     }

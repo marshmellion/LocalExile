@@ -22,6 +22,16 @@ public static partial class Game
         }
     }
 
+    static void IntimidateOnRuthlessHitLocked(SpawnedMonster monster, double ruthlessMore,
+        IReadOnlyDictionary<uint, int> playerStats, double now)
+    {
+        // Every native Ruthless Support level has a positive more multiplier on its Ruthless Blow.
+        if (ruthlessMore <= 1 || playerStats.GetValueOrDefault(Stat.RuthlessHitsIntimidateEnemiesFor4Seconds) == 0
+            || !monster.Hostile || monster.Dead || monster.Life == 0) return;
+        monster.IntimidatedUntil = Math.Max(monster.IntimidatedUntil, now + HitDebuffSeconds);
+        monster.PresentationChanged?.Invoke();
+    }
+
     public const double HitDebuffSeconds = 4;
     public const int HitDebuffTakenPct = 10;
     // BuffDefinitions intimidated and unnerved; neither is IsRecovery, so 0x1c1 carries no values.
@@ -46,6 +56,47 @@ public static partial class Game
     const ushort CoveredInFrostBuffRow = 1991;
     const int CoveredInFrostColdTakenPct = 20, CoveredInFrostCriticalPct = -50;
     static readonly uint[] CoveredInFrostBuffValues = [unchecked((uint)CoveredInFrostCriticalPct), CoveredInFrostColdTakenPct];
+
+    /// <summary>Polaric Devastation: seconds to cover an enemy in Ash when igniting from an active ring in the left slot
+    /// (<see cref="PlayerInventories.Ring1"/>), or Frost when freezing from an active ring in the right slot
+    /// (<see cref="PlayerInventories.Ring2"/>).</summary>
+    public static int PolaricRingDebuffSeconds(Player player, byte ringSlot, uint stat)
+    {
+        if (ItemsOf(player).Items(ringSlot) is not [var ring, ..] || IsInactive(player, ring.Id)) return 0;
+        var mods = ItemsFor(player).Mods;
+        var source = ring.Item;
+        if (ReflectsOtherRing(source, mods))
+        {
+            byte otherSlot = ringSlot == PlayerInventories.Ring1 ? PlayerInventories.Ring2 : PlayerInventories.Ring1;
+            if (ItemsOf(player).Items(otherSlot) is not [var other, ..] || IsInactive(player, other.Id)
+                || ReflectsOtherRing(other.Item, mods))
+                return 0;
+            source = other.Item;
+        }
+        return ItemModStats.LocalValue(source, mods, stat);
+    }
+
+    public static bool ApplyPolaricAshOnIgniteLocked(Player player, SpawnedMonster m, double now)
+    {
+        if (m.Dead || m.Life == 0 || !m.Hostile) return false;
+        int seconds = PolaricRingDebuffSeconds(player, PlayerInventories.Ring1,
+            Stat.LocalLeftRingSlotCoverInAshForXSecondsWhenIgnitingEnemy);
+        if (seconds <= 0) return false;
+        m.CoveredInAshUntil = Math.Max(m.CoveredInAshUntil, now + seconds / m.RecipientDebuffRate);
+        m.PresentationChanged?.Invoke();
+        return true;
+    }
+
+    public static bool ApplyPolaricFrostOnFreezeLocked(Player player, SpawnedMonster m, double now)
+    {
+        if (m.Dead || m.Life == 0 || !m.Hostile) return false;
+        int seconds = PolaricRingDebuffSeconds(player, PlayerInventories.Ring2,
+            Stat.LocalRightRingSlotCoverInFrostForXSecondsWhenFreezingEnemy);
+        if (seconds <= 0) return false;
+        m.CoveredInFrostUntil = Math.Max(m.CoveredInFrostUntil, now + seconds / m.RecipientDebuffRate);
+        m.PresentationChanged?.Invoke();
+        return true;
+    }
 
     sealed class TimedEnemyModifier
     {
@@ -127,6 +178,70 @@ public static partial class Game
     static readonly RuleTable<SpawnedMonster, TimedEnemyModifier> IntimidateStunDurations = new();
     static readonly RuleTable<SpawnedMonster, TimedEnemyModifier> MaimDotTaken = new();
     static readonly RuleTable<SpawnedMonster, TimedEnemyModifier> HinderRegeneration = new();
+    static readonly RuleTable<SpawnedMonster, TimedEnemyModifier> HinderChaosTaken = new();
+
+    public static int HinderChaosDamageTakenPct(SpawnedMonster monster, double now) =>
+        HinderChaosTaken.TryGetValue(monster, out var modifiers) ? modifiers.Strongest(now) : 0;
+
+    /// <summary>Advances and reads the Grasping Vines movement factor on a monster.</summary>
+    public static double GraspingVinesWalkFactor(GameArea area, uint id, SpawnedMonster monster, double now) =>
+        StepMonsterGraspingVinesLocked(area, id, monster, now);
+
+    public static void RecordHinderChaosTakenLocked(SpawnedMonster monster, double now, double seconds, int chaosTakenPct)
+    {
+        if (chaosTakenPct <= 0 || seconds <= 0
+            || monster.Effects[Stat.YouCannotBeHindered] != 0 || monster.Effects[Stat.ImmuneToHinder] != 0) return;
+        var modifiers = HinderChaosTaken.GetOrCreateValue(monster);
+        modifiers.ForgetEnded(now);
+        modifiers.Add(now, now + seconds, chaosTakenPct);
+    }
+
+    /// <summary>Applies block-triggered Unholy Might and shield-block Intimidate.</summary>
+    public static bool ApplyOnBlockEffectsLocked(Player player, IReadOnlyDictionary<uint, int> stats,
+        SpawnedMonster? attacker, double now, bool? holdingShield = null, Random? random = null)
+    {
+        if (player.PlayerLife == 0 || player.Closed || player.LeavingArea) return false;
+        bool changed = false;
+        int unholyPct = stats.GetValueOrDefault(Stat.ChanceToGainUnholyMightOnBlockPct);
+        if (unholyPct > 0 && RandomRolls.Chance(unholyPct, 100, random ?? AreaRng(player)))
+        {
+            int ms = stats.GetValueOrDefault(Stat.ChanceToGainUnholyMightOnBlockMs);
+            GrantTimedUnholyMightLocked(player, now, ms > 0 ? ms / 1000.0 : 3.0);
+            changed = true;
+        }
+        if (stats.GetValueOrDefault(Stat.IntimidateEnemiesFor4SecondsOnBlockWhileHoldingAShield) != 0
+            && attacker is { Hostile: true, Dead: false, Life: > 0, Invulnerable: false }
+            && (holdingShield ?? WeaponProfileFor(player, activeSet: true).Shield))
+        {
+            ApplyIntimidateLocked(attacker, now, now + HitDebuffSeconds,
+                stats.GetValueOrDefault(Stat.EnemiesYouIntimidateHaveStunDurationOnSelfPlusPct));
+            changed = true;
+        }
+        return changed;
+    }
+
+    public static BlindHitInput WithWeaponHandBlind(BlindHitInput blind, IReadOnlyDictionary<uint, int> playerStats,
+        IReadOnlyDictionary<uint, int>? skillStats, bool offHandUsed)
+    {
+        if (!offHandUsed) return blind;
+        long extra = (long)playerStats.GetValueOrDefault(Stat.BaseOffHandChanceToBlindOnHitPct)
+            + (skillStats?.GetValueOrDefault(Stat.BaseOffHandChanceToBlindOnHitPct) ?? 0);
+        return extra == 0 ? blind : blind with { AttackChance = blind.AttackChance + extra };
+    }
+
+    public static IReadOnlyDictionary<uint, int>? WithWeaponHandDebuffStats(IReadOnlyDictionary<uint, int>? skill,
+        IReadOnlyDictionary<uint, int> playerStats, IReadOnlyDictionary<uint, int>? weapon,
+        bool offHand = false, IReadOnlyDictionary<uint, int>? otherWeapon = null)
+    {
+        var merged = WithWeaponAilmentStats(skill, weapon, offHand, otherWeapon);
+        bool usesMainHand = !offHand || otherWeapon is not null;
+        if (!usesMainHand) return merged;
+        int mainMaim = playerStats.GetValueOrDefault(Stat.BaseMainHandMaimOnHitPct);
+        if (mainMaim == 0) return merged;
+        var hit = merged is null ? new Dictionary<uint, int>() : new Dictionary<uint, int>(merged);
+        hit[Stat.LocalMaimOnHitPct] = ActorScale.Saturate((long)hit.GetValueOrDefault(Stat.LocalMaimOnHitPct) + mainMaim);
+        return hit;
+    }
 
     internal static int IntimidateStunDuration(SpawnedMonster monster, double now) =>
         IntimidateStunDurations.TryGetValue(monster, out var modifiers) ? modifiers.Strongest(now) : 0;
@@ -166,12 +281,20 @@ public static partial class Game
         int critGuaranteed = (weapon?.GetValueOrDefault(Stat.CauseMaimOnCriticalStrikeAttack) ?? 0)
             | (otherWeapon?.GetValueOrDefault(Stat.CauseMaimOnCriticalStrikeAttack) ?? 0);
         int chillMs = (offHand ? weapon : otherWeapon)?.GetValueOrDefault(Stat.LocalChillOnHitMsIfInOffHand) ?? 0;
-        if (guaranteed == 0 && chance == 0 && critGuaranteed == 0 && chillMs <= 0) return skill;
+        int mainPhasing = (offHand ? otherWeapon : weapon)?.GetValueOrDefault(Stat.LocalChanceToGainPhasingOnHitPct) ?? 0;
+        int offPhasing = (offHand ? weapon : otherWeapon)?.GetValueOrDefault(Stat.LocalChanceToGainPhasingOnHitPct) ?? 0;
+        int witherPoisonMin = Math.Max(weapon?.GetValueOrDefault(Stat.LocalWitherOnHitVsEnemiesWithXOrHigherPoisons) ?? 0,
+            otherWeapon?.GetValueOrDefault(Stat.LocalWitherOnHitVsEnemiesWithXOrHigherPoisons) ?? 0);
+        if (guaranteed == 0 && chance == 0 && critGuaranteed == 0 && chillMs <= 0 && witherPoisonMin <= 0
+            && mainPhasing <= 0 && offPhasing <= 0) return skill;
         Dictionary<uint, int> hit = skill is null ? new() : new(skill);
         if (guaranteed != 0) hit[Stat.LocalMaimOnHit] = guaranteed;
         if (chance != 0) hit[Stat.LocalMaimOnHitPct] = chance;
         if (critGuaranteed != 0) hit[Stat.CauseMaimOnCriticalStrikeAttack] = critGuaranteed;
         if (chillMs > 0) hit[Stat.LocalChillOnHitMsIfInOffHand] = chillMs;
+        if (mainPhasing > 0) hit[Stat.MainHandChanceToGainPhasingOnHitPct] = mainPhasing;
+        if (offPhasing > 0) hit[Stat.OffHandChanceToGainPhasingOnHitPct] = offPhasing;
+        if (witherPoisonMin > 0) hit[Stat.LocalWitherOnHitVsEnemiesWithXOrHigherPoisons] = witherPoisonMin;
         return hit;
     }
 
@@ -193,6 +316,17 @@ public static partial class Game
         bool fullLife = targetWasFullLife || ConsumeFullLifeHitMark(m, now);
         if (fullLife && get(Stat.PermanentlyIntimidateEnemiesYouHitOnFullLife) != 0)
             ApplyIntimidateLocked(m, now, double.PositiveInfinity, get(Stat.EnemiesYouIntimidateHaveStunDurationOnSelfPlusPct));
+        if (fullLife && get(Stat.CrushOnHitMsVsFullLifeEnemies) is > 0 and var crushMs)
+        {
+            m.CrushedUntil = Math.Max(m.CrushedUntil, now + crushMs / 1000.0);
+            m.PresentationChanged?.Invoke();
+        }
+        if (m.Rarity is (GameServer.Core.Protocol.Instance.MonsterRarity.Rare or GameServer.Core.Protocol.Instance.MonsterRarity.Unique)
+            && RandomRolls.Chance(get(Stat.ApplyCoveredInAshToAttackerOnHitPctVsRareOrUniqueEnemy), 100, random))
+        {
+            m.CoveredInAshUntil = Math.Max(m.CoveredInAshUntil, now + 10.0);
+            m.PresentationChanged?.Invoke();
+        }
         var (intimidate, unnerve) = HitDebuffRolls(get, spell, critical, random);
         if (intimidate)
             ApplyIntimidateLocked(m, now, now + HitDebuffSeconds, get(Stat.EnemiesYouIntimidateHaveStunDurationOnSelfPlusPct));
@@ -201,11 +335,16 @@ public static partial class Game
             { m.CrushedUntil = Math.Max(m.CrushedUntil, now + CrushSeconds); m.PresentationChanged?.Invoke(); }
         int maim = !spell && (get(Stat.LocalMaimOnHit) != 0 || critical && get(Stat.CauseMaimOnCriticalStrikeAttack) != 0) ? 100
             : ActorScale.Saturate((long)get(Stat.MaimOnHitPct)
-                + (spell ? 0 : (long)get(Stat.LocalMaimOnHitPct) + (critical ? get(Stat.MaimOnCritPctWithAttacks) : 0)));
+                + (spell ? 0 : (long)get(Stat.LocalMaimOnHitPct) + (critical ? get(Stat.MaimOnCritPctWithAttacks) : 0)
+                    + (m.Poisons.Stacks(now) > 0 ? get(Stat.MaimOnHitPctVsPoisonedEnemies) : 0)));
         TryApplyMaimLocked(m, maim, Math.Max(0, get(Stat.SupportMaimedEnemiesPhysicalDamageTakenPlusPct)),
             now, random, get(Stat.EnemiesYouMaimHaveDamageTakenOverTimePlusPct));
         if (spell && RandomRolls.Chance(get(Stat.SpellsChanceToHinderOnHitPct), 100, random))
-            ApplyHinderLocked(m, now, regeneration: get(Stat.EnemiesYouHinderHaveLifeRegenerationRatePlusPct));
+            ApplyHinderLocked(m, now, regeneration: get(Stat.EnemiesYouHinderHaveLifeRegenerationRatePlusPct),
+                chaosTaken: get(Stat.HinderEnemyChaosDamageTakenPlusPct));
+        int graspingVines = get(Stat.AddXGraspingVinesOnHit);
+        for (int i = 0; i < graspingVines; i++)
+            AddMonsterGraspingVineLocked(m, now);
     }
 
     static void ApplyIntimidateLocked(SpawnedMonster monster, double now, double until, int stunDurationPct)
@@ -220,13 +359,16 @@ public static partial class Game
         monster.PresentationChanged?.Invoke();
     }
 
-    static void ApplyHinderLocked(SpawnedMonster monster, double now, bool fromTotem = false, int regeneration = 0)
+    static void ApplyHinderLocked(SpawnedMonster monster, double now, bool fromTotem = false, int regeneration = 0,
+        int chaosTaken = 0)
     {
         if (monster.Effects[Stat.YouCannotBeHindered] != 0 || monster.Effects[Stat.ImmuneToHinder] != 0) return;
         if (fromTotem) monster.TotemHinderedUntil = Math.Max(monster.TotemHinderedUntil, now + HinderSeconds);
         else monster.HinderedUntil = Math.Max(monster.HinderedUntil, now + HinderSeconds);
         if (regeneration < 0)
             HinderRegeneration.GetOrCreateValue(monster).Add(now, now + HinderSeconds, 0 - Math.Max(-100, regeneration));
+        if (chaosTaken > 0)
+            RecordHinderChaosTakenLocked(monster, now, HinderSeconds, chaosTaken);
         monster.PresentationChanged?.Invoke();
     }
 
@@ -278,6 +420,10 @@ public static partial class Game
         [Stat.DebilitateMovementSpeedPlusPctFinal] = DebilitateMovementPct,
     };
 
+    internal static IReadOnlyList<MonsterDebuffSpec> MonsterSkillHitDebuffs(Func<uint, int> get) =>
+        get(Stat.DebilitateOnHitMs) is > 0 and var milliseconds
+            ? [new(DebilitateBuffRow, DebilitateStats, milliseconds / 1000d)] : [];
+
     static void ApplyPunishmentOnHitLocked(Player player, SpawnedMonster monster, double now)
     {
         if (!monster.HasCurses || monster.Curses[Stat.DebilitateSelfForXMillisecondsOnHit] <= 0
@@ -309,7 +455,7 @@ public static partial class Game
         monster.DebilitatedUntil = double.NegativeInfinity;
     }
 
-    internal static bool TimedWalkDebuff(double now, SpawnedMonster m) => m.MaimedUntil > now || m.HinderedUntil > now
+    internal static bool TimedWalkDebuff(double now, SpawnedMonster m) => EnemyMaimed(m, now) || m.HinderedUntil > now
         || m.TotemHinderedUntil > now || m.CoveredInAshUntil > now || HasNearbyAsh(m) || m.DebilitatedUntil > now
         || Enervated(m, now) || WitherHinder(m, now) > 0 || BlightHinder(m, now).Slow > 0;
 
@@ -319,7 +465,8 @@ public static partial class Game
 
     /// <summary>The physical damage reduction Crush takes away from a monster at <paramref name="now"/> (15% while
     /// crushed, 0 otherwise); without a time Crush does not count.</summary>
-    public static int CrushReduction(SpawnedMonster m, double now) => m.CrushedUntil > now ? CrushReductionPct : 0;
+    public static int CrushReduction(SpawnedMonster m, double now) => m.CrushedUntil > now
+        || m.PlayerAuras.Count > 0 && m.PlayerAuras.Keys.Any(key => key.Definition == CrushedBuffRow) ? CrushReductionPct : 0;
 
     /// <summary>The increased physical damage a maimed monster takes from its actual support at <paramref name="now"/>;
     /// plain Maim gives 0.</summary>
@@ -487,11 +634,35 @@ public static partial class Game
     public static void WitherOnHitLocked(SpawnedMonster m, Func<uint, int> get, double now, Random random, uint? source)
     {
         if (m.Mods.Effects[Stat.ImmuneToWither] > 0) return;
+        if (get(Stat.CanOnlyInflictWitherAgainstFullLifeEnemies) != 0 && m.MaxLife > 0 && m.Life < m.MaxLife) return;
         double seconds = WitherRoll(get, random);
         if (get(Stat.WitheredOnHitFor2SecondsIfEnemyHas5OrLessWitheredChancePct) is > 0 and var chance
             && ReadWithered(m, now).Count <= 5 && RandomRolls.Chance(chance, 100, random))
             seconds = Math.Max(seconds, WitherDurationSeconds(2, get));
+        if (get(Stat.LocalWitherOnHitVsEnemiesWithXOrHigherPoisons) is > 0 and var poisonMin
+            && m.Poisons.Stacks(now) >= poisonMin)
+            seconds = Math.Max(seconds, WitherDurationSeconds(2, get));
         if (seconds > 0) ApplyWitherStacksLocked(m, 1, seconds, get, now, source, random);
+    }
+
+    sealed record WitherExpiryFloor(double Until);
+    static readonly RuleTable<SpawnedMonster, WitherExpiryFloor> WitherExpiryFloors = new();
+
+    static double ActiveWitherExpiryFloor(SpawnedMonster m, double now) =>
+        WitherExpiryFloors.TryGetValue(m, out var floor) && floor.Until > now && m.Ignites.IgnitedAt(now) ? floor.Until : 0;
+
+    static void ExtendWitherThroughIgniteLocked(SpawnedMonster m, double now, double until)
+    {
+        if (until <= ActiveWitherExpiryFloor(m, now)) return;
+        PruneTimedWitherLocked(m, now);
+        WitherExpiryFloors.AddOrUpdate(m, new(until));
+        if (m.Withered.Count > 0) m.PresentationChanged?.Invoke();
+    }
+
+    static void PruneTimedWitherLocked(SpawnedMonster m, double now)
+    {
+        if (m.Withered.Count > 0 && ActiveWitherExpiryFloor(m, now) == 0)
+            m.Withered.RemoveAll(s => s.Until <= now);
     }
 
     // Adds <paramref name="stacks"/> Withered stacks with already-scaled duration <paramref name="seconds"/>
@@ -506,10 +677,11 @@ public static partial class Game
         uint? source, Random? random)
     {
         if (stacks <= 0 || seconds <= 0 || m.Mods.Effects[Stat.ImmuneToWither] > 0) return;
+        if (get(Stat.CanOnlyInflictWitherAgainstFullLifeEnemies) != 0 && m.MaxLife > 0 && m.Life < m.MaxLife) return;
         seconds *= Math.Max(0, 1 + m.Effects[Stat.SelfWitherDurationPlusPct] / 100d);
         if (seconds <= 0) return;
         double pct = WitheredPct * Math.Max(0, 1 + get(Stat.WitheredEffectPlusPct) / 100.0);
-        m.Withered.RemoveAll(s => s.Until <= now);
+        PruneTimedWitherLocked(m, now);
         if (random is not null && RandomRolls.Chance(get(Stat.ApplyMaximumWitherStacksPctChanceWhenYouApplyWithered), 100, random))
             stacks = Math.Max(stacks, WitheredMaxStacks - m.Withered.Count);
         for (int i = 0; i < stacks; i++)
@@ -535,19 +707,20 @@ public static partial class Game
 
     // A Withering pod contributes once while an enemy is in its radius. It shares the timed stacks' cap, and
     // leaving removes that pod immediately without changing any of the Withered stacks from hits or other skills.
-    static (int Count, double Taken, double Until, double DisplayPct, int Own) ReadWithered(SpawnedMonster m, double now,
+    static (int Count, double Taken, double Until, int Own) ReadWithered(SpawnedMonster m, double now,
         uint? source = null)
     {
         int count = 0, own = 0;
-        double taken = 0, latest = 0, display = 0;
+        double taken = 0, latest = 0;
+        double expiryFloor = m.Withered.Count > 0 ? ActiveWitherExpiryFloor(m, now) : 0;
         foreach (var (until, pct, owner) in m.Withered)
         {
-            if (until <= now) continue;
+            double expiry = Math.Max(until, expiryFloor);
+            if (expiry <= now) continue;
             count++;
             if (source is uint id && owner == id) own++;
             taken += pct;
-            latest = Math.Max(latest, until);
-            display = pct;
+            latest = Math.Max(latest, expiry);
         }
         if (count < WitheredMaxStacks && ToxicVines.TryGetValue(m, out var pods) && m.Mods.Effects[Stat.ImmuneToWither] == 0)
             lock (pods)
@@ -558,15 +731,14 @@ public static partial class Game
                     if (source is uint id && pod.Source == id) own++;
                     taken += pct;
                     latest = Math.Max(latest, pod.Until);
-                    display = pct;
                     if (count == WitheredMaxStacks) break;
                 }
-        return (count, taken, latest, display, own);
+        return (count, taken, latest, own);
     }
 
     /// <summary>The increased damage a hit takes from them at <paramref name="now"/>: Intimidate's on an attack, Unnerve's
     /// on a spell.</summary>
     public static int HitDebuffTaken(SpawnedMonster m, bool spell, double now) =>
-        (spell ? m.UnnervedUntil > now : m.IntimidatedUntil > now
-            || m.PlayerAuras.Keys.Any(key => key.Definition == IntimidatedBuffRow)) ? HitDebuffTakenPct : 0;
+        ((spell ? m.UnnervedUntil : m.IntimidatedUntil) > now
+            || TargetStateSnapshot.HasPlayerAura(m, spell ? UnnervedBuffRow : IntimidatedBuffRow)) ? HitDebuffTakenPct : 0;
 }
