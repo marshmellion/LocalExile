@@ -14,6 +14,10 @@ public sealed partial class QolMod
     void HookChartLocker(string id)
     {
         if (!_choices.Deposit.ChartLocker) return;
+        // Core Gateway now natively persists and routes all 7 league locker affinities (Heist, Expedition, Sentinel,
+        // Relic, Necropolis, Wombgift, Chart) via EnterArea + Stash + LockerAffinityStore; yield to it so we don't
+        // hijack non-Chart locker clicks.
+        if (typeof(AccountStash).GetProperty("LockerAffinities") is not null) return;
         GameEvents.Packet(InstanceStash.SetAffinitiesId).Add(id, SetLockerAffinity);
         GameEvents.Packet(InstanceStash.MoveToAffinityTabId).Add(id, MoveToLocker);
         // Back after a reload: the kept affinities as the game's own 0xd3. Sent when the character enters an area only, the

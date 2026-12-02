@@ -156,7 +156,14 @@ public sealed partial class ExcitingItemsMod
 
     int _nextVolatile;
     readonly ConditionalWeakTable<Player, VolatileWatch> _volatileWatch = new();
-    sealed class VolatileWatch { public long Next; public readonly HashSet<(long, int)> Warned = []; }
+    readonly ConditionalWeakTable<InstanceGround, StrongBox<int>> _volatileGround = new();
+    sealed class VolatileWatch { public long Next; public bool HeldChecked; public bool HasHeld; public readonly HashSet<(long, int)> Warned = []; }
+
+    void MarkVolatileHeldDirty(Player player)
+    {
+        if (_volatileWatch.TryGetValue(player, out var watch))
+            watch.HeldChecked = false;
+    }
 
     /// <summary>Once a second: Volatile items past their time vanish, from the ground and from what the player holds
     /// or wears; one in the stash is gone the moment it comes out. Warnings at a minute and at fifteen seconds.</summary>
@@ -167,31 +174,48 @@ public sealed partial class ExcitingItemsMod
         long now = Environment.TickCount64;
         if (now < watch.Next) return;
         watch.Next = now + 1000;
+        var ground = player.Instance.Ground;
+        bool checkGround = _volatileGround.TryGetValue(ground, out var gflag) && Volatile.Read(ref gflag.Value) != 0;
+        bool checkHeld = !watch.HeldChecked || watch.HasHeld;
+        if (!checkGround && !checkHeld) return;
         var c = _choices.VolatileItems ?? new();
         var time = DateTime.UtcNow;
-        var ground = player.Instance.Ground;
-        foreach (var (id, lying) in ground.All())
+        if (checkGround)
         {
-            if (VolatileUntil(lying.Item) is not { } until || time < until || ground.Take(id, lying) is null) continue;
-            await Game.SendWorldRemoval(player, id, $"excitingitems: a Volatile item vanished (0x{id:x})");
-            Tell(player, "A Volatile item on the ground crumbled to dust.");
-        }
-        var inventory = Game.ItemsOf(player);
-        var held = inventory.Items(PlayerInventories.MainInventory).Select(i => (Row: PlayerInventories.MainInventory, Item: i))
-            .Concat(inventory.EquipmentSnapshot().Select(e => (e.Row, e.Item))).ToList();
-        foreach (var (row, item) in held)
-        {
-            if (VolatileUntil(item.Item) is not { } until) continue;
-            double left = (until - time).TotalSeconds;
-            if (left <= 0)
+            bool anyGroundVolatile = false;
+            foreach (var (id, lying) in ground.All())
             {
-                if (Destroy(player, row, item.Id, "volatile")) Tell(player, "Your Volatile item ran out of time and crumbled to dust.");
-                continue;
+                if (VolatileUntil(lying.Item) is not { } until) continue;
+                if (time < until) { anyGroundVolatile = true; continue; }
+                if (ground.Take(id, lying) is null) continue;
+                await Game.SendWorldRemoval(player, id, $"excitingitems: a Volatile item vanished (0x{id:x})");
+                Tell(player, "A Volatile item on the ground crumbled to dust.");
             }
-            if (!c.Warnings) continue;
-            foreach (int mark in new[] { 60, 15 })
-                if (left <= mark && watch.Warned.Add((until.Ticks, mark)))
-                { Tell(player, $"* Volatile item: {(int)left} seconds left. Use a Divine Orb on it to keep it."); break; }
+            if (!anyGroundVolatile) Volatile.Write(ref gflag!.Value, 0);
+        }
+        if (checkHeld)
+        {
+            var inventory = Game.ItemsOf(player);
+            var held = inventory.Items(PlayerInventories.MainInventory).Select(i => (Row: PlayerInventories.MainInventory, Item: i))
+                .Concat(inventory.EquipmentSnapshot().Select(e => (e.Row, e.Item))).ToList();
+            bool anyHeldVolatile = false;
+            foreach (var (row, item) in held)
+            {
+                if (VolatileUntil(item.Item) is not { } until) continue;
+                double left = (until - time).TotalSeconds;
+                if (left <= 0)
+                {
+                    if (Destroy(player, row, item.Id, "volatile")) Tell(player, "Your Volatile item ran out of time and crumbled to dust.");
+                    continue;
+                }
+                anyHeldVolatile = true;
+                if (!c.Warnings) continue;
+                foreach (int mark in new[] { 60, 15 })
+                    if (left <= mark && watch.Warned.Add((until.Ticks, mark)))
+                    { Tell(player, $"* Volatile item: {(int)left} seconds left. Use a Divine Orb on it to keep it."); break; }
+            }
+            watch.HeldChecked = true;
+            watch.HasHeld = anyHeldVolatile;
         }
     }
 }

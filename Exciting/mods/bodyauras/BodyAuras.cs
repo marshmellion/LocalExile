@@ -278,20 +278,26 @@ public sealed class BodyAurasMod : IMod
             if (kind == "spectre" && replace && aura.Visual != 0 && area.Buffs.Get(id, _spectreBuff!.Value, id) is not null) reskin[id] = aura.Visual;
             else want.Add((id, aura.Buff));
         }
-        foreach (var (id, live) in player.Summons.Fighters.ToArray())
-            Minion(id, (player.Summons.Definitions.GetValueOrDefault(id)?.Family ?? "minion").ToLowerInvariant(), Alive(live.Monster));
-        foreach (var (id, g) in player.Golems.All.ToArray())
-            Minion(id, (g.Definition.Kind is { Length: > 0 } k ? k : "golem").ToLowerInvariant(), Alive(g.Monster));
-        foreach (var (id, g) in player.Reservations.Fighters.ToArray())
-            Minion(id, (g.Definition.Kind is { Length: > 0 } k ? k : g.Definition.Id).ToLowerInvariant(), Alive(g.Monster));
-        if (For("pets") is { } pet)
+        if (player.Summons.Fighters.Count > 0)
+            foreach (var (id, live) in player.Summons.Fighters.ToArray())
+                Minion(id, (player.Summons.Definitions.GetValueOrDefault(id)?.Family ?? "minion").ToLowerInvariant(), Alive(live.Monster));
+        if (player.Golems.All.Count > 0)
+            foreach (var (id, g) in player.Golems.All.ToArray())
+                Minion(id, (g.Definition.Kind is { Length: > 0 } k ? k : "golem").ToLowerInvariant(), Alive(g.Monster));
+        if (player.Reservations.Fighters.Count > 0)
+            foreach (var (id, g) in player.Reservations.Fighters.ToArray())
+                Minion(id, (g.Definition.Kind is { Length: > 0 } k ? k : g.Definition.Id).ToLowerInvariant(), Alive(g.Monster));
+        if (player.Pets.Count > 0 && For("pets") is { } pet)
             foreach (uint id in player.Pets.Keys.ToArray()) want.Add((id, pet.Buff));
-        if (For("totems") is { } totem)
+        if (player.Totems.All.Count > 0 && For("totems") is { } totem)
             foreach (var t in player.Totems.All.ToArray()) want.Add((t.Id, totem.Buff));
-        Aura? trap = For("traps"), mineAura = For("mines");
-        if (trap is not null || mineAura is not null)
-            foreach (var p in player.Placed.All.Values.ToArray())
-                if ((p.Mine ? mineAura : trap) is { } a) want.Add((p.Id, a.Buff));
+        if (player.Placed.All.Count > 0)
+        {
+            Aura? trap = For("traps"), mineAura = For("mines");
+            if (trap is not null || mineAura is not null)
+                foreach (var p in player.Placed.All.Values.ToArray())
+                    if ((p.Mine ? mineAura : trap) is { } a) want.Add((p.Id, a.Buff));
+        }
 
         if (_spectreBuff is ushort sb)
         {

@@ -23,13 +23,13 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
     // What a Radiant Orb gives, each a weight (0: never): one, two or three unique implicits, an empowered modifier, an
     // extra fractured modifier. AnyItem: also on corrupted, mirrored, fractured, synthesised and influenced items.
     sealed record OrbChoices(bool Enabled = true, int DropChance = 400, bool AnyItem = true, int OneImplicit = 300,
-        int TwoImplicits = 15, int ThreeImplicits = 1, int Empowered = 300, int Extra = 300, int Custom = 200, int Crucible = 150);
+        int TwoImplicits = 15, int ThreeImplicits = 1, int Empowered = 300, int Extra = 300, int Custom = 200);
     sealed record Choices(ImplicitChoices Implicits, EmpoweredChoices Empowered, ExtraChoices ExtraModifier, string[] Blacklist,
         bool Mark, bool ShowInFilters, bool Announce, string FilterFolder, OrbChoices? RadiantOrb = null,
         LimitBreakChoices? LimitBreakOrb = null, KrangleChoices? KrangleOrb = null, LegacyModChoices? LegacyMods = null,
         RecombinatorChoices? Recombinators = null, DefiledChoices? DefiledOrb = null, MistChoices? ReflectingMist = null,
         JackpotChoices? Jackpot = null, CustomImplicitChoices? CustomImplicits = null, LegacyUniqueChoices? LegacyUniques = null,
-        LegacyCurrencyChoices? LegacyCurrencies = null, CrucibleChoices? Crucible = null, IdolChoices? Idols = null, MirageChoices? Mirage = null,
+        LegacyCurrencyChoices? LegacyCurrencies = null, IdolChoices? Idols = null, MirageChoices? Mirage = null,
         UnobtainableChoices? Unobtainable = null, CardRateChoices? CardRate = null, AscendantJewelChoices? AscendantJewels = null,
         CraftOrbChoices? CraftOrbs = null, VolatileChoices? VolatileItems = null, SymbioticChoices? Symbiotic = null,
         string DropSounds = "alertsOnly");
@@ -98,8 +98,8 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         /// <summary>The drop weight of the most common unique that has the modifier (0 to 1; Mageblood about 0.001).</summary>
         public double Weight;
     }
-    sealed class Watch { public uint Next; public bool Started; public readonly HashSet<uint> Ours = []; }
-    sealed record Forced(int Implicits, bool Empowered, bool Extra, bool Custom = false, bool Crucible = false);
+    sealed class Watch { public uint Next; public bool Started; public int Dirty; public readonly HashSet<uint> Ours = []; }
+    sealed record Forced(int Implicits, bool Empowered, bool Extra, bool Custom = false);
     int _nextJackpot;
     sealed record JackpotChoices(bool Enabled = true, int Two = 20000, int Three = 200000, int Four = 2000000);
 
@@ -111,7 +111,91 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
     LegacyRestoredMod? _legacy;
     LegacyCurrencies? _legacyCurrencies = null;
 
-    public void Dispose() { _legacy?.Dispose(); _legacy = null; _customRules?.Dispose(); _customRules = null; }
+    public void Dispose()
+    {
+        UnregisterExpandedCurrencies();
+        _legacy?.Dispose();
+        _legacy = null;
+        _customRules?.Dispose();
+        _customRules = null;
+    }
+
+    const string ExpandedModsMapKey = "localexile.qol.expandedcurrency.mods";
+    const string ExpandedRegisterKey = "localexile.qol.expandedcurrency.register";
+    const string ExpandedUnregisterKey = "localexile.qol.expandedcurrency.unregister";
+
+    /// <summary>Registers all 31+ Exciting Items currencies with QoL's Expanded Currencies stash (order-independent:
+    /// works whether QoL loads before or after Exciting Items, and no-ops cleanly when QoL is absent).</summary>
+    void RegisterExpandedCurrencies()
+    {
+        (string Id, string Name, string Desc)[] orbs =
+        [
+            (OrbId, "Radiant Orb", "Adds an Exciting trait (unique implicit, empowered mod, extra fractured mod, or custom implicit) to an item."),
+            (LimitBreakId, "Limit Break Orb", "Adds sockets to an item beyond its normal size limit, up to 6 sockets."),
+            (KrangleId, "Krangle Orb", "Scourges an item with a beneficial and detrimental Krangle modifier pair."),
+            (DefiledId, "Defiled Vaal Orb", "Double-corrupts an item with two Vaal implicit outcomes."),
+            (MistId, "Reflecting Mist", "Mirrors a ring or amulet, scaling modifiers randomly up and down."),
+            (ArmourRecombinator, "Armour Recombinator", "Recombines two armour pieces of the same class into one."),
+            (WeaponRecombinator, "Weapon Recombinator", "Recombines two weapons of the same class into one."),
+            (JewelleryRecombinator, "Jewellery Recombinator", "Recombines two jewellery pieces of the same class into one."),
+            (PrismId, "Flawless Prism", "Sets an item's or gem's quality to 20%-40%."),
+            (PrefixTuningId, "Prefix Tuning Orb", "Rerolls the tier of one random tiered prefix."),
+            (SuffixTuningId, "Suffix Tuning Orb", "Rerolls the tier of one random tiered suffix."),
+            (EntropyId, "Shard of Entropy", "Randomizes the tier of every tiered modifier, then corrupts the item."),
+            (CullingId, "Orb of Culling", "Removes the lowest-tier modifier on an item."),
+            (EnshrinementId, "Orb of Enshrinement", "Moves a random prefix or suffix into an implicit slot."),
+            (TranspositionId, "Orb of Transposition", "Swaps a prefix and suffix into opposite affix types of matching families."),
+            (CrystallizationId, "Orb of Crystallization", "Extracts a random modifier from a rare into a corrupted jewel."),
+            (SculptorId, "Sculptor's Chisel of Delirium", "Adds a notable and small passives to a rare Cluster Jewel."),
+            (AshId, "Crucible's Ash", "Upgrades an item's base type to the next tier in its class."),
+            (OverclockId, "Eldritch Overclock", "Elevates Eldritch implicits at the cost of a curse implicit and downside."),
+            (UsurpationId, "Orb of Usurpation", "Transfers an influence and its modifiers to a blank base."),
+            (MoteId, "Mote of Convergence", "Copies a modifier onto another compatible item."),
+            (TinctureId, "Tincture of Severance", "Splits or isolates targeted modifiers."),
+            (TwinSoulId, "Orb of the Twin-Soul", "Duplicates or links dual-soul crafting outcomes."),
+            (VialId, "Vial of Symbiosis", "Seals a socket and empowers Symbiotic crafting."),
+            (VaalResonatorId, "Vaal Resonator", "Reforges an item with Fossil-style weights and corruption."),
+            (ParableId, "Gemcutter's Parable", "Enhances a skill gem with extra utility tags."),
+            (ChiselId, "Scribe's Chisel", "Stabilizes or inscribes Volatile / crafted items."),
+            (CompassId, "Cartographer's Compass of Heresy", "Applies Heresy modifiers to Atlas maps."),
+            (PendulumId, "Cartographer's Pendulum", "Shifts map tier and modifiers on Atlas maps."),
+            (BlueprintId, "Blueprint of the Forged", "Forges a Twisted Replica unique item."),
+            (InkId, "Ink of the Ancestors", "Tattoos an Atlas/Passive node with an ancestral bonus."),
+        ];
+
+        var register = AppDomain.CurrentDomain.GetData(ExpandedRegisterKey) as Action<string, string, string?, string?, string?, int>;
+        if (register is not null)
+        {
+            for (int i = 0; i < orbs.Length; i++)
+                register("excitingitems", orbs[i].Id, orbs[i].Name, "Exciting Items", orbs[i].Desc, 100 + i);
+            return;
+        }
+
+        // QoL hasn't loaded yet: populate the shared map directly so QoL picks all 31 orbs up as soon as it loads.
+        var map = AppDomain.CurrentDomain.GetData(ExpandedModsMapKey)
+            as System.Collections.Concurrent.ConcurrentDictionary<string, List<(string, string, string, string, int)>>;
+        if (map is null)
+        {
+            map = new(StringComparer.OrdinalIgnoreCase);
+            AppDomain.CurrentDomain.SetData(ExpandedModsMapKey, map);
+        }
+        var list = map.GetOrAdd("excitingitems", _ => []);
+        lock (list)
+        {
+            list.Clear();
+            for (int i = 0; i < orbs.Length; i++)
+                list.Add((orbs[i].Id, orbs[i].Name, "Exciting Items", orbs[i].Desc, 100 + i));
+        }
+    }
+
+    void UnregisterExpandedCurrencies()
+    {
+        if (AppDomain.CurrentDomain.GetData(ExpandedUnregisterKey) is Action<string> unregister)
+            unregister("excitingitems");
+        else if (AppDomain.CurrentDomain.GetData(ExpandedModsMapKey)
+            is System.Collections.Concurrent.ConcurrentDictionary<string, List<(string, string, string, string, int)>> map)
+            map.TryRemove("excitingitems", out _);
+    }
     Action<string> _log = _ => { };
     string _folder = "";
 
@@ -125,6 +209,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         _log = mod.Log;
         _folder = mod.Folder;
         _twists = null;
+        RegisterExpandedCurrencies();
         try { SyncStacks(mod.Folder); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { mod.Log($"orb stack sizes not written: {e.Message}"); }
         try { mod.Log(Filters(_choices)); }
@@ -149,9 +234,29 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
             refusals.Add(id, VolatileRefusal);
         }
         else mod.Log("this LocalExile has no GameEvents.CurrencyRefusal: sealed sockets and stabilised items are not guarded");
-        if (typeof(GameEvents).GetField("InventoryChanged")?.GetValue(null) is GameEvent<Func<Player, byte, Task>> moved) moved.Add(id, SealKeep);
+        if (typeof(GameEvents).GetField("InventoryChanged")?.GetValue(null) is GameEvent<Func<Player, byte, Task>> moved)
+        {
+            moved.Add(id, SealKeep);
+            moved.Add(id, (player, _) =>
+            {
+                MarkSymbioticDirty(player);
+                MarkVolatileHeldDirty(player);
+                return Task.CompletedTask;
+            });
+        }
+        if (typeof(GameEvents).GetField("GroundItemPreparing")?.GetValue(null) is GameEvent<Func<Player, Item, Item>> preparing)
+            preparing.Add(id, (player, item) =>
+            {
+                var ground = player.Instance.Ground;
+                Volatile.Write(ref _watches.GetValue(ground, _ => new Watch()).Dirty, 1);
+                if (VolatileUntil(item) is not null)
+                    Volatile.Write(ref _volatileGround.GetValue(ground, _ => new StrongBox<int>(0)).Value, 1);
+                return item;
+            });
         GameEvents.ItemUse.Add(id, InkUse);
+        GameEvents.ItemUse.Add(id, CompassItemUse);
         GameEvents.Stats.Add(id, InkStats);
+        GameEvents.PlayerStatSources.Add(id, SymbioticStatSources);
         GameEvents.CurrencyCrafting.Add(id, LockedCrafting);
         if (!HookAtlas(id)) mod.Log("Compass of Heresy and Cartographer's Pendulum: this server has no LocalHooks.MapAtlas; they wait for it");
         if (!HookParable(id)) mod.Log("Gemcutter's Parable: this server has no LocalHooks.SkillTypes; the orb waits for it");
@@ -195,7 +300,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
             currencyUse.Add(id, OrbUse);
         else mod.Log("the server has no hand-over for a currency used on an item (GameEvents.CurrencyOnItem): the Radiant Orb cannot be used");
         GameEvents.Command(id, "exciting",
-            "/exciting (Exciting Items: the chances) | /exciting socket <1-6> [slot] | unsocket <1-6> [slot] (a gem to or from a socket the game cannot click) | /exciting next implicit [1-3] | empowered | extra | custom | crucible | all | legacy | jackpot [2-4] (the next magic, rare or unique drop gets it) | /exciting orb [limit|krangle|defiled|mist|armour|weapon|jewellery] [n] (this mod's currencies at your feet) | /exciting idol [n] [scarab] | /exciting barya [n] | /exciting mirageunique [name] | /exciting unobtainable [name|list] | /exciting ascendant [node|ascendancy|list [filter]] [1-3] | /exciting legacyunique [name] [version] | legacyuniques <name> | /exciting legacy | gems | imprints | restore <n> | forget <n> | use <currency> | give ... (the legacy part)",
+            "/exciting (Exciting Items: the chances) | /exciting socket <1-6> [slot] | unsocket <1-6> [slot] (a gem to or from a socket the game cannot click) | /exciting next implicit [1-3] | empowered | extra | custom | all | legacy | jackpot [2-4] (the next magic, rare or unique drop gets it) | /exciting orb [limit|krangle|defiled|mist|armour|weapon|jewellery] [n] (this mod's currencies at your feet) | /exciting idol [n] [scarab] | /exciting barya [n] | /exciting mirageunique [name] | /exciting unobtainable [name|list] | /exciting ascendant [node|ascendancy|list [filter]] [1-3] | /exciting legacyunique [name] [version] | legacyuniques <name> | /exciting legacy | gems | imprints | restore <n> | forget <n> | use <currency> | give ... (the legacy part)",
             async (player, args) =>
             {
                 var who = Program.PlayerOf(player);
@@ -406,11 +511,10 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                         "empowered" or "boost" => new Forced(0, true, false),
                         "extra" or "fractured" => new Forced(0, false, true),
                         "custom" => new Forced(0, false, false, true),
-                        "crucible" or "tree" => new Forced(0, false, false, false, true),
-                        _ => new Forced(count, true, true, true, true),
+                        _ => new Forced(count, true, true, true),
                     };
                     Volatile.Write(ref _forced, forced);
-                    await who.Tell($"Exciting Items: the next magic, rare or unique drop gets {Effects(forced.Implicits, forced.Empowered, forced.Extra)}{(forced.Custom ? (forced.Implicits > 0 || forced.Empowered || forced.Extra ? ", " : "") + "a custom implicit" : "")}{(forced.Crucible ? ", a Crucible tree" : "")}.");
+                    await who.Tell($"Exciting Items: the next magic, rare or unique drop gets {Effects(forced.Implicits, forced.Empowered, forced.Extra)}{(forced.Custom ? (forced.Implicits > 0 || forced.Empowered || forced.Extra ? ", " : "") + "a custom implicit" : "")}.");
                     return;
                 }
                 var c = _choices;
@@ -808,8 +912,6 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         bool legacy = false;
         var ci = c.CustomImplicits ?? new();
         bool custom = forced?.Custom ?? (ci.Enabled && Takes(ci.Rarities ?? ["magic", "rare", "unique"], item.Rarity) && rng.Next(Math.Max(1, ci.Chance)) == 0);
-        var cc = c.Crucible ?? new();
-        bool crucible = forced?.Crucible ?? (cc.Enabled && Takes(cc.Rarities ?? ["magic", "rare", "unique"], item.Rarity) && rng.Next(Math.Max(1, cc.Chance)) == 0);
         // A jackpot: 2, 3 or all 4 effects at once (a unique implicit, an empowered modifier, an extra modifier and a
         // legacy affix), drawn from those the item can take, on top of what the ordinary rolls gave.
         int jackpot = forced is null ? JackpotRolled(rng) : 0;
@@ -829,7 +931,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                 }
             log.Add($"jackpot of {jackpot}");
         }
-        if (!extra && !empowered && implicits == 0 && !legacy && !custom && !crucible) return null;
+        if (!extra && !empowered && implicits == 0 && !legacy && !custom) return null;
         var now = item;
         bool gotLegacy = false;
         // The legacy affix first, so the extra modifier can still be added after it on a full item.
@@ -842,14 +944,12 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
             gotImplicits = withImplicits.Mods.Count(m => m.Section == ModSection.Implicit) - now.Mods.Count(m => m.Section == ModSection.Implicit);
             now = withImplicits;
         }
-        bool gotCrucible = false;
-        if (crucible && WithCrucibleTree(player, now, rng, log, cc) is { } withTree) { now = withTree; gotCrucible = true; }
         bool gotCustom = false;
         if (custom && WithCustomImplicit(player, now, rng, log) is { } withCustom) { now = withCustom; gotCustom = true; }
         // Last, so it can land on any of them, a unique implicit just added included.
         if (empowered && WithEmpowered(player, now, rng, log) is { } withEmpowered) { now = withEmpowered; gotEmpowered = true; }
         if (ReferenceEquals(now, item)) return null;
-        effects = string.Join(", ", new[] { Effects(gotImplicits, gotEmpowered, gotExtra), gotCustom ? "a custom implicit" : "", gotLegacy ? "a legacy affix" : "", gotCrucible ? "a Crucible tree" : "" }.Where(e => e.Length > 0))
+        effects = string.Join(", ", new[] { Effects(gotImplicits, gotEmpowered, gotExtra), gotCustom ? "a custom implicit" : "", gotLegacy ? "a legacy affix" : "" }.Where(e => e.Length > 0))
             + (jackpot > 0 ? $" (JACKPOT x{jackpot})" : "");
         return c.Mark ? Marked(Game.ItemsFor(player), now) : now;
     }
@@ -859,6 +959,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         if (!player.Connection.PlayerSent || player.Closed || player.LeavingArea) return;
         var ground = player.Instance.Ground;
         var watch = _watches.GetValue(ground, _ => new Watch());
+        if (watch.Started && Interlocked.Exchange(ref watch.Dirty, 0) == 0) return;
         var replaced = new List<(uint OldId, uint NewId, WorldItemObject Item, string Label)>();
         lock (watch)
         {
@@ -944,7 +1045,6 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         {
             (new(1, false, false), o.OneImplicit), (new(2, false, false), o.TwoImplicits), (new(3, false, false), o.ThreeImplicits),
             (new(0, true, false), o.Empowered), (new(0, false, true), o.Extra), (new(0, false, false, true), o.Custom),
-            (new(0, false, false, false, true), o.Crucible),
         };
         var log = new List<string>();
         // Weighted, without putting back: a result the item cannot take gives way to the next one drawn.

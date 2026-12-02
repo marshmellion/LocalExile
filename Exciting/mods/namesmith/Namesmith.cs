@@ -44,6 +44,7 @@ public sealed class NamesmithMod : IMod
         GameEvents.Command(id, "rename", "/rename <name> (name the item on your cursor; /rename clear takes your name off again)", Rename);
         GameEvents.Command(id, "namesmith", "/namesmith [item|monster] [count] (shows names it would make)", Samples);
         GameEvents.GroundItemPreparing.Add(id, NameItem);
+        GameEvents.CurrencyCrafted.Add(id, OnCurrencyCrafted);
         // Monster names: the hand-over is found by name, so a server without it still loads the mod.
         if (typeof(GameEvents).GetField("MonsterName", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) is { } monsterName
             && monsterName.GetType().GetMethod("Add") is { } add)
@@ -173,15 +174,36 @@ public sealed class NamesmithMod : IMod
         return null;
     }
 
-    // ---- rare items that drop ----
+    // ---- rare items that drop or are crafted ----
 
-    Item NameItem(Player player, Item item)
+    Item NameItem(Player player, Item item) => NameItem(item, Random.Shared, replace: false);
+
+    Item NameItem(Item item, Random rng, bool replace)
     {
-        if (!I.Enabled || _items is null || item.Rarity != ItemRarity.Rare || item.CustomName is { Length: > 0 }) return item;
-        if (I.Chance < 100 && Random.Shared.NextDouble() * 100 >= I.Chance) return item;
-        if (KindOf(item) is not { } kind || I.Kinds is { Length: > 0 } kinds && !kinds.Contains(kind, StringComparer.OrdinalIgnoreCase)) return item;
-        string name = Make(_items, Random.Shared, kind);
-        return name.Length == 0 ? item : item with { CustomName = name };
+        if (!I.Enabled || _items is null || item.Rarity != ItemRarity.Rare) return replace && item.CustomName is not null ? item with { CustomName = null } : item;
+        if (!replace && item.CustomName is { Length: > 0 }) return item;
+        if (I.Chance < 100 && rng.NextDouble() * 100 >= I.Chance)
+            return replace && item.CustomName is not null ? item with { CustomName = null } : item;
+        if (KindOf(item) is not { } kind || I.Kinds is { Length: > 0 } kinds && !kinds.Contains(kind, StringComparer.OrdinalIgnoreCase))
+            return replace && item.CustomName is not null ? item with { CustomName = null } : item;
+        string name = Make(_items, rng, kind);
+        if (name.Length == 0) return replace && item.CustomName is not null ? item with { CustomName = null } : item;
+        return item with { CustomName = name };
+    }
+
+    void OnCurrencyCrafted(CurrencyCraftedContext ctx)
+    {
+        var before = ctx.Before;
+        var after = ctx.Result;
+        // Scouring / downgrading away from Rare drops the old rare's custom name.
+        if (before.Rarity == ItemRarity.Rare && after.Rarity != ItemRarity.Rare)
+        {
+            if (after.CustomName is { Length: > 0 }) ctx.Result = after with { CustomName = null };
+            return;
+        }
+        // Upgrading to Rare (Alchemy, Regal, Binding, Essence, Chance) or rerolling a Rare's name (Chaos, Essence, Vaal brick).
+        if (after.Rarity == ItemRarity.Rare && (before.Rarity != ItemRarity.Rare || !before.NameWords.SequenceEqual(after.NameWords)))
+            ctx.Result = NameItem(after, ctx.Random, replace: true);
     }
 
     // ---- rare monsters ----
@@ -242,8 +264,8 @@ public sealed class NamesmithMod : IMod
         if (done is null) { await player.Commands!.Reply($"Namesmith: {refused ?? "that item could not be renamed"}."); return; }
         _log($"{Program.CharacterName(player)}: {(clear ? "name cleared" : $"item named \"{given}\"")}");
         await player.Commands!.Reply(clear ? "Namesmith: your name is off the item."
-            : $"Namesmith: it is now \"{given}\"." + (done.Item.Rarity is ItemRarity.Normal or ItemRarity.Magic
-                ? " (The game shows a name of its own on rare and unique items; on a normal or magic item it may not show.)" : ""));
+            : $"Namesmith: it is now \"{given}\"."
+                + (!done.Item.Identified ? " (Identify the item to see the name.)" : ""));
     }
 
     async Task Samples(Player player, string[] args)

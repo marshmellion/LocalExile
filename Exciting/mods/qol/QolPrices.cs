@@ -37,8 +37,27 @@ public sealed partial class QolMod
         public readonly Dictionary<uint, (int X, int Y, uint Type, int Stack)> OnGround = [];
         public readonly Dictionary<uint, int> Held = [];
         public object? Ground;
+        public int GroundDirty = 1;
+        public int InvDirty = 1;
     }
     readonly ConditionalWeakTable<Player, PriceWatch> _watches = new();
+
+    void HookPriceWatch(string id)
+    {
+        if (typeof(GameEvents).GetField("GroundItemPreparing")?.GetValue(null) is GameEvent<Func<Player, Item, Item>> preparing)
+            preparing.Add(id, (player, item) =>
+            {
+                if (_watches.TryGetValue(player, out var w)) Volatile.Write(ref w.GroundDirty, 1);
+                return item;
+            });
+        if (typeof(GameEvents).GetField("InventoryChanged")?.GetValue(null) is GameEvent<Func<Player, byte, Task>> moved)
+            moved.Add(id, (player, row) =>
+            {
+                if (row is PlayerInventories.MainInventory or PlayerInventories.Cursor && _watches.TryGetValue(player, out var w))
+                    Volatile.Write(ref w.InvDirty, 1);
+                return Task.CompletedTask;
+            });
+    }
 
     byte? _chaosIcon, _divineIcon, _goldIcon;
     byte PopupIcon(bool divine)
@@ -62,48 +81,68 @@ public sealed partial class QolMod
     async Task WatchPrices(Player player, PlayerState state)
     {
         if (!state.Prices) return;
-        var prices = Prices();
-        if (prices is null) return;
         var watch = _watches.GetOrCreateValue(player);
         var ground = player.Instance.Ground;
-        var items = Game.ItemsOf(player);
-        if (!ReferenceEquals(watch.Ground, ground)) { watch.Ground = ground; watch.OnGround.Clear(); watch.Held.Clear(); }
-        var catalog = Game.ItemsFor(player);
-        var now = new Dictionary<uint, (int, int, uint, int)>();
-        foreach (var (id, lying) in ground.All())
-            if (catalog.ByHash(lying.Item.TypeHash) is { } type && prices.ContainsKey(type.Id))
-                now[id] = (lying.GridX, lying.GridY, lying.Item.TypeHash, lying.Item.StackSize);
-        var held = new Dictionary<uint, int>();
-        foreach (byte row in new[] { PlayerInventories.MainInventory, PlayerInventories.Cursor })
-            foreach (var it in items.Items(row))
-                held[it.Item.TypeHash] = held.GetValueOrDefault(it.Item.TypeHash) + it.Item.StackSize;
-        double divine = prices.TryGetValue(ExchangeRates.Divine, out var d) ? d.Chaos : 0;
-        foreach (var (id, (x, y, typeHash, stack)) in watch.OnGround)
+        bool areaChanged = !ReferenceEquals(watch.Ground, ground);
+        if (areaChanged)
         {
-            if (now.ContainsKey(id)) continue;
-            if (held.GetValueOrDefault(typeHash) <= watch.Held.GetValueOrDefault(typeHash)) continue;
-            if (catalog.ByHash(typeHash) is not { } type || !prices.TryGetValue(type.Id, out var price)) continue;
-            double chaos = price.Chaos * stack;
-            if (chaos <= 0) continue;
-            bool inDivines = divine > 0 && chaos >= divine && type.Id != ExchangeRates.Divine;
-            int amount = (int)Math.Round(inDivines ? chaos / divine : chaos);
-            bool popup = chaos >= Math.Max(1, _choices.Prices.MinimumChaos) && amount > 0;
-            // The overlay's line: any worth, to the cent (the game's own popup shows whole numbers only). Only where
-            // the game's popup does not show already, unless overlayWithPopups asks for both.
-            if (_choices.Prices.Overlay && chaos >= _choices.Prices.OverlayMinimum && (!popup || _choices.Prices.OverlayWithPopups))
-                lock (state.Pickups)
-                {
-                    string worth = inDivines ? $"{chaos / divine:0.##} divine" : $"{chaos:0.##} chaos";
-                    state.Pickups.Add((++state.PickupId, DateTime.UtcNow, $"+{worth}  {(stack > 1 ? stack + " x " : "")}{type.Name}"));
-                    if (state.Pickups.Count > 8) state.Pickups.RemoveAt(0);
-                }
-            if (!popup) continue;
-            await Program.Send(player, InstanceEntities.WorldPopupIcon(x, y, player.Id, PopupIcon(inDivines), amount),
-                $"qol: {stack} {type.Name} worth {amount} {(inDivines ? "divine" : "chaos")}");
+            watch.Ground = ground;
+            watch.OnGround.Clear();
+            watch.Held.Clear();
+            Volatile.Write(ref watch.GroundDirty, 1);
+            Volatile.Write(ref watch.InvDirty, 1);
         }
-        watch.OnGround.Clear();
-        foreach (var (id, v) in now) watch.OnGround[id] = v;
-        watch.Held.Clear();
-        foreach (var (k, v) in held) watch.Held[k] = v;
+        bool groundDirty = Interlocked.Exchange(ref watch.GroundDirty, 0) != 0;
+        bool invDirty = Interlocked.Exchange(ref watch.InvDirty, 0) != 0;
+        if (!groundDirty && !invDirty) return;
+        var prices = Prices();
+        if (prices is null) return;
+        var items = Game.ItemsOf(player);
+        var catalog = Game.ItemsFor(player);
+        if (groundDirty || invDirty)
+        {
+            var now = new Dictionary<uint, (int, int, uint, int)>();
+            foreach (var (id, lying) in ground.All())
+                if (catalog.ByHash(lying.Item.TypeHash) is { } type && prices.ContainsKey(type.Id))
+                    now[id] = (lying.GridX, lying.GridY, lying.Item.TypeHash, lying.Item.StackSize);
+            if (invDirty)
+            {
+                var held = new Dictionary<uint, int>();
+                foreach (byte row in new[] { PlayerInventories.MainInventory, PlayerInventories.Cursor })
+                    foreach (var it in items.Items(row))
+                        held[it.Item.TypeHash] = held.GetValueOrDefault(it.Item.TypeHash) + it.Item.StackSize;
+                if (!areaChanged)
+                {
+                    double divine = prices.TryGetValue(ExchangeRates.Divine, out var d) ? d.Chaos : 0;
+                    foreach (var (id, (x, y, typeHash, stack)) in watch.OnGround)
+                    {
+                        if (now.ContainsKey(id)) continue;
+                        if (held.GetValueOrDefault(typeHash) <= watch.Held.GetValueOrDefault(typeHash)) continue;
+                        if (catalog.ByHash(typeHash) is not { } type || !prices.TryGetValue(type.Id, out var price)) continue;
+                        double chaos = price.Chaos * stack;
+                        if (chaos <= 0) continue;
+                        bool inDivines = divine > 0 && chaos >= divine && type.Id != ExchangeRates.Divine;
+                        int amount = (int)Math.Round(inDivines ? chaos / divine : chaos);
+                        bool popup = chaos >= Math.Max(1, _choices.Prices.MinimumChaos) && amount > 0;
+                        // The overlay's line: any worth, to the cent (the game's own popup shows whole numbers only). Only where
+                        // the game's popup does not show already, unless overlayWithPopups asks for both.
+                        if (_choices.Prices.Overlay && chaos >= _choices.Prices.OverlayMinimum && (!popup || _choices.Prices.OverlayWithPopups))
+                            lock (state.Pickups)
+                            {
+                                string worth = inDivines ? $"{chaos / divine:0.##} divine" : $"{chaos:0.##} chaos";
+                                state.Pickups.Add((++state.PickupId, DateTime.UtcNow, $"+{worth}  {(stack > 1 ? stack + " x " : "")}{type.Name}"));
+                                if (state.Pickups.Count > 8) state.Pickups.RemoveAt(0);
+                            }
+                        if (!popup) continue;
+                        await Program.Send(player, InstanceEntities.WorldPopupIcon(x, y, player.Id, PopupIcon(inDivines), amount),
+                            $"qol: {stack} {type.Name} worth {amount} {(inDivines ? "divine" : "chaos")}");
+                    }
+                }
+                watch.Held.Clear();
+                foreach (var (k, v) in held) watch.Held[k] = v;
+            }
+            watch.OnGround.Clear();
+            foreach (var (id, v) in now) watch.OnGround[id] = v;
+        }
     }
 }

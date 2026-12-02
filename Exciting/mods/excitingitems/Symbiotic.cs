@@ -15,7 +15,8 @@ public sealed partial class ExcitingItemsMod
     [
         "Vitality: base_maximum_life 300",
         "Aegis: base_maximum_energy_shield 200",
-        "Tailwind: base_movement_velocity_+% 30",
+        "Tailwind: should_have_tailwind_from_stat 1",
+        "Strider: base_movement_velocity_+% 30",
         "Unbroken: base_cannot_be_frozen 1, base_cannot_be_stunned 1, cannot_be_inflicted_by_corrupted_blood 1",
         "Tide: num_magic_utility_flasks_always_apply_rightmost 1, magic_utility_flask_effect_+% 40",
         "Ascendance: all_skill_gem_level_+ 2",
@@ -34,34 +35,41 @@ public sealed partial class ExcitingItemsMod
         item.Note is { Length: > 0 } n && PairNote.Match(n) is { Success: true } m ? (m.Groups[1].Value, m.Groups[2].Value[0], m.Groups[3].Value) : null;
 
     Dictionary<string, uint>? _statIds;
+    readonly ConditionalWeakTable<ModCatalog, Dictionary<string, (List<(ModCatalog.Mod Mod, int Value)> Mods, List<(uint Stat, int Value)> Stats, string Text)>> _resonanceCache = new();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, HashSet<string>> _knownDirectResonances = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The Resonances by name: the modifiers that carry each (one single-stat Mods.dat row per stat, with the
-    /// Resonance's own value) and its text for the note.</summary>
-    Dictionary<string, (List<(ModCatalog.Mod Mod, int Value)> Mods, string Text)> Resonances(ModCatalog mods)
-    {
-        _statIds ??= GameServer.Core.ClientTables.TableOrNull("Stats") is { } table
-            ? table.Select((r, i) => (Id: r.Text("Id") ?? "", i)).Where(p => p.Id.Length > 0).GroupBy(p => p.Id).ToDictionary(g => g.Key, g => (uint)(g.First().i + 1)) : [];
-        var result = new Dictionary<string, (List<(ModCatalog.Mod, int)>, string)>(StringComparer.OrdinalIgnoreCase);
-        foreach (string line in (_choices.Symbiotic ?? new()).Resonances is { Length: > 0 } own ? own : DefaultResonances)
+    /// Resonance's own value), any direct stats that have no single-stat Mods.dat row (such as Tailwind), and its text for the note.</summary>
+    Dictionary<string, (List<(ModCatalog.Mod Mod, int Value)> Mods, List<(uint Stat, int Value)> Stats, string Text)> Resonances(ModCatalog mods) =>
+        _resonanceCache.GetValue(mods, catalog =>
         {
-            int colon = line.IndexOf(':');
-            if (colon <= 0) continue;
-            var carried = new List<(ModCatalog.Mod, int)>();
-            foreach (string part in line[(colon + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            _statIds ??= GameServer.Core.ClientTables.TableOrNull("Stats") is { } table
+                ? table.Select((r, i) => (Id: r.Text("Id") ?? "", i)).Where(p => p.Id.Length > 0).GroupBy(p => p.Id).ToDictionary(g => g.Key, g => (uint)(g.First().i + 1)) : [];
+            var result = new Dictionary<string, (List<(ModCatalog.Mod, int)>, List<(uint, int)>, string)>(StringComparer.OrdinalIgnoreCase);
+            foreach (string line in (_choices.Symbiotic ?? new()).Resonances is { Length: > 0 } own ? own : DefaultResonances)
             {
-                string[] bits = part.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (bits.Length != 2 || !int.TryParse(bits[1], out int value) || !_statIds.TryGetValue(bits[0], out uint stat)) continue;
-                if (mods.All.Where(m => m.Stats.Count == 1 && m.Stats[0].Id == stat).OrderBy(m => m.Domain == 1 ? 0 : 1).ThenBy(m => m.Row).FirstOrDefault() is { } def)
-                    carried.Add((def, value));
+                int colon = line.IndexOf(':');
+                if (colon <= 0) continue;
+                var carried = new List<(ModCatalog.Mod, int)>();
+                var direct = new List<(uint, int)>();
+                foreach (string part in line[(colon + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    string[] bits = part.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (bits.Length != 2 || !int.TryParse(bits[1], out int value) || !_statIds.TryGetValue(bits[0], out uint stat)) continue;
+                    if (catalog.All.Where(m => m.Stats.Count == 1 && m.Stats[0].Id == stat).OrderBy(m => m.Domain == 1 ? 0 : 1).ThenBy(m => m.Row).FirstOrDefault() is { } def)
+                        carried.Add((def, value));
+                    else
+                        direct.Add((stat, value));
+                }
+                if (carried.Count > 0 || direct.Count > 0) result[line[..colon].Trim()] = (carried, direct, line[(colon + 1)..].Trim());
             }
-            if (carried.Count > 0) result[line[..colon].Trim()] = (carried, line[(colon + 1)..].Trim());
-        }
-        return result;
-    }
+            return result;
+        });
 
     static readonly Dictionary<string, string> ResonanceWords = new()
     {
         ["base_maximum_life"] = "+{0} to maximum Life", ["base_maximum_energy_shield"] = "+{0} to maximum Energy Shield",
+        ["should_have_tailwind_from_stat"] = "You have Tailwind (8% increased Action Speed)",
         ["base_movement_velocity_+%"] = "{0}% increased Movement Speed", ["base_cannot_be_frozen"] = "Cannot be Frozen",
         ["base_cannot_be_stunned"] = "Cannot be Stunned", ["cannot_be_inflicted_by_corrupted_blood"] = "Corrupted Blood cannot be inflicted on you",
         ["num_magic_utility_flasks_always_apply_rightmost"] = "Your {0} rightmost Magic Utility Flask(s) always apply",
@@ -103,7 +111,7 @@ public sealed partial class ExcitingItemsMod
         }
         if (made.Count < 2) return [];
         string pair = random.Next(0x1000000).ToString("X6");
-        var (name, (_, stats)) = resonances.ElementAt(random.Next(resonances.Count));
+        var (name, (_, _, stats)) = resonances.ElementAt(random.Next(resonances.Count));
         string Note(char half, string partner) =>
             $"Symbiotic pair #{pair}-{half}: linked to the {partner} of the same pair\nResonance ({name}) while both are worn: {ResonanceText(stats)}";
         return
@@ -139,40 +147,118 @@ public sealed partial class ExcitingItemsMod
         if (c.Announce) Tell(player, $"* A Symbiotic pair was in the strongbox: {pair[0].Type.Name} and {pair[1].Type.Name}, linked.");
     }
 
-    readonly ConditionalWeakTable<Player, StrongBox<long>> _pairCheck = new();
+    sealed class SymbioticCheck { public long Next; public int Dirty = 1; }
+    readonly ConditionalWeakTable<Player, SymbioticCheck> _pairCheck = new();
+    readonly ConditionalWeakTable<Player, Dictionary<string, (string Resonance, List<(uint Stat, int Value)> Stats, string Text)>> _activeSymbioticStats = new();
 
-    /// <summary>Once a second: the Resonance's modifiers are on half A of a pair exactly while both halves are worn.</summary>
+    void MarkSymbioticDirty(Player player)
+    {
+        Volatile.Write(ref _pairCheck.GetValue(player, _ => new SymbioticCheck()).Dirty, 1);
+    }
+
+    /// <summary>GameEvents.PlayerStatSources: applies active direct-stat Resonances (such as Tailwind) while both halves of a pair are worn.</summary>
+    Dictionary<uint, int> SymbioticStatSources(Player player, Dictionary<uint, int> sources)
+    {
+        if (!_activeSymbioticStats.TryGetValue(player, out var active) || active.Count == 0) return sources;
+        var merged = new Dictionary<uint, int>(sources);
+        lock (active)
+        {
+            foreach (var (_, (_, stats, _)) in active)
+                foreach (var (stat, value) in stats)
+                    merged[stat] = ActorScale.Saturate((long)merged.GetValueOrDefault(stat) + value);
+        }
+        return merged;
+    }
+
+    /// <summary>On inventory/equipment change (and once on entry): the Resonance's modifiers are on half A of a pair
+    /// (and any direct-stat Resonances active on the player) exactly while both halves are worn.</summary>
     async Task SymbioticTick(Player player)
     {
         if (!player.Connection.PlayerSent || player.Closed || player.LeavingArea) return;
-        var next = _pairCheck.GetValue(player, _ => new StrongBox<long>(0));
+        var check = _pairCheck.GetValue(player, _ => new SymbioticCheck());
+        if (Volatile.Read(ref check.Dirty) == 0) return;
         long now = Environment.TickCount64;
-        if (now < next.Value) return;
-        next.Value = now + 1000;
+        if (now < check.Next) return;
+        check.Next = now + 250;
+        Interlocked.Exchange(ref check.Dirty, 0);
         var inventory = Game.ItemsOf(player);
         var worn = inventory.EquipmentSnapshot();
         var carried = inventory.Items(PlayerInventories.MainInventory).Select(i => (Row: PlayerInventories.MainInventory, Item: i)).ToList();
-        if (!worn.Concat(carried).Any(e => PairOf(e.Item.Item) is not null)) return;
+        bool hasAnyPair = worn.Concat(carried).Any(e => PairOf(e.Item.Item) is not null);
+        bool hadDirectStats = _activeSymbioticStats.TryGetValue(player, out var existingDirect) && existingDirect.Count > 0;
+        if (!hasAnyPair && !hadDirectStats) return;
         var mods = Game.ItemsFor(player).Mods;
         var resonances = Resonances(mods);
         var wornPairs = worn.Select(e => PairOf(e.Item.Item)).Where(p => p is not null).Select(p => (p!.Value.Pair, p.Value.Half)).ToHashSet();
+        var nextDirect = new Dictionary<string, (string Resonance, List<(uint Stat, int Value)> Stats, string Text)>(StringComparer.OrdinalIgnoreCase);
         bool changedWorn = false;
         foreach (var (row, held, isWorn) in worn.Select(e => (e.Row, e.Item, true)).Concat(carried.Select(e => (e.Row, e.Item, false))))
         {
             if (PairOf(held.Item) is not { } pair || !resonances.TryGetValue(pair.Resonance, out var resonance)) continue;
-            var hashes = resonance.Mods.Select(m => m.Mod.Hash).ToHashSet();
-            bool has = held.Item.Mods.Any(m => m.Section == ModSection.Enchant && hashes.Contains(m.Hash));
             bool should = isWorn && pair.Half == 'A' && wornPairs.Contains((pair.Pair, 'B'));
-            if (has == should) continue;
-            var list = held.Item.Mods.Where(m => !(m.Section == ModSection.Enchant && hashes.Contains(m.Hash))).ToList();
-            if (should) list.InsertRange(0, resonance.Mods.Select(m => new ItemMod(ModSection.Enchant, m.Mod.Hash, [m.Value])));
-            Swap(player, row, held, held.Item with { Mods = list }, should ? "resonance on" : "resonance off");
-            changedWorn |= isWorn || should;
-            Tell(player, should ? $"Resonance ({pair.Resonance}): {ResonanceText(resonance.Text)}." : $"Resonance ({pair.Resonance}) faded: its pair is no longer worn together.");
+            var hashes = resonance.Mods.Select(m => m.Mod.Hash).ToHashSet();
+            // Migrate legacy Tailwind pairs that carried a 30% Movement Speed enchantment before Tailwind became the real buff.
+            bool legacyTailwindEnchant = pair.Resonance.Equals("Tailwind", StringComparison.OrdinalIgnoreCase)
+                && resonance.Mods.Count == 0
+                && held.Item.Mods.Any(m => m.Section == ModSection.Enchant && mods.ByHash(m.Hash) is { Stats: [{ Id: Stat.BaseMovementVelocityPlusPct }] });
+            bool legacyTailwindNote = pair.Resonance.Equals("Tailwind", StringComparison.OrdinalIgnoreCase)
+                && held.Item.Note is { Length: > 0 } note
+                && note.Contains("Resonance (Tailwind) while both are worn: 30% increased Movement Speed", StringComparison.Ordinal);
+            bool has = resonance.Mods.Count > 0 && held.Item.Mods.Any(m => m.Section == ModSection.Enchant && hashes.Contains(m.Hash));
+            bool modChanged = resonance.Mods.Count > 0 && has != should;
+            if (modChanged || legacyTailwindEnchant || legacyTailwindNote)
+            {
+                var list = held.Item.Mods.Where(m =>
+                    !(m.Section == ModSection.Enchant && hashes.Contains(m.Hash))
+                    && !(legacyTailwindEnchant && m.Section == ModSection.Enchant && mods.ByHash(m.Hash) is { Stats: [{ Id: Stat.BaseMovementVelocityPlusPct }] })).ToList();
+                if (should && resonance.Mods.Count > 0) list.InsertRange(0, resonance.Mods.Select(m => new ItemMod(ModSection.Enchant, m.Mod.Hash, [m.Value])));
+                string? updatedNote = legacyTailwindNote
+                    ? held.Item.Note!.Replace("Resonance (Tailwind) while both are worn: 30% increased Movement Speed",
+                        $"Resonance (Tailwind) while both are worn: {ResonanceText(resonance.Text)}", StringComparison.Ordinal)
+                    : held.Item.Note;
+                Swap(player, row, held, held.Item with { Mods = list, Note = updatedNote }, should ? "resonance on" : "resonance off");
+                changedWorn |= isWorn || should;
+                if (modChanged)
+                    Tell(player, should ? $"Resonance ({pair.Resonance}): {ResonanceText(resonance.Text)}." : $"Resonance ({pair.Resonance}) faded: its pair is no longer worn together.");
+            }
+            if (should && resonance.Stats.Count > 0)
+                nextDirect[pair.Pair] = (pair.Resonance, resonance.Stats, resonance.Text);
         }
-        if (changedWorn)
+        var currentDirect = _activeSymbioticStats.GetValue(player, _ => new Dictionary<string, (string, List<(uint, int)>, string)>(StringComparer.OrdinalIgnoreCase));
+        // Track announced direct-stat Resonances per character across area transitions so zoning with an already-worn
+        // Symbiotic pair silently re-applies its stats without spamming chat on every new area.
+        string charKey = $"{player.Character.Account ?? ""}|{player.Character.Name ?? ""}";
+        bool hadKnown = _knownDirectResonances.TryGetValue(charKey, out var knownPairs);
+        List<string>? directMessages = null;
+        bool directChanged = false;
+        lock (currentDirect)
         {
-            await Task.Delay(300);
+            foreach (var (pairId, info) in nextDirect)
+                if (!currentDirect.ContainsKey(pairId))
+                {
+                    directChanged = true;
+                    if (hadKnown && !knownPairs!.Contains(pairId))
+                        (directMessages ??= []).Add($"Resonance ({info.Resonance}): {ResonanceText(info.Text)}.");
+                }
+            foreach (var (pairId, info) in currentDirect)
+                if (!nextDirect.ContainsKey(pairId))
+                {
+                    directChanged = true;
+                    if (hadKnown && knownPairs!.Contains(pairId))
+                        (directMessages ??= []).Add($"Resonance ({info.Resonance}) faded: its pair is no longer worn together.");
+                }
+            if (directChanged)
+            {
+                currentDirect.Clear();
+                foreach (var kv in nextDirect) currentDirect[kv.Key] = kv.Value;
+            }
+        }
+        _knownDirectResonances[charKey] = new HashSet<string>(nextDirect.Keys, StringComparer.OrdinalIgnoreCase);
+        if (directMessages is not null)
+            foreach (string msg in directMessages) Tell(player, msg);
+        if (changedWorn || directChanged)
+        {
+            if (changedWorn) await Task.Delay(300);
             try { await Game.SendCharacterStats(player, PlayerStatChange.Build); }
             catch (Exception e) { _log($"resonance: stats not refreshed: {e.Message}"); }
         }
