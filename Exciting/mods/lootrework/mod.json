@@ -1,0 +1,16 @@
+{
+  "id": "lootrework",
+  "name": "Loot Rework",
+  "description": "Needs nothing extra. Fused 3.29 parity loot rework combining PoE drop-pool shares, 4-bucket IIQ/IIR isolation, calibrated T0-T5 unique weights with 665 encounter locks, recalibrated 3.28/3.29 currency weights, Rogue Exile full-gear drops, and Map Drop Equity.",
+  "author": "marshmellion",
+  "version": "0.3.0",
+  "compatibleClientVersions": [
+    "0.6.1-beta",
+    "0.7.0-beta",
+    "0.7.1-beta"
+  ],
+  "kind": "feature",
+  "depends": [
+    "Game"
+  ]
+}
