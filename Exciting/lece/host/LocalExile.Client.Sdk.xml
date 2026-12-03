@@ -4004,6 +4004,186 @@
         <member name="P:LocalExile.Client.Sdk.Engine.WorldObjectInfo.Components">
             <summary>Optional snapshot of known component property values.</summary>
         </member>
+        <member name="T:LocalExile.Client.Sdk.Engine.AreaTransitionType">
+            <summary>
+            Transition kind carried by <c>ConnectInstance (0x27) + 0x89</c> and persisted on
+            <c>InstanceDetails + 0x84</c> for the lifetime of the loaded area instance.
+            </summary>
+        </member>
+        <member name="F:LocalExile.Client.Sdk.Engine.AreaTransitionType.Exit">
+            <summary>Standard area exit or initial character login (<c>0x14</c>).</summary>
+        </member>
+        <member name="F:LocalExile.Client.Sdk.Engine.AreaTransitionType.TownPortal">
+            <summary>Town portal transition (triggers <c>PortalEnter</c> presentation).</summary>
+        </member>
+        <member name="F:LocalExile.Client.Sdk.Engine.AreaTransitionType.Waypoint">
+            <summary>Waypoint teleport transition.</summary>
+        </member>
+        <member name="F:LocalExile.Client.Sdk.Engine.AreaTransitionType.HideoutReturn">
+            <summary>Return to hideout transition.</summary>
+        </member>
+        <member name="F:LocalExile.Client.Sdk.Engine.AreaTransitionType.MapPortal">
+            <summary>Map portal transition (triggers <c>PortalEnter</c> presentation).</summary>
+        </member>
+        <member name="F:LocalExile.Client.Sdk.Engine.AreaTransitionType.Special">
+            <summary>Special server-directed area transition.</summary>
+        </member>
+        <member name="T:LocalExile.Client.Sdk.Engine.WorldItemAllocationInfo">
+            <summary>
+            Immutable snapshot of ground <c>WorldItem</c> loot allocation state (<c>WorldItem+0x40..0x52</c>)
+            compared against the local player's <c>Player+0x188</c> allocation key.
+            </summary>
+            <param name="EntityId">World entity identifier of the ground <c>WorldItem</c>.</param>
+            <param name="OwnerAllocationKey">Owner player's allocation key (<c>WorldItem+0x40</c>), or <c>0</c> for free-for-all.</param>
+            <param name="LocalPlayerAllocationKey">Local player's allocation key (<c>Player+0x188</c>), or <c>0</c> if unavailable.</param>
+            <param name="DurationMs">Allocation duration in milliseconds (<c>WorldItem+0x44 &amp; 0x7FFFFFFF</c>).</param>
+            <param name="ExpireTickMs">Win32 <c>GetTickCount()</c> tick when timed allocation expires (<c>WorldItem+0x48</c>).</param>
+            <param name="RemainingMs">Remaining allocation duration in milliseconds (clamped to <c>&gt;= 0</c>; <c>0</c> when FFA, expired, or permanently allocated).</param>
+            <param name="IsPermanentlyAllocated"><c>true</c> if the item is permanently allocated (<c>WorldItem+0x52 != 0</c>).</param>
+            <param name="IsAllocatedToOther"><c>true</c> if the item is currently allocated to another player.</param>
+            <param name="IsAllocatedToLocal"><c>true</c> if the item is currently allocated to the local player.</param>
+            <param name="IsDroppedFresh"><c>true</c> if the item was freshly dropped (<c>WorldItem+0x50 != 0</c>).</param>
+        </member>
+        <member name="M:LocalExile.Client.Sdk.Engine.WorldItemAllocationInfo.#ctor(System.UInt32,System.UInt32,System.UInt32,System.UInt32,System.UInt32,System.Int32,System.Boolean,System.Boolean,System.Boolean,System.Boolean)">
+            <summary>
+            Immutable snapshot of ground <c>WorldItem</c> loot allocation state (<c>WorldItem+0x40..0x52</c>)
+            compared against the local player's <c>Player+0x188</c> allocation key.
+            </summary>
+            <param name="EntityId">World entity identifier of the ground <c>WorldItem</c>.</param>
+            <param name="OwnerAllocationKey">Owner player's allocation key (<c>WorldItem+0x40</c>), or <c>0</c> for free-for-all.</param>
+            <param name="LocalPlayerAllocationKey">Local player's allocation key (<c>Player+0x188</c>), or <c>0</c> if unavailable.</param>
+            <param name="DurationMs">Allocation duration in milliseconds (<c>WorldItem+0x44 &amp; 0x7FFFFFFF</c>).</param>
+            <param name="ExpireTickMs">Win32 <c>GetTickCount()</c> tick when timed allocation expires (<c>WorldItem+0x48</c>).</param>
+            <param name="RemainingMs">Remaining allocation duration in milliseconds (clamped to <c>&gt;= 0</c>; <c>0</c> when FFA, expired, or permanently allocated).</param>
+            <param name="IsPermanentlyAllocated"><c>true</c> if the item is permanently allocated (<c>WorldItem+0x52 != 0</c>).</param>
+            <param name="IsAllocatedToOther"><c>true</c> if the item is currently allocated to another player.</param>
+            <param name="IsAllocatedToLocal"><c>true</c> if the item is currently allocated to the local player.</param>
+            <param name="IsDroppedFresh"><c>true</c> if the item was freshly dropped (<c>WorldItem+0x50 != 0</c>).</param>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.WorldItemAllocationInfo.EntityId">
+            <summary>World entity identifier of the ground <c>WorldItem</c>.</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.WorldItemAllocationInfo.OwnerAllocationKey">
+            <summary>Owner player's allocation key (<c>WorldItem+0x40</c>), or <c>0</c> for free-for-all.</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.WorldItemAllocationInfo.LocalPlayerAllocationKey">
+            <summary>Local player's allocation key (<c>Player+0x188</c>), or <c>0</c> if unavailable.</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.WorldItemAllocationInfo.DurationMs">
+            <summary>Allocation duration in milliseconds (<c>WorldItem+0x44 &amp; 0x7FFFFFFF</c>).</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.WorldItemAllocationInfo.ExpireTickMs">
+            <summary>Win32 <c>GetTickCount()</c> tick when timed allocation expires (<c>WorldItem+0x48</c>).</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.WorldItemAllocationInfo.RemainingMs">
+            <summary>Remaining allocation duration in milliseconds (clamped to <c>&gt;= 0</c>; <c>0</c> when FFA, expired, or permanently allocated).</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.WorldItemAllocationInfo.IsPermanentlyAllocated">
+            <summary><c>true</c> if the item is permanently allocated (<c>WorldItem+0x52 != 0</c>).</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.WorldItemAllocationInfo.IsAllocatedToOther">
+            <summary><c>true</c> if the item is currently allocated to another player.</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.WorldItemAllocationInfo.IsAllocatedToLocal">
+            <summary><c>true</c> if the item is currently allocated to the local player.</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.WorldItemAllocationInfo.IsDroppedFresh">
+            <summary><c>true</c> if the item was freshly dropped (<c>WorldItem+0x50 != 0</c>).</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.WorldItemAllocationInfo.IsFreeForAll">
+            <summary>
+            Gets whether the ground item is currently free-for-all (unallocated, or timed allocation expired).
+            </summary>
+        </member>
+        <member name="T:LocalExile.Client.Sdk.Engine.LifePoolSnapshot">
+            <summary>
+            Immutable snapshot of a single <c>Life</c> component resource pool (Life, Mana, or Energy Shield),
+            including flat/permyriad reservation, computed total reserved, unreserved maximum, and recharge delay.
+            </summary>
+            <param name="Current">Current pool value (<c>pool+0x30</c>).</param>
+            <param name="Maximum">Maximum pool value (<c>pool+0x2c</c>).</param>
+            <param name="FlatReserved">Flat reserved amount (<c>pool+0x10</c>).</param>
+            <param name="ReservedPermyriad">Percentage reserved in basis points / permyriad (<c>10000 = 100%</c>, signed <c>pool+0x14</c>).</param>
+            <param name="TotalReserved">Total reserved amount computed identically to retail <c>LifePool::GetTotalReserved</c>.</param>
+            <param name="UnreservedMax">Effective unreserved maximum (<c>max(0, Maximum - TotalReserved)</c>).</param>
+            <param name="RechargeDelaySeconds">Remaining recharge delay countdown in seconds (<c>pool+0x40</c>, primarily used by Energy Shield).</param>
+        </member>
+        <member name="M:LocalExile.Client.Sdk.Engine.LifePoolSnapshot.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Single)">
+            <summary>
+            Immutable snapshot of a single <c>Life</c> component resource pool (Life, Mana, or Energy Shield),
+            including flat/permyriad reservation, computed total reserved, unreserved maximum, and recharge delay.
+            </summary>
+            <param name="Current">Current pool value (<c>pool+0x30</c>).</param>
+            <param name="Maximum">Maximum pool value (<c>pool+0x2c</c>).</param>
+            <param name="FlatReserved">Flat reserved amount (<c>pool+0x10</c>).</param>
+            <param name="ReservedPermyriad">Percentage reserved in basis points / permyriad (<c>10000 = 100%</c>, signed <c>pool+0x14</c>).</param>
+            <param name="TotalReserved">Total reserved amount computed identically to retail <c>LifePool::GetTotalReserved</c>.</param>
+            <param name="UnreservedMax">Effective unreserved maximum (<c>max(0, Maximum - TotalReserved)</c>).</param>
+            <param name="RechargeDelaySeconds">Remaining recharge delay countdown in seconds (<c>pool+0x40</c>, primarily used by Energy Shield).</param>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.LifePoolSnapshot.Current">
+            <summary>Current pool value (<c>pool+0x30</c>).</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.LifePoolSnapshot.Maximum">
+            <summary>Maximum pool value (<c>pool+0x2c</c>).</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.LifePoolSnapshot.FlatReserved">
+            <summary>Flat reserved amount (<c>pool+0x10</c>).</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.LifePoolSnapshot.ReservedPermyriad">
+            <summary>Percentage reserved in basis points / permyriad (<c>10000 = 100%</c>, signed <c>pool+0x14</c>).</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.LifePoolSnapshot.TotalReserved">
+            <summary>Total reserved amount computed identically to retail <c>LifePool::GetTotalReserved</c>.</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.LifePoolSnapshot.UnreservedMax">
+            <summary>Effective unreserved maximum (<c>max(0, Maximum - TotalReserved)</c>).</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.LifePoolSnapshot.RechargeDelaySeconds">
+            <summary>Remaining recharge delay countdown in seconds (<c>pool+0x40</c>, primarily used by Energy Shield).</summary>
+        </member>
+        <member name="T:LocalExile.Client.Sdk.Engine.EntityLifePoolsSnapshot">
+            <summary>
+            Immutable snapshot of all three <c>Life</c> component resource pools (Life, Mana, Energy Shield)
+            and corpse state flags for a live world entity.
+            </summary>
+            <param name="EntityId">Resolved world entity identifier (local player id when queried with <c>0</c>).</param>
+            <param name="Life">Life (HP) pool snapshot (<c>Life+0x178</c>).</param>
+            <param name="Mana">Mana pool snapshot (<c>Life+0x1c8</c>).</param>
+            <param name="EnergyShield">Energy Shield pool snapshot (<c>Life+0x210</c>).</param>
+            <param name="CorpseUsable"><c>true</c> if the entity's corpse is usable by skills (<c>Life+0x26a</c>).</param>
+            <param name="PreventCorpseSinking"><c>true</c> if the entity's corpse is prevented from sinking (<c>Life+0x26b</c>).</param>
+        </member>
+        <member name="M:LocalExile.Client.Sdk.Engine.EntityLifePoolsSnapshot.#ctor(System.UInt32,LocalExile.Client.Sdk.Engine.LifePoolSnapshot,LocalExile.Client.Sdk.Engine.LifePoolSnapshot,LocalExile.Client.Sdk.Engine.LifePoolSnapshot,System.Boolean,System.Boolean)">
+            <summary>
+            Immutable snapshot of all three <c>Life</c> component resource pools (Life, Mana, Energy Shield)
+            and corpse state flags for a live world entity.
+            </summary>
+            <param name="EntityId">Resolved world entity identifier (local player id when queried with <c>0</c>).</param>
+            <param name="Life">Life (HP) pool snapshot (<c>Life+0x178</c>).</param>
+            <param name="Mana">Mana pool snapshot (<c>Life+0x1c8</c>).</param>
+            <param name="EnergyShield">Energy Shield pool snapshot (<c>Life+0x210</c>).</param>
+            <param name="CorpseUsable"><c>true</c> if the entity's corpse is usable by skills (<c>Life+0x26a</c>).</param>
+            <param name="PreventCorpseSinking"><c>true</c> if the entity's corpse is prevented from sinking (<c>Life+0x26b</c>).</param>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.EntityLifePoolsSnapshot.EntityId">
+            <summary>Resolved world entity identifier (local player id when queried with <c>0</c>).</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.EntityLifePoolsSnapshot.Life">
+            <summary>Life (HP) pool snapshot (<c>Life+0x178</c>).</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.EntityLifePoolsSnapshot.Mana">
+            <summary>Mana pool snapshot (<c>Life+0x1c8</c>).</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.EntityLifePoolsSnapshot.EnergyShield">
+            <summary>Energy Shield pool snapshot (<c>Life+0x210</c>).</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.EntityLifePoolsSnapshot.CorpseUsable">
+            <summary><c>true</c> if the entity's corpse is usable by skills (<c>Life+0x26a</c>).</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.EntityLifePoolsSnapshot.PreventCorpseSinking">
+            <summary><c>true</c> if the entity's corpse is prevented from sinking (<c>Life+0x26b</c>).</summary>
+        </member>
         <member name="T:LocalExile.Client.Sdk.Engine.IWorldService">
             <summary>
             Inspects world objects and live entities in the current area, spawns client-only objects, and plays visual effects.
@@ -4064,6 +4244,45 @@
             <summary>Returns the current 3D world position of the specified entity, or <c>null</c> if not found.</summary>
             <param name="entityId">World entity identifier.</param>
         </member>
+        <member name="M:LocalExile.Client.Sdk.Engine.IWorldService.GetPlayerAllocationKey(System.UInt32)">
+            <summary>
+            Reads the loot allocation key (<c>Player+0x188</c>) of the specified player entity
+            (passing <c>0</c> targets the local player). Returns <c>0</c> if unavailable.
+            </summary>
+            <param name="entityId">World entity id, or <c>0</c> for the local player.</param>
+        </member>
+        <member name="M:LocalExile.Client.Sdk.Engine.IWorldService.GetWorldItemAllocation(System.UInt32)">
+            <summary>
+            Reads live loot allocation metadata (<c>WorldItem+0x40..0x52</c>) for a ground <c>WorldItem</c> entity,
+            compared against the local player's allocation key, or <c>null</c> if absent or not a <c>WorldItem</c>.
+            </summary>
+            <param name="entityId">World entity identifier of the ground item.</param>
+        </member>
+        <member name="M:LocalExile.Client.Sdk.Engine.IWorldService.GetEntityLifePools(System.UInt32)">
+            <summary>
+            Reads full <c>Life</c>, <c>Mana</c>, and <c>EnergyShield</c> pool snapshots (including flat/permyriad
+            reservation, computed total reserved, unreserved max, and recharge delay) plus corpse flags for
+            <paramref name="entityId"/> (passing <c>0</c> targets the local player), or <c>null</c> if unavailable.
+            </summary>
+            <param name="entityId">World entity id, or <c>0</c> for the local player.</param>
+        </member>
+        <member name="M:LocalExile.Client.Sdk.Engine.IWorldService.HasPlayerQuestFlag(System.UInt32,System.Boolean,System.UInt32)">
+            <summary>
+            Checks whether a quest flag (<c>Player+0x1b8</c>) or league quest flag (<c>Player+0x1d0</c>)
+            is set on the specified player entity (passing <c>0</c> targets the local player).
+            </summary>
+            <param name="flagId">Zero-based quest flag identifier (<c>0..16383</c>).</param>
+            <param name="isLeagueFlag"><c>false</c> to query <c>QuestFlags</c> (<c>Player+0x1b8</c>); <c>true</c> to query <c>LeagueQuestFlags</c> (<c>Player+0x1d0</c>).</param>
+            <param name="entityId">World entity id, or <c>0</c> for the local player.</param>
+        </member>
+        <member name="M:LocalExile.Client.Sdk.Engine.IWorldService.GetPlayerQuestFlags(System.Boolean,System.UInt32)">
+            <summary>
+            Returns all active quest flag IDs (<c>Player+0x1b8</c>) or league quest flag IDs (<c>Player+0x1d0</c>)
+            set on the specified player entity (passing <c>0</c> targets the local player), sorted ascending.
+            </summary>
+            <param name="isLeagueFlag"><c>false</c> to list <c>QuestFlags</c>; <c>true</c> to list <c>LeagueQuestFlags</c>.</param>
+            <param name="entityId">World entity id, or <c>0</c> for the local player.</param>
+        </member>
         <member name="T:LocalExile.Client.Sdk.Engine.AreaInfo">
             <summary>
             Rich metadata snapshot describing the currently loaded game area (<c>WorldAreasRow</c> + <c>ClientWorld</c>).
@@ -4079,8 +4298,9 @@
             <param name="IsGuildHideout"><c>true</c> if the area is a guild hideout.</param>
             <param name="ActiveRulesetIds">Active ruleset identifiers reported by <c>InstanceClient</c> for this instance.</param>
             <param name="AreaSeed">Deterministic area generation seed from <c>ClientWorld + 0x8e0</c>, if available.</param>
+            <param name="TransitionType">Transition kind from <c>InstanceDetails + 0x84</c> describing how the client entered this area.</param>
         </member>
-        <member name="M:LocalExile.Client.Sdk.Engine.AreaInfo.#ctor(System.String,System.String,System.Int32,System.Int32,System.Int32,System.UInt16,System.Boolean,System.Boolean,System.Boolean,System.Collections.Generic.IReadOnlyList{System.UInt32},System.UInt32)">
+        <member name="M:LocalExile.Client.Sdk.Engine.AreaInfo.#ctor(System.String,System.String,System.Int32,System.Int32,System.Int32,System.UInt16,System.Boolean,System.Boolean,System.Boolean,System.Collections.Generic.IReadOnlyList{System.UInt32},System.UInt32,LocalExile.Client.Sdk.Engine.AreaTransitionType)">
             <summary>
             Rich metadata snapshot describing the currently loaded game area (<c>WorldAreasRow</c> + <c>ClientWorld</c>).
             </summary>
@@ -4095,6 +4315,7 @@
             <param name="IsGuildHideout"><c>true</c> if the area is a guild hideout.</param>
             <param name="ActiveRulesetIds">Active ruleset identifiers reported by <c>InstanceClient</c> for this instance.</param>
             <param name="AreaSeed">Deterministic area generation seed from <c>ClientWorld + 0x8e0</c>, if available.</param>
+            <param name="TransitionType">Transition kind from <c>InstanceDetails + 0x84</c> describing how the client entered this area.</param>
         </member>
         <member name="P:LocalExile.Client.Sdk.Engine.AreaInfo.AreaId">
             <summary>Unique <c>WorldAreas.Id</c> string (for example <c>1_1_town</c>).</summary>
@@ -4129,6 +4350,9 @@
         <member name="P:LocalExile.Client.Sdk.Engine.AreaInfo.AreaSeed">
             <summary>Deterministic area generation seed from <c>ClientWorld + 0x8e0</c>, if available.</summary>
         </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.AreaInfo.TransitionType">
+            <summary>Transition kind from <c>InstanceDetails + 0x84</c> describing how the client entered this area.</summary>
+        </member>
         <member name="T:LocalExile.Client.Sdk.Engine.AreaEventArgs">
             <summary>
             Payload delivered when the client enters a game area.
@@ -4136,14 +4360,16 @@
             <param name="AreaId">The area identifier (for example <c>1_1_town</c> or <c>HarvestGrove</c>).</param>
             <param name="Seed">Deterministic area generation seed.</param>
             <param name="ActiveRulesetIds">Ruleset ids requested by the server for this area.</param>
+            <param name="TransitionType">Transition kind describing how the client entered this area (populated from <c>GetAreaInfo()</c> when available).</param>
         </member>
-        <member name="M:LocalExile.Client.Sdk.Engine.AreaEventArgs.#ctor(System.String,System.UInt32,System.Collections.Generic.IReadOnlyList{System.Byte})">
+        <member name="M:LocalExile.Client.Sdk.Engine.AreaEventArgs.#ctor(System.String,System.UInt32,System.Collections.Generic.IReadOnlyList{System.Byte},LocalExile.Client.Sdk.Engine.AreaTransitionType)">
             <summary>
             Payload delivered when the client enters a game area.
             </summary>
             <param name="AreaId">The area identifier (for example <c>1_1_town</c> or <c>HarvestGrove</c>).</param>
             <param name="Seed">Deterministic area generation seed.</param>
             <param name="ActiveRulesetIds">Ruleset ids requested by the server for this area.</param>
+            <param name="TransitionType">Transition kind describing how the client entered this area (populated from <c>GetAreaInfo()</c> when available).</param>
         </member>
         <member name="P:LocalExile.Client.Sdk.Engine.AreaEventArgs.AreaId">
             <summary>The area identifier (for example <c>1_1_town</c> or <c>HarvestGrove</c>).</summary>
@@ -4153,6 +4379,9 @@
         </member>
         <member name="P:LocalExile.Client.Sdk.Engine.AreaEventArgs.ActiveRulesetIds">
             <summary>Ruleset ids requested by the server for this area.</summary>
+        </member>
+        <member name="P:LocalExile.Client.Sdk.Engine.AreaEventArgs.TransitionType">
+            <summary>Transition kind describing how the client entered this area (populated from <c>GetAreaInfo()</c> when available).</summary>
         </member>
         <member name="P:LocalExile.Client.Sdk.Engine.AreaEventArgs.Area">
             <summary>Optional full <see cref="T:LocalExile.Client.Sdk.Engine.AreaInfo"/> metadata snapshot populated by live 3.29 area hooks.</summary>
