@@ -170,10 +170,12 @@ internal sealed class CrucibleBranch(AtlasExpansionMod.Choices choices, Action<s
         var disposables = new List<IDisposable>
         {
             AtlasExpansionApi.RegisterBranch(branch),
-            // Allow crucible.dll (which is a listed league mod) to run in ANY league for players with Awakened Crucible,
-            // while always keeping Crucible tree rendering/stats/Forge of the Titans active on Crucible items!
-            GameEventOwners.RegisterLeagueModOverride("crucible", AllowCrucibleInAnyLeague),
         };
+        // Allow crucible.dll (which is a listed league mod) to run in ANY league for players with Awakened Crucible,
+        // while always keeping Crucible tree rendering/stats/Forge of the Titans active on Crucible items!
+        if (typeof(GameEventOwners).GetMethod("RegisterLeagueModOverride", BindingFlags.Public | BindingFlags.Static) is { } regOverride
+            && regOverride.Invoke(null, ["crucible", (Func<LeagueRuntime, Player?, AreaStatsRequest?, bool>)AllowCrucibleInAnyLeague]) is IDisposable overrideSub)
+            disposables.Add(overrideSub);
 
         // Enhance newly revealed / combined Crucible trees, award bonus XP, and roll bonus Geodes!
         disposables.Add(GameEvents.InventoryChanged.Add(ownerId, (player, _) => ProcessPlayerCrucibleItemsAsync(player)));

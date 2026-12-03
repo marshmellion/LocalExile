@@ -46,10 +46,10 @@ public sealed partial class ExcitingItemsMod
         return result;
     }
 
-    /// <summary>Subscribes to the local build's hooks by name; false when the server has no skill-types hook.</summary>
+    /// <summary>Subscribes to GameHooks (or legacy LocalHooks) by name; false when the server has no skill-types hook.</summary>
     bool HookParable(string id)
     {
-        var hooks = typeof(Game).Assembly.GetType("LocalHooks");
+        var hooks = typeof(Game).Assembly.GetType("GameHooks") ?? typeof(Game).Assembly.GetType("LocalHooks");
         if (hooks?.GetField("SkillTypes")?.GetValue(null) is not GameEvent<Func<Player, Item, IEnumerable<int>?>> types) return _parableHooked = false;
         types.Add(id, (_, gem) => gem.Note is { Length: > 0 } note && ParableNote.Match(note) is { Success: true } m
             && ParableTags().TryGetValue(m.Groups[1].Value.Trim(), out int[]? rows) ? rows : null);

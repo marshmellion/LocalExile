@@ -4,12 +4,12 @@ Written by the publish step: what `EXile-Testing-Grounds` / `EXile-Release` was 
 
 | Part | Commit |
 |---|---|
-| LocalExile main (pinned) | `48e381b6c` |
-| `modding-api` | `3e951ca9e` |
-| `effect-rules-tables` | `5dd6da17b` |
-| `private-hooks` | `ef2063b33` |
+| LocalExile main (pinned) | `8e87fb593` |
+| `modding-api` | `9d2735928` |
+| `effect-rules-tables` | `17614de7f` |
+| `private-hooks` | `1f793b18c` |
 | `local-hooks` (applied via `apply-local-hooks.ps1`) | `local-hooks` |
-| `jewel-allocates` | `26b040230` |
+| `jewel-allocates` | `382002783` |
 | `piety-crash-fix` | `69b50448e` |
 | `le-trade-patch` | `ceb76d31f` |
 | `keep-auras-on-death` | `40ff1a381` |
@@ -17,8 +17,8 @@ Written by the publish step: what `EXile-Testing-Grounds` / `EXile-Release` was 
 | `profane-bloom-area` | `007eb21f0` |
 | `minion-shot-height` | `3d0b39118` |
 | `settlers-map-ores-switch` | `00f73920b` |
-| `fix/rain-and-firestorm-visuals` | `046a9465a` |
-| `fix/expedition-artifact-scaling` | `b89231e5d` |
-| `exciting-kit` | `50a245ac6` |
+| `fix/rain-and-firestorm-visuals` | `f6dc200f2` |
+| `fix/expedition-artifact-scaling` | `85b4ed4e3` |
+| `exciting-kit` | `29eae7ee9` |
 
 Published 2026-12-02.

@@ -35,16 +35,25 @@ public sealed partial class QolMod
             if (_requirements.NoDexterity) sheet.Add(Stat.VirtualDexterityForRequirements, Plenty);
             if (_requirements.NoIntelligence) sheet.Add(Stat.VirtualIntelligenceForRequirements, Plenty);
         });
-        // The server's own gem check (private build: Game.RequirementAttributeOverride), so a gem the client now
-        // accepts is not turned off by the server.
-        var gemHook = typeof(Game).GetProperty("RequirementAttributeOverride", BindingFlags.Public | BindingFlags.Static);
-        if (gemHook is not null)
-            gemHook.SetValue(null, (Func<Player, uint, int, int?>)((_, attribute, value) =>
+        // Server-side gem attribute check: prefer GameEvents.RequirementAttribute (auto-unloaded with this mod),
+        // falling back to legacy Game.RequirementAttributeOverride on older builds.
+        if (typeof(GameEvents).GetField("RequirementAttribute", BindingFlags.Public | BindingFlags.Static)?.GetValue(null)
+            is GameEvent<Func<Player, uint, int, int?>> reqAttr)
+        {
+            reqAttr.Add(id, (_, attribute, _) =>
+                !_requirements.Gems ? null
+                : attribute == Stat.Strength && _requirements.NoStrength || attribute == Stat.Dexterity && _requirements.NoDexterity
+                    || attribute == Stat.Intelligence && _requirements.NoIntelligence ? Plenty : null);
+        }
+        else if (typeof(Game).GetProperty("RequirementAttributeOverride", BindingFlags.Public | BindingFlags.Static) is { } gemHook)
+        {
+            gemHook.SetValue(null, (Func<Player, uint, int, int?>)((_, attribute, _) =>
                 !_requirements.Gems ? null
                 : attribute == Stat.Strength && _requirements.NoStrength || attribute == Stat.Dexterity && _requirements.NoDexterity
                     || attribute == Stat.Intelligence && _requirements.NoIntelligence ? Plenty : null));
+        }
         else if (r.NoStrength || r.NoDexterity || r.NoIntelligence)
-            _log("requirements: this server has no gem attribute hand-over (private build): gems keep their attribute requirements on the server's side");
+            _log("requirements: this server has no gem attribute hand-over (GameEvents.RequirementAttribute): gems keep their attribute requirements on the server's side");
         var inventories = typeof(PlayerInventories);
         var any = inventories.GetProperty("IgnoreHandRules", BindingFlags.Public | BindingFlags.Static);
         var two = inventories.GetProperty("TwoHandedInOffHand", BindingFlags.Public | BindingFlags.Static);

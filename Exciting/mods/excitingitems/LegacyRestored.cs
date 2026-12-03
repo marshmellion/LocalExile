@@ -75,18 +75,35 @@ public sealed class LegacyRestoredMod : IDisposable
         string folder = mod.Folder;
         _conversions = new(() => Conversions(Path.Combine(folder, "conversions.json")));
 
-        // The local server's hand-overs, by name: a copy of the server without them still loads the mod.
-        var hooks = typeof(Game).Assembly.GetType("LocalHooks");
+        // Resolve GameHooks (upstream PR #1854 / EX-citing Build) first, falling back to legacy LocalHooks.
+        var hooks = typeof(Game).Assembly.GetType("GameHooks") ?? typeof(Game).Assembly.GetType("LocalHooks");
         var found = new List<string>();
         if (hooks?.GetField("SkillStats")?.GetValue(null) is GameEvent<Action<Player, ushort, int, int, int, Item, Item, Dictionary<uint, int>>> skillStats)
         { skillStats.Add(id, SkillStats); found.Add("skill stats"); }
         if (hooks?.GetField("Supports")?.GetValue(null) is GameEvent<Func<Player, Item, IReadOnlyList<GemSupports.Applied>, IReadOnlyList<GemSupports.Applied>>> supports)
         { supports.Add(id, Supports); found.Add("supports"); }
-        if (hooks?.GetField("CurrencyItemUse")?.GetValue(null) is GameEvent<Func<Player, Item, uint, Item?, Random, Item?>> currencyUse)
+        if (typeof(GameEvents).GetField("CurrencyUse")?.GetValue(null) is GameEvent<Func<CurrencyUseContext, Task>> useCtx)
+        {
+            useCtx.Add(id, ctx =>
+            {
+                if (ctx.Preview) return Task.CompletedTask;
+                var known = For(Game.ItemsFor(ctx.Player));
+                uint currency = ctx.Currency.TypeHash;
+                uint imprint = known.ImprintType?.Hash ?? 0;
+                if (currency != known.Enchant && currency != known.Eternal && currency != known.PrimeLens
+                    && currency != known.SecondaryLens && currency != imprint)
+                    return Task.CompletedTask;
+                if (CurrencyUse(ctx.Player, ctx.Target, currency, ctx.Currency, ctx.Random) is { } res) ctx.Result = res;
+                else ctx.Refusal = "Legacy Restored refused currency use";
+                return Task.CompletedTask;
+            });
+            found.Add("currency use");
+        }
+        else if (hooks?.GetField("CurrencyItemUse")?.GetValue(null) is GameEvent<Func<Player, Item, uint, Item?, Random, Item?>> currencyUse)
         { currencyUse.Add(id, CurrencyUse); found.Add("currency use"); }
         _hooks = found.Count == 3 ? "" : found.Count == 0
-            ? "The server has no LocalHooks: only this mod's drops work. Run apply-local-hooks.cmd, then start the game again."
-            : $"The server's LocalHooks has only {string.Join(", ", found)}: run apply-local-hooks.cmd, then start the game again.";
+            ? "The server has no GameHooks / LocalHooks: only this mod's drops work."
+            : $"The server has only {string.Join(", ", found)} hooks.";
         mod.Log($"{_alt.Count} gems with alternate quality; hooks: {(found.Count == 0 ? "none" : string.Join(", ", found))}; Imprint item {(Item.Supported.Contains("Imprint") ? "written by the server" : "not written by this server (imprints are a chat list)")}");
         if (_hooks.Length > 0) mod.Log(_hooks);
 
