@@ -150,6 +150,7 @@ public static partial class Game
         if (request.Map is { Atlas: true } map)
         {
             var (atlas, families, preset) = LoadMapAtlas(request.League, map.Owner, map.Mods, request.Seed);
+        LocalHooks.RunMapAtlas(request.League, map, atlas);
             int spawnEnvoy = ResolveMapEnvoyStat(request.League, map);
             stats = ComposeMapAreaStats(map.Mods, map.Area.Tier, atlas, families, preset, deepwater, map.BossOption, spawnEnvoy);
         }
@@ -202,6 +203,7 @@ public static partial class Game
         var nodes = preset >= 0 && preset < presets.Count
             ? presets[preset].Distinct().Select(id => catalog.Find(id)).OfType<AtlasPassives.Node>().ToList()
             : [];
+        LocalHooks.MapAtlasNodes = nodes;
         var atlas = global::AtlasStats.Compose(nodes);
         const uint randomNotables = Stat.MapXAdditionalRandomUnallocatedNotables;
         long count = (long)atlas.GetValueOrDefault(randomNotables) + ComposeMapDisplayStats(mods, atlas).GetValueOrDefault(randomNotables);
