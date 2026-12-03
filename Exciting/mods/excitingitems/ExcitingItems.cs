@@ -118,6 +118,8 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         _legacy = null;
         _customRules?.Dispose();
         _customRules = null;
+        _twistedRules?.Dispose();
+        _twistedRules = null;
     }
 
     const string ExpandedModsMapKey = "localexile.qol.expandedcurrency.mods";
@@ -262,6 +264,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         if (!HookParable(id)) mod.Log("Gemcutter's Parable: this server has no GameHooks.SkillTypes; the orb waits for it");
         LoadLegacyAffixes(mod);
         LoadCustomImplicits(mod);
+        LoadTwistedRules(mod);
         LoadLegacyUniques(mod);
         GameEvents.Drops.Add(id, LegacyUniqueDrops);
         _legacyCurrencies = new LegacyCurrencies(() => _choices.LegacyCurrencies ?? new(), Tell);
@@ -291,6 +294,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
             chests.Add(id, CardRateChests);
             chests.Add(id, AscendantChests);
         }
+        HookHeistCurios(id);
         // Currency-on-item hand-over: prefer GameEvents.CurrencyOnItem (EX-citing Build / private-hooks, also covers
         // mirrored items), then upstream main's GameEvents.CurrencyUse, then legacy LocalHooks.CurrencyItemUse.
         var hooks = typeof(Game).Assembly.GetType("LocalHooks");
@@ -310,10 +314,15 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
             currencyUse.Add(id, OrbUse);
         else mod.Log("the server has no hand-over for a currency used on an item (GameEvents.CurrencyOnItem / CurrencyUse): the Radiant Orb cannot be used");
         GameEvents.Command(id, "exciting",
-            "/exciting (Exciting Items: the chances) | /exciting socket <1-6> [slot] | unsocket <1-6> [slot] (a gem to or from a socket the game cannot click) | /exciting next implicit [1-3] | empowered | extra | custom | all | legacy | jackpot [2-4] (the next magic, rare or unique drop gets it) | /exciting orb [limit|krangle|defiled|mist|armour|weapon|jewellery] [n] (this mod's currencies at your feet) | /exciting idol [n] [scarab] | /exciting barya [n] | /exciting mirageunique [name] | /exciting unobtainable [name|list] | /exciting ascendant [node|ascendancy|list [filter]] [1-3] | /exciting legacyunique [name] [version] | legacyuniques <name> | /exciting legacy | gems | imprints | restore <n> | forget <n> | use <currency> | give ... (the legacy part)",
+            "/exciting (Exciting Items: the chances) | /exciting twisted [unique] [rare1|rare2] (forge a Twisted Replica at your feet) | /exciting socket <1-6> [slot] | unsocket <1-6> [slot] (a gem to or from a socket the game cannot click) | /exciting next implicit [1-3] | empowered | extra | custom | all | legacy | jackpot [2-4] (the next magic, rare or unique drop gets it) | /exciting orb [limit|krangle|defiled|mist|armour|weapon|jewellery] [n] (this mod's currencies at your feet) | /exciting idol [n] [scarab] | /exciting barya [n] | /exciting mirageunique [name] | /exciting unobtainable [name|list] | /exciting ascendant [node|ascendancy|list [filter]] [1-3] | /exciting legacyunique [name] [version] | legacyuniques <name> | /exciting legacy | gems | imprints | restore <n> | forget <n> | use <currency> | give ... (the legacy part)",
             async (player, args) =>
             {
                 var who = Program.PlayerOf(player);
+                if (args.Length > 0 && args[0].ToLowerInvariant() is "twisted" or "twist")
+                {
+                    await TwistedCommand(player, args);
+                    return;
+                }
                 // "/exciting socket <1-6> [slot]" puts the gem on the cursor into that socket of a worn item, "/exciting unsocket
                 // <1-6> [slot]" takes it out onto the cursor: the client has no place to click for the sockets a Limit Break
                 // Orb adds beyond what the item's picture has room for. The server's own socketing does the work.
