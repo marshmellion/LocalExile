@@ -36,8 +36,9 @@
     <ProjectReference Include="..\..\Modules\Core\Content\Expedition\Expedition.csproj" />
     <!-- The Abyss encounter's plan, blobs and flow (AbyssEncounterTests). -->
     <ProjectReference Include="..\..\Modules\Core\Content\Abyss\Abyss.csproj" />
-    <!-- The Smuggler's Cache encounter (HeistCacheTests). -->
+    <!-- The Smuggler's Cache encounter (HeistCacheTests) and Heist module (HeistFullTests). -->
     <ProjectReference Include="..\..\Modules\Core\Content\HeistCache\HeistCache.csproj" />
+    <ProjectReference Include="..\..\Modules\Core\Content\Heist\Heist.csproj" />
     <!-- The Atlas's completed maps (AtlasProgressTests). -->
     <ProjectReference Include="..\..\Modules\Core\World\Atlas\Atlas.csproj" />
     <ProjectReference Include="..\..\Modules\Core\World\Shrines\Shrines.csproj" />

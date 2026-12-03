@@ -55,7 +55,8 @@ public static partial class Game
             var d = drops[i];
             if (d.Item.Corrupted || d.Item.Mirrored || d.Item.Vestigial || d.Type.Stackable || d.Type.Unmodifiable
                 || d.Type.Components.Contains("Charges") || d.Type.Components.Contains("Quest")
-                || d.Type.Components.Contains("DeepwaterChart") || d.Type.Components.Contains("HeistBlueprint")) continue;
+                || d.Type.Components.Contains("DeepwaterChart") || d.Type.Components.Contains("HeistBlueprint")
+                || d.Type.Components.Contains("HeistContract") || d.Type.Components.Contains("HeistObjective")) continue;
             if ((d.Type.CanBeCorrupted || d.Type.Components.Contains("Mods")
                 || d.Type.Components.Contains("SkillGem") || d.Type.Components.Contains("Map")
                 || d.Type.Components.Contains("MapKey"))

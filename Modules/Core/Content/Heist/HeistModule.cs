@@ -40,6 +40,9 @@ public sealed partial class HeistModule : IModule
     // Key by GameArea (plus HideoutEditor / Rogue Harbour object fallback) so re-entering, guest visits, and module reloads resolve the locker.
     readonly ConditionalWeakTable<GameArea, State> _states = new();
     readonly HeistMissionController _missions = new();
+    readonly HeistEncounter _encounter;
+
+    public HeistModule() => _encounter = new(_missions);
 
     uint? LockerOf(Player player)
     {
@@ -130,6 +133,7 @@ public sealed partial class HeistModule : IModule
         {
             _states.Clear();
             _missions.Clear();
+            _encounter.Clear();
         }));
 
         GameEvents.NpcUsesLeagueFlags.Add(id, (_, npc) => npc.Id.StartsWith(NpcPrefix, StringComparison.Ordinal));
@@ -158,6 +162,9 @@ public sealed partial class HeistModule : IModule
 
         GameEvents.ObjectUse.Add(id, async (player, use, at) =>
         {
+            if (await _encounter.OnObjectUse(player, use, at))
+                return true;
+
             bool isLocker = LockerOf(player) is uint locker && use.TargetId == locker;
             if (!isLocker)
             {
@@ -183,14 +190,50 @@ public sealed partial class HeistModule : IModule
                 await HeistProgress.EnsureRogueUnlocks(player);
                 await HeistProgress.SendState(player, reason: "entered Rogue Harbour");
             }
-            else if (HeistTables.IsMissionArea(player.Layout.Id, player.Layout.Hash))
-            {
-                await _missions.OnPlayerEntered(player);
-            }
+            await _encounter.OnPlayerEntered(module, player);
         });
 
         GameEvents.AreaTick.Add(id, start =>
-            HeistTables.IsMissionArea(start.Layout.Id, start.Layout.Hash) ? _missions.OnTick : null);
+            HeistTables.IsMissionInstance(start) ? _missions.OnTick : null);
+
+        GameEvents.MonsterKilled.Add(id, _encounter.OnMonsterKilled);
+        GameEvents.PlayerDied.Add(id, (player, _) => _encounter.OnPlayerDied(player));
+        GameEvents.Stats.Add(id, (Action<StatSheet>)(sheet =>
+        {
+            if (_encounter.ActiveRun(sheet.Player) is not { } run) return;
+            var mods = run.Modifiers ?? HeistModifiers.Compute(sheet.Player, run.Crew, run.MissionItem);
+            bool escaping = _missions.For(sheet.Player).LockdownActive || _missions.For(sheet.Player).LockdownFinished;
+            mods.ApplyPlayerCombatStats(sheet, escaping);
+        }));
+
+        // Faustus / vendor fencing: selling any Heist Target Objective pays out its full Rogue's Marker value.
+        GameEvents.VendorRecipe.Add(id, ctx =>
+        {
+            var coinBase = ctx.Catalog.ById(HeistTables.HeistCoinPath);
+            if (coinBase is null) return;
+            int totalMarkers = 0;
+            int fenced = 0;
+            foreach (var entry in ctx.Offered)
+            {
+                if (ctx.Remaining(entry.Id) <= 0) continue;
+                var type = ctx.Catalog.ByHash(entry.Item.TypeHash);
+                if (type?.Class != "HeistObjective" && entry.Item.HeistObjective is null) continue;
+                if (!ctx.TryConsume(entry.Id, 1)) continue;
+                totalMarkers += HeistItems.MarkerSellValue(ctx.Catalog, entry.Item);
+                fenced++;
+            }
+            if (totalMarkers <= 0) return;
+            int maxStack = Math.Max(1, (int)coinBase.MaxStack);
+            int remaining = totalMarkers;
+            var stacks = new List<Item>();
+            while (remaining > 0)
+            {
+                int chunk = Math.Min(remaining, maxStack);
+                stacks.Add(ItemCatalog.Create(coinBase) with { StackSize = (ushort)chunk });
+                remaining -= chunk;
+            }
+            ctx.AddRewards(stacks, $"Fence {fenced} Heist Target(s) for {totalMarkers} Rogue's Markers");
+        });
 
         GameEvents.InventoryRefusal.Add(id, HeistPlanning.Refusal);
         GameEvents.InventoryPlace.Add(id, (player, place) => Task.FromResult(HeistLocker.RefusedPlace(module, player, place)));
@@ -208,8 +251,8 @@ public sealed partial class HeistModule : IModule
         {
             if (talk.Category == "EndlessHeistContracts")
             {
-                await WorldOf(talk.Player).NpcClose("0x0084 close NPC dialogue for Heist screen");
-                await talk.ModPlayer.Tell("Adiyah's contract shop requires HeistContract item support and the unported HeistPlugin terrain generator.");
+                await WorldOf(talk.Player).NpcClose("0x0084 close NPC dialogue for Contract Shop");
+                await BuyContractFromWhakano(module, talk.Player, null);
                 return true;
             }
 
@@ -246,13 +289,270 @@ public sealed partial class HeistModule : IModule
         GameEvents.Packet(InstanceHeist.LockerMoveId).Add(id, (player, bytes) =>
             HeistLocker.HandleLockerMove(module, player, bytes));
         GameEvents.Packet(InstanceHeist.SignContractId).Add(id, (player, bytes) =>
-            HeistPlanning.HandleSignContract(module, player, bytes));
+            HeistPlanning.HandleSignContract(module, player, bytes, _encounter));
         GameEvents.Packet(InstanceHeist.RevealBlueprintId).Add(id, (player, bytes) =>
             HeistPlanning.HandleRevealBlueprint(module, player, bytes));
         GameEvents.Packet(InstanceHeist.ConfirmBlueprintId).Add(id, (player, _) =>
-            HeistPlanning.HandleConfirmBlueprint(module, player));
+            HeistPlanning.HandleConfirmBlueprint(module, player, _encounter));
         GameEvents.Packet(InstanceHeist.SetBlueprintCrewId).Add(id, (player, bytes) =>
             HeistPlanning.HandleSetBlueprintCrew(module, player, bytes));
+
+        GameEvents.Command(id, "heist",
+            "/heist <status|sell|shop [lvl]|wing [1-4]|take <1-5>|give contract|blueprint|trinket|gear|markers [lvl]>",
+            (player, args) => HandleHeistCommand(module, player, args));
+    }
+
+    async Task BuyContractFromWhakano(IModuleContext module, Player player, int? explicitLevel)
+    {
+        var items = ItemsOf(player);
+        var catalog = ItemsFor(player);
+        uint coinHash = InstanceEntities.ObjectTypeHash(HeistTables.HeistCoinPath);
+        int level = explicitLevel is int lv ? Math.Clamp(lv, 45, 83) : Math.Clamp(player.Pools.Level, 45, 83);
+        int cost = 100;
+
+        int mainMarkers = items.Count(PlayerInventories.MainInventory, coinHash);
+        int lockerMarkers = items.Count(HeistTables.HeistLockerRow, coinHash);
+        bool hasAnyContract = items.Items(PlayerInventories.MainInventory)
+            .Concat(items.Items(HeistTables.HeistLockerRow))
+            .Any(e => catalog.ByHash(e.Item.TypeHash)?.Class == "HeistContract");
+        if (mainMarkers + lockerMarkers < cost)
+        {
+            if (hasAnyContract)
+            {
+                await PlayerOf(player).Tell($"Whakano's Contract costs {cost} Rogue's Markers (you have {mainMarkers + lockerMarkers}).");
+                return;
+            }
+            cost = 0; // Free starter Contract if player is out of both Markers and Contracts!
+        }
+
+        var built = HeistItems.BuildContract(catalog, RollsFor(player), level, Random.Shared);
+        var builtType = built is not null ? catalog.ByHash(built.TypeHash) : null;
+        if (built is null || builtType is null)
+        {
+            await PlayerOf(player).Tell("No Heist Contract base found in catalog.");
+            return;
+        }
+
+        PlayerInventories.Payment? mainPay = null, lockerPay = null;
+        InventoryItem? placed = null;
+        string? err = null;
+        Saves.Atomically(() =>
+        {
+            var shape = ShapeOf(built);
+            var slot = shape is not null ? items.FindEmptySlot([PlayerInventories.MainInventory], shape.Value, ShapeOf) : null;
+            if (slot is null) { err = "No room in your inventory for a Heist Contract."; return; }
+            if (cost > 0)
+            {
+                int fromMain = Math.Min(items.Count(PlayerInventories.MainInventory, coinHash), cost);
+                int fromLocker = cost - fromMain;
+                if (fromMain > 0) mainPay = items.Pay(PlayerInventories.MainInventory, coinHash, fromMain);
+                if (fromLocker > 0) lockerPay = items.Pay(HeistTables.HeistLockerRow, coinHash, fromLocker);
+            }
+            placed = items.Add(slot.Value.Row, slot.Value.Cell.X, slot.Value.Cell.Y, built);
+        });
+
+        if (err is not null) { await PlayerOf(player).Tell(err); return; }
+        if (placed is null) return;
+
+        if (mainPay is not null)
+            await PlayerOf(player).Send(
+                InstanceItems.InventoryChange(PlayerInventories.InventoryId(PlayerInventories.MainInventory),
+                    items.NextRevision(PlayerInventories.MainInventory), mainPay.Removed, mainPay.Changed),
+                "0x00bf pay Whakano contract markers (main)");
+        if (lockerPay is not null)
+            await PlayerOf(player).Send(
+                InstanceItems.InventoryChange(PlayerInventories.InventoryId(HeistTables.HeistLockerRow),
+                    items.NextRevision(HeistTables.HeistLockerRow), lockerPay.Removed, lockerPay.Changed),
+                "0x00bf pay Whakano contract markers (locker)");
+        await PlayerOf(player).Send(
+            InstanceItems.InventoryChange(PlayerInventories.InventoryId(PlayerInventories.MainInventory),
+                items.NextRevision(PlayerInventories.MainInventory), [], [placed]),
+            $"0x00bf buy contract {placed.Id}");
+
+        string jobDesc = built.HeistContract is { Jobs.Count: > 0 } c
+            ? $"{HeistTables.JobName(c.Jobs[0].Row)} Lv{c.Jobs[0].Level}"
+            : "Heist";
+        await PlayerOf(player).Tell(cost == 0
+            ? $"[Whakano] Starter Contract granted free: {builtType.Name} (Area Lv {level}, {jobDesc}). Give it to Adiyah!"
+            : $"[Whakano] Purchased {builtType.Name} (Area Lv {level}, {jobDesc}) for {cost} Rogue's Markers.");
+        module.Log($"{PlayerOf(player).Character}: bought {builtType.Name} (Lv {level}) for {cost} Markers");
+    }
+
+    async Task FenceObjectivesInInventory(Player player)
+    {
+        var items = ItemsOf(player);
+        var catalog = ItemsFor(player);
+        var coinBase = catalog.ById(HeistTables.HeistCoinPath);
+        if (coinBase is null) return;
+
+        var removedIds = new List<uint>();
+        var added = new List<InventoryItem>();
+        int totalMarkers = 0;
+        int fenced = 0;
+
+        Saves.Atomically(() =>
+        {
+            foreach (var entry in items.Items(PlayerInventories.MainInventory).ToArray())
+            {
+                var type = catalog.ByHash(entry.Item.TypeHash);
+                if (type?.Class != "HeistObjective" && entry.Item.HeistObjective is null) continue;
+                if (items.Remove(PlayerInventories.MainInventory, entry.Id) is null) continue;
+                removedIds.Add(entry.Id);
+                totalMarkers += HeistItems.MarkerSellValue(catalog, entry.Item);
+                fenced++;
+            }
+            if (totalMarkers <= 0) return;
+            int remaining = totalMarkers;
+            int maxStack = Math.Max(1, (int)coinBase.MaxStack);
+            while (remaining > 0)
+            {
+                int chunk = Math.Min(remaining, maxStack);
+                var stack = ItemCatalog.Create(coinBase) with { StackSize = (ushort)chunk };
+                var shape = ShapeOf(stack);
+                var slot = shape is not null ? items.FindEmptySlot([PlayerInventories.MainInventory], shape.Value, ShapeOf) : null;
+                if (slot is null) break;
+                if (items.Add(slot.Value.Row, slot.Value.Cell.X, slot.Value.Cell.Y, stack) is { } placed)
+                    added.Add(placed);
+                remaining -= chunk;
+            }
+        });
+
+        if (fenced == 0)
+        {
+            await PlayerOf(player).Tell("[Faustus] You have no Heist Target Objectives in your inventory to fence. (You can also drag them into Faustus's Sell Items window!)");
+            return;
+        }
+        await PlayerOf(player).Send(
+            InstanceItems.InventoryChange(PlayerInventories.InventoryId(PlayerInventories.MainInventory),
+                items.NextRevision(PlayerInventories.MainInventory), removedIds, added),
+            $"0x00bf fence {fenced} Heist objectives for {totalMarkers} Markers");
+        await PlayerOf(player).Tell($"[Faustus] Fenced {fenced} Heist Target(s) for {totalMarkers} Rogue's Markers!");
+    }
+
+    async Task HandleHeistCommand(IModuleContext module, Player player, string[] parts)
+    {
+        if (parts.Length == 0)
+        {
+            await VisitRogueHarbour(player, "/heist");
+            return;
+        }
+
+        string sub = parts[0].ToLowerInvariant();
+        if (sub == "status")
+        {
+            var progress = HeistProgress.Load(player);
+            bool trinketUnlocked = ClientHasQuestFlag(player, Quests.HeistTrinketSlotUnlocked);
+            var trinket = ItemsOf(player).Items(HeistTables.TrinketRow).FirstOrDefault();
+            var mods = HeistModifiers.Compute(player, Enumerable.Range(0, InstanceHeist.RogueCount).Select(i => (byte)i).ToArray());
+            await PlayerOf(player).Tell(
+                $"[Heist] Reveals: Whakano {progress.WhakanoReveals}, Gianna {progress.GiannaReveals} (40% off), Niles {progress.NilesReveals} (10% off) | Trinket Slot: {(trinketUnlocked ? (trinket is not null ? "Unlocked (Equipped)" : "Unlocked (Empty)") : "Locked (run 1 Grand Heist wing)")}");
+            var summary = new List<string>();
+            for (byte r = 0; r < HeistTables.Rogues.Length && r < InstanceHeist.RogueCount; r++)
+            {
+                var rogue = HeistTables.Rogues[r];
+                var jobs = new List<string>();
+                for (int ji = 0; ji < rogue.Jobs.Length && ji < rogue.MaxJobLevels.Length; ji++)
+                {
+                    byte jRow = rogue.Jobs[ji];
+                    string jName = HeistTables.JobName(jRow);
+                    string shortName = jName[..Math.Min(4, jName.Length)];
+                    jobs.Add($"{shortName}{HeistProgress.EffectiveJobLevel(player, progress, r, jRow)}/{rogue.MaxJobLevels[ji]}");
+                }
+                summary.Add($"{rogue.Name}({string.Join(",", jobs)})");
+            }
+            await PlayerOf(player).Tell($"[Heist Rogues] {string.Join(" | ", summary)}");
+            await PlayerOf(player).Tell(
+                $"[Heist Crew Bonuses] Alert x{mods.AlertMultiplier(fromChest: true):0.00} | Lockdown {mods.LockdownDurationSeconds():0.0}s | Currency Dup {mods.DuplicateChancePct("Currency")}% | Trinket: {(mods.HasTrinket ? "Active" : "None")}");
+            return;
+        }
+
+        if (sub == "sell")
+        {
+            await FenceObjectivesInInventory(player);
+            return;
+        }
+
+        if (sub == "shop")
+        {
+            int? lv = parts.Length > 1 && int.TryParse(parts[1], out int parsed) ? parsed : null;
+            await BuyContractFromWhakano(module, player, lv);
+            return;
+        }
+
+        if (sub == "wing")
+        {
+            if (!HeistTables.IsRogueHarbour(player.Layout.Id))
+            {
+                await PlayerOf(player).Tell("Return to Rogue Harbour to launch a Grand Heist Blueprint wing.");
+                return;
+            }
+            var items = ItemsOf(player);
+            var bpEntry = items.Items(HeistTables.BlueprintMissionRow).FirstOrDefault(e => e.Item.HeistBlueprint is { Confirmed: true })
+                ?? items.Items(PlayerInventories.MainInventory).FirstOrDefault(e => e.Item.HeistBlueprint is { Confirmed: true });
+            if (bpEntry is null)
+            {
+                await PlayerOf(player).Tell("No confirmed Blueprint found in Adiyah's Blueprint table or your inventory.");
+                return;
+            }
+            int? wingIdx = parts.Length > 1 && int.TryParse(parts[1], out int w) ? w - 1 : null;
+            await _encounter.LaunchBlueprintWingPortal(module, player, bpEntry, wingIdx);
+            return;
+        }
+
+        if (sub == "take" && parts.Length > 1 && int.TryParse(parts[1], out int idx))
+        {
+            await _encounter.ClaimCurioCaseByIndex(player, idx);
+            return;
+        }
+
+        if (sub == "give" && parts.Length > 1)
+        {
+            await GiveHeistTestItem(player, parts[1].ToLowerInvariant(), parts.Length > 2 && int.TryParse(parts[2], out int lv) ? lv : Math.Clamp(player.Pools.Level, 68, 83));
+            return;
+        }
+
+        await PlayerOf(player).Tell("Usage: /heist <status|sell|shop [lvl]|wing [1-4]|take <1-5>|give contract|blueprint|trinket|gear|markers [lvl]>");
+    }
+
+    static async Task GiveHeistTestItem(Player player, string kind, int level)
+    {
+        var catalog = ItemsFor(player);
+        var rolls = RollsFor(player);
+        bool hardMode = player.LeagueModule?.HardMode == true;
+        var rng = Random.Shared;
+        Item? built = kind switch
+        {
+            "contract" => HeistItems.BuildContract(catalog, rolls, level, rng),
+            "blueprint" or "bp" => HeistItems.BuildBlueprint(catalog, rolls, level, hardMode, rng, fullyRevealed: false),
+            "blueprint_full" or "bp_full" => HeistItems.BuildBlueprint(catalog, rolls, level, hardMode, rng, fullyRevealed: true),
+            "trinket" => HeistItems.BuildTrinket(catalog, rolls, level, rng),
+            "gear" or "equipment" => HeistItems.BuildRogueEquipment(catalog, rolls, level, rng),
+            "markers" or "coins" => catalog.ById(HeistTables.HeistCoinPath) is { } coin
+                ? ItemCatalog.Create(coin) with { StackSize = (ushort)Math.Clamp(level * 100, 1000, Math.Max(1000, (int)coin.MaxStack)) }
+                : null,
+            _ => null,
+        };
+        var builtType = built is not null ? catalog.ByHash(built.TypeHash) : null;
+        if (built is null || builtType is null)
+        {
+            await PlayerOf(player).Tell("Unknown kind. Use: contract, blueprint, blueprint_full, trinket, gear, markers.");
+            return;
+        }
+        var items = ItemsOf(player);
+        InventoryItem? placed = null;
+        Saves.Atomically(() =>
+        {
+            var shape = ShapeOf(built);
+            var slot = shape is not null ? items.FindEmptySlot([PlayerInventories.MainInventory], shape.Value, ShapeOf) : null;
+            if (slot is not null)
+                placed = items.Add(slot.Value.Row, slot.Value.Cell.X, slot.Value.Cell.Y, built);
+        });
+        if (placed is null) { await PlayerOf(player).Tell("Inventory full."); return; }
+        await PlayerOf(player).Send(
+            InstanceItems.InventoryChange(PlayerInventories.InventoryId(PlayerInventories.MainInventory),
+                items.NextRevision(PlayerInventories.MainInventory), [], [placed]),
+            $"0x00bf /heist give {kind}");
+        await PlayerOf(player).Tell($"[Heist] Granted {builtType.Name} (ilvl {built.ItemLevel}).");
     }
 
     static uint Argument(Group g) => g.Success && int.TryParse(g.Value, out int v) ? unchecked((uint)v) : 0;
