@@ -1309,7 +1309,15 @@ public static partial class Game
         double speed = ProjectileSpeed.CellsPerSecond(p.Speed,
             key => key == Stat.ProjectileSpeedPlusPct ? mods[Stat.ProjectileSpeedPlusPct] + mods[Stat.BaseProjectileSpeedPlusPct] : 0, SpeedStat);
         double maxRange = p.Lobbed ? distance : Math.Max(SystemSettings.Default.ProjectileMaximumRangeCells, distance + 10);
-        var profile = GatewayProjectileDefaults.Create(p.Metadata, k => mods[k], speed, arrows: g.Weapon is { Bow: true }) with
+        // A fireball explodes where it stops (on an enemy or a wall), as the player's does: base radius 9 unless the
+        // skill gives its own, scaled by the area modifiers of the minion and of the supports on it. A straight shot
+        // had no end area here, so a spectre Flame Sentinel's fireball hit one target and nothing more.
+        var defaults = GatewayProjectileDefaults.Create(p.Metadata, k => mods[k], speed, arrows: g.Weapon is { Bow: true });
+        int Area(uint name) => mods[name] + GolemStat(a.Stats, name);
+        ProjectileAreaRecipe? burst = !p.Lobbed && GatewayProjectileSkillProfiles.IsFireball(p.Metadata)
+            ? new("fireball-explosion", SkillArea.Radius(Area(Stat.ActiveSkillBaseAreaOfEffectRadius) is > 0 and var given ? given : 9, Area, spell: true))
+            : null;
+        var profile = defaults with
         {
             Radius = p.CollisionRadius,
             Range = maxRange,
@@ -1319,8 +1327,9 @@ public static partial class Game
             DirectDamage = !p.Lobbed,
             Pierce = a.Effect == 2378 || GolemStat(a.Stats, Stat.AlwaysPierce) != 0 ? -1 : 0,
             ContactArea = a.Effect == ElementalHitCloneShot ? ElementalHitBurst(a.Radius) : null,
-            EndArea = p.Lobbed ? new("golem mortar", a.Radius) : null,
-            EndAreaReasons = p.Lobbed ? new HashSet<ProjectileEndReason> { ProjectileEndReason.Landing, ProjectileEndReason.Terrain } : null,
+            EndArea = p.Lobbed ? new("golem mortar", a.Radius) : burst,
+            EndAreaReasons = p.Lobbed ? new HashSet<ProjectileEndReason> { ProjectileEndReason.Landing, ProjectileEndReason.Terrain }
+                : burst is not null ? new HashSet<ProjectileEndReason> { ProjectileEndReason.Enemy, ProjectileEndReason.Terrain } : null,
         };
         // The profile already contains the native skill's quantity; the minion's own modifiers add to it once,
         // including ProjectileNumberOfTargetsToPierce / ProjectileBaseNumberOfTargetsToPierce inside Resolve.
@@ -1356,6 +1365,11 @@ public static partial class Game
         var presentation = MonsterProjectilePresentation(SkillsFor(player).Clips(p.Metadata), flightCells / profile.Speed);
         if (a.Attack.Release?.Point is { } launch)
             presentation = (presentation ?? new ProjectilePresentation()) with { LaunchHeight = launch.HeightSteps };
+        // diag 2026-11-28 (a spectre's shots are not seen): what is launched, always logged for now.
+        Console.WriteLine($"[gateway] minion 0x{g.Id:x} ({g.Monster.Label}) launches {p.Metadata} x{profile.Count} at {profile.Speed:0.#} cells/s"
+            + $" from {from} to {to} range {profile.Range:0.#} spiral={spiral} nova={nova} lobbed={p.Lobbed} hideVisual={profile.HideVisual}"
+            + $" endArea={profile.EndArea?.Stage ?? "none"}:{profile.EndArea?.Radius} pierce={profile.Pierce} abilityRadius={a.Radius} impactClip={(presentation?.ImpactClip.ToString() ?? "none")}"
+            + $" clip={(presentation?.FlightClip.ToString() ?? "none")} launchHeight={(presentation?.LaunchHeight.ToString() ?? "none")}");
         var offense = new ObjectProjectileOffense(a.Id, (s, contact) =>
         {
             if (!CurrentGameWork || player.Area.Monsters.GetValueOrDefault(contact.Target.Id) is not { Hostile: true } victim) return ProjectileHitResult.Miss;
@@ -1364,7 +1378,14 @@ public static partial class Game
             bool hit = ResolveGolemHitLocked(player, g, a, contact.Target.Id, victim, at, more, !contact.IsArea);
             if (hit) s.Enqueue(() => PublishMinionOutcomes(player));
             return hit ? ProjectileHitResult.Hit : ProjectileHitResult.Miss;
-        }) { Quiet = true, Presentation = presentation };
+        })
+        {
+            Quiet = !GameServer.Core.Diagnostics.ServerTrace.Projectiles, Presentation = presentation,
+            // The projectile's own explosion art where the game has one (MiscAnimated "<projectile>Explosion": a Flame
+            // Sentinel's is FlameSentinelFireballExplosion, specter_fireball_aoe.ao), else the player's Fireball one
+            // (FireballExplosion); drawn to the area's size.
+            AreaVisual = burst is not null ? FireballExplosionArt(p.Metadata) : null,
+        };   // Game_TRACE=projectiles logs a minion's shots too
         if (spiral)
         {
             int total = Math.Clamp(profile.Count, 2, 256);
