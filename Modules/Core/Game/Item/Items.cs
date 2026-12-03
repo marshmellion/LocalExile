@@ -1312,6 +1312,7 @@ public static partial class Game
         PlayerInventories.BodyArmour, PlayerInventories.Helmet, PlayerInventories.Gloves,
         PlayerInventories.Boots, PlayerInventories.Belt, PlayerInventories.Amulet,
         PlayerInventories.Ring1, PlayerInventories.Ring2, PlayerInventories.Flask,
+        PlayerInventories.Trinket,
     ];
 
     // Finds an empty compatible equipment or flask slot for a ground item when the client's auto_equip flag (0x0008) is

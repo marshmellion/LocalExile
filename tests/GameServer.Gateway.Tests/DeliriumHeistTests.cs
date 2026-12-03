@@ -287,8 +287,11 @@ public class DeliriumHeistTests
             var markers = ItemCatalog.Create(Program.Items.Find("Metadata/Items/Heist/HeistCoin")!) with { StackSize = 2000 };
             var coins = items.Add(PlayerInventories.MainInventory, 1, 0, markers);
             Assert.True(await GameEvents.AnyPacket(player, InstanceHeist.ConfirmBlueprintId, [0x02, 0x7e]));
-            Assert.Equal(planned, Assert.Single(items.Items(planningRow)));
-            Assert.Equal(coins, Assert.Single(items.Items(PlayerInventories.MainInventory), i => i.Id == coins.Id));
+            var confirmed = Assert.Single(items.Items(planningRow));
+            Assert.NotEqual(planned.Id, confirmed.Id);
+            Assert.True(confirmed.Item.HeistBlueprint?.Confirmed);
+            var remainingCoins = Assert.Single(items.Items(PlayerInventories.MainInventory), i => i.Item.TypeHash == coins.Item.TypeHash);
+            Assert.True(remainingCoins.Item.StackSize < coins.Item.StackSize);
         }
         Assert.False(GameEvents.WantsPacket(InstanceHeist.SignContractId));
         Assert.False(GameEvents.WantsPacket(InstanceHeist.RevealBlueprintId));

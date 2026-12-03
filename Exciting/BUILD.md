@@ -19,6 +19,7 @@ Written by the publish step: what `EXile-Testing-Grounds` / `EXile-Release` was 
 | `settlers-map-ores-switch` | `00f73920b` |
 | `fix/rain-and-firestorm-visuals` | `f6dc200f2` |
 | `fix/expedition-artifact-scaling` | `85b4ed4e3` |
+| `feat/heist-full` | `30310e705` |
 | `exciting-kit` | `29eae7ee9` |
 
-Published 2026-12-02.
+Published 2026-12-03.
