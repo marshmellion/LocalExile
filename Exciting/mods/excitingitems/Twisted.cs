@@ -69,9 +69,12 @@ public sealed partial class ExcitingItemsMod
     sealed record TwistEntry(string Mod, string Label, int?[][]? Values, bool Known,
         string? Family = null, string? From = null, string? To = null);
 
-    /// <summary>One of a unique's 2 special rare twisted outcomes (uniquetwists.json).</summary>
+    /// <summary>One of a unique's special rare twisted outcomes (uniquetwists.json). Supports per-outcome rarity
+    /// <see cref="Weight"/> (higher = more common, default 100) and either custom FX IDs (<see cref="FxA"/>/<see cref="FxB"/>)
+    /// or real Mods.dat IDs (<see cref="ReplaceWithMod"/>/<see cref="ReplaceWithMod2"/>) such as another unique's mod.</summary>
     sealed record UniqueSpecialTwist(string Title, string Outcome, string? ReplaceMod, string? ReplaceMod2,
-        string FxA, string? FxB, string? Family, string? From, string? To);
+        string FxA, string? FxB, string? Family, string? From, string? To,
+        int Weight = 100, string? ReplaceWithMod = null, string? ReplaceWithMod2 = null);
 
     Dictionary<string, TwistEntry[]>? _twists;
     Dictionary<string, UniqueSpecialTwist[]>? _uniqueTwists;
@@ -172,7 +175,9 @@ public sealed partial class ExcitingItemsMod
                 {
                     string Str(string k) => o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
                     string? Opt(string k) => o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-                    list.Add(new(Str("title"), Str("outcome"), Opt("replaceMod"), Opt("replaceMod2"), Str("fxA"), Opt("fxB"), Opt("family"), Opt("from"), Opt("to")));
+                    int WeightOf(string k, int def) => o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int iv) ? iv : def;
+                    list.Add(new(Str("title"), Str("outcome"), Opt("replaceMod"), Opt("replaceMod2"), Str("fxA"), Opt("fxB"), Opt("family"), Opt("from"), Opt("to"),
+                        Math.Max(0, WeightOf("weight", 100)), Opt("replaceWithMod"), Opt("replaceWithMod2")));
                 }
                 if (list.Count > 0) map[prop.Name] = [.. list];
             }
@@ -327,10 +332,25 @@ public sealed partial class ExcitingItemsMod
             var specials = UniqueTwists().TryGetValue(definition.Name, out var found) && found.Length > 0
                 ? found
                 : FallbackSpecialTwists(definition);
-            int rIdx = forceRareIndex is int fi ? Math.Clamp(fi, 0, specials.Length - 1) : random.Next(specials.Length);
-            var cand = specials[rIdx];
-            if (mods.ById(FxPrefixA + cand.FxA) is not null)
-                pickedRare = cand;
+            bool CanResolvePrimary(UniqueSpecialTwist s) =>
+                (!string.IsNullOrEmpty(s.ReplaceWithMod) && mods.ById(s.ReplaceWithMod) is not null)
+                || (!string.IsNullOrEmpty(s.FxA) && mods.ById(FxPrefixA + s.FxA) is not null);
+            if (forceRareIndex is int fi)
+            {
+                var cand = specials[Math.Clamp(fi, 0, specials.Length - 1)];
+                if (CanResolvePrimary(cand)) pickedRare = cand;
+            }
+            else
+            {
+                var eligible = specials.Where(s => s.Weight > 0 && CanResolvePrimary(s)).ToList();
+                int totalW = eligible.Sum(s => s.Weight);
+                if (totalW > 0)
+                {
+                    int draw = random.Next(totalW);
+                    foreach (var cand in eligible)
+                        if ((draw -= cand.Weight) < 0) { pickedRare = cand; break; }
+                }
+            }
         }
 
         var outcomeLines = new List<string>();
@@ -350,22 +370,28 @@ public sealed partial class ExcitingItemsMod
                 ? Array.FindIndex(definition.Mods, m => m.Equals(pickedRare.ReplaceMod2, StringComparison.OrdinalIgnoreCase))
                 : -1;
 
-            var fxModA = ResolveFxSlotMod(mods, FxPrefixA + pickedRare.FxA, ref usedFxA, ref usedFxB);
-            var fxModB = !string.IsNullOrEmpty(pickedRare.FxB) ? ResolveFxSlotMod(mods, FxPrefixB + pickedRare.FxB, ref usedFxA, ref usedFxB) : null;
+            bool modAIsFx = string.IsNullOrEmpty(pickedRare.ReplaceWithMod);
+            var modA = !modAIsFx
+                ? mods.ById(pickedRare.ReplaceWithMod!)
+                : (!string.IsNullOrEmpty(pickedRare.FxA) ? ResolveFxSlotMod(mods, FxPrefixA + pickedRare.FxA, ref usedFxA, ref usedFxB) : null);
+            bool modBIsFx = string.IsNullOrEmpty(pickedRare.ReplaceWithMod2);
+            var modB = !modBIsFx
+                ? mods.ById(pickedRare.ReplaceWithMod2!)
+                : (!string.IsNullOrEmpty(pickedRare.FxB) ? ResolveFxSlotMod(mods, FxPrefixB + pickedRare.FxB, ref usedFxA, ref usedFxB) : null);
 
             bool placedA = false, placedB = false;
             for (int i = 0; i < definition.Mods.Length; i++)
             {
                 bool lineFractured = lines[i] is { } lf && fracturedHashes.Contains(lf.Hash);
-                if (i == rep1Idx && fxModA is not null && !lineFractured)
+                if (i == rep1Idx && modA is not null && !lineFractured)
                 {
-                    Take(fxModA, null, isFxPair: true, widened: true);
+                    Take(modA, null, isFxPair: modAIsFx, widened: true);
                     placedA = true;
                     continue;
                 }
-                if (i == rep2Idx && fxModB is not null && !lineFractured)
+                if (i == rep2Idx && modB is not null && !lineFractured)
                 {
-                    Take(fxModB, null, isFxPair: true, widened: true);
+                    Take(modB, null, isFxPair: modBIsFx, widened: true);
                     placedB = true;
                     continue;
                 }
@@ -382,8 +408,8 @@ public sealed partial class ExcitingItemsMod
                 }
                 Take(line, definition.Ranges, widened: false);
             }
-            if (!placedA && fxModA is not null) Take(fxModA, null, isFxPair: true, widened: true);
-            if (!placedB && fxModB is not null) Take(fxModB, null, isFxPair: true, widened: true);
+            if (!placedA && modA is not null) Take(modA, null, isFxPair: modAIsFx, widened: true);
+            if (!placedB && modB is not null) Take(modB, null, isFxPair: modBIsFx, widened: true);
             outcomeLines.Add(pickedRare.Outcome);
         }
         else
