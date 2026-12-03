@@ -64,6 +64,9 @@ public sealed class AtlasExpansionClientMod : IClientMod
     ILabel? _selHeaderLabel;
     readonly ILabel?[] _selLineLabels = new ILabel?[MaxInspectorLines];
     float _canvasW, _canvasH, _baseMidX, _baseMidY;
+    float _baseScaleX = BaseScaleX, _baseScaleY = BaseScaleY;
+    float _posScaleX = 1f, _posScaleY = 1f;
+    bool _posCentered = true;
 
     sealed class NodeView
     {
@@ -670,8 +673,12 @@ public sealed class AtlasExpansionClientMod : IClientMod
         }
         _baseMidX = (minX + maxX) * 0.5f;
         _baseMidY = (minY + maxY) * 0.5f;
-        float baseOriginX = canvasW * 0.50f - _baseMidX * BaseScaleX;
-        float baseOriginY = canvasH * 0.47f - _baseMidY * BaseScaleY;
+        float spanX = MathF.Max(1f, maxX - minX);
+        float spanY = MathF.Max(1f, maxY - minY);
+        _baseScaleX = MathF.Min(BaseScaleX, MathF.Max(0.75f, (canvasW - 340f) / spanX));
+        _baseScaleY = MathF.Min(BaseScaleY, MathF.Max(0.75f, (canvasH - 220f) / spanY));
+        float baseOriginX = canvasW * 0.50f - _baseMidX * _baseScaleX;
+        float baseOriginY = canvasH * 0.47f - _baseMidY * _baseScaleY;
 
         int seq = ++_winSeq;
         var sb = new StringBuilder(16384);
@@ -753,10 +760,10 @@ public sealed class AtlasExpansionClientMod : IClientMod
         {
             var a = allNodes[aId].Node;
             var b = allNodes[bId].Node;
-            float ax = baseOriginX + a.X * BaseScaleX;
-            float ay = baseOriginY + a.Y * BaseScaleY;
-            float bx = baseOriginX + b.X * BaseScaleX;
-            float by = baseOriginY + b.Y * BaseScaleY;
+            float ax = baseOriginX + a.X * _baseScaleX;
+            float ay = baseOriginY + a.Y * _baseScaleY;
+            float bx = baseOriginX + b.X * _baseScaleX;
+            float by = baseOriginY + b.Y * _baseScaleY;
             float dist = MathF.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
             int steps = Math.Clamp((int)(dist / 42f), 2, 8);
             var dotDefs = new List<(string, string, float, float, float, float)>(steps - 1);
@@ -800,8 +807,8 @@ public sealed class AtlasExpansionClientMod : IClientMod
             const float plateH = 26f;
             float wrapW = MathF.Max(sz + 14f, plateW);
             float wrapH = sz + 14f + plateH;
-            float cx = baseOriginX + node.X * BaseScaleX;
-            float cy = baseOriginY + node.Y * BaseScaleY;
+            float cx = baseOriginX + node.X * _baseScaleX;
+            float cy = baseOriginY + node.Y * _baseScaleY;
             float wrapX = MathF.Round(cx - wrapW * 0.5f);
             float wrapY = MathF.Round(cy - sz * 0.5f - 6f);
             float medX = MathF.Round((wrapW - sz) * 0.5f);
@@ -994,8 +1001,8 @@ public sealed class AtlasExpansionClientMod : IClientMod
                 if (!_refundAllArmed) { _refundAllArmed = true; _dirtyState = true; }
                 else { _refundAllArmed = false; _dirtyState = true; SendAction("RefundAll", new EmptyMsg()); }
             };
-        if (win.Find<IButton>("ae_zoom_out_btn") is { } zo) zo.Clicked += () => { _zoom = Math.Clamp(_zoom - 0.15f, 0.65f, 1.60f); _dirtyTransform = true; };
-        if (win.Find<IButton>("ae_zoom_in_btn") is { } zi) zi.Clicked += () => { _zoom = Math.Clamp(_zoom + 0.15f, 0.65f, 1.60f); _dirtyTransform = true; };
+        if (win.Find<IButton>("ae_zoom_out_btn") is { } zo) zo.Clicked += () => { _zoom = Math.Clamp(_zoom - 0.15f, 0.50f, 1.80f); _dirtyTransform = true; };
+        if (win.Find<IButton>("ae_zoom_in_btn") is { } zi) zi.Clicked += () => { _zoom = Math.Clamp(_zoom + 0.15f, 0.50f, 1.80f); _dirtyTransform = true; };
         if (_zoomResetBtn is { } zr) zr.Clicked += () => { _zoom = 1.0f; _dirtyTransform = true; };
         if (win.Find<IButton>("ae_pan_left_btn") is { } pl) pl.Clicked += () => { _panX += 180f; _dirtyTransform = true; };
         if (win.Find<IButton>("ae_pan_right_btn") is { } pr) pr.Clicked += () => { _panX -= 180f; _dirtyTransform = true; };
@@ -1056,6 +1063,43 @@ public sealed class AtlasExpansionClientMod : IClientMod
                 catch { }
             }
         }
+
+        CalibrateCanvasTransform();
+    }
+
+    void CalibrateCanvasTransform()
+    {
+        // PoE's Control::SetPosition sets position directly relative to the parent's center (NOT a delta from .ui location).
+        // Empirically verify both center-vs-top-left anchor and exact SetPosition-units-per-layout-unit scale once per window.
+        _posCentered = true;
+        _posScaleX = 1f;
+        _posScaleY = 1f;
+        if (_canvasCtrl is not { } cc || _canvasW <= 0f || _canvasH <= 0f) return;
+        var probe = _nodeViews.Values.FirstOrDefault(v => v.Wrap is not null);
+        if (probe?.Wrap is not { } wrap) return;
+
+        var cr = cc.Rect;
+        if (cr.Width <= 100f || cr.Height <= 100f) return;
+
+        try
+        {
+            wrap.SetPosition(0f, 0f);
+            var r0 = wrap.Rect;
+            wrap.SetPosition(100f, 100f);
+            var r100 = wrap.Rect;
+
+            float stepX = r100.X - r0.X;
+            float stepY = r100.Y - r0.Y;
+            if (stepX > 10f && stepY > 10f)
+            {
+                _posScaleX = (cr.Width / _canvasW) * (100f / stepX);
+                _posScaleY = (cr.Height / _canvasH) * (100f / stepY);
+                float relX = r0.X - cr.X;
+                float centeredRelX = (cr.Width - r0.Width) * 0.5f;
+                _posCentered = MathF.Abs(relX - centeredRelX) <= MathF.Abs(relX);
+            }
+        }
+        catch { }
     }
 
     HashSet<string> GetAllocatedSet(TreeSummaryMsg summary) =>
@@ -1151,6 +1195,13 @@ public sealed class AtlasExpansionClientMod : IClientMod
         }
     }
 
+    void PlaceInCanvas(IUiControl ctrl, float topLeftX, float topLeftY, float width, float height)
+    {
+        float x = _posCentered ? topLeftX - (_canvasW - width) * 0.5f : topLeftX;
+        float y = _posCentered ? topLeftY - (_canvasH - height) * 0.5f : topLeftY;
+        ctrl.SetPosition(x * _posScaleX, y * _posScaleY);
+    }
+
     void RefreshTreeTransformInPlace()
     {
         if (_treeWin is not { IsOpen: true }) return;
@@ -1161,16 +1212,8 @@ public sealed class AtlasExpansionClientMod : IClientMod
             if (zr.Text != zoomPct) zr.Text = zoomPct;
         }
 
-        // Convert layout-unit deltas to Rect units for SetPosition
-        float rectScale = 1f;
-        if (_canvasCtrl is { } cc && _canvasW > 0f)
-        {
-            float cw = cc.Rect.Width;
-            if (cw > 100f) rectScale = cw / _canvasW;
-        }
-
-        float scaleX = BaseScaleX * _zoom;
-        float scaleY = BaseScaleY * _zoom;
+        float scaleX = _baseScaleX * _zoom;
+        float scaleY = _baseScaleY * _zoom;
         float originX = _canvasW * 0.50f - _baseMidX * scaleX + _panX;
         float originY = _canvasH * 0.47f - _baseMidY * scaleY + _panY;
 
@@ -1178,7 +1221,7 @@ public sealed class AtlasExpansionClientMod : IClientMod
         lock (_stateLock) summary = _summary;
         var allocated = GetAllocatedSet(summary);
 
-        // Move & clip node wrappers in-place
+        // Move & clip node wrappers in-place using absolute canvas-relative positions
         foreach (var nv in _nodeViews.Values)
         {
             if (nv.Wrap is not { } wrap) continue;
@@ -1189,14 +1232,10 @@ public sealed class AtlasExpansionClientMod : IClientMod
             bool inBounds = nx >= 6f && ny >= 6f && (nx + nv.WrapW) <= (_canvasW - 6f) && (ny + nv.WrapH) <= (_canvasH - 48f);
             if (wrap.Visible != inBounds) wrap.Visible = inBounds;
             if (inBounds)
-            {
-                float dx = (nx - nv.WrapBaseX) * rectScale;
-                float dy = (ny - nv.WrapBaseY) * rectScale;
-                wrap.SetPosition(dx, dy);
-            }
+                PlaceInCanvas(wrap, nx, ny, nv.WrapW, nv.WrapH);
         }
 
-        // Move & clip edge dots in-place
+        // Move & clip edge dots in-place using absolute canvas-relative positions
         foreach (var edge in _edgeViews)
         {
             bool lit = allocated.Contains(edge.AId) && allocated.Contains(edge.BId);
@@ -1208,13 +1247,13 @@ public sealed class AtlasExpansionClientMod : IClientMod
                 if (d.BaseCtrl is { } bc)
                 {
                     if (bc.Visible != inBounds) bc.Visible = inBounds;
-                    if (inBounds) bc.SetPosition((px - d.BaseX) * rectScale, (py - d.BaseY) * rectScale);
+                    if (inBounds) PlaceInCanvas(bc, px, py, 8f, 8f);
                 }
                 if (d.LitCtrl is { } lc)
                 {
                     bool showLit = lit && inBounds;
                     if (lc.Visible != showLit) lc.Visible = showLit;
-                    if (showLit) lc.SetPosition((px - d.BaseX) * rectScale, (py - d.BaseY) * rectScale);
+                    if (showLit) PlaceInCanvas(lc, px - 1f, py - 1f, 10f, 10f);
                 }
             }
         }
