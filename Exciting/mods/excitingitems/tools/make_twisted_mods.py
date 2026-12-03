@@ -157,6 +157,9 @@ SHAPE_PICKS = 6
 def _r_stand(action, args, target="self", target_args=None, value=None, timers=None):
     return ("active", [], [(action, args, target, target_args or {}, value or {}, timers if timers is not None else [{"timer": "source"}])])
 
+def _r_stand_if(conds, do_list):
+    return ("active", conds, [(a, ar, t, ta, v, tm if tm is not None else [{"timer": "source"}]) for a, ar, t, ta, v, tm in do_list])
+
 def _r_event(when, conds, do_list):
     return (when, conds, do_list)
 
@@ -532,6 +535,242 @@ FX_TWISTS = [
         _r_event("hit", [(0, "critical", False, {})], [
             ("recover", {"pool": "mana", "of": "maximum"}, "self", {}, {"from": "roll"}, []),
             ("recover", {"pool": "energy shield", "of": "maximum"}, "self", {}, {"from": "roll"}, []),
+        ]),
+    ]),
+
+    # --- 7. Structure-Preserving Conditional Twists ("while ...") ---
+    ("cond_while_ignited_dmg", "{0}% increased Damage while Ignited", 30, 55, [
+        _r_stand("grant", {"stat": "damage_+%_while_ignited"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("cond_while_ignited_unstoppable", "{0}% increased Damage while Ignited and Action Speed cannot be reduced below base while Ignited", 20, 40, [
+        _r_stand("grant", {"stat": "damage_+%_while_ignited"}, "self", {}, {"from": "roll"}),
+        _r_stand("grant", {"stat": "action_speed_cannot_be_reduced_below_base_while_ignited"}, "self", {}, {"fixed": 1}),
+    ]),
+    ("cond_while_ignited_immune", "{0}% increased Movement Speed while Ignited and Immune to Freeze and Chill while Ignited", 15, 28, [
+        _r_stand("grant", {"stat": "movement_velocity_+%_while_ignited"}, "self", {}, {"from": "roll"}),
+        _r_stand("grant", {"stat": "immune_to_freeze_and_chill_while_ignited"}, "self", {}, {"fixed": 1}),
+    ]),
+    ("cond_while_chilled_action", "{0}% increased Action Speed while Chilled", 8, 16, [
+        _r_stand("grant", {"stat": "action_speed_+%_while_chilled"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("cond_while_chilled_hit", "{0}% increased Damage with Hits while Chilled", 35, 65, [
+        _r_stand("grant", {"stat": "hit_damage_+%_while_chilled"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("cond_while_chilled_speed", "{0}% increased Attack and Cast Speed while Chilled", 16, 30, [
+        _r_stand("grant", {"stat": "attack_speed_+%_while_chilled"}, "self", {}, {"from": "roll"}),
+        _r_stand("grant", {"stat": "cast_speed_+%_while_chilled"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("cond_while_shocked_spell", "{0}% increased Spell Damage while Shocked", 40, 75, [
+        _r_stand("grant", {"stat": "spell_damage_+%_while_shocked"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("cond_while_shocked_es", "Regenerate {0}% of Energy Shield per second while Shocked", 3, 6, [
+        _r_stand("grant", {"stat": "energy_shield_regeneration_%_per_minute_while_shocked"}, "self", {}, {"from": "roll", "scale": 60}),
+    ]),
+    ("cond_while_shocked_mana", "{0}% increased Mana Regeneration Rate while Shocked", 50, 90, [
+        _r_stand("grant", {"stat": "mana_regeneration_rate_+%_while_shocked"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("cond_while_bleeding_speed", "{0}% increased Movement Speed while Bleeding", 20, 40, [
+        _r_stand("grant", {"stat": "movement_speed_+%_while_bleeding"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("cond_while_bleeding_pdr", "+{0}% additional Physical Damage Reduction while Bleeding", 8, 16, [
+        _r_stand("grant", {"stat": "additional_physical_damage_reduction_%_while_bleeding"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("cond_while_poisoned_maxres", "+{0}% to all Maximum Resistances while Poisoned", 2, 4, [
+        _r_stand("grant", {"stat": "additional_maximum_all_resistances_%_while_poisoned"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("cond_while_poisoned_move", "{0}% increased Movement Speed while Poisoned", 18, 36, [
+        _r_stand("grant", {"stat": "movement_speed_+%_while_poisoned"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("cond_while_leeching_speed", "{0}% increased Attack and Cast Speed while Leeching", 16, 30, [
+        _r_stand("grant", {"stat": "attack_and_cast_speed_+%_while_leeching"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("cond_while_leeching_dmg", "{0}% increased Damage while Leeching", 35, 65, [
+        _r_stand("grant", {"stat": "damage_+%_while_leeching"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("cond_while_low_life_dmg", "{0}% increased Damage while on Low Life", 45, 85, [
+        _r_stand_if([(0, "low_life", False, {})], [
+            ("grant", {"stat": "damage_+%"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("cond_while_low_life_speed", "{0}% increased Attack and Cast Speed while on Low Life", 18, 32, [
+        _r_stand_if([(0, "low_life", False, {})], [
+            ("grant", {"stat": "attack_and_cast_speed_+%"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("cond_while_full_life_dmg", "{0}% increased Damage while on Full Life", 40, 75, [
+        _r_stand_if([(0, "full_life", False, {})], [
+            ("grant", {"stat": "damage_+%"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("cond_while_full_life_crit", "+{0}% to Critical Strike Multiplier while on Full Life", 35, 65, [
+        _r_stand_if([(0, "full_life", False, {})], [
+            ("grant", {"stat": "base_critical_strike_multiplier_+"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("cond_during_flask_speed", "{0}% increased Attack and Cast Speed during any Flask Effect", 16, 28, [
+        _r_stand_if([(0, "during_flask", False, {"which": "any"})], [
+            ("grant", {"stat": "attack_and_cast_speed_+%"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("cond_during_flask_dmg", "{0}% increased Damage during any Flask Effect", 35, 65, [
+        _r_stand_if([(0, "during_flask", False, {"which": "any"})], [
+            ("grant", {"stat": "damage_+%"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("cond_during_flask_suppress", "+{0}% chance to Suppress Spell Damage during any Flask Effect", 15, 28, [
+        _r_stand_if([(0, "during_flask", False, {"which": "any"})], [
+            ("grant", {"stat": "base_spell_suppression_chance_%"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("cond_while_onslaught_crit", "+{0}% to Critical Strike Multiplier while you have Onslaught", 35, 65, [
+        _r_stand_if([(0, "has_buff", False, {"buff": "onslaught"})], [
+            ("grant", {"stat": "base_critical_strike_multiplier_+"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("cond_while_phasing_move", "{0}% increased Movement Speed while Phasing", 16, 30, [
+        _r_stand_if([(0, "has_buff", False, {"buff": "phasing"})], [
+            ("grant", {"stat": "base_movement_velocity_+%"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("cond_while_fortified_res", "+{0}% to all Maximum Elemental Resistances while Fortified", 2, 4, [
+        _r_stand_if([(0, "has_buff", False, {"buff": "fortify"})], [
+            ("grant", {"stat": "additional_maximum_all_resistances_%"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("cond_while_arcane_spell", "{0}% increased Spell Damage while you have Arcane Surge", 40, 75, [
+        _r_stand_if([(0, "has_buff", False, {"buff": "arcane_surge"})], [
+            ("grant", {"stat": "spell_damage_+%"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+
+    # --- 8. Structure-Preserving Recently Twists ("if you've ... Recently") ---
+    ("cond_recent_attack_speed", "{0}% increased Attack Speed if you've Attacked Recently", 18, 34, [
+        _r_stand_if([(0, "recently", False, {"event": "attacked"})], [
+            ("grant", {"stat": "attack_speed_+%"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("cond_recent_cast_speed", "{0}% increased Cast Speed if you've Cast a Spell Recently", 18, 34, [
+        _r_stand_if([(0, "recently", False, {"event": "cast_spell"})], [
+            ("grant", {"stat": "cast_speed_+%"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("cond_recent_cast_crit", "+{0}% to Critical Strike Multiplier if you've Cast a Spell Recently", 35, 65, [
+        _r_stand_if([(0, "recently", False, {"event": "cast_spell"})], [
+            ("grant", {"stat": "base_critical_strike_multiplier_+"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("cond_recent_exposure_pen", "Damage Penetrates {0}% Elemental Resistances if you've Inflicted Exposure Recently", 12, 22, [
+        _r_stand_if([(0, "recently", False, {"event": "inflicted_exposure"})], [
+            ("grant", {"stat": "reduce_enemy_elemental_resistance_%"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("cond_recent_stun_dd", "{0}% chance to Deal Double Damage if you've Stunned an Enemy Recently", 15, 28, [
+        _r_stand_if([(0, "recently", False, {"event": "stunned_an_enemy"})], [
+            ("grant", {"stat": "chance_to_deal_double_damage_%"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("cond_recent_impale_phys", "{0}% increased Physical Damage if you've Impaled an Enemy Recently", 45, 85, [
+        _r_stand_if([(0, "recently", False, {"event": "impaled"})], [
+            ("grant", {"stat": "physical_damage_+%"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+
+    # --- 9. Structure-Preserving Scalar Twists ("per Charge / per 10 Attribute / per Equipped / per Stat") ---
+    ("scalar_per_power_spell", "{0}% increased Spell Damage per Power Charge", 8, 16, [
+        _r_stand("grant", {"stat": "spell_damage_+%_per_power_charge"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("scalar_per_power_cast", "{0}% increased Cast Speed per Power Charge", 4, 8, [
+        _r_stand("grant", {"stat": "cast_speed_+%_per_power_charge"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("scalar_per_power_aoe", "{0}% increased Area of Effect per Power Charge", 6, 12, [
+        _r_stand("grant", {"stat": "skill_area_of_effect_+%_per_power_charge"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("scalar_per_frenzy_move", "{0}% increased Movement Speed per Frenzy Charge", 4, 8, [
+        _r_stand("grant", {"stat": "movement_velocity_+%_per_frenzy_charge"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("scalar_per_frenzy_suppress", "+{0}% chance to Suppress Spell Damage per Frenzy Charge", 4, 8, [
+        _r_stand("grant", {"stat": "spell_suppression_chance_%_per_frenzy_charge"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("scalar_per_frenzy_phys", "{0}% increased Physical Damage per Frenzy Charge", 10, 18, [
+        _r_stand("grant", {"stat": "physical_damage_+%_per_frenzy_charge"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("scalar_per_endurance_res", "+{0}% to all Elemental Resistances per Endurance Charge", 6, 12, [
+        _r_stand("grant", {"stat": "resist_all_elements_%_per_endurance_charge"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("scalar_per_endurance_dmg", "{0}% increased Damage per Endurance Charge", 8, 16, [
+        _r_stand("grant", {"stat": "damage_+%_per_endurance_charge"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("scalar_per_endurance_pdr", "{0}% additional Physical Damage Reduction per Endurance Charge", 2, 4, [
+        _r_stand("grant", {"stat": "physical_damage_reduction_%_per_endurance_charge"}, "self", {}, {"from": "roll"}),
+    ]),
+    ("scalar_per_10_str_life", "+{0} to Maximum Life per 10 Strength", 2, 4, [
+        _r_stand("grant", {"stat": "base_maximum_life"}, "self", {}, {"from": "roll", "per": {"of": "stat:strength", "every": 10}}),
+    ]),
+    ("scalar_per_10_str_melee", "{0}% increased Melee Damage per 10 Strength", 2, 4, [
+        _r_stand("grant", {"stat": "melee_damage_+%"}, "self", {}, {"from": "roll", "per": {"of": "stat:strength", "every": 10}}),
+    ]),
+    ("scalar_per_10_dex_evasion", "{0}% increased Evasion Rating per 10 Dexterity", 2, 4, [
+        _r_stand("grant", {"stat": "evasion_rating_+%"}, "self", {}, {"from": "roll", "per": {"of": "stat:dexterity", "every": 10}}),
+    ]),
+    ("scalar_per_10_dex_acc", "+{0} to Accuracy Rating per 10 Dexterity", 15, 30, [
+        _r_stand("grant", {"stat": "accuracy_rating"}, "self", {}, {"from": "roll", "per": {"of": "stat:dexterity", "every": 10}}),
+    ]),
+    ("scalar_per_10_int_es", "{0}% increased Maximum Energy Shield per 10 Intelligence", 2, 4, [
+        _r_stand("grant", {"stat": "maximum_energy_shield_+%"}, "self", {}, {"from": "roll", "per": {"of": "stat:intelligence", "every": 10}}),
+    ]),
+    ("scalar_per_10_int_spell", "{0}% increased Spell Damage per 10 Intelligence", 2, 4, [
+        _r_stand("grant", {"stat": "spell_damage_+%"}, "self", {}, {"from": "roll", "per": {"of": "stat:intelligence", "every": 10}}),
+    ]),
+    ("scalar_per_equipped_unique", "{0}% increased Global Defences per Equipped Unique Item", 5, 10, [
+        _r_stand("grant", {"stat": "global_defences_+%"}, "self", {}, {"from": "roll", "per": "equipped:unique"}),
+    ]),
+    ("scalar_per_equipped_corrupted", "{0}% increased Damage per Equipped Corrupted Item", 8, 15, [
+        _r_stand("grant", {"stat": "damage_+%"}, "self", {}, {"from": "roll", "per": "equipped:corrupted"}),
+    ]),
+    ("scalar_per_200_acc_crit", "{0}% increased Critical Strike Chance per 200 Accuracy Rating", 3, 6, [
+        _r_stand("grant", {"stat": "critical_strike_chance_+%"}, "self", {}, {"from": "roll", "per": {"of": "stat:accuracy_rating", "every": 200}}),
+    ]),
+    ("scalar_per_1000_armour_phys", "{0}% increased Physical Damage per 1000 Armour", 2, 4, [
+        _r_stand("grant", {"stat": "physical_damage_+%"}, "self", {}, {"from": "roll", "per": {"of": "stat:physical_damage_reduction_rating", "every": 1000}}),
+    ]),
+    ("scalar_per_1000_evasion_speed", "{0}% increased Attack Speed per 1000 Evasion Rating", 1, 2, [
+        _r_stand("grant", {"stat": "attack_speed_+%"}, "self", {}, {"from": "roll", "per": {"of": "stat:evasion_rating", "every": 1000}}),
+    ]),
+
+    # --- 10. Structure-Preserving Threshold Radius Jewel Twists ("With at least 40 <Attr> in Radius, ...") ---
+    ("radius_40_str_melee", "With at least 40 Strength in Radius, {0}% increased Melee Damage and Area of Effect", 18, 32, [
+        _r_stand_if([(0, "stat_at_least", False, {"stat": "strength", "min": {"fixed": 40}})], [
+            ("grant", {"stat": "melee_damage_+%"}, "self", {}, {"from": "roll"}, None),
+            ("grant", {"stat": "base_skill_area_of_effect_+%"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("radius_40_str_life", "With at least 40 Strength in Radius, {0}% increased Maximum Life and Armour", 8, 14, [
+        _r_stand_if([(0, "stat_at_least", False, {"stat": "strength", "min": {"fixed": 40}})], [
+            ("grant", {"stat": "maximum_life_+%"}, "self", {}, {"from": "roll"}, None),
+            ("grant", {"stat": "physical_damage_reduction_rating_+%"}, "self", {}, {"from": "roll", "scale": 2}, None),
+        ]),
+    ]),
+    ("radius_40_dex_proj", "With at least 40 Dexterity in Radius, Skills fire +{0} additional Projectiles", 1, 2, [
+        _r_stand_if([(0, "stat_at_least", False, {"stat": "dexterity", "min": {"fixed": 40}})], [
+            ("grant", {"stat": "number_of_additional_projectiles"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("radius_40_dex_speed", "With at least 40 Dexterity in Radius, {0}% increased Attack and Movement Speed", 12, 22, [
+        _r_stand_if([(0, "stat_at_least", False, {"stat": "dexterity", "min": {"fixed": 40}})], [
+            ("grant", {"stat": "attack_speed_+%"}, "self", {}, {"from": "roll"}, None),
+            ("grant", {"stat": "base_movement_velocity_+%"}, "self", {}, {"from": "roll"}, None),
+        ]),
+    ]),
+    ("radius_40_int_spell", "With at least 40 Intelligence in Radius, {0}% increased Spell Damage and Cast Speed", 20, 36, [
+        _r_stand_if([(0, "stat_at_least", False, {"stat": "intelligence", "min": {"fixed": 40}})], [
+            ("grant", {"stat": "spell_damage_+%"}, "self", {}, {"from": "roll"}, None),
+            ("grant", {"stat": "cast_speed_+%"}, "self", {}, {"from": "roll", "scale": 0.5}, None),
+        ]),
+    ]),
+    ("radius_40_int_es", "With at least 40 Intelligence in Radius, {0}% increased Maximum Energy Shield and Mana", 12, 22, [
+        _r_stand_if([(0, "stat_at_least", False, {"stat": "intelligence", "min": {"fixed": 40}})], [
+            ("grant", {"stat": "maximum_energy_shield_+%"}, "self", {}, {"from": "roll"}, None),
+            ("grant", {"stat": "maximum_mana_+%"}, "self", {}, {"from": "roll"}, None),
         ]),
     ]),
 ]

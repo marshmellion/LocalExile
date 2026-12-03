@@ -27,9 +27,144 @@ def clean_label(text):
         return "Modifier"
     s = re.sub(r"\{0(?::\+d)?\}", "#", text).replace("\n", " / ").strip()
     s = re.sub(r"\s+", " ", s)
+    # Strip raw leading "#% increased/reduced/more/less " or "+# to " noise for readable "X replaced with Y" notes
+    s = re.sub(r"^[+-]?#%\s+(?:increased|reduced|more|less|additional)\s+", "", s, flags=re.I)
+    s = re.sub(r"^[+-]?#\s+(?:to\s+)?", "", s, flags=re.I)
+    s = re.sub(r"#%\s+(?:increased|reduced|more|less)\s+", "", s, flags=re.I)
+    s = re.sub(r"\s+", " ", s).strip()
     if len(s) > 96:
         s = s[:93].rstrip() + "..."
-    return s
+    return s or "Modifier"
+
+
+# Structure-preserving FX pools: if a unique's line has a condition, scalar, radius threshold, trigger, or nearby aura,
+# Outcome 1 preserves that exact structural shape (condition->condition, scalar->scalar, radius->radius, trigger->trigger)!
+STRUCTURE_POOLS = {
+    "radius_str": ["radius_40_str_melee", "radius_40_str_life", "radius_40_dex_speed", "radius_40_int_spell"],
+    "radius_dex": ["radius_40_dex_proj", "radius_40_dex_speed", "radius_40_str_melee", "radius_40_int_spell"],
+    "radius_int": ["radius_40_int_spell", "radius_40_int_es", "radius_40_dex_proj", "radius_40_str_life"],
+    "radius_any": ["radius_40_dex_proj", "radius_40_str_melee", "radius_40_int_spell", "radius_40_str_life", "radius_40_dex_speed", "radius_40_int_es"],
+    "while_ignited": ["cond_while_ignited_unstoppable", "cond_while_ignited_dmg", "cond_while_ignited_immune", "cond_while_chilled_action", "cond_while_shocked_spell"],
+    "while_chilled": ["cond_while_chilled_action", "cond_while_chilled_hit", "cond_while_chilled_speed", "cond_while_ignited_unstoppable", "cond_while_shocked_spell"],
+    "while_shocked": ["cond_while_shocked_spell", "cond_while_shocked_es", "cond_while_shocked_mana", "cond_while_chilled_action", "cond_while_ignited_dmg"],
+    "while_bleeding": ["cond_while_bleeding_speed", "cond_while_bleeding_pdr", "cond_while_poisoned_maxres", "cond_while_leeching_speed"],
+    "while_poisoned": ["cond_while_poisoned_maxres", "cond_while_poisoned_move", "cond_while_bleeding_speed", "cond_while_leeching_dmg"],
+    "while_leeching": ["cond_while_leeching_speed", "cond_while_leeching_dmg", "cond_while_full_life_crit", "cond_while_low_life_dmg"],
+    "while_low_life": ["cond_while_low_life_dmg", "cond_while_low_life_speed", "cond_while_full_life_dmg", "cond_while_fortified_res"],
+    "while_full_life": ["cond_while_full_life_dmg", "cond_while_full_life_crit", "cond_while_low_life_dmg", "cond_while_onslaught_crit"],
+    "while_flask": ["cond_during_flask_speed", "cond_during_flask_dmg", "cond_during_flask_suppress", "proc_flask_overdrive"],
+    "while_onslaught": ["cond_while_onslaught_crit", "cond_while_phasing_move", "cond_while_arcane_spell", "cond_while_fortified_res"],
+    "while_phasing": ["cond_while_phasing_move", "cond_while_onslaught_crit", "cond_while_arcane_spell", "cond_while_fortified_res"],
+    "while_fortified": ["cond_while_fortified_res", "cond_while_onslaught_crit", "cond_while_low_life_dmg", "cond_while_leeching_dmg"],
+    "while_arcane": ["cond_while_arcane_spell", "cond_while_onslaught_crit", "cond_while_phasing_move", "cond_while_full_life_crit"],
+    "while_generic": ["cond_while_onslaught_crit", "cond_while_phasing_move", "cond_while_fortified_res", "cond_while_arcane_spell", "cond_during_flask_speed", "cond_while_full_life_dmg", "cond_while_low_life_dmg", "cond_while_leeching_speed"],
+    "recently": ["cond_recent_attack_speed", "cond_recent_cast_speed", "cond_recent_cast_crit", "cond_recent_exposure_pen", "cond_recent_stun_dd", "cond_recent_impale_phys"],
+    "per_power": ["scalar_per_power_spell", "scalar_per_power_cast", "scalar_per_power_aoe", "scalar_per_frenzy_move", "scalar_per_endurance_dmg"],
+    "per_frenzy": ["scalar_per_frenzy_move", "scalar_per_frenzy_suppress", "scalar_per_frenzy_phys", "scalar_per_power_cast", "scalar_per_endurance_res"],
+    "per_endurance": ["scalar_per_endurance_res", "scalar_per_endurance_dmg", "scalar_per_endurance_pdr", "scalar_per_frenzy_suppress", "scalar_per_power_aoe"],
+    "per_str": ["scalar_per_10_str_life", "scalar_per_10_str_melee", "scalar_per_10_dex_evasion", "scalar_per_10_int_es"],
+    "per_dex": ["scalar_per_10_dex_evasion", "scalar_per_10_dex_acc", "scalar_per_10_str_life", "scalar_per_10_int_spell"],
+    "per_int": ["scalar_per_10_int_es", "scalar_per_10_int_spell", "scalar_per_10_str_life", "scalar_per_10_dex_acc"],
+    "per_equipped": ["scalar_per_equipped_unique", "scalar_per_equipped_corrupted", "scalar_per_10_str_life", "scalar_per_10_int_es"],
+    "per_stat": ["scalar_per_200_acc_crit", "scalar_per_1000_armour_phys", "scalar_per_1000_evasion_speed", "scalar_per_equipped_unique", "scalar_per_equipped_corrupted"],
+    "trigger_kill": ["proc_kill_soul_frenzy", "proc_kill_recover_all", "proc_kill_rare_predator"],
+    "trigger_hit": ["proc_hit_triple_exposure", "proc_hit_intimidate_unnerve", "proc_hit_alt_ailments", "proc_hit_hex_random"],
+    "trigger_crit": ["proc_crit_all_charges", "proc_crit_recover_mana_es"],
+    "trigger_block": ["proc_block_recover", "proc_when_hit_endurance"],
+    "trigger_when_hit": ["proc_when_hit_endurance", "proc_block_recover"],
+    "trigger_flask": ["proc_flask_overdrive", "cond_during_flask_speed", "cond_during_flask_dmg"],
+    "trigger_warcry": ["proc_warcry_charges"],
+    "nearby": ["nearby_exposure_all", "nearby_all_taken", "nearby_weaken", "nearby_ash", "nearby_frost", "nearby_shock_aura", "nearby_wither_aura", "nearby_crush_aura", "nearby_unnerve_aura"],
+}
+
+
+def detect_line_structure(stat_names, label_text=""):
+    """Classifies a unique mod line by structural shape (radius threshold, while condition, recently, scalar per X,
+    on-event trigger, nearby aura) so twisted outcomes generally preserve conditions and scalars."""
+    joined = " ".join(stat_names).lower()
+    txt = (label_text or "").lower()
+
+    # 1. Radius / Threshold Jewels ("With at least 40 Dexterity in Radius, ...")
+    if "in_radius" in joined or "radius_jewel" in joined or "in radius" in txt:
+        if "dex" in joined or "dexterity" in txt:
+            return "radius_dex"
+        if "int" in joined or "intelligence" in txt:
+            return "radius_int"
+        if "str" in joined or "strength" in txt:
+            return "radius_str"
+        return "radius_any"
+
+    # 2. Scalars ("per Power Charge", "per 10 Strength", "per Equipped ...", "for each ...")
+    if "per_power_charge" in joined or "per power charge" in txt:
+        return "per_power"
+    if "per_frenzy_charge" in joined or "per frenzy charge" in txt:
+        return "per_frenzy"
+    if "per_endurance_charge" in joined or "per endurance charge" in txt:
+        return "per_endurance"
+    if re.search(r"per_\d*_*str|per \d*\s*strength", joined + " " + txt):
+        return "per_str"
+    if re.search(r"per_\d*_*dex|per \d*\s*dexterity", joined + " " + txt):
+        return "per_dex"
+    if re.search(r"per_\d*_*int|per \d*\s*intelligence", joined + " " + txt):
+        return "per_int"
+    if "per_equipped" in joined or "equipped_" in joined or "for each equipped" in txt or "per equipped" in txt:
+        return "per_equipped"
+    if re.search(r"_per_|per \d+\s+[a-z]+|\bfor each\b", joined + " " + txt) and "per_minute" not in joined and "per_second" not in joined:
+        return "per_stat"
+
+    # 3. Conditions ("while ...", "during flask effect", "on low/full life", "if you've ... recently")
+    if "while_ignited" in joined or "while ignited" in txt:
+        return "while_ignited"
+    if "while_chilled" in joined or "while_frozen" in joined or "while chilled" in txt or "while frozen" in txt:
+        return "while_chilled"
+    if "while_shocked" in joined or "while shocked" in txt:
+        return "while_shocked"
+    if "while_bleeding" in joined or "while bleeding" in txt:
+        return "while_bleeding"
+    if "while_poisoned" in joined or "while poisoned" in txt:
+        return "while_poisoned"
+    if "while_leeching" in joined or "while leeching" in txt:
+        return "while_leeching"
+    if "on_low_life" in joined or "when_on_low_life" in joined or "low life" in txt:
+        return "while_low_life"
+    if "on_full_life" in joined or "when_on_full_life" in joined or "full life" in txt:
+        return "while_full_life"
+    if "during_flask" in joined or "flask_effect" in joined or "during any flask" in txt or "during flask" in txt:
+        return "while_flask"
+    if "while_onslaught" in joined or "have onslaught" in txt:
+        return "while_onslaught"
+    if "while_phasing" in joined or "while phasing" in txt:
+        return "while_phasing"
+    if "while_fortified" in joined or "while fortified" in txt:
+        return "while_fortified"
+    if "arcane_surge" in joined and ("while" in joined or "while" in txt):
+        return "while_arcane"
+    if "_recently" in joined or "recently" in txt:
+        return "recently"
+    if "_while_" in joined or " while " in txt or txt.startswith("while "):
+        return "while_generic"
+
+    # 4. Triggers ("on kill", "on hit", "on critical strike", "on block", "when hit", "when you use a flask")
+    if "on_kill" in joined or "on kill" in txt:
+        return "trigger_kill"
+    if "on_critical_strike" in joined or "on crit" in txt or "on critical" in txt:
+        return "trigger_crit"
+    if "on_block" in joined or "when_you_block" in joined or "on block" in txt or "when you block" in txt:
+        return "trigger_block"
+    if "when_hit" in joined or "when hit" in txt:
+        return "trigger_when_hit"
+    if "on_flask_use" in joined or "use a flask" in txt:
+        return "trigger_flask"
+    if "warcry" in joined and ("on_" in joined or "when_" in joined or "when you" in txt):
+        return "trigger_warcry"
+    if "on_hit" in joined or "on hit" in txt:
+        return "trigger_hit"
+
+    # 5. Nearby auras
+    if "nearby_enem" in joined or "nearby enemies" in txt:
+        return "nearby"
+
+    return None
 
 
 def pick_hash(name, salt, pool):
@@ -523,7 +658,8 @@ def main():
     fx_text = {}
     for e in rules_data["entries"]:
         if e["slot"] == "a":
-            fx_text[e["fx"]] = clean_label(e["text"])
+            rng_txt = f"{e['min']}-{e['max']}" if e["min"] != e["max"] else str(e["min"])
+            fx_text[e["fx"]] = e["text"].replace("{0}", rng_txt)
 
     stats = {r[0]: r[1] for r in cdb.execute("SELECT _row, Id FROM Stats")}
     item_classes = {r[0]: r[1] for r in cdb.execute("SELECT _row, Id FROM ItemClasses")}
@@ -607,33 +743,46 @@ def main():
         secondary_arch = scored[1] if len(scored) > 1 else None
 
         # Identify any drawback mod on this unique!
+        # Identify any drawback mod and structural mods (condition / scalar / radius / trigger / nearby) on this unique!
         drawback_mod = None
+        structural_mods = []
         for m in mids:
             sts = mod_stats.get(m, [])
-            if any(DRAWBACK_RX.search(s) for s in sts):
+            if drawback_mod is None and any(DRAWBACK_RX.search(s) for s in sts):
                 drawback_mod = m
-                break
+            st_kind = detect_line_structure(sts, mod_human_name(m))
+            if st_kind is not None:
+                structural_mods.append((m, st_kind))
 
-        # Choose two distinct replaceable mod lines (if the unique has >=2 mods)
-        line1 = mids[0] if mids else None
-        line2 = drawback_mod if (drawback_mod and drawback_mod != line1) else (mids[-1] if len(mids) > 1 else line1)
-        if line2 == line1 and len(mids) > 2:
-            line2 = mids[1]
+        # Choose two distinct replaceable mod lines (preferring a structural line for Outcome 1 when present!)
+        line1 = structural_mods[0][0] if structural_mods else (mids[0] if mids else None)
+        line1_struct = structural_mods[0][1] if structural_mods else None
+        second_struct = next(((m, k) for m, k in structural_mods if m != line1), None)
+        line2 = drawback_mod if (drawback_mod and drawback_mod != line1) else (
+            second_struct[0] if second_struct else (mids[-1] if len(mids) > 1 and mids[-1] != line1 else (mids[0] if mids else None))
+        )
+        if line2 == line1 and len(mids) > 1:
+            line2 = next((m for m in mids if m != line1), line1)
+        line2_struct = detect_line_structure(mod_stats.get(line2, []), mod_human_name(line2)) if line2 else None
 
-        # ---- Outcome 1: Thematic Ascension / Signature Element Inversion ----
+        # ---- Outcome 1: Structure-Preserving Twist (condition->condition, scalar->scalar, radius->radius, trigger->trigger)
+        #                 or Thematic Ascension / Signature Element Inversion for plain lines! ----
         if primary_arch:
             _hits, arch_name, p1, p2, adjs = primary_arch
-            fx1 = pick_hash(name, "fx1", p1)
             adj1 = pick_hash(name, "adj1", adjs)
         else:
             p1, p2 = SLOT_FALLBACK_FX[sgroup]
             arch_name = sgroup
-            fx1 = pick_hash(name, "fx1", p1)
             adj1 = pick_hash(name, "adj1", ["Ascended", "Forged", "Paragon", "Sovereign"])
 
-        # For strongly elemental uniques (>=2 matching elemental stats), optionally perform a dramatic element inversion!
         family_shift = None
-        if primary_arch and primary_arch[0] >= 2 and primary_arch[1] in ELEMENT_ALT and (zlib.crc32(name.encode()) % 3 == 0):
+        if line1_struct and line1_struct in STRUCTURE_POOLS:
+            # Preserve condition / scalar / radius / trigger / nearby format!
+            fx1 = pick_hash(name, "fx1_struct", STRUCTURE_POOLS[line1_struct])
+            title1 = f"{adj1} {name.split()[-1]}"
+            rep1_label = mod_human_name(line1) if line1 else "Inherent Essence"
+            outcome1 = f"{rep1_label} replaced with {fx_text[fx1]}"
+        elif primary_arch and primary_arch[0] >= 2 and primary_arch[1] in ELEMENT_ALT and (zlib.crc32(name.encode()) % 3 == 0):
             src_el, dst_el, zero_fx = ELEMENT_ALT[primary_arch[1]]
             family_shift = ("element", src_el, dst_el)
             fx1 = zero_fx
@@ -641,6 +790,7 @@ def main():
             rep1_label = mod_human_name(line1) if line1 else f"{src_el} affinity"
             outcome1 = f"{src_el} replaced with {dst_el} & {rep1_label} replaced with {fx_text[fx1]}"
         else:
+            fx1 = pick_hash(name, "fx1", p1)
             title1 = f"{adj1} {name.split()[-1]}"
             rep1_label = mod_human_name(line1) if line1 else "Inherent Essence"
             outcome1 = f"{rep1_label} replaced with {fx_text[fx1]}"
@@ -651,13 +801,16 @@ def main():
         if family_shift:
             entry1["family"], entry1["from"], entry1["to"] = family_shift
 
-        # ---- Outcome 2: Drawback Shattered OR Distinct Counter-Synergy ----
+        # ---- Outcome 2: Drawback Shattered OR Distinct Wild/Archetype Synergy (keeping all cool twisted mods in play!) ----
         pool2 = []
+        if line2_struct and line2_struct in STRUCTURE_POOLS and not drawback_mod and (zlib.crc32((name + ":s2").encode()) % 2 == 0):
+            pool2.extend(STRUCTURE_POOLS[line2_struct])
         if secondary_arch:
             pool2.extend(secondary_arch[3])
             pool2.extend(secondary_arch[2])
         if primary_arch:
             pool2.extend(primary_arch[3])
+            pool2.extend(primary_arch[2])
         pool2.extend(SLOT_FALLBACK_FX[sgroup][1])
         pool2.extend(SLOT_FALLBACK_FX[sgroup][0])
         pool2 = [x for x in dict.fromkeys(pool2) if x != fx1]
@@ -684,7 +837,7 @@ def main():
         json.dump(out, f, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
 
     print(f"Generated 2 rare twisted outcomes for {len(out)} uniques ({len(out)*2} total outcomes; {handcrafted_hits} hand-crafted iconic uniques).")
-    for sample in ["Original Sin", "Mageblood", "Headhunter", "Doryani's Prototype", "Kaom's Heart", "Tabula Rasa", "Goldrim", "Bisco's Collar"]:
+    for sample in ["Original Sin", "Mageblood", "Hotfooted", "Combat Focus", "Energy From Within", "Militant Faith", "Inspired Learning", "Brutal Restraint", "Void Battery", "Pillar of the Caged God"]:
         if sample in out:
             print(f"  {sample}:")
             for o in out[sample]:
