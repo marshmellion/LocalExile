@@ -88,7 +88,7 @@ public sealed partial class ExcitingItemsMod
 
     bool HookAtlas(string id)
     {
-        var hooks = typeof(Game).Assembly.GetType("LocalHooks");
+        var hooks = typeof(Game).Assembly.GetType("GameHooks") ?? typeof(Game).Assembly.GetType("LocalHooks");
         if (hooks?.GetField("MapAtlas")?.GetValue(null) is not GameEvent<Action<string?, MapDevice.Run, IReadOnlyList<AtlasPassives.Node>, Dictionary<uint, int>>> atlas) return _atlasHooked = false;
         atlas.Add(id, MapAtlas);
         return _atlasHooked = true;

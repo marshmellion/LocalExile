@@ -258,8 +258,8 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         GameEvents.Stats.Add(id, InkStats);
         GameEvents.PlayerStatSources.Add(id, SymbioticStatSources);
         GameEvents.CurrencyCrafting.Add(id, LockedCrafting);
-        if (!HookAtlas(id)) mod.Log("Compass of Heresy and Cartographer's Pendulum: this server has no LocalHooks.MapAtlas; they wait for it");
-        if (!HookParable(id)) mod.Log("Gemcutter's Parable: this server has no LocalHooks.SkillTypes; the orb waits for it");
+        if (!HookAtlas(id)) mod.Log("Compass of Heresy and Cartographer's Pendulum: this server has no GameHooks.MapAtlas; they wait for it");
+        if (!HookParable(id)) mod.Log("Gemcutter's Parable: this server has no GameHooks.SkillTypes; the orb waits for it");
         LoadLegacyAffixes(mod);
         LoadCustomImplicits(mod);
         LoadLegacyUniques(mod);
@@ -291,14 +291,24 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
             chests.Add(id, CardRateChests);
             chests.Add(id, AscendantChests);
         }
-        // The server's hand-over for a currency used on an item (GameEvents.CurrencyOnItem), by name so a server
-        // without it still loads the mod; before that existed, the play setup's own (LocalHooks, apply-local-hooks).
+        // Currency-on-item hand-over: prefer GameEvents.CurrencyOnItem (EX-citing Build / private-hooks, also covers
+        // mirrored items), then upstream main's GameEvents.CurrencyUse, then legacy LocalHooks.CurrencyItemUse.
         var hooks = typeof(Game).Assembly.GetType("LocalHooks");
         if (typeof(GameEvents).GetField("CurrencyOnItem")?.GetValue(null) is GameEvent<Func<Player, Item, Item, ItemCatalog.BaseType, Random, Item?>> onItem)
             onItem.Add(id, CurrencyOnItem);
+        else if (typeof(GameEvents).GetField("CurrencyUse")?.GetValue(null) is GameEvent<Func<CurrencyUseContext, Task>> useCtx)
+            useCtx.Add(id, ctx =>
+            {
+                if (ctx.Preview) return Task.CompletedTask;
+                if (Game.ItemsFor(ctx.Player).ByHash(ctx.Currency.TypeHash) is not { } type) return Task.CompletedTask;
+                if (CurrencyOnItem(ctx.Player, ctx.Target, ctx.Currency, type, ctx.Random) is not { } res) return Task.CompletedTask;
+                if (ReferenceEquals(res, ctx.Target)) ctx.Refusal = "Exciting Items refused currency use";
+                else ctx.Result = res;
+                return Task.CompletedTask;
+            });
         else if (hooks?.GetField("CurrencyItemUse")?.GetValue(null) is GameEvent<Func<Player, Item, uint, Item?, Random, Item?>> currencyUse)
             currencyUse.Add(id, OrbUse);
-        else mod.Log("the server has no hand-over for a currency used on an item (GameEvents.CurrencyOnItem): the Radiant Orb cannot be used");
+        else mod.Log("the server has no hand-over for a currency used on an item (GameEvents.CurrencyOnItem / CurrencyUse): the Radiant Orb cannot be used");
         GameEvents.Command(id, "exciting",
             "/exciting (Exciting Items: the chances) | /exciting socket <1-6> [slot] | unsocket <1-6> [slot] (a gem to or from a socket the game cannot click) | /exciting next implicit [1-3] | empowered | extra | custom | all | legacy | jackpot [2-4] (the next magic, rare or unique drop gets it) | /exciting orb [limit|krangle|defiled|mist|armour|weapon|jewellery] [n] (this mod's currencies at your feet) | /exciting idol [n] [scarab] | /exciting barya [n] | /exciting mirageunique [name] | /exciting unobtainable [name|list] | /exciting ascendant [node|ascendancy|list [filter]] [1-3] | /exciting legacyunique [name] [version] | legacyuniques <name> | /exciting legacy | gems | imprints | restore <n> | forget <n> | use <currency> | give ... (the legacy part)",
             async (player, args) =>
