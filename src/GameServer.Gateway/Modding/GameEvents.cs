@@ -325,6 +325,16 @@ public static class GameEvents
     /// <summary>Evaluates a vendor sale quote for a list of offered items (implemented by the Vendors module).</summary>
     public static readonly GameEvent<Func<Player, IReadOnlyList<InventoryItem>, VendorQuoteResult?>> VendorQuote = new();
 
+    /// <summary>Grand Heist Curio Display Cases just rolled for a Blueprint wing; mods may transform or replace
+    /// appropriate cases (e.g. Unique/Replica cases or Currency cases).</summary>
+    public static readonly GameEvent<Action<HeistCurioRollContext>> HeistCurioRoll = new();
+
+    public static void RunHeistCurioRoll(HeistCurioRollContext context)
+    {
+        foreach (var (owner, run) in HeistCurioRoll.Subscribers(context.Player))
+            GameEventOwners.Guard(owner, nameof(HeistCurioRoll), () => run(context));
+    }
+
     /// <summary>Evaluates custom vendor recipes on items offered in an NPC sell window before built-in recipes and
     /// basic sale pricing run.</summary>
     public static readonly GameEvent<Action<VendorRecipeContext>> VendorRecipe = new();

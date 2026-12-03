@@ -376,6 +376,13 @@ public static class HeistLoot
             else break;
         }
 
+        if (GameEvents.HeistCurioRoll.Any)
+        {
+            var mutable = offers.Select(o => new HeistCurioEntry(o.Label, o.Category, o.Item, o.BaseType)).ToList();
+            GameEvents.RunHeistCurioRoll(new(player, blueprintItem, level, rng, mutable));
+            return [.. mutable.Select(e => new CurioCaseOffer(e.Label, e.Category, e.Item, e.Type))];
+        }
+
         return offers;
     }
 
