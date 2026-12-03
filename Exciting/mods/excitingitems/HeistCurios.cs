@@ -116,6 +116,17 @@ public sealed partial class ExcitingItemsMod
                     if (TryForgeTwistedReplica(player, candidate, rng, c, out string summary, out string? rareTitle) is { } forged
                         && catalog.ByHash(forged.TypeHash) is { Supported: true } forgedType)
                     {
+                        // Twisted Replicas in Blueprint Curios are also eligible for Exciting drop traits
+                        // (borrowed unique implicits, custom implicits, empowered modifiers, extra fractured modifiers, jackpots)!
+                        var exciteLog = new List<string>();
+                        var forced = Volatile.Read(ref _forced);
+                        if (Excite(player, forged, rng, forced, out string exciteEffects, exciteLog) is { } excited)
+                        {
+                            forged = excited;
+                            if (forced is not null) Interlocked.CompareExchange(ref _forced, null, forced);
+                            summary = $"{summary} + Exciting ({exciteEffects})";
+                        }
+
                         string label = rareTitle is not null
                             ? $"Twisted Replica: {uniqueName} [Rare: {rareTitle}]"
                             : $"Twisted Replica: {uniqueName}";

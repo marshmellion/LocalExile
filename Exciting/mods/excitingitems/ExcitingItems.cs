@@ -801,9 +801,16 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         return added == 0 ? null : item with { Mods = mods };
     }
 
+    /// <summary>True for Exciting Items' 2-stat indexed mods (Twisted FX Pair A/B and Custom Implicits) whose first stat
+    /// value is the effect index (must NEVER be scaled) and whose second stat value is the rolled magnitude.</summary>
+    static bool IsIndexedMod(ModCatalog.Mod mod) =>
+        mod.Id.StartsWith("LocalExileTwistFx", StringComparison.Ordinal)
+        || mod.Id.StartsWith("LocalExileCustom", StringComparison.Ordinal);
+
     /// <summary>One implicit or explicit modifier (a unique implicit this mod added included), every value of it better
     /// than it is by the chosen percent. A modifier with a downside or a value that picks something (a granted gem, a
-    /// seed) is not chosen.</summary>
+    /// seed) is not chosen. For 2-stat indexed mods (Twisted FX & Custom Implicits), only the magnitude stat (index 1)
+    /// is scaled so the effect index (index 0) is never corrupted.</summary>
     Item? WithEmpowered(Player player, Item item, Random rng, List<string> log)
     {
         var mods = Game.ItemsFor(player).Mods;
@@ -811,14 +818,24 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         // A value its modifier cannot roll otherwise (a fixed 1) is a switch: "has no sockets", "cannot leech".
         bool Switch(ModCatalog.Mod mod, ModSection section, int stat, int value) =>
             Math.Abs(value) == 1 && (own?.Invoke(mod, section, stat) ?? mod.RangeAt(stat)) is var (min, max) && min == max;
-        var candidates = item.Mods.Select((m, i) => (m, i)).Where(p => p.m.Section is ModSection.Explicit or ModSection.Implicit && mods.ByHash(p.m.Hash) is { } mod
-            && p.m.Values.Any(v => v != 0)
-            && p.m.Values.Select((v, s) => s < mod.Stats.Count && !PicksSomething(Program.Stats.Name(mod.Stats[s].Id)) && !Switch(mod, p.m.Section, s, v)
-                && (v == 0 || (v > 0) != LessIsBetter(Program.Stats.Name(mod.Stats[s].Id)))).All(ok => ok)).ToList();
+        bool Eligible(ItemMod im, ModCatalog.Mod mod)
+        {
+            if (IsIndexedMod(mod))
+                return mod.Stats.Count >= 2 && im.Values.Count >= 2 && im.Values[1] != 0
+                    && mod.Stats[1].Min != mod.Stats[1].Max;
+            return im.Values.Any(v => v != 0)
+                && im.Values.Select((v, s) => s < mod.Stats.Count && !PicksSomething(Program.Stats.Name(mod.Stats[s].Id)) && !Switch(mod, im.Section, s, v)
+                    && (v == 0 || (v > 0) != LessIsBetter(Program.Stats.Name(mod.Stats[s].Id)))).All(ok => ok);
+        }
+        var candidates = item.Mods.Select((m, i) => (m, i)).Where(p => p.m.Section is ModSection.Explicit or ModSection.Implicit
+            && mods.ByHash(p.m.Hash) is { } mod && Eligible(p.m, mod)).ToList();
         if (candidates.Count == 0) return null;
         var (chosen, index) = candidates[rng.Next(candidates.Count)];
+        var chosenDef = mods.ByHash(chosen.Hash)!;
+        bool indexed = IsIndexedMod(chosenDef);
         int percent = rng.Next(Low(_choices), High(_choices) + 1);
-        var values = chosen.Values.Select(v => v == 0 ? 0 : (int)Math.Clamp(Math.Round(v * (1 + percent / 100.0), MidpointRounding.AwayFromZero) is var x && x == v ? v + Math.Sign(v) : x, int.MinValue, int.MaxValue)).ToList();
+        var values = chosen.Values.Select((v, s) => (indexed && s == 0) || v == 0 ? v
+            : (int)Math.Clamp(Math.Round(v * (1 + percent / 100.0), MidpointRounding.AwayFromZero) is var x && x == v ? v + Math.Sign(v) : x, int.MinValue, int.MaxValue)).ToList();
         var changed = item.Mods.ToList();
         changed[index] = chosen with { Values = values };
         log.Add($"empowered +{percent}%: \"{mods.Describe(chosen)}\" -> {string.Join(", ", values)}");

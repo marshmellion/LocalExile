@@ -274,14 +274,22 @@ public sealed partial class ExcitingItemsMod
             }
         }
 
+        // Preserve any fractured explicit mods on target (never overwrite or remove them!)
+        var targetExplicits = target.Mods.Where(m => m.Section == ModSection.Explicit).ToList();
+        int keepFracturedCount = Math.Clamp((int)target.FracturedCount, 0, targetExplicits.Count);
+        var targetFractured = targetExplicits.Take(keepFracturedCount).ToList();
+        var fracturedHashes = targetFractured.Select(m => m.Hash).ToHashSet();
+
         var ids = new List<string>();
         var ranges = new List<UniqueCatalog.RollRange>();
+        var untouchedHashes = new HashSet<uint>();
         bool usedFxA = false, usedFxB = false;
 
         void Take(ModCatalog.Mod mod, UniqueCatalog.RollRange[]? own, ModCatalog.Mod? from = null, int?[][]? values = null, bool isFxPair = false, bool widened = false)
         {
             if (ids.Contains(mod.Id)) return;
             ids.Add(mod.Id);
+            if (!widened) untouchedHashes.Add(mod.Hash);
             var source = from ?? mod;
             for (int s = 0; s < mod.Stats.Count; s++)
             {
@@ -348,20 +356,21 @@ public sealed partial class ExcitingItemsMod
             bool placedA = false, placedB = false;
             for (int i = 0; i < definition.Mods.Length; i++)
             {
-                if (i == rep1Idx && fxModA is not null)
+                bool lineFractured = lines[i] is { } lf && fracturedHashes.Contains(lf.Hash);
+                if (i == rep1Idx && fxModA is not null && !lineFractured)
                 {
                     Take(fxModA, null, isFxPair: true, widened: true);
                     placedA = true;
                     continue;
                 }
-                if (i == rep2Idx && fxModB is not null)
+                if (i == rep2Idx && fxModB is not null && !lineFractured)
                 {
                     Take(fxModB, null, isFxPair: true, widened: true);
                     placedB = true;
                     continue;
                 }
                 if (lines[i] is not { Stats.Count: > 0 } line) { ids.Add(definition.Mods[i]); continue; }
-                if (chosen.TryGetValue(i, out var twist))
+                if (!lineFractured && chosen.TryGetValue(i, out var twist))
                 {
                     var resolved = ResolveFxSlotMod(mods, twist.Mod, ref usedFxA, ref usedFxB);
                     if (resolved is not null)
@@ -421,7 +430,7 @@ public sealed partial class ExcitingItemsMod
             for (int i = 0; i < definition.Mods.Length; i++)
             {
                 if (lines[i] is not { Stats.Count: > 0 } line) { ids.Add(definition.Mods[i]); continue; }
-                if (chosen.TryGetValue(i, out var twist))
+                if (!fracturedHashes.Contains(line.Hash) && chosen.TryGetValue(i, out var twist))
                 {
                     var resolved = ResolveFxSlotMod(mods, twist.Mod, ref usedFxA, ref usedFxB);
                     if (resolved is not null)
@@ -472,17 +481,56 @@ public sealed partial class ExcitingItemsMod
             ? $"{TwistedNote} of {displayName} [Rare: {rareTitle}]: {outcomeText}{widerTag}"
             : $"{TwistedNote} of {displayName}: {outcomeText}{widerTag}";
 
+        // Splice twisted explicits onto target so ALL existing Exciting / crafting traits stay intact:
+        // - Borrowed unique implicits, custom implicits, Vaal/Defiled/Enshrinement implicits (target's ModSection.Implicit)
+        // - Enchants (Exciting marker, Lab enchants, anoints) and Scourge/Krangle/Crucible mods
+        // - Fractured explicit mods (kept at front of ModSection.Explicit with FracturedCount intact)
+        // - Extra explicit mods added by ExtraModifier / Radiant Orb (not in definition.Mods)
+        // - Empowered rolls on any untouched original explicit mod (kept verbatim from target!)
+        var defModHashes = definition.Mods.Select(mid => mods.ById(mid)?.Hash ?? 0u).Where(h => h != 0u).ToHashSet();
+        var targetNonFracturedExplicits = targetExplicits.Skip(keepFracturedCount).ToList();
+        var targetUntouchedByHash = new Dictionary<uint, ItemMod>();
+        var targetExtraExplicits = new List<ItemMod>();
+        foreach (var em in targetNonFracturedExplicits)
+        {
+            if (defModHashes.Contains(em.Hash)) targetUntouchedByHash.TryAdd(em.Hash, em);
+            else targetExtraExplicits.Add(em);
+        }
+
+        var finalMods = new List<ItemMod>();
+        bool targetHasImplicits = target.Mods.Any(m => m.Section == ModSection.Implicit);
+        foreach (var m in target.Mods)
+            if (m.Section != ModSection.Explicit)
+                finalMods.Add(m);
+        if (!targetHasImplicits)
+            foreach (var m in made.Mods)
+                if (m.Section == ModSection.Implicit)
+                    finalMods.Add(m);
+
+        // 1. Fractured explicits first (client reads the first FracturedCount explicits as fractured!)
+        finalMods.AddRange(targetFractured);
+        // 2. Twisted & untouched explicits (untouched lines preserve target's exact values, including Empowered rolls!)
+        foreach (var m in made.Mods.Where(m => m.Section == ModSection.Explicit))
+        {
+            if (fracturedHashes.Contains(m.Hash)) continue;
+            if (untouchedHashes.Contains(m.Hash) && targetUntouchedByHash.TryGetValue(m.Hash, out var existing))
+                finalMods.Add(existing);
+            else
+                finalMods.Add(m);
+        }
+        // 3. Extra unfractured explicits already on target (e.g. extra rare affixes from Radiant Orb on an already-fractured unique)
+        foreach (var em in targetExtraExplicits)
+            if (finalMods.All(x => x.Section != ModSection.Explicit || x.Hash != em.Hash))
+                finalMods.Add(em);
+
         var look = Enum.TryParse<ItemInfluence>(c.BlueprintLook, true, out var influence) ? influence : ItemInfluence.None;
-        return made with
+        return target with
         {
             Influences = target.Influences | look,
             RelicStyle = look == ItemInfluence.None ? FoilStyle(c.BlueprintLook) ?? target.RelicStyle : target.RelicStyle,
-            ItemLevel = target.ItemLevel,
-            Quality = target.Quality,
-            Sockets = target.Sockets,
-            Links = target.Links,
             Identified = true,
-            Mods = [.. made.Mods, .. target.Mods.Where(m => m.Section is ModSection.Enchant)],
+            FracturedCount = (byte)targetFractured.Count,
+            Mods = finalMods,
             Note = WithLine(target.Note, noteLine),
         };
     }
@@ -490,7 +538,8 @@ public sealed partial class ExcitingItemsMod
     Item BlueprintUse(Player player, Item target, Random random, CraftOrbChoices c)
     {
         const string name = "Blueprint of the Forged";
-        if (target.Rarity != ItemRarity.Unique || target.Corrupted || target.Mirrored) { Tell(player, $"{name}: use it on a unique that is not corrupted or mirrored."); return target; }
+        if (target.Rarity != ItemRarity.Unique || (!c.AnyItem && (target.Corrupted || target.Mirrored)))
+        { Tell(player, $"{name}: use it on a unique{(c.AnyItem ? "" : " that is not corrupted or mirrored")}."); return target; }
         if (target.Note?.Contains(TwistedNote, StringComparison.Ordinal) == true) { Tell(player, $"{name}: that is a Twisted Replica already."); return target; }
 
         var made = TryForgeTwistedReplica(player, target, random, c, out string summary, out _);
@@ -596,6 +645,14 @@ public sealed partial class ExcitingItemsMod
         {
             await who.Tell($"Exciting Items: could not twist {def.Name}.");
             return;
+        }
+        var forced = Volatile.Read(ref _forced);
+        var exciteLog = new List<string>();
+        if (Excite(player, forged, Random.Shared, forced, out string exciteEffects, exciteLog) is { } excited)
+        {
+            forged = excited;
+            if (forced is not null) Interlocked.CompareExchange(ref _forced, null, forced);
+            summary = $"{summary} + Exciting ({exciteEffects})";
         }
         await GiveItem(player, forged, $"Twisted Replica of {def.Name}");
         await who.Tell($"Exciting Items: Twisted Replica of {def.Name} — {summary}");
