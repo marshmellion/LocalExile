@@ -1,0 +1,926 @@
+{
+  "version": 1,
+  "settings": {
+    "enabled": {
+      "type": "bool",
+      "default": true,
+      "label": "Loot Rework rolls the loot",
+      "description": "Off: the server's own loot system rolls, as if the mod were not there. /loot off does the same until the server restarts.",
+      "applies": "now"
+    },
+    "rules": {
+      "type": "choice",
+      "default": "3.29",
+      "options": [
+        {
+          "value": "3.29",
+          "label": "3.29: magic, rare and unique monsters drop less currency, scrolls and gems per item"
+        },
+        {
+          "value": "3.30",
+          "label": "3.30 (experimental): the rarity roll decides which currency can drop"
+        }
+      ],
+      "label": "Which version's rules",
+      "description": "3.29 matches your client. 3.30: scrolls only on a normal roll, common orbs on a magic roll, valuable orbs (Alchemy, Chaos, Divine, Mirror...) on a rare roll, so rare monsters and bosses drop the good currency; rare monsters also drop more items. Item tiers from 3.30 are not included.",
+      "applies": "now"
+    },
+    "dropChance": {
+      "type": "number",
+      "default": 16,
+      "min": 0,
+      "label": "Chance a normal monster drops an item",
+      "description": "Per kill, before any bonus. 16 is the developers' own figure.",
+      "applies": "now",
+      "max": 100,
+      "unit": "%"
+    },
+    "dropPenalty": {
+      "type": "bool",
+      "default": true,
+      "label": "Less currency when you out-level the area",
+      "description": "2.5% less currency and divination cards per level your character is beyond the area's level + 2 (your level counts as 68 at most).",
+      "applies": "now"
+    },
+    "rarity": {
+      "type": "group",
+      "label": "Rarity of gear",
+      "description": "Chance per gear drop from a normal monster with no bonuses, rolled in this order. Monster, player and area rarity multiply these.",
+      "settings": {
+        "unique": {
+          "type": "number",
+          "default": 0.04,
+          "min": 0,
+          "label": "Unique",
+          "description": "Rolled first. Picks from calibrated T0-T5 category pools.",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "rare": {
+          "type": "number",
+          "default": 1.2,
+          "min": 0,
+          "label": "Rare",
+          "description": "Rolled second.",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "magic": {
+          "type": "number",
+          "default": 8,
+          "min": 0,
+          "label": "Magic",
+          "description": "Rolled third; otherwise the item is normal.",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "uniqueTaper": {
+          "type": "bool",
+          "default": true,
+          "label": "Soft unique taper above 15%",
+          "description": "Linear up to 15% unique chance, then smoothly tapers toward 50% so extreme boss + MF stacking drops abundant rares and elevated uniques rather than 100% uniques.",
+          "applies": "now"
+        }
+      }
+    },
+    "player": {
+      "type": "group",
+      "label": "Your quantity and rarity",
+      "description": "Diminishing returns: multiplier = (1 + scale x bonus) ^ power, with the bonus as a fraction (50% = 0.5). Skill kill IIQ/IIR (Item Quantity/Rarity Support) folds in before DR. Never applies to chests, strongboxes, or maps.",
+      "settings": {
+        "quantityScale": {
+          "type": "number",
+          "default": 4.5,
+          "min": 0,
+          "label": "Quantity: scale",
+          "description": "Measured: 50% gives about 1.35x drops, 200% about 1.77x.",
+          "applies": "now",
+          "max": 100
+        },
+        "quantityPower": {
+          "type": "number",
+          "default": 0.25,
+          "min": 0,
+          "label": "Quantity: power",
+          "description": "1 with scale 1 means no diminishing returns.",
+          "applies": "now",
+          "max": 1
+        },
+        "rarityScale": {
+          "type": "number",
+          "default": 3,
+          "min": 0,
+          "label": "Rarity: scale",
+          "description": "Measured: 100% gives about 1.5x rares, 400% about 2.35x.",
+          "applies": "now",
+          "max": 100
+        },
+        "rarityPower": {
+          "type": "number",
+          "default": 0.3333,
+          "min": 0,
+          "label": "Rarity: power",
+          "description": "1 with scale 1 means no diminishing returns.",
+          "applies": "now",
+          "max": 1
+        }
+      }
+    },
+    "monsters": {
+      "type": "group",
+      "label": "Monster bonuses",
+      "description": "Hidden bonuses of magic, rare and unique monsters (3.29.3d game data) plus per-affix Rare monster scaling.",
+      "settings": {
+        "magicQuantity": {
+          "type": "integer",
+          "default": 600,
+          "min": 0,
+          "max": 100000,
+          "label": "Magic monsters: quantity %",
+          "description": "7 times a normal monster's items.",
+          "applies": "now"
+        },
+        "rareQuantity": {
+          "type": "integer",
+          "default": 1400,
+          "min": 0,
+          "max": 100000,
+          "label": "Rare monsters: quantity % (3.29 rules)",
+          "description": "15 times a normal monster's items.",
+          "applies": "now"
+        },
+        "uniqueQuantity": {
+          "type": "integer",
+          "default": 2850,
+          "min": 0,
+          "max": 100000,
+          "label": "Unique monsters: quantity %",
+          "description": "29.5 times a normal monster's items.",
+          "applies": "now"
+        },
+        "magicRarity": {
+          "type": "integer",
+          "default": 200,
+          "min": 0,
+          "max": 100000,
+          "label": "Magic monsters: rarity %",
+          "description": "Used as baseline and in /loot sim.",
+          "applies": "now"
+        },
+        "rareRarity": {
+          "type": "integer",
+          "default": 1000,
+          "min": 0,
+          "max": 100000,
+          "label": "Rare monsters: rarity %",
+          "description": "Used as baseline and in /loot sim.",
+          "applies": "now"
+        },
+        "uniqueRarity": {
+          "type": "integer",
+          "default": 1000,
+          "min": 0,
+          "max": 100000,
+          "label": "Unique monsters: rarity %",
+          "description": "Used as baseline; bosses carry far more of their own.",
+          "applies": "now"
+        },
+        "ownStats": {
+          "type": "bool",
+          "default": true,
+          "label": "Use each monster's own rarity",
+          "description": "On: bosses and monsters with extra rarity use their own stats (with soft DR on extreme boss rarity). Off: only the three values above.",
+          "applies": "now"
+        },
+        "rareAffixQuantity": {
+          "type": "integer",
+          "default": 15,
+          "min": 0,
+          "max": 500,
+          "label": "Rare monsters: extra quantity % per affix past 2",
+          "description": "3.20+ scaling: each rolled explicit modifier on a Rare monster beyond 2 adds this much IIQ (excludes innate rarity mods).",
+          "applies": "now"
+        },
+        "rareAffixRarity": {
+          "type": "integer",
+          "default": 30,
+          "min": 0,
+          "max": 1000,
+          "label": "Rare monsters: extra rarity % per affix past 2",
+          "description": "3.20+ scaling: each rolled explicit modifier on a Rare monster beyond 2 adds this much IIR.",
+          "applies": "now"
+        }
+      }
+    },
+    "uniques": {
+      "type": "group",
+      "label": "Unique item parity (3.29)",
+      "description": "Uses parity.json (calibrated T0-T5/Ruthless weights, 665 encounter/boss/league/Fated locks, min drop levels, and T0 >= L75 floors).",
+      "settings": {
+        "useParityData": {
+          "type": "bool",
+          "default": true,
+          "label": "Use calibrated 3.29 unique tiers and encounter locks",
+          "description": "On: enforces 665 encounter-only locks, calibrated T0-T5 weights (and Ruthless weights in HardMode), and min drop level floors. Off: falls back to server weights.",
+          "applies": "now"
+        },
+        "naturalDropSockets": {
+          "type": "bool",
+          "default": true,
+          "label": "Natural 1-6 drop sockets on dropped uniques",
+          "description": "Rolls retail 1-6 drop socket counts and links on socketable uniques (preserving Tabula Rasa, Kaom's Heart, 6L, Abyssal, and fixed-socket uniques).",
+          "applies": "now"
+        },
+        "categoryDensityNormalize": {
+          "type": "bool",
+          "default": true,
+          "label": "Normalize unique flask and tincture share",
+          "description": "Applies retail density scaling to Recovery Flasks (0.12x), Utility Flasks (0.28x), and Tinctures (0.12x) while allowing unique Jewels and Tinctures to drop.",
+          "applies": "now"
+        }
+      }
+    },
+    "globalRares": {
+      "type": "group",
+      "label": "Global rare per-kill drops",
+      "description": "Independent ultra-rare per-kill rolls from parity.json: Valdo's Puzzle Box (L83), Voidborn Reliquary Key (L35), Reflecting Mist (L68), Forbidden Tome (L68), and Scrying Orb (L78).",
+      "settings": {
+        "enabled": {
+          "type": "bool",
+          "default": true,
+          "label": "Enable global rare per-kill drops",
+          "description": "Scaled by the monster's non-rarity item quantity share.",
+          "applies": "now"
+        }
+      }
+    },
+    "rogueExiles": {
+      "type": "group",
+      "label": "Rogue Exiles full gear set",
+      "description": "Guarantees every Rogue Exile drops at least 1 full set of equipped gear: a weapon, a shield (if 1H weapon) or quiver (if bow), helmet, boots, gloves, 2 rings, amulet, body armour, and optionally a belt. Passes through Anarchy scarabs (fully linked, fractured, corrupted, duplicated).",
+      "settings": {
+        "enabled": {
+          "type": "bool",
+          "default": true,
+          "label": "Always drop at least 1 full set of gear",
+          "description": "Tops up missing equipment slots so every Rogue Exile drops a complete equipped gear set.",
+          "applies": "now"
+        },
+        "includeBelt": {
+          "type": "bool",
+          "default": true,
+          "label": "Include belt in the guaranteed set",
+          "description": "Also guarantees at least 1 belt in the Rogue Exile's full gear set (matches retail PoE).",
+          "applies": "now"
+        }
+      }
+    },
+    "nonRarity": {
+      "type": "group",
+      "label": "3.29: less currency per item from stronger monsters",
+      "description": "How much less likely an item from these monsters is to be currency, a scroll, a card or a gem. Reweighted inside the pool sum so total item count is never deleted. Not used by the 3.30 rules.",
+      "settings": {
+        "magicMonsters": {
+          "type": "number",
+          "default": 50,
+          "min": 0,
+          "label": "Magic monsters",
+          "description": "",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "rareMonsters": {
+          "type": "number",
+          "default": 80,
+          "min": 0,
+          "label": "Rare and unique monsters",
+          "description": "",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        }
+      }
+    },
+    "rules330": {
+      "type": "group",
+      "label": "3.30 rules",
+      "description": "Only used when the rules above are set to 3.30.",
+      "settings": {
+        "rareQuantity": {
+          "type": "integer",
+          "default": 1700,
+          "min": 0,
+          "max": 100000,
+          "label": "Rare monsters: quantity %",
+          "description": "3.30 gave rare monsters a little more.",
+          "applies": "now"
+        },
+        "currencyFactor": {
+          "type": "number",
+          "default": 2,
+          "min": 0,
+          "label": "Currency pool weight on a magic or rare roll",
+          "description": "Currency cannot drop on a normal roll in 3.30; this scales its share when it can.",
+          "applies": "now",
+          "max": 100
+        },
+        "rareCurrency": {
+          "type": "list",
+          "default": [
+            "Orb of Alchemy",
+            "Chaos Orb",
+            "Divine Orb",
+            "Mirror of Kalandra",
+            "Orb of Fusing",
+            "Orb of Scouring",
+            "Vaal Orb",
+            "Orb of Regret",
+            "Orb of Unmaking",
+            "Regal Orb",
+            "Exalted Orb",
+            "Orb of Binding",
+            "Blessed Orb",
+            "Instilling Orb",
+            "Enkindling Orb",
+            "Cartographer's Chisel",
+            "Stacked Deck",
+            "Orb of Annulment",
+            "Ancient Orb",
+            "Sacred Orb",
+            "Fracturing Orb",
+            "Hinekora's Lock"
+          ],
+          "label": "Currency that needs a rare roll",
+          "description": "Orbs that need a rare roll. Every other orb, and all quality currency, needs a magic roll.",
+          "applies": "now",
+          "item": {
+            "type": "text"
+          }
+        }
+      }
+    },
+    "pools": {
+      "type": "map",
+      "default": {
+        "Weapons": 2655842,
+        "BodyArmours": 1055581,
+        "Helmets": 528280,
+        "Shields": 469060,
+        "Boots": 410780,
+        "Gloves": 353651,
+        "Rings": 117500,
+        "Belts": 117500,
+        "Quivers": 117500,
+        "Amulets": 58280,
+        "ScrollOfWisdom": 600000,
+        "ScrollOfPortal": 260000,
+        "Currency": 698650,
+        "QualityCurrency": 141538,
+        "Flasks": 210000,
+        "UtilityFlasks": 10000,
+        "Tinctures": 22000,
+        "SkillGems": 55919,
+        "SupportGems": 19081,
+        "Jewels": 20000,
+        "HeistEquipment": 62000
+      },
+      "label": "What kind of item drops (weights)",
+      "description": "Real PoE drop pool shares (3.19 + 3.28 equipment-to-currency shift + 3.25+ Tinctures). Maps are left to the server's map drops.",
+      "value": {
+        "type": "number"
+      },
+      "applies": "now"
+    },
+    "currency": {
+      "type": "map",
+      "default": {
+        "Orb of Transmutation": 360,
+        "Orb of Alteration": 320,
+        "Orb of Augmentation": 240,
+        "Jeweller's Orb": 140,
+        "Orb of Chance": 95,
+        "Orb of Alchemy": 80,
+        "Orb of Fusing": 50,
+        "Chaos Orb": 42,
+        "Chromatic Orb": 38,
+        "Orb of Scouring": 22,
+        "Regal Orb": 20,
+        "Vaal Orb": 18,
+        "Blessed Orb": 15,
+        "Orb of Binding": 14,
+        "Orb of Regret": 12,
+        "Cartographer's Chisel": 12,
+        "Instilling Orb": 9,
+        "Orb of Unmaking": 4.5,
+        "Enkindling Orb": 4,
+        "Exalted Orb": 2.8,
+        "Divine Orb": 0.85,
+        "Stacked Deck": 0.45,
+        "Orb of Annulment": 0.42,
+        "Ancient Orb": 0.4,
+        "Sacred Orb": 0.28,
+        "Fracturing Orb": 0.06,
+        "Hinekora's Lock": 0.005,
+        "Mirror of Kalandra": 0.001
+      },
+      "label": "Currency weights (3.28/3.29 calibrated)",
+      "description": "Calibrated PoE 3.28/3.29 currency weights (Alteration > Augmentation, 3.29 Chromatic nerf, Chaos:Divine ~50:1, Exalted ~3.3x Divine, Cartographer's Chisel with IgnoreQuantBonus). Ruthless leagues automatically use parity.json's Ruthless currency table.",
+      "value": {
+        "type": "number"
+      },
+      "applies": "now"
+    },
+    "qualityCurrency": {
+      "type": "map",
+      "default": {
+        "Armourer's Scrap": 220,
+        "Blacksmith's Whetstone": 180,
+        "Glassblower's Bauble": 9,
+        "Gemcutter's Prism": 7.5
+      },
+      "label": "Quality currency weights",
+      "description": "Calibrated 3.29 quality currency pool (Scraps, Whetstones, Baubles, Gemcutter's Prisms).",
+      "value": {
+        "type": "number"
+      },
+      "applies": "now"
+    },
+    "weaponClasses": {
+      "type": "map",
+      "default": {
+        "One Hand Sword": 2,
+        "Thrusting One Hand Sword": 1.5,
+        "One Hand Axe": 2,
+        "One Hand Mace": 2,
+        "Sceptre": 2,
+        "Dagger": 2,
+        "Rune Dagger": 1,
+        "Claw": 2,
+        "Wand": 2,
+        "Two Hand Sword": 2,
+        "Two Hand Axe": 2,
+        "Two Hand Mace": 2,
+        "Staff": 2,
+        "Warstaff": 1,
+        "Bow": 3
+      },
+      "label": "Weapon kinds (weights)",
+      "description": "Which kind of weapon a weapon drop is; the base is then picked by level (including all 39 restored Maraketh weapons).",
+      "value": {
+        "type": "number"
+      },
+      "applies": "now"
+    },
+    "heistPattern": {
+      "type": "text",
+      "default": "E\\d+$",
+      "label": "Heist bases (pattern on the base's id)",
+      "description": "Bases matching this (or tagged experimental_base) only drop through the HeistEquipment pool.",
+      "applies": "now"
+    },
+    "heistBasesOutsideHeist": {
+      "type": "integer",
+      "default": 0,
+      "min": 0,
+      "max": 100,
+      "label": "Heist bases outside Heist: chance they stay (%)",
+      "description": "Outside a Heist, an experimented base that drops becomes an ordinary base of its kind, keeping rarity and modifiers, unless this chance keeps it. 0: never outside Heist. Uniques are left alone.",
+      "applies": "now"
+    },
+    "neverBases": {
+      "type": "list",
+      "default": [
+        "(Ring|Amulet|Belt)(B|K|R)\\d",
+        "Victor",
+        "BeltAbyss",
+        "Demigods"
+      ],
+      "label": "Bases that never drop here (patterns on the id)",
+      "description": "League-only bases: Breach and Kalandra rings, the Stygian Vise and the like.",
+      "applies": "now",
+      "item": {
+        "type": "text"
+      }
+    },
+    "cards": {
+      "type": "group",
+      "label": "Divination cards",
+      "description": "Each active card the area drops adds its 3.29 stacked-deck weight to the drop pool (cards.json, excluding the 8 retired cards in parity.json).",
+      "settings": {
+        "enabled": {
+          "type": "bool",
+          "default": true,
+          "label": "This mod drops the cards",
+          "description": "Off: the server's own card chance applies instead.",
+          "applies": "now"
+        }
+      }
+    },
+    "chests": {
+      "type": "group",
+      "label": "Chests and strongboxes",
+      "description": "The server decides how many items a container holds and anything special in it; its ordinary items are rolled again here. Your quantity and rarity never count for containers.",
+      "settings": {
+        "enabled": {
+          "type": "bool",
+          "default": true,
+          "label": "Roll container contents",
+          "description": "Off: containers keep the server's own contents.",
+          "applies": "now"
+        },
+        "rarity": {
+          "type": "integer",
+          "default": 0,
+          "min": 0,
+          "max": 1000000,
+          "label": "Plain chests, barrels and urns: rarity %",
+          "description": "",
+          "applies": "now"
+        },
+        "richRarity": {
+          "type": "integer",
+          "default": 700,
+          "min": 0,
+          "max": 1000000,
+          "label": "Large chests: rarity %",
+          "description": "The game data gives large chests +700%.",
+          "applies": "now"
+        },
+        "richPattern": {
+          "type": "text",
+          "default": "Large|Silver|Golden|Epic",
+          "label": "Which chests count as large (pattern on the chest's id)",
+          "description": "",
+          "applies": "now"
+        },
+        "strongboxRarity": {
+          "type": "integer",
+          "default": 1000,
+          "min": 0,
+          "max": 1000000,
+          "label": "Strongboxes: rarity %",
+          "description": "A strongbox has an inner rarity like a rare monster's.",
+          "applies": "now"
+        },
+        "generalStrongboxes": {
+          "type": "text",
+          "default": "StrongBoxes/(Strongbox|Large|Ornate)",
+          "label": "Strongboxes with ordinary contents (pattern on the box's id)",
+          "description": "These are rolled again in full. Boxes of a kind (Arcanist's, Armourer's, ...) keep their contents.",
+          "applies": "now"
+        },
+        "strongboxOrbs": {
+          "type": "bool",
+          "default": true,
+          "label": "Boxes of a kind: pick their orbs by this mod's weights",
+          "description": "An Arcanist's Strongbox keeps its number of orbs; which orbs they are follows the 3.29 weights here.",
+          "applies": "now"
+        }
+      }
+    },
+    "party": {
+      "type": "group",
+      "label": "Party (3.29 category split)",
+      "description": "Official PoE 3.29 party scaling per additional party member: +23% ordinary items/cards (+53% Ruthless), +100% currency, +50% unique chance.",
+      "settings": {
+        "itemQuantityPerPlayer": {
+          "type": "number",
+          "default": 23,
+          "min": 0,
+          "max": 1000,
+          "unit": "%",
+          "label": "Ordinary items & cards per extra player (Standard)",
+          "description": "Official retail PoE party scaling for equipment, flasks, gems, jewels and cards.",
+          "applies": "now"
+        },
+        "ruthlessItemQuantityPerPlayer": {
+          "type": "number",
+          "default": 53,
+          "min": 0,
+          "max": 1000,
+          "unit": "%",
+          "label": "Ordinary items & cards per extra player (Ruthless)",
+          "description": "Official Ruthless party scaling for ordinary items.",
+          "applies": "now"
+        },
+        "currencyQuantityPerPlayer": {
+          "type": "number",
+          "default": 100,
+          "min": 0,
+          "max": 1000,
+          "unit": "%",
+          "label": "Currency per extra player",
+          "description": "Official retail PoE party scaling for currency drops (+100% per extra party member).",
+          "applies": "now"
+        },
+        "uniqueChancePerPlayer": {
+          "type": "number",
+          "default": 50,
+          "min": 0,
+          "max": 1000,
+          "unit": "%",
+          "label": "Unique chance per extra player",
+          "description": "Multiplies unique probability before the soft unique taper.",
+          "applies": "now"
+        }
+      }
+    },
+    "stacks": {
+      "type": "group",
+      "label": "Stacks of common orbs",
+      "description": "Common orbs wait and drop as one pile: the same number of orbs over time, fewer piles on the ground.",
+      "settings": {
+        "enabled": {
+          "type": "bool",
+          "default": true,
+          "label": "Common orbs drop in stacks",
+          "description": "",
+          "applies": "now"
+        },
+        "orbs": {
+          "type": "list",
+          "default": [
+            "Scroll of Wisdom",
+            "Portal Scroll",
+            "Orb of Transmutation",
+            "Orb of Augmentation",
+            "Orb of Alteration",
+            "Orb of Chance",
+            "Jeweller's Orb",
+            "Chromatic Orb",
+            "Armourer's Scrap",
+            "Blacksmith's Whetstone"
+          ],
+          "label": "Which orbs",
+          "description": "",
+          "item": {
+            "type": "text"
+          },
+          "applies": "now"
+        },
+        "sizeFromLevel": {
+          "type": "map",
+          "default": {
+            "45": 2,
+            "68": 3,
+            "78": 4
+          },
+          "label": "Stack size from monster level",
+          "description": "Level: size.",
+          "value": {
+            "type": "number"
+          },
+          "applies": "now"
+        }
+      }
+    },
+    "rewards": {
+      "type": "group",
+      "label": "Rare monsters' reward modifiers",
+      "description": "A rare monster can carry a hidden modifier that turns all its ordinary drops into something else.",
+      "settings": {
+        "chance": {
+          "type": "number",
+          "default": 8,
+          "min": 0,
+          "label": "Chance a rare monster has one",
+          "description": "",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "kinds": {
+          "type": "map",
+          "default": {
+            "currency": 30,
+            "cards": 8,
+            "maps": 4,
+            "scarabs": 8,
+            "gems": 6,
+            "jewels": 6,
+            "rings": 8,
+            "amulets": 6,
+            "utilityFlasks": 5,
+            "rarityUp": 8,
+            "duplicated": 3,
+            "quality": 6
+          },
+          "label": "Which modifier (weights)",
+          "description": "currency: every drop becomes an orb (valuable on rare/unique roll). cards, maps, scarabs, gems, jewels, rings, amulets, utilityFlasks, rarityUp, duplicated, quality.",
+          "value": {
+            "type": "number"
+          },
+          "applies": "now"
+        },
+        "maxQuality": {
+          "type": "integer",
+          "default": 30,
+          "min": 1,
+          "max": 30,
+          "label": "Highest quality from the quality modifier",
+          "description": "",
+          "applies": "now"
+        }
+      }
+    },
+    "maps": {
+      "type": "group",
+      "label": "Maps",
+      "description": "Rolls map tiers as in PoE 3.29, with Map Drop Equity (3^(tier-1) toward T16 in elevated Voidstone quadrants), Voidstone Nightmare DR, strict non-core unique map exclusions, Originator T16s, and No-Nightmare-in-Nightmare.",
+      "settings": {
+        "enabled": {
+          "type": "bool",
+          "default": true,
+          "label": "Map tiers as in the real game",
+          "description": "Off: maps drop at the tier the server gives them.",
+          "applies": "now"
+        },
+        "dropRate": {
+          "type": "number",
+          "default": 50,
+          "min": 0,
+          "max": 1000,
+          "unit": "%",
+          "label": "Server map drop rate in maps",
+          "description": "Scales the server's own map drop chance inside maps (50% = half; 100% = untouched).",
+          "applies": "now"
+        },
+        "lower": {
+          "type": "list",
+          "item": {
+            "type": "number",
+            "min": 0
+          },
+          "default": [
+            70,
+            15,
+            8,
+            4,
+            3
+          ],
+          "label": "Lower tiers (weights)",
+          "description": "Weights for 0, 1, 2, 3, 4 ... tiers below the dropped tier (never below tier 1).",
+          "applies": "now"
+        },
+        "magicUp": {
+          "type": "number",
+          "default": 10,
+          "min": 0,
+          "label": "Magic monsters: one tier higher",
+          "description": "",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "rareUp": {
+          "type": "number",
+          "default": 20,
+          "min": 0,
+          "label": "Rare monsters: one tier higher",
+          "description": "",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "uniqueUp": {
+          "type": "number",
+          "default": 35,
+          "min": 0,
+          "label": "Unique monsters: one tier higher",
+          "description": "",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "uniqueUpTwo": {
+          "type": "number",
+          "default": 10,
+          "min": 0,
+          "label": "Unique monsters: two tiers higher",
+          "description": "",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "uniqueMapChance": {
+          "type": "number",
+          "default": 1.5,
+          "min": 0,
+          "label": "Unique maps",
+          "description": "Chance a dropped map becomes a core unique map of its tier or lower (weighted by parity weights).",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "excludeNonCoreUniqueMaps": {
+          "type": "bool",
+          "default": true,
+          "label": "Exclude non-core unique maps",
+          "description": "Excludes Synthesis (Cortex / Distant Memories), Delve (Doryani's Machinarium), vendor-recipe (Vinktar Square), Replicas, Vaal Temple, Beachheads, Untainted Paradise, Perandus Manor, and Tower of Ordeals.",
+          "applies": "now"
+        },
+        "mapEquity": {
+          "type": "bool",
+          "default": true,
+          "label": "Map Drop Equity (3^(tier-1) toward T16)",
+          "description": "Sub-T16 map drops in elevated Voidstone quadrants bank 3^(tier-1) equity per character and promote to T16 at 3^15.",
+          "applies": "now"
+        },
+        "nightmareDiminishingReturns": {
+          "type": "bool",
+          "default": true,
+          "label": "Voidstone Nightmare DR (1 / (1 + dropped in area))",
+          "description": "Applies PoE 3.29 diminishing returns to multiple Nightmare (T17) map drops in the same area.",
+          "applies": "now"
+        },
+        "originatorChance": {
+          "type": "number",
+          "default": 10,
+          "min": 0,
+          "label": "Originator-influenced maps",
+          "description": "Chance a tier 16 map that drops is influenced by the Originator's Memories.",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "originatorAreaTier": {
+          "type": "integer",
+          "default": 16,
+          "min": 1,
+          "max": 17,
+          "label": "Originator maps from map tier",
+          "description": "Originator-influenced maps drop only in maps of this tier or higher.",
+          "applies": "now"
+        },
+        "nightmareChance": {
+          "type": "number",
+          "default": 0,
+          "min": 0,
+          "label": "Nightmare (tier 17) maps: extra chance",
+          "description": "Extra chance (%) a tier 16 map dropped in a tier 16 map becomes a Nightmare Map.",
+          "applies": "now",
+          "max": 100,
+          "unit": "%"
+        },
+        "noNightmareInNightmare": {
+          "type": "bool",
+          "default": true,
+          "label": "No Nightmare Maps inside Nightmare Maps",
+          "description": "As in the real game: a Nightmare Map that drops inside one becomes a tier 16 map.",
+          "applies": "now"
+        },
+        "extraNormal": {
+          "type": "number",
+          "default": 0.25,
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "label": "Extra maps: normal monsters",
+          "description": "",
+          "applies": "now"
+        },
+        "extraMagic": {
+          "type": "number",
+          "default": 0.75,
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "label": "Extra maps: magic monsters",
+          "description": "",
+          "applies": "now"
+        },
+        "extraRare": {
+          "type": "number",
+          "default": 2.5,
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "label": "Extra maps: rare monsters",
+          "description": "",
+          "applies": "now"
+        },
+        "extraUnique": {
+          "type": "number",
+          "default": 25,
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "label": "Extra maps: unique monsters and map bosses",
+          "description": "",
+          "applies": "now"
+        },
+        "logMaps": {
+          "type": "bool",
+          "default": true,
+          "label": "Log map drops",
+          "description": "Writes each map drop and what it became to the server log.",
+          "applies": "now"
+        }
+      }
+    }
+  }
+}

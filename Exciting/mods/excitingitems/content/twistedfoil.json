@@ -1,0 +1,16 @@
+// A foil effect of our own for Twisted Replicas (ExcitingItems' Twisted.cs): the game's own green-to-purple gradient, which no foil uses.
+{
+ "rows": [
+  {
+   "table": "RelicItemEffectVariations",
+   "copyOf": {
+    "Id": "TealPurple"
+   },
+   "set": {
+    "Id": "LocalExileTwisted",
+    "Description": "Twisted",
+    "DDSFile": "Art/2DArt/Lookup/Gradients/Poison.dds"
+   }
+  }
+ ]
+}
