@@ -24,7 +24,34 @@ public sealed partial class ExcitingItemsMod
     const string FxPrefixB = "LocalExileTwistFxB_";
 
     Dictionary<uint, string>? _statNames;
+    Dictionary<uint, string>? _wordTexts;
     IDisposable? _twistedRules;
+
+    string? WordTextOf(uint hash)
+    {
+        if (_wordTexts is null)
+        {
+            var map = new Dictionary<uint, string>();
+            if (GameServer.Core.ClientTables.TableOrNull("Words") is { } words)
+            {
+                foreach (var row in words)
+                {
+                    if (row.IntOrNull("Wordlist") == 6 && row.Text("Text") is { Length: > 0 } text && row.UIntOrNull("HASH32") is uint h)
+                        map.TryAdd(h, text);
+                }
+            }
+            _wordTexts = map;
+        }
+        return _wordTexts.TryGetValue(hash, out var t) ? t : null;
+    }
+
+    string DisplayUniqueName(Item item, UniqueCatalog.Definition def)
+    {
+        if (!string.IsNullOrEmpty(item.CustomName)) return item.CustomName;
+        if (item.NameWords.Count > 0 && WordTextOf(item.NameWords[0]) is { Length: > 0 } wordName)
+            return wordName;
+        return def.Name;
+    }
 
     string StatNameOf(uint id)
     {
@@ -213,9 +240,11 @@ public sealed partial class ExcitingItemsMod
         if (catalog.ByHash(target.TypeHash) is not { } type) return null;
 
         var carried = target.Mods.Where(m => m.Section == ModSection.Explicit).Select(m => m.Hash).ToHashSet();
-        var definition = uniques.All.Where(d => catalog.Find(d.BaseTypeId)?.Hash == target.TypeHash)
-            .OrderByDescending(d => d.Mods.Count(id => mods.ById(id) is { } m && carried.Contains(m.Hash)))
-            .ThenBy(d => Math.Abs(d.Mods.Length - carried.Count)).FirstOrDefault();
+        var definition = uniques.All.FirstOrDefault(d => catalog.Find(d.BaseTypeId)?.Hash == target.TypeHash
+                && uniques.NameWord(d) is uint w && target.NameWords.Contains(w))
+            ?? uniques.All.Where(d => catalog.Find(d.BaseTypeId)?.Hash == target.TypeHash)
+                .OrderByDescending(d => d.Mods.Count(id => mods.ById(id) is { } m && carried.Contains(m.Hash)))
+                .ThenBy(d => Math.Abs(d.Mods.Length - carried.Count)).FirstOrDefault();
         if (definition is null || (!allowEmptyMods && definition.Mods.Length == 0)) return null;
 
         var twists = Twists();
@@ -249,7 +278,7 @@ public sealed partial class ExcitingItemsMod
         var ranges = new List<UniqueCatalog.RollRange>();
         bool usedFxA = false, usedFxB = false;
 
-        void Take(ModCatalog.Mod mod, UniqueCatalog.RollRange[]? own, ModCatalog.Mod? from = null, int?[][]? values = null, bool isFxPair = false)
+        void Take(ModCatalog.Mod mod, UniqueCatalog.RollRange[]? own, ModCatalog.Mod? from = null, int?[][]? values = null, bool isFxPair = false, bool widened = false)
         {
             if (ids.Contains(mod.Id)) return;
             ids.Add(mod.Id);
@@ -273,7 +302,8 @@ public sealed partial class ExcitingItemsMod
                     var had = own?.FirstOrDefault(r => r.Mod == source.Id && r.Stat == s && !r.Implicit);
                     range = had is not null ? (had.Min, had.Max) : s < source.Stats.Count ? (source.Stats[s].Min, source.Stats[s].Max) : (mod.Stats[s].Min, mod.Stats[s].Max);
                 }
-                range = Wider(range, c.BlueprintWiderPercent);
+                if (widened && c.BlueprintWiderPercent > 0)
+                    range = Wider(range, c.BlueprintWiderPercent);
                 ranges.Add(new UniqueCatalog.RollRange(mod.Id, s, range.Item1, range.Item2));
             }
         }
@@ -320,13 +350,13 @@ public sealed partial class ExcitingItemsMod
             {
                 if (i == rep1Idx && fxModA is not null)
                 {
-                    Take(fxModA, null, isFxPair: true);
+                    Take(fxModA, null, isFxPair: true, widened: true);
                     placedA = true;
                     continue;
                 }
                 if (i == rep2Idx && fxModB is not null)
                 {
-                    Take(fxModB, null, isFxPair: true);
+                    Take(fxModB, null, isFxPair: true, widened: true);
                     placedB = true;
                     continue;
                 }
@@ -337,14 +367,14 @@ public sealed partial class ExcitingItemsMod
                     if (resolved is not null)
                     {
                         bool isFx = resolved.Id.StartsWith(FxPrefixA, StringComparison.Ordinal) || resolved.Id.StartsWith(FxPrefixB, StringComparison.Ordinal);
-                        Take(resolved, definition.Ranges, line, twist.Values, isFxPair: isFx);
+                        Take(resolved, definition.Ranges, line, twist.Values, isFxPair: isFx, widened: true);
                         continue;
                     }
                 }
-                Take(line, definition.Ranges);
+                Take(line, definition.Ranges, widened: false);
             }
-            if (!placedA && fxModA is not null) Take(fxModA, null, isFxPair: true);
-            if (!placedB && fxModB is not null) Take(fxModB, null, isFxPair: true);
+            if (!placedA && fxModA is not null) Take(fxModA, null, isFxPair: true, widened: true);
+            if (!placedB && fxModB is not null) Take(fxModB, null, isFxPair: true, widened: true);
             outcomeLines.Add(pickedRare.Outcome);
         }
         else
@@ -397,15 +427,15 @@ public sealed partial class ExcitingItemsMod
                     if (resolved is not null)
                     {
                         bool isFx = resolved.Id.StartsWith(FxPrefixA, StringComparison.Ordinal) || resolved.Id.StartsWith(FxPrefixB, StringComparison.Ordinal);
-                        Take(resolved, definition.Ranges, line, twist.Values, isFxPair: isFx);
+                        Take(resolved, definition.Ranges, line, twist.Values, isFxPair: isFx, widened: true);
                         continue;
                     }
                 }
-                Take(line, definition.Ranges);
+                Take(line, definition.Ranges, widened: false);
             }
             foreach (var (srcUnique, mod) in gained)
             {
-                Take(mod, null);
+                Take(mod, null, widened: true);
                 string statHint = mod.Stats.Count > 0
                     ? string.Join(" ", StatNameOf(mod.Stats[0].Id).Replace("_+%", "").Replace("_%", "").Replace("_+", "").Split('_').Where(w => w.Length > 0).Take(4).Select(w => char.ToUpperInvariant(w[0]) + w[1..]))
                     : mod.Id;
@@ -432,13 +462,15 @@ public sealed partial class ExcitingItemsMod
         }
         if (made is null) return null;
 
+        string displayName = DisplayUniqueName(made, definition);
         string outcomeText = string.Join("; ", outcomeLines.Distinct(StringComparer.OrdinalIgnoreCase));
         summary = rareTitle is not null
             ? $"[Rare Twist: {rareTitle}] {outcomeText}"
             : outcomeText;
+        string widerTag = c.BlueprintWiderPercent > 0 ? $" (twisted ranges +{c.BlueprintWiderPercent}% wider)" : "";
         string noteLine = rareTitle is not null
-            ? $"{TwistedNote} of {definition.Name} [Rare: {rareTitle}]: {outcomeText} (ranges +{c.BlueprintWiderPercent}% wider)"
-            : $"{TwistedNote} of {definition.Name}: {outcomeText} (ranges +{c.BlueprintWiderPercent}% wider)";
+            ? $"{TwistedNote} of {displayName} [Rare: {rareTitle}]: {outcomeText}{widerTag}"
+            : $"{TwistedNote} of {displayName}: {outcomeText}{widerTag}";
 
         var look = Enum.TryParse<ItemInfluence>(c.BlueprintLook, true, out var influence) ? influence : ItemInfluence.None;
         return made with
@@ -467,7 +499,7 @@ public sealed partial class ExcitingItemsMod
             Tell(player, $"{name}: the forge could not twist that unique; nothing was spent.");
             return target;
         }
-        Tell(player, $"{name}: forged into a Twisted Replica — {summary}; every range +{c.BlueprintWiderPercent}% wider.");
+        Tell(player, $"{name}: forged into a Twisted Replica — {summary}; twisted ranges +{c.BlueprintWiderPercent}% wider.");
         return made;
     }
 

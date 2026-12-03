@@ -1188,8 +1188,8 @@
           "default": 25,
           "min": 0,
           "max": 200,
-          "label": "Blueprint of the Forged: roll ranges wider by (%)",
-          "description": "Each range's low end goes that much lower and its high end that much higher."
+          "label": "Blueprint of the Forged: replaced modifier ranges wider by (%)",
+          "description": "Each replaced/twisted modifier's low end goes that much lower and its high end that much higher. Untouched original lines keep their normal ranges."
         },
         "blueprintBorrowChance": {
           "type": "integer",
