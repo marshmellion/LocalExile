@@ -335,7 +335,8 @@ public static partial class Game
                 Console.WriteLine($"[rain-landing] {id} step={step} origin={use.Origin} at={at} due={land} start={actionStart:F6}");
             session.Runtime.Schedule(Math.Max(session.Runtime.Now, land - ProjectileRuntime.Time(fall)), () =>
             {
-                if (session.Active && player.PlayerLife != 0) session.RainArt(at, down, 1, rotation: Facing(at - use.Origin), clip: 0);
+                if (session.Active && player.PlayerLife != 0)
+                    session.SlantedRainArt(use.Origin, at, down, fall, 1, slantCells: 18, clip: 0, jitterRadians: .08);
             });
             session.Runtime.Schedule(land, () =>
             {

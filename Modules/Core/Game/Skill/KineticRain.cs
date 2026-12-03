@@ -84,7 +84,8 @@ public static partial class Game
             session.RainArt(position, KineticRainMarker, flight, clip: 0);
             session.Runtime.Schedule(session.Runtime.Now + ProjectileRuntime.Time(flight - .2), () =>
             {
-                if (session.Active && player.PlayerLife > 0) session.RainArt(position, KineticRainFall, .35, clip: 0);
+                if (session.Active && player.PlayerLife > 0)
+                    session.SlantedRainArt(use.Origin, position, KineticRainFall, .20, .35, slantCells: 16, clip: 0, jitterRadians: .08);
             });
             session.Runtime.Schedule(session.Runtime.Now + ProjectileRuntime.Time(flight), () =>
             {
