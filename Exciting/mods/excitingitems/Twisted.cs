@@ -74,7 +74,7 @@ public sealed partial class ExcitingItemsMod
     /// or real Mods.dat IDs (<see cref="ReplaceWithMod"/>/<see cref="ReplaceWithMod2"/>) such as another unique's mod.</summary>
     sealed record UniqueSpecialTwist(string Title, string Outcome, string? ReplaceMod, string? ReplaceMod2,
         string FxA, string? FxB, string? Family, string? From, string? To,
-        int Weight = 100, string? ReplaceWithMod = null, string? ReplaceWithMod2 = null);
+        double Weight = 100.0, string? ReplaceWithMod = null, string? ReplaceWithMod2 = null);
 
     Dictionary<string, TwistEntry[]>? _twists;
     Dictionary<string, UniqueSpecialTwist[]>? _uniqueTwists;
@@ -175,9 +175,9 @@ public sealed partial class ExcitingItemsMod
                 {
                     string Str(string k) => o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
                     string? Opt(string k) => o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-                    int WeightOf(string k, int def) => o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int iv) ? iv : def;
+                    double WeightOf(string k, double def) => o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out double dv) ? dv : def;
                     list.Add(new(Str("title"), Str("outcome"), Opt("replaceMod"), Opt("replaceMod2"), Str("fxA"), Opt("fxB"), Opt("family"), Opt("from"), Opt("to"),
-                        Math.Max(0, WeightOf("weight", 100)), Opt("replaceWithMod"), Opt("replaceWithMod2")));
+                        Math.Max(0.0, WeightOf("weight", 100.0)), Opt("replaceWithMod"), Opt("replaceWithMod2")));
                 }
                 if (list.Count > 0) map[prop.Name] = [.. list];
             }
@@ -343,12 +343,13 @@ public sealed partial class ExcitingItemsMod
             else
             {
                 var eligible = specials.Where(s => s.Weight > 0 && CanResolvePrimary(s)).ToList();
-                int totalW = eligible.Sum(s => s.Weight);
+                double totalW = eligible.Sum(s => s.Weight);
                 if (totalW > 0)
                 {
-                    int draw = random.Next(totalW);
+                    double draw = random.NextDouble() * totalW;
                     foreach (var cand in eligible)
-                        if ((draw -= cand.Weight) < 0) { pickedRare = cand; break; }
+                        if ((draw -= cand.Weight) <= 0) { pickedRare = cand; break; }
+                    pickedRare ??= eligible[^1];
                 }
             }
         }
