@@ -50,7 +50,7 @@ public sealed partial class ExcitingItemsMod
         int PendulumNightmareBoss = 2, string[]? PendulumNightmareAreas = null,
         int PendulumMin = 75, int PendulumMax = 150, int PendulumModPercent = 200,
         int BlueprintDrop = 300000, string BlueprintLook = "twisted", string BlueprintChances = "100,30,10,1", int BlueprintWiderPercent = 25,
-        int BlueprintBorrowChance = 10, int BlueprintBorrowPool = 12, bool BlueprintUntested = true,
+        int BlueprintBorrowChance = 0, int BlueprintBorrowPool = 12, bool BlueprintUntested = true,
         int BlueprintRareTwistChance = 20, int BlueprintCurioTwistedChance = 25, int BlueprintCurioRareOrbChance = 20,
         int InkDrop = 3000000, string[]? InkBonuses = null,
         int ParableDrop = 3750000, int ParableLevel = 20, int ParableCostPercent = 130, bool ParableKeepsQuality = false, string[]? ParableTags = null);

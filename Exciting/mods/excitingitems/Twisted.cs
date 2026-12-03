@@ -321,10 +321,10 @@ public sealed partial class ExcitingItemsMod
             }
         }
 
-        // ---- Check for one of this unique's 2 Special Rare Twisted Outcomes! ----
+        // ---- Check for one of this unique's Special Rare Twisted Outcomes (including its rarest curated borrowed-unique chase outcome!) ----
         bool rollRare = forceRareIndex is not null
             || (c.BlueprintRareTwistChance > 0 && random.NextDouble() * 100 < c.BlueprintRareTwistChance)
-            || definition.Mods.Length == 0; // e.g., Tabula Rasa always rolls one of its 2 signature outcomes!
+            || options.Count == 0; // Uniques with no standard stat-swap lines (e.g., Tabula Rasa, Original Sin) always roll a curated outcome!
 
         UniqueSpecialTwist? pickedRare = null;
         if (rollRare)
@@ -415,26 +415,32 @@ public sealed partial class ExcitingItemsMod
         else
         {
             // Normal twisted forge with whole-item family cohesion!
-            var theme = lines.Where(m => m is not null).SelectMany(m => m!.Stats.Select(s => StatNameOf(s.Id)))
-                .SelectMany(n => SynergyWords.Where(w => n.Contains(w, StringComparison.Ordinal))).ToHashSet();
-            var families = lines.Where(m => m is not null).SelectMany(m => m!.Families).ToHashSet();
-            var borrowed = uniques.All.Where(d => d.Name != definition.Name && catalog.Find(d.BaseTypeId)?.Class == type.Class)
-                .SelectMany(d => d.Mods.Select(mid => (Unique: d.Name, Mod: mods.ById(mid))))
-                .Where(p => p.Mod is { Stats.Count: > 0 } && !definition.Mods.Contains(p.Mod.Id) && !p.Mod.Families.Any(families.Contains)
-                    && (p.Mod.Stats.Count >= 2 || p.Mod.Stats.All(s => s.Min == s.Max)))
-                .GroupBy(p => p.Mod!.Id).Select(g => g.First())
-                .Select(p => (p.Unique, Mod: p.Mod!, Score: p.Mod!.Stats.Select(s => StatNameOf(s.Id)).SelectMany(n => SynergyWords.Where(w => n.Contains(w, StringComparison.Ordinal))).Distinct().Count(theme.Contains)))
-                .OrderByDescending(p => p.Score).ThenBy(p => p.Mod.Id, StringComparer.Ordinal).Take(Math.Max(1, c.BlueprintBorrowPool)).ToList();
+            // Random uncurated borrowing is disabled by default (BlueprintBorrowChance == 0);
+            // curated borrowed unique mods live in uniquetwists.json as each unique's rarest weighted chase outcome.
+            var borrowed = new List<(string Unique, ModCatalog.Mod Mod, int Score)>();
+            if (c.BlueprintBorrowChance > 0)
+            {
+                var theme = lines.Where(m => m is not null).SelectMany(m => m!.Stats.Select(s => StatNameOf(s.Id)))
+                    .SelectMany(n => SynergyWords.Where(w => n.Contains(w, StringComparison.Ordinal))).ToHashSet();
+                var families = lines.Where(m => m is not null).SelectMany(m => m!.Families).ToHashSet();
+                borrowed = uniques.All.Where(d => d.Name != definition.Name && catalog.Find(d.BaseTypeId)?.Class == type.Class)
+                    .SelectMany(d => d.Mods.Select(mid => (Unique: d.Name, Mod: mods.ById(mid))))
+                    .Where(p => p.Mod is { Stats.Count: > 0 } && !definition.Mods.Contains(p.Mod.Id) && !p.Mod.Families.Any(families.Contains)
+                        && (p.Mod.Stats.Count >= 2 || p.Mod.Stats.All(s => s.Min == s.Max)))
+                    .GroupBy(p => p.Mod!.Id).Select(g => g.First())
+                    .Select(p => (p.Unique, Mod: p.Mod!, Score: p.Mod!.Stats.Select(s => StatNameOf(s.Id)).SelectMany(n => SynergyWords.Where(w => n.Contains(w, StringComparison.Ordinal))).Distinct().Count(theme.Contains)))
+                    .OrderByDescending(p => p.Score).ThenBy(p => p.Mod.Id, StringComparer.Ordinal).Take(Math.Max(1, c.BlueprintBorrowPool)).ToList();
+            }
 
-            int count = TwistCount(c.BlueprintChances, random, options.Count + borrowed.Count);
+            int count = TwistCount(c.BlueprintChances, random, options.Count + (c.BlueprintBorrowChance > 0 ? borrowed.Count : 0));
             var gained = new List<(string Unique, ModCatalog.Mod Mod)>();
             var seenLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             for (int n = 0; n < count; n++)
             {
                 var open = options.Keys.Where(k => !chosen.ContainsKey(k)).ToList();
-                bool borrow = open.Count == 0 || random.NextDouble() * 100 < c.BlueprintBorrowChance;
-                if (borrow && borrowed.Count > 0)
+                bool borrow = c.BlueprintBorrowChance > 0 && borrowed.Count > 0 && (open.Count == 0 || random.NextDouble() * 100 < c.BlueprintBorrowChance);
+                if (borrow)
                 {
                     var pick = borrowed[random.Next(borrowed.Count)];
                     borrowed.Remove(pick);
