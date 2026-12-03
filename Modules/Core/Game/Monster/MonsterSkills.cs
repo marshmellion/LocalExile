@@ -861,6 +861,14 @@ public static partial class MonsterSkills
         _ = EndBuff(player, id, m, use, buffs, buff, player.Layout);
     }
 
+    // The buffs whose native behaviour reads the first entries of the 0x1c1 list unchecked, as AuraCatalog gives them
+    // for a player's aura: Tempest Shield's (art variation, hide-visual flag; 0x1417a9410) and Temporal Rift's. Sent
+    // empty, the client read past it and closed a few seconds after Marceus the Defaced cast his Tempest Shield.
+    static uint[]? SelfBuffBehaviourData(ushort row) =>
+        row == AuraCatalog.BuffRow("TempestShield") ? [0u, 0u]
+        : row == AuraCatalog.BuffRow("TemporalRift") ? [42u, 100u]
+        : null;
+
     static async Task EndBuff(Player player, uint id, SpawnedMonster m, MonsterSkillUse use, Buffs buffs, ushort buff, object area)
     {
         await AreaDelay(player, use.Seconds);
