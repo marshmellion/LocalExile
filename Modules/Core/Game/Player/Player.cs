@@ -276,6 +276,7 @@ public static partial class Game
         bool petrifiedEnded;
         if (player.PlayerLife != 0 || player.AuraDeathHandled || ProjectileOutputGuard.Value is { } current && !current()) return;
         player.AuraDeathHandled = true;
+        RaiseDeathRuleEvent(player, "self");
         // Reserved skills persist through death (current PoE): only the running instances end while dead. The saved
         // intent (auras, stance, Petrified Blood) stays, so ReconcileOwnAuras restores them once the player is alive.
         ended = [.. player.Auras.Values];
@@ -615,10 +616,14 @@ public static partial class Game
         else
         {
             int lifeBasis;
-            if (Read(Stat.MarkSkillsCostNoMana) != 0 && skills.HasType(effect, "Mark"))
+            if (Read(Stat.MarkSkillsCostNoMana) != 0 && skills.HasType(effect, "Mark")
+                || Read(Stat.WarcriesCostNoMana) != 0 && skills.IsWarcry(effect)
+                || Read(Stat.SkillsCostNoManaWhileFocused) != 0 && FocusActive(player, AreaTime(player)))
             {
                 cost = 0;
                 lifeBasis = 0;
+                if (Read(Stat.SkillsCostNoManaWhileFocused) != 0 && FocusActive(player, AreaTime(player)))
+                    nativeLife = 0;
             }
             else if (ManaRecoveryRules.LifeCostSplitPct(Read, skills.IsAttack(effect)) is int split and > 0
                 && (own.TryGetValue(Stat.ManaCost, out int baseMana)
@@ -747,7 +752,37 @@ public static partial class Game
                     GameServer.Core.World.DamagePacket.Of(GameServer.Core.World.DamageType.Physical, physical, physical),
                     AreaTime(player), "death from Scold's Bridle self-damage");
         }
+        if (!triggered && player.PlayerLife > 0
+            && playerStats.GetValueOrDefault(Stat.SelfFireDamageOnSkillUse) is int selfFire and > 0)
+        {
+            ApplyImmediateSelfHitLocked(player,
+                GameServer.Core.World.DamagePacket.Of(GameServer.Core.World.DamageType.Fire, selfFire, selfFire),
+                AreaTime(player), "death from Enmity's Embrace self-damage");
+        }
+        if (!triggered && cost > 0 && player.PlayerLife > 0
+            && playerStats.GetValueOrDefault(Stat.LocalFlaskLifeGainOnSkillUsePctManaCost) is int zerphiPct and > 0)
+        {
+            double lifeGain = (double)cost * zerphiPct / 100d;
+            if (lifeGain > 0 && !LifeRecovery.NonLeechBlocked(playerStats.GetValueOrDefault))
+            {
+                uint beforeLife = player.PlayerLife;
+                double carry = 0;
+                player.PlayerLife = PetrifiedBlood.RecoverLife(player, beforeLife, lifeGain, ref carry, minimum: 1);
+                if (player.PlayerLife != beforeLife) player.Frames.Area?.Life.Changed(player);
+            }
+        }
         if (upfront && (cost > 0 || life > 0)) QueueKitavaCostTrigger(player, supported, cost, life, playerStats);
+        if (cost > 0 && player.PlayerLife > 0
+            && playerStats.GetValueOrDefault(Stat.ChanceToGainSkillCostAsManaWhenPaidPct) is int manaRefundChance and > 0
+            && GameServer.Core.World.RandomRolls.Chance(manaRefundChance, 100, AreaRng(player)))
+        {
+            uint cap = (uint)Math.Max(0, UnreservedMana(player));
+            if (player.PlayerMana < cap)
+            {
+                player.PlayerMana = (uint)Math.Min(cap, (long)player.PlayerMana + cost);
+                player.Frames.Area?.Life.Changed(player);
+            }
+        }
         return true;
     }
 
@@ -849,6 +884,7 @@ public static partial class Game
             + ElementSpeed("Fire", Stat.CastSpeedForFireSkillsPlusPct)
             + ElementSpeed("Cold", Stat.CastSpeedForColdSkillsPlusPct)
             + ElementSpeed("Lightning", Stat.CastSpeedForLightningSkillsPlusPct)
+            + ElementSpeed("Chaos", Stat.CastSpeedForChaosSkillsPlusPct)
             + (Supports.Of(effect)?.Types.Contains(120) == true ? Total(Stat.RetaliationSkillSpeedPlusPct) : 0)
             + TaggedAttackAndCastSpeedPct(skills, effect, playerStat, own);
     }
@@ -914,6 +950,7 @@ public static partial class Game
             * Final(Stat.SuppressingFireDebuffCastSpeedPlusPctFinal) * Final(Stat.SupportMulticastCastSpeedPlusPctFinal)
             * Final(Stat.EchoingShrineCastSpeedPlusPctFinal) * Final(Stat.EssenceSupportAttackAndCastSpeedPlusPctFinal)
             * Final(Stat.WeaponTreeCastSpeedPlusPctFinalInMainHand) * Final(Stat.WeaponTreeCastSpeedPlusPctFinalInOffHand)
+            * Final(Stat.WeaponTreeCastSpeedPlusPctFinal)
             * Final(Stat.CoveredInSpidersAttackAndCastSpeedPlusPctFinal)
             * (totem ? 1 : Final(Stat.SupportSpellTotemCastSpeedPlusPctFinal)) * (totem ? 1 : Final(Stat.SupportCrabTotemCastSpeedPlusPctFinal))
             * Factor(Math.Min(200, get(Stat.CastSpeedPlusPctFinalPerFrostboltDestroyedRecently) * get(Stat.NumberOfFrostboltsDestroyedRecently)))
@@ -1673,7 +1710,12 @@ public static partial class Game
                     uint esCeiling = EnergyShieldCapForKeystones(player,
                         EnergyShieldRecoveryCeiling(player, recoveryCeilingPct), recoveryStats);
                     uint esBeforeAdvance = player.EnergyShield.Current;
+                    bool esWasRecharging = player.EnergyShield.Recharging;
                     player.EnergyShield.Advance(recoveryFrom, now, RecoveryStat, true);
+                    // Ascent From Flesh: "You have Phasing if Energy Shield Recharge has started Recently" (4s Phasing on begin ES recharge).
+                    if (!esWasRecharging && player.EnergyShield.Recharging
+                        && RecoveryStat(Stat.GainPhasingFor4SecondsOnBeginEsRecharge) != 0)
+                        GainPhasing(player, 4);
                     uint esAdvanceCap = Math.Max(esBeforeAdvance, esCeiling);
                     if (player.EnergyShield.Current > esAdvanceCap)
                         player.EnergyShield.Spend(player.EnergyShield.Current - esAdvanceCap);
@@ -1713,6 +1755,7 @@ public static partial class Game
                             + wardBreakLife * piousWardBreakFactor, esCeiling);
                     double recoupLife = player.LifeRecoup.Take(now) * mapRecovery;
                     AdvanceShieldRecoupLocked(player, now, RecoveryStat, mapRecovery, esCeiling);
+                    TriggerEverlastingSacrificeLocked(player, recoveryStats, now);
                     // Flask recovery alone may pass Low Life under Petrified Blood. Every other source, leech included,
                     // stops at the boundary; leech instances stay alive, but their recovery above Low Life is ignored.
                     bool suppressLifeRegen = IsLifeRegenRecoverySuppressed(RecoveryStat);
@@ -1744,8 +1787,10 @@ public static partial class Game
                             || unhingedHitLife > 0 || preventedLife > 0));
                     AdvanceTincturesLocked(player, now, seconds, recoveryStats, out double tinctureManaDrain,
                         out double tinctureLifeDrain, ref deactivatedTinctures);
+                    double manaDegen = !InGracePeriod(player) && RecoveryStat(Stat.ManaDegenerationPerMinutePct) is int manaDegenPct and > 0
+                        ? player.Pools.Mana * (manaDegenPct / 6000.0) * seconds : 0;
                     double baseManaDelta = mana + manaPerSecond * seconds + leeched.Mana
-                        - BladefallManaSpent(player, seconds, waivedManaSeconds) - tinctureManaDrain;
+                        - BladefallManaSpent(player, seconds, waivedManaSeconds) - tinctureManaDrain - manaDegen;
                     var (agnosticSacrifice, agnosticLife) = AgnosticStep(lifeBefore, player.PlayerMaxLife, lifeCap,
                         manaBefore, player.Pools.Mana, seconds, recoveryStats, Math.Max(0, baseManaDelta));
                     if (agnosticLife > 0) { nonFlaskLife += agnosticLife; lifeUnpredicted = true; }
@@ -2182,14 +2227,41 @@ public static partial class Game
         return result;
     }
 
-    /// <summary>"Unaffected by Burning/Chilled/Shocked Ground": the player's, not their minions'. Burning ground is a
-    /// zone's fire damage over time, chilled and shocked ground its chill and shock.</summary>
-    public static (bool Burning, bool Chilled, bool Shocked) UnaffectedByGround(Player player)
+    /// <summary>"Unaffected by Burning/Chilled/Shocked/Desecrated Ground": the player's, not their minions'. Burning
+    /// and desecrated ground are zones' fire/chaos damage over time; chilled and shocked ground their chill and shock.</summary>
+    public static (bool Burning, bool Chilled, bool Shocked, bool Desecrated) UnaffectedByGround(Player player)
     {
         bool Has(uint stat, uint virtualStat) => PlayerStat(player, stat) != 0 || PlayerStat(player, virtualStat) != 0;
         return (Has(Stat.UnaffectedByBurningGround, Stat.VirtualUnaffectedByBurningGround),
             Has(Stat.UnaffectedByChilledGround, Stat.VirtualUnaffectedByChilledGround),
-            Has(Stat.UnaffectedByShockedGround, Stat.VirtualUnaffectedByShockedGround));
+            Has(Stat.UnaffectedByShockedGround, Stat.VirtualUnaffectedByShockedGround),
+            PlayerStat(player, Stat.UnaffectedByDesecratedGround) != 0);
+    }
+
+    // Everlasting Sacrifice (Mahuxotl's Machination): reaching full Energy Shield sacrifices all Energy Shield
+    // to grant +5% to all Maximum Resistances for 4 seconds.
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Player, double[]> EverlastingSacrificeUntil = new();
+
+    public static bool EverlastingSacrificeActive(Player player, double now) =>
+        EverlastingSacrificeUntil.TryGetValue(player, out var until) && now < until[0];
+
+    public static bool TriggerEverlastingSacrificeLocked(Player player, IReadOnlyDictionary<uint, int> stats, double now)
+    {
+        if (player.PlayerLife == 0 || player.EnergyShield.Maximum == 0 || !player.EnergyShield.Full) return false;
+        if (stats.GetValueOrDefault(Stat.KeystoneEverlastingSacrifice) == 0
+            && stats.GetValueOrDefault(Stat.VirtualKeystoneEverlastingSacrifice) == 0)
+            return false;
+        player.EnergyShield.Spend(player.EnergyShield.Current);
+        var until = EverlastingSacrificeUntil.GetValue(player, _ => [double.NegativeInfinity]);
+        bool wasActive = now < until[0];
+        until[0] = now + 4.0;
+        player.Frames.Area?.Life.Changed(player);
+        if (!wasActive)
+        {
+            MarkPlayerStats(player, PlayerStatStep.Sources);
+            RecomputePoolsAndSpeed(player);
+        }
+        return true;
     }
 
     // Spell Suppression: chance in 0..100 with the conditional passives that hold now (full life, full energy shield,
