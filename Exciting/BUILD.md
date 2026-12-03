@@ -20,6 +20,6 @@ Written by the publish step: what `EXile-Testing-Grounds` / `EXile-Release` was 
 | `fix/rain-and-firestorm-visuals` | `f6dc200f2` |
 | `fix/expedition-artifact-scaling` | `85b4ed4e3` |
 | `feat/heist-full` | `6d91cf454` |
-| `exciting-kit` | `26636890b` |
+| `exciting-kit` | `8adf5cdd1` |
 
 Published 2026-12-03.
