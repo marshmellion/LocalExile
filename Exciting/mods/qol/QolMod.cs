@@ -123,7 +123,7 @@ public sealed partial class QolMod : IMod, IDisposable
             }
         }));
         GameEvents.Command(id, "qol",
-            "/qol deposit | vendor | sort | sorttab | maps | loot | portal | autogold [on|off] | prices [on|off] | status (quality of life; the overlay does the same)",
+            "/qol deposit | vendor | sort | sorttab | maps | loot | portal | recipes | autogold [on|off] | prices [on|off] | status (quality of life; the overlay does the same)",
             async (player, args) =>
             {
                 string what = args.Length > 0 ? args[0].ToLowerInvariant() : "status";
@@ -243,6 +243,12 @@ public sealed partial class QolMod : IMod, IDisposable
             case "maps": await UpgradeMaps(player); break;
             case "loot": await BringLoot(player); break;
             case "portal": await OpenFreePortal(player, state); break;
+            case "recipes":
+            case "unlockrecipes":
+            case "crafts":
+            case "unlock":
+                await UnlockAllCraftingRecipes(player);
+                break;
             case "autogold":
             {
                 bool next = !AutoCollectGoldOn(player);
