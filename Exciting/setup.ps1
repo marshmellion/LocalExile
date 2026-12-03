@@ -176,39 +176,85 @@ else {
     [IO.File]::WriteAllText((Join-Path $repo "$hostDir\LocalExile.Client.Host.runtimeconfig.json"), $config)
     # Waypoint reads this to know which LECE is in the client (the same record its own install writes).
     New-Item -ItemType Directory -Force -Path 'Client\Mods' | Out-Null
-    $state = [ordered]@{ extenderVersion = '1.2.4'; mode = 'ProxyVersionDll'; installedUtc = (Get-Date).ToUniversalTime().ToString('o')
+    $state = [ordered]@{ extenderVersion = '1.3.0'; mode = 'ProxyVersionDll'; installedUtc = (Get-Date).ToUniversalTime().ToString('o')
         nativeShimSha256 = (Get-FileHash 'Client\LocalExile.ClientHost.dll').Hash.ToLower(); proxyDllSha256 = (Get-FileHash 'Client\version.dll').Hash.ToLower()
         managedHostFileCount = @(Get-ChildItem $hostDir -File -Recurse).Count; patchedExePath = 'Client/Game.patched.exe' }
     [IO.File]::WriteAllText((Join-Path $repo 'Client\Mods\.extender-state.json'), ($state | ConvertTo-Json))
-    Ok "on: LECE 1.2.4, the QoL buttons and panels inside the game (on .NET $($rt.Text); log: Client\nativemods-shim.log)"
+    Ok "on: LECE 1.3.0, the in-game buttons and panels (on .NET $($rt.Text); log: Client\nativemods-shim.log)"
+}
+
+function ModVersion([string]$folder) {
+    $file = Join-Path $folder 'mod.json'
+    if (-not (Test-Path $file)) { return [version]'0.0.0' }
+    try { return [version]((Get-Content $file -Raw | ConvertFrom-Json).version) } catch { return [version]'0.0.0' }
 }
 
 Step 'The mods'
 New-Item -ItemType Directory -Force -Path 'Mods\Binaries' | Out-Null
+New-Item -ItemType Directory -Force -Path 'Mods\Source' | Out-Null
 foreach ($mod in Get-ChildItem "$kit\mods" -Directory) {
+    $id = $mod.Name
+    $isProject = @(Get-ChildItem $mod.FullName -Filter '*.csproj' -File -ErrorAction SilentlyContinue).Count -gt 0
+    $to = if ($isProject) { "Mods\Source\$id" } else { "Mods\Binaries\$id" }
+    $kitVer = ModVersion $mod.FullName
+    $haveVer = [version[]]@((ModVersion "Mods\Source\$id"), (ModVersion "Mods\Binaries\$id")) | Sort-Object | Select-Object -Last 1
+    if ($haveVer -gt $kitVer -and (Test-Path $to)) {
+        Note "server mod: $id (kept installed $haveVer; newer than kit $kitVer)"
+        continue
+    }
+    $hasNative = $false
+    try {
+        $mf = Get-Content (Join-Path $mod.FullName 'mod.json') -Raw | ConvertFrom-Json
+        if ($mf.nativeClient) { $hasNative = $true }
+    } catch {}
     # /MIR: a file the new version dropped goes too; saves\ (a mod's own records) stays, and so does what Body Auras
-    # made from your client (its content\ and lists).
-    $keep = if ($mod.Name -eq 'bodyauras') { @('/XD', 'saves', 'content', '/XF', 'auras.index.json', 'cosmeticdrops.json') } else { @('/XD', 'saves') }
-    & robocopy $mod.FullName "Mods\Binaries\$($mod.Name)" /MIR @keep /NFL /NDL /NJH /NJS /NP | Out-Null
-    if ($LASTEXITCODE -ge 8) { Fail "Copying the mod $($mod.Name) failed (robocopy code $LASTEXITCODE)." }
-    Note "server mod: $($mod.Name)"
+    # made from your client (its content\ and lists). Script mods with nativeClient exclude Client\ to satisfy Waypoint audit.
+    $xd = @('saves', 'bin', 'obj')
+    if ($id -eq 'bodyauras') { $xd += 'content' }
+    if (-not $isProject -and $hasNative) { $xd += 'Client' }
+    $keep = @('/XD') + $xd
+    if ($id -eq 'bodyauras') { $keep += @('/XF', 'auras.index.json', 'cosmeticdrops.json') }
+    New-Item -ItemType Directory -Force -Path $to | Out-Null
+    & robocopy $mod.FullName $to /MIR @keep /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { Fail "Copying the mod $id failed (robocopy code $LASTEXITCODE)." }
+    Note "server mod: $id ($kitVer -> $to)"
 }
 if ($is3293d -and $NativeMods) {
     # LECE reads client mods from Client\Mods\<id>\. Older builds put them in Mods\Client\<id>\: their settings move over.
     New-Item -ItemType Directory -Force -Path 'Client\Mods' | Out-Null
     foreach ($mod in Get-ChildItem "$kit\client-mods" -Directory) {
-        $to = "Client\Mods\$($mod.Name)"
-        $old = "Mods\Client\$($mod.Name)"
+        $id = $mod.Name
+        $to = "Client\Mods\$id"
+        $old = "Mods\Client\$id"
         if (Test-Path $old) {
             if ((Test-Path "$old\settings.json") -and -not (Test-Path "$to\settings.json")) { New-Item -ItemType Directory -Force -Path $to | Out-Null; Copy-Item "$old\settings.json" "$to\settings.json" }
             Remove-Item $old -Recurse -Force
-            Note "moved $($mod.Name) from Mods\Client\ to Client\Mods\"
+            Note "moved $id from Mods\Client\ to Client\Mods\"
         }
-        $keep = Test-Path "$to\settings.json"
-        if ($keep) { & robocopy $mod.FullName $to /E /XD source /XF settings.json SOURCE.md /NFL /NDL /NJH /NJS /NP | Out-Null }
-        else { & robocopy $mod.FullName $to /E /XD source /XF SOURCE.md /NFL /NDL /NJH /NJS /NP | Out-Null }
-        if ($LASTEXITCODE -ge 8) { Fail "Copying the client mod $($mod.Name) failed (robocopy code $LASTEXITCODE)." }
-        Note "in-game panels: $($mod.Name)$(if ($keep) { ' (your settings.json kept)' })"
+        $assembly = ''
+        try {
+            $cmf = Get-Content (Join-Path $mod.FullName 'mod.json') -Raw | ConvertFrom-Json
+            if ($cmf.nativeClient -and $cmf.nativeClient.assembly) { $assembly = [string]$cmf.nativeClient.assembly }
+        } catch {}
+        $kitClientVer = ModVersion $mod.FullName
+        $haveClientVer = ModVersion $to
+        $missingDll = $assembly -and (-not (Test-Path (Join-Path $to $assembly)))
+        if ($missingDll -or ($haveClientVer -le $kitClientVer)) {
+            $keep = Test-Path "$to\settings.json"
+            if ($keep) { & robocopy $mod.FullName $to /E /XD source /XF settings.json SOURCE.md /NFL /NDL /NJH /NJS /NP | Out-Null }
+            else { & robocopy $mod.FullName $to /E /XD source /XF SOURCE.md /NFL /NDL /NJH /NJS /NP | Out-Null }
+            if ($LASTEXITCODE -ge 8) { Fail "Copying the client mod $id failed (robocopy code $LASTEXITCODE)." }
+            # If the server mod is already newer than the kit's copy, align Client\Mods\<id>\mod.json so Waypoint stays in sync.
+            foreach ($srv in @("Mods\Source\$id\mod.json", "Mods\Binaries\$id\mod.json")) {
+                if ((Test-Path $srv) -and ((ModVersion (Split-Path -Parent $srv)) -gt (ModVersion $to))) {
+                    Copy-Item $srv (Join-Path $to 'mod.json') -Force
+                }
+            }
+            Note "in-game panels: $id$(if ($missingDll) { ' (restored missing LECE dll)' })$(if ($keep) { ' (your settings.json kept)' })"
+        }
+        else {
+            Note "in-game panels: $id (kept installed $haveClientVer)"
+        }
     }
     if ((Test-Path 'Mods\Client') -and -not (Get-ChildItem 'Mods\Client' -Force)) { Remove-Item 'Mods\Client' -Force }
 }
