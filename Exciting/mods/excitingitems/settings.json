@@ -1213,6 +1213,30 @@
           "label": "Blueprint of the Forged: how many best-fitting modifiers it borrows from",
           "description": "Small: always close to the unique's theme. Large: wilder."
         },
+        "blueprintRareTwistChance": {
+          "type": "integer",
+          "default": 20,
+          "min": 0,
+          "max": 100,
+          "label": "Twisted Replica: special unique-specific rare outcome chance (%)",
+          "description": "Every unique has 2 special thematic rare twisted outcomes (including signature mods such as Original Sin's nearby zero resistance or elemental-to-chaos conversion). 0: disabled."
+        },
+        "blueprintCurioTwistedChance": {
+          "type": "integer",
+          "default": 25,
+          "min": 0,
+          "max": 100,
+          "label": "Grand Heist Curios: Twisted Replica chance in unique cases (%)",
+          "description": "Chance for Replica Unique or Heist Unique curio display cases at the end of a Grand Heist Blueprint wing to become a Twisted Replica. Never replaces trinkets, experimented bases, enchanted gear or currency."
+        },
+        "blueprintCurioRareOrbChance": {
+          "type": "integer",
+          "default": 20,
+          "min": 0,
+          "max": 100,
+          "label": "Grand Heist Curios: rare Exciting Items orb chance in currency cases (%)",
+          "description": "Chance for currency curio display cases at the end of a Grand Heist Blueprint wing to contain rare Exciting Items orbs (Blueprint of the Forged, Eternal Orb, Radiant Orb, Reflecting Mist, Enshrinement Orb, Twin-Soul Orb, etc.). Half this chance on common currency stacks."
+        },
         "inkDrop": {
           "type": "integer",
           "default": 3000000,
