@@ -2257,6 +2257,8 @@ public static partial class Game
         int ResolveAccuracy(long basis, long increased) => PlayerAccuracyModifiers.Calculate(basis, increased,
             (int)RawAccuracy(PlayerAccuracyModifiers.BootsMore), blindLess: 0, areaMorePct: areaAccuracy,
             weaponMorePct: weaponAccuracy, chargeMorePct: chargeAccuracyMore);
+        if (ShieldShatteredActive(player, AreaTime(player)))
+            bonus = bonus with { NoShieldDefences = true };
         var pools = CharacterStats.For(classInfo, level, bonus, ResolveAccuracy);
         // Life-derived defences use the completed maximum Life. Their flat grants cannot feed back into it.
         int itemReservationPercent = EquipmentStat(LifeReservation.ItemPercentStat);
@@ -2343,10 +2345,11 @@ public static partial class Game
         double blockFactor = Math.Max(0, 1 + blockIncrease / 100) * (1 + bonus.BlockChanceMore / 100.0);
         if (activeWeapon.Staff && ManaStaffAura(player) is { } staff)
             blockFactor *= Math.Max(0, 1 + ManaStaffGrants(staff).Block / 100.0);
-        int totalAttack = EquipmentInput(Stat.CannotBlockAttacks) != 0 ? 0
+        bool shieldShattered = ShieldShatteredActive(player, AreaTime(player));
+        int totalAttack = shieldShattered || EquipmentInput(Stat.CannotBlockAttacks) != 0 ? 0
             : (int)Math.Round(Math.Max(0, rawAttack) * blockFactor);
         // "Cannot Block Spell Damage" (Iron Heart).
-        int totalSpell = EquipmentInput(Stat.CannotBlockSpells) != 0 ? 0
+        int totalSpell = shieldShattered || EquipmentInput(Stat.CannotBlockSpells) != 0 ? 0
             : (int)Math.Round(Math.Max(0, pools.SpellBlockChance + bastionSpellBlock) * blockFactor);
         pools = pools with
         {
