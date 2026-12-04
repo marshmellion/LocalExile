@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using GameServer.Core.Protocol.Instance;
 using GameServer.Modding;
@@ -187,11 +188,16 @@ public sealed partial class HeistModule : IModule
             if (HeistTables.IsRogueHarbour(player.Layout.Id))
             {
                 await SpawnRogueHarbourLocker(player);
+                await RepairLegacyQuestContracts(player);
                 await HeistProgress.EnsureRogueUnlocks(player);
                 await HeistProgress.SendState(player, reason: "entered Rogue Harbour");
             }
             await _encounter.OnPlayerEntered(module, player);
         });
+
+        // Populate authentic AreaLevel, Biome, Objective, and Job on Quest Contracts offered by Rogue Harbour NPCs.
+        GameEvents.RewardItem.Add(id, (player, _, item, type) =>
+            HeistTables.IsAnyContract(type) ? HeistItems.PopulateQuestContract(item, type, Random.Shared) : item);
 
         GameEvents.AreaTick.Add(id, start =>
             HeistTables.IsMissionInstance(start) ? _missions.OnTick : null);
@@ -249,11 +255,23 @@ public sealed partial class HeistModule : IModule
 
         GameEvents.NpcOption.Add(id, async talk =>
         {
-            if (talk.Category == "EndlessHeistContracts")
+            if (talk.Category is "BuyItems" or "EndlessHeistContracts")
             {
-                await WorldOf(talk.Player).NpcClose("0x0084 close NPC dialogue for Contract Shop");
-                await BuyContractFromWhakano(module, talk.Player, null);
-                return true;
+                SpawnedNpc? npc;
+                uint npcObject = talk.Player.TalkingTo;
+                lock (talk.Player.Npcs) npc = talk.Player.Npcs.GetValueOrDefault(npcObject);
+                if (talk.Category == "EndlessHeistContracts"
+                    || (npc is not null && string.Equals(npc.Npc.Id, HeistTables.WhakanoNpcId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    if (npc is not null)
+                        await OpenWhakanoContractShop(module, talk.Player, npcObject, npc, forceRefresh: false);
+                    else
+                    {
+                        await WorldOf(talk.Player).NpcClose("0x0084 close NPC dialogue for Contract Shop");
+                        await BuyContractFromWhakano(module, talk.Player, null);
+                    }
+                    return true;
+                }
             }
 
             if (talk.Category == "OpenHeistNPCBlueprint")
@@ -298,8 +316,164 @@ public sealed partial class HeistModule : IModule
             HeistPlanning.HandleSetBlueprintCrew(module, player, bytes));
 
         GameEvents.Command(id, "heist",
-            "/heist <status|sell|shop [lvl]|wing [1-4]|take <1-5>|give contract|blueprint|trinket|gear|markers [lvl]>",
+            "/heist <status|sell|shop [refresh|lvl]|wing [1-4]|take <1-5>|give contract|blueprint|trinket|gear|markers [lvl]>",
             (player, args) => HandleHeistCommand(module, player, args));
+    }
+
+    /// <summary>Upgrades any previously-claimed level-1 Quest Contracts in inventory or Heist Locker to their true area level.</summary>
+    static async Task RepairLegacyQuestContracts(Player player)
+    {
+        var items = ItemsOf(player);
+        var catalog = ItemsFor(player);
+        byte[] rows = [PlayerInventories.MainInventory, PlayerInventories.ExpandedInventory, HeistTables.ContractMissionRow, HeistTables.HeistLockerRow];
+        foreach (byte row in rows)
+        {
+            var removed = new List<uint>();
+            var added = new List<InventoryItem>();
+            Saves.Atomically(() =>
+            {
+                foreach (var entry in items.Items(row).ToArray())
+                {
+                    var type = catalog.ByHash(entry.Item.TypeHash);
+                    if (type is null || !HeistItems.NeedsContractRepair(entry.Item, type)) continue;
+                    var fixedItem = HeistItems.PopulateQuestContract(entry.Item, type, Random.Shared);
+                    if (items.Remove(row, entry.Id) is null) continue;
+                    removed.Add(entry.Id);
+                    if (items.Add(row, entry.X, entry.Y, fixedItem) is { } placed)
+                        added.Add(placed);
+                }
+            });
+            if (removed.Count > 0)
+                await PlayerOf(player).Send(
+                    InstanceItems.InventoryChange(PlayerInventories.InventoryId(row), items.NextRevision(row), removed, added),
+                    $"0x00bf repair {removed.Count} legacy level-1 Heist quest contract(s) in row {row}");
+        }
+    }
+
+    /// <summary>Opens Whakano, the Barber's native Contracts Shop window (S→C 0x00c0 + 0x008c) with persistent per-character
+    /// stock that refreshes on level-up, when sold out, or via <c>/heist shop refresh</c>.</summary>
+    async Task OpenWhakanoContractShop(IModuleContext module, Player player, uint npcObject, SpawnedNpc npc, bool forceRefresh)
+    {
+        var catalog = ItemsFor(player);
+        var rolls = RollsFor(player);
+        var items = ItemsOf(player);
+        string charName = CharacterName(player);
+        string league = player.Character.League ?? "Standard";
+        int level = Math.Max(1, player.Pools.Level);
+        string stockKey = VendorStock.Key(HeistTables.WhakanoNpcId, league);
+
+        var chanceOrb = catalog.Find("Orb of Chance") ?? catalog.Find("Scroll of Wisdom");
+        var alchOrb = catalog.Find("Orb of Alchemy") ?? chanceOrb;
+
+        const int starterSlots = 14;
+        int endgameSlots = level >= 68 ? 12 : 0;
+        int totalSlots = starterSlots + endgameSlots;
+
+        Item? GenerateContract(int slot)
+        {
+            bool endgame = slot >= starterSlots;
+            int areaLevel = endgame
+                ? Math.Clamp(level - (slot % 3), 68, 83)
+                : Math.Clamp(level, 45, 67);
+            var biome = HeistTables.Biomes.Length > 0
+                ? HeistTables.Biomes[slot % HeistTables.Biomes.Length]
+                : null;
+            var explicitType = biome is not null ? catalog.Row(biome.ContractBaseRow) : null;
+            byte? forcedJob = biome is { AllowedJobs.Length: > 0 }
+                ? biome.AllowedJobs[(slot / Math.Max(1, HeistTables.Biomes.Length)) % biome.AllowedJobs.Length]
+                : null;
+            var built = HeistItems.BuildContract(catalog, rolls, areaLevel, Random.Shared,
+                explicitType: explicitType is { Supported: true } ? explicitType : null,
+                rollRarity: endgame,
+                forcedJobRow: forcedJob);
+            if (built is null) return null;
+            var currency = endgame ? alchOrb : chanceOrb;
+            return currency is null ? built : built with { Price = [(currency.Hash, 1u)] };
+        }
+
+        var state = Saves.Atomically(() =>
+        {
+            var json = CharacterSaves.ModuleData(charName, stockKey);
+            var old = json is null ? null : JsonSerializer.Deserialize<VendorStock.State>(json);
+            bool soldOut = old is not null && old.Entries.Count > 0 && old.Entries.All(e => e.Sold);
+            bool levelledUp = old is not null && level > old.Level;
+            bool needRebuild = forceRefresh || old is null || levelledUp || soldOut || old.Entries.Count < totalSlots;
+            var entries = needRebuild ? new List<VendorStock.Entry>() : new List<VendorStock.Entry>(old!.Entries);
+            bool changed = needRebuild;
+            if (needRebuild)
+            {
+                for (int i = 0; i < totalSlots; i++)
+                {
+                    if (GenerateContract(i) is not { } contract) continue;
+                    entries.Add(new VendorStock.Entry(
+                        Guid.NewGuid(),
+                        level + 1,
+                        CharacterSaves.ToSaved(contract, catalog.Mods),
+                        Price: [.. contract.Price.Select(p => new VendorStock.Cost(p.TypeHash, p.Amount))]));
+                }
+            }
+            var current = new VendorStock.State(level, entries, level >= 68 ? 1 : 0);
+            if (changed)
+                CharacterSaves.ChangeModuleData(charName, stockKey, _ => JsonSerializer.Serialize(current));
+            return current;
+        });
+
+        var starterOffers = new List<(Item Item, Guid Token)>();
+        var endgameOffers = new List<(Item Item, Guid Token)>();
+        for (int i = 0; i < state.Entries.Count; i++)
+        {
+            var entry = state.Entries[i];
+            if (entry.Sold) continue;
+            var restored = CharacterSaves.FromSaved(entry.Item, catalog) with
+            {
+                Price = entry.Price is null ? [] : [.. entry.Price.Select(p => (p.Currency, p.Amount))],
+            };
+            if (i < starterSlots) starterOffers.Add((restored, entry.Token));
+            else endgameOffers.Add((restored, entry.Token));
+        }
+
+        var tabs = new List<NpcShops.ShopTab>();
+        var finite = new Dictionary<uint, Guid>();
+
+        void AddContractTab(string tabName, List<(Item Item, Guid Token)> offers)
+        {
+            var page = new List<InventoryItem>();
+            byte x = 0, y = 0;
+            foreach (var (item, token) in offers)
+            {
+                uint id = items.NewItemId();
+                page.Add(new InventoryItem(id, x, y, item));
+                finite[id] = token;
+                if (++x >= 12) { x = 0; y++; }
+                if (y >= 11) break;
+            }
+            tabs.Add(new NpcShops.ShopTab(tabName, page));
+        }
+
+        AddContractTab("Contracts", starterOffers);
+        if (endgameOffers.Count > 0)
+            AddContractTab("Endgame Contracts", endgameOffers);
+
+        player.BenchOpen = false;
+        player.ModuleWindow = null;
+        var ids = tabs.Select((_, i) => NpcShops.FirstTabId + (uint)i).ToList();
+        lock (player.Npcs)
+            player.Shop = new OpenShop(npc, tabs.SelectMany((t, i) => t.Items.Select(item => (Tab: ids[i], Item: item))).ToDictionary(p => p.Item.Id))
+            {
+                StockKey = stockKey,
+                Finite = finite,
+            };
+
+        for (int i = 0; i < tabs.Count; i++)
+            await PlayerOf(player).Send(
+                InstanceInventories.AddInventory(ids[i], NpcShops.Tab, NpcShops.Manager, tabs[i].Items),
+                $"0x00c0 Whakano shop tab {ids[i]} \"{tabs[i].Name}\": {tabs[i].Items.Count} contract(s)");
+        player.InNpcTalk = false;
+        await PlayerOf(player).Send(
+            InstanceNpcs.Dialogue(npcObject, 0, false, ids,
+                [.. tabs.Select(t => new InstanceNpcs.Choice(unchecked((int)t.TabColour), t.Name))]),
+            $"0x008c open Whakano Contracts Shop ({tabs.Sum(t => t.Items.Count)} contracts)");
+        module.Log($"{charName}: opened Whakano Contracts Shop ({tabs.Sum(t => t.Items.Count)} contracts, refresh={forceRefresh})");
     }
 
     async Task BuyContractFromWhakano(IModuleContext module, Player player, int? explicitLevel)
@@ -474,6 +648,18 @@ public sealed partial class HeistModule : IModule
 
         if (sub == "shop")
         {
+            bool refresh = parts.Length > 1 && parts[1].Equals("refresh", StringComparison.OrdinalIgnoreCase);
+            if (HeistTables.IsRogueHarbour(player.Layout.Id) && (parts.Length == 1 || refresh))
+            {
+                KeyValuePair<uint, SpawnedNpc> whakano = default;
+                lock (player.Npcs)
+                    whakano = player.Npcs.FirstOrDefault(kv => string.Equals(kv.Value.Npc.Id, HeistTables.WhakanoNpcId, StringComparison.OrdinalIgnoreCase));
+                if (whakano.Value is not null)
+                {
+                    await OpenWhakanoContractShop(module, player, whakano.Key, whakano.Value, forceRefresh: refresh);
+                    return;
+                }
+            }
             int? lv = parts.Length > 1 && int.TryParse(parts[1], out int parsed) ? parsed : null;
             await BuyContractFromWhakano(module, player, lv);
             return;

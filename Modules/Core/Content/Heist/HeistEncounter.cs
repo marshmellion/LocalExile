@@ -20,8 +20,15 @@ namespace GameServer.Modules.Heist;
 /// </summary>
 public sealed class HeistEncounter(HeistMissionController missions)
 {
-    const string SmugglerChestPath = "Metadata/Chests/LeagueHeist/HeistSmugglersCache";
+    // Must match a real client Metadata/Chests/LeagueHeist/* object whose component blob matches the verified 39-byte layout.
+    const string SmugglerChestPath = "Metadata/Chests/LeagueHeist/HeistSmugglersCoinCacheOutdoors";
     static readonly uint SmugglerChestHash = InstanceEntities.ObjectTypeHash(SmugglerChestPath);
+    static readonly string[] LockdownGuardVarieties =
+    [
+        "Metadata/Monsters/LeagueHeist/Military/MilitaryMelee1EliteGuard",
+        "Metadata/Monsters/LeagueHeist/Military/MilitaryCaster1EliteGuard",
+        "Metadata/Monsters/LeagueHeist/Science/ScientistCasterWandGuard",
+    ];
     const int ChestSize = 4;
 
     static readonly JsonSerializerOptions Json = new()
@@ -138,11 +145,18 @@ public sealed class HeistEncounter(HeistMissionController missions)
         if (biome is null) return false;
 
         var cState = contractItem.HeistContract;
-        int areaLevel = cState?.AreaLevel is > 0 ? cState.AreaLevel : Math.Clamp((int)contractItem.ItemLevel, 45, 83);
-        byte objectiveRow = cState?.ObjectiveRow ?? 0;
+        HeistTables.QuestContractInfo? questInfo = type is not null && HeistTables.QuestContractByBaseRow.TryGetValue(type.Row, out var qi) ? qi : null;
+        int areaLevel = cState?.AreaLevel is > 1 ? cState.AreaLevel
+            : questInfo is not null ? questInfo.AreaLevel
+            : Math.Clamp((int)contractItem.ItemLevel, 45, 83);
+        byte objectiveRow = cState is not null && (cState.ObjectiveRow > 0 || questInfo is null)
+            ? cState.ObjectiveRow
+            : questInfo?.ObjectiveRow ?? 0;
         var jobs = cState is { Jobs.Count: > 0 }
             ? cState.Jobs
-            : [new HeistJob(biome.AllowedJobs.Length > 0 ? biome.AllowedJobs[0] : (byte)0, 1)];
+            : questInfo is not null
+                ? [new HeistJob(questInfo.JobRow, questInfo.JobLevel)]
+                : [new HeistJob(biome.AllowedJobs.Length > 0 ? biome.AllowedJobs[0] : (byte)0, 1)];
 
         var crewJobs = new List<(byte RogueRow, byte JobRow, byte JobLevel)>();
         for (int i = 0; i < rogues.Length; i++)
@@ -727,7 +741,8 @@ public sealed class HeistEncounter(HeistMissionController missions)
         for (int i = 0; i < 4; i++)
         {
             var spot = player.Layout.Near((pos.X + (i - 2) * 5, pos.Y + (i % 2 == 0 ? 6 : -6)));
-            await world.SpawnMonsterAsync("Metadata/Monsters/Guards/GuardMelee", spot.X, spot.Y,
+            string guardId = LockdownGuardVarieties[i % LockdownGuardVarieties.Length];
+            await world.SpawnMonsterAsync(guardId, spot.X, spot.Y,
                 new MonsterSpawnOptions(Level: (byte)Math.Clamp(state.AreaLevel, 1, 84),
                     Rarity: i == 0 ? MonsterRarity.Rare : MonsterRarity.Magic,
                     Name: i == 0 ? "Heist Lockdown Captain" : "Heist Guard"));

@@ -11,6 +11,7 @@ public static class HeistTables
 {
     public const string HeistCoinPath = "Metadata/Items/Heist/HeistCoin";
     public const string TrinketPath = "Metadata/Items/Trinkets/Trinket1";
+    public const string WhakanoNpcId = "Metadata/NPC/League/Heist/Barber";
     public const string HeistHubId = "HeistHub";
     public const string HeistHubEndlessId = "HeistHubEndless";
     public const string HeistPluginId = "HeistPlugin";
@@ -64,6 +65,15 @@ public static class HeistTables
 
     public sealed record JobInfo(byte Row, string Id, string Name);
 
+    public sealed record QuestContractInfo(
+        int BaseItemTypeRow,
+        byte BiomeRow,
+        byte ObjectiveRow,
+        byte JobRow,
+        byte JobLevel,
+        byte AreaLevel,
+        bool IsQuestItem);
+
     public static RogueInfo[] Rogues { get; private set; } = [];
     public static RevealerInfo[] Revealers { get; private set; } = [];
     public static Dictionary<(byte Job, byte Level), uint> XpThresholds { get; private set; } = [];
@@ -77,7 +87,16 @@ public static class HeistTables
     public static BiomeInfo[] Biomes { get; private set; } = [];
     public static Dictionary<int, BiomeInfo> BiomeByContractBaseRow { get; private set; } = [];
     public static Dictionary<int, BiomeInfo> BiomeByBlueprintBaseRow { get; private set; } = [];
+    public static Dictionary<int, QuestContractInfo> QuestContractByBaseRow { get; private set; } = [];
     public static ObjectiveInfo[] Objectives { get; private set; } = [];
+
+    /// <summary>True for both regular Contracts (<c>Class == "HeistContract"</c>) and Quest Contracts (<c>Class == "QuestItem"</c> with <c>HeistContract</c> component).</summary>
+    public static bool IsAnyContract(ItemCatalog.BaseType? type) =>
+        type is not null && (type.Class == "HeistContract" || type.Components.Contains("HeistContract") || QuestContractByBaseRow.ContainsKey(type.Row));
+
+    public static bool IsQuestContract(ItemCatalog.BaseType? type) =>
+        type is not null && (QuestContractByBaseRow.TryGetValue(type.Row, out var q) && q.IsQuestItem
+            || type.Id.Contains("/QuestContracts/", StringComparison.OrdinalIgnoreCase) && type.Class == "QuestItem");
     public static Dictionary<int, ObjectiveInfo> ObjectiveByBaseRow { get; private set; } = [];
     public static RewardTypeInfo[] RewardTypes { get; private set; } = [];
     public static Dictionary<byte, RewardTypeInfo> RewardTypeByRow { get; private set; } = [];
@@ -254,6 +273,37 @@ public static class HeistTables
         }
         Objectives = [.. objectives];
         ObjectiveByBaseRow = objByBase;
+
+        // Load HeistQuestContracts joined with HeistContracts + BaseItemTypes so every quest/repeatable contract gets
+        // its authentic PoE area level, biome, job, job level, and objective instead of falling back to level 1.
+        var questByBase = new Dictionary<int, QuestContractInfo>();
+        var contractsTable = ClientTables.TableOrEmpty("HeistContracts");
+        var baseTypesTable = ClientTables.TableOrEmpty("BaseItemTypes");
+        var itemClassesTable = ClientTables.TableOrEmpty("ItemClasses");
+        foreach (var qc in ClientTables.TableOrEmpty("HeistQuestContracts"))
+        {
+            int hcRow = qc.IntOrNull("HeistContractsKey") ?? -1;
+            if (hcRow < 0 || hcRow >= contractsTable.Count) continue;
+            var hc = contractsTable[hcRow];
+            int baseRow = hc.IntOrNull("BaseItemTypesKey") ?? -1;
+            if (baseRow < 0 || baseRow >= baseTypesTable.Count) continue;
+            var bt = baseTypesTable[baseRow];
+            int dropLevel = bt.IntOrNull("DropLevel") ?? 45;
+            int explicitAreaLevel = hc.IntOrNull("AreaLevel") ?? 0;
+            byte areaLevel = (byte)Math.Clamp(Math.Max(dropLevel, explicitAreaLevel), 45, 83);
+            byte biomeRow = (byte)Math.Clamp(hc.IntOrNull("HeistAreasKey") ?? 0, 0, Math.Max(0, Biomes.Length - 1));
+            byte objRow = (byte)Math.Clamp(qc.IntOrNull("HeistObjectivesKey") ?? 0, 0, byte.MaxValue);
+            byte jobRow = (byte)Math.Clamp(qc.IntOrNull("HeistJobsKey") ?? 0, 0, byte.MaxValue);
+            byte jobLvl = (byte)Math.Clamp(qc.IntOrNull("JobLevel") ?? 1, 1, 5);
+            int clsRow = bt.IntOrNull("ItemClassesKey") ?? -1;
+            string clsId = clsRow >= 0 && clsRow < itemClassesTable.Count ? (itemClassesTable[clsRow].Text("Id") ?? "") : "";
+            bool isQuestItem = string.Equals(clsId, "QuestItem", StringComparison.OrdinalIgnoreCase);
+            questByBase[baseRow] = new(baseRow, biomeRow, objRow, jobRow, jobLvl, areaLevel, isQuestItem);
+            if (biomeRow < Biomes.Length && !byContract.ContainsKey(baseRow))
+                byContract[baseRow] = Biomes[biomeRow];
+        }
+        QuestContractByBaseRow = questByBase;
+        BiomeByContractBaseRow = byContract;
 
         foreach (var r in ClientTables.TableOrEmpty("HeistConstants"))
         {
