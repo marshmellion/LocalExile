@@ -120,6 +120,48 @@ public static class HeistItems
         return item;
     }
 
+    /// <summary>Populates a Quest Contract (or repairs a legacy level-1 Quest Contract) using <c>HeistQuestContracts</c> and <c>BaseItemTypes.DropLevel</c>.</summary>
+    public static Item PopulateQuestContract(Item item, ItemCatalog.BaseType type, Random rng)
+    {
+        if (HeistTables.QuestContractByBaseRow.TryGetValue(type.Row, out var qc))
+        {
+            uint seed = item.HeistContract?.Seed is uint s and > 1
+                ? s
+                : (uint)rng.NextInt64(1, (long)uint.MaxValue + 1);
+            return item with
+            {
+                ItemLevel = qc.AreaLevel,
+                HeistContract = new HeistContractState(seed, qc.AreaLevel, qc.ObjectiveRow, [new HeistJob(qc.JobRow, qc.JobLevel)]),
+            };
+        }
+        byte fallbackLevel = (byte)Math.Clamp(Math.Max((int)type.DropLevel, 45), 45, 83);
+        if (item.ItemLevel >= fallbackLevel && item.HeistContract is { AreaLevel: >= 45 })
+            return item;
+        uint fallbackSeed = item.HeistContract?.Seed is uint fs and > 1
+            ? fs
+            : (uint)rng.NextInt64(1, (long)uint.MaxValue + 1);
+        byte jobRow = HeistTables.BiomeByContractBaseRow.TryGetValue(type.Row, out var b) && b.AllowedJobs.Length > 0
+            ? b.AllowedJobs[0]
+            : (byte)0;
+        byte objRow = item.HeistContract?.ObjectiveRow ?? (HeistTables.Objectives.Length > 0 ? HeistTables.Objectives[0].Row : (byte)0);
+        return item with
+        {
+            ItemLevel = fallbackLevel,
+            HeistContract = new HeistContractState(fallbackSeed, fallbackLevel, objRow,
+                item.HeistContract is { Jobs.Count: > 0 } existing ? existing.Jobs : [new HeistJob(jobRow, 1)]),
+        };
+    }
+
+    /// <summary>True when a Quest Contract (or any HeistContract item) has a stale level-1 or missing <see cref="HeistContractState"/>.</summary>
+    public static bool NeedsContractRepair(Item item, ItemCatalog.BaseType type)
+    {
+        if (HeistTables.QuestContractByBaseRow.TryGetValue(type.Row, out var qc))
+            return item.ItemLevel < qc.AreaLevel || item.HeistContract is null || item.HeistContract.AreaLevel < qc.AreaLevel;
+        if (HeistTables.IsAnyContract(type))
+            return item.ItemLevel < 45 || item.HeistContract is null || item.HeistContract.AreaLevel < 45;
+        return false;
+    }
+
     /// <summary>Creates a wire-valid Grand Heist Blueprint with 3–4 wings, jobs, reward rooms, and escape routes.</summary>
     public static Item? BuildBlueprint(ItemCatalog catalog, ItemRolls rolls, int areaLevel, bool hardMode, Random rng,
         ItemCatalog.BaseType? explicitType = null, bool fullyRevealed = false, bool bonusSpecialImplicit = false, bool rollRarity = true)

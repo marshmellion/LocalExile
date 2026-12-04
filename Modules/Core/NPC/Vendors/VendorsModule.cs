@@ -42,6 +42,7 @@ public sealed class VendorsModule : IModule
             lock (player.Npcs) npc = player.Npcs.GetValueOrDefault(player.TalkingTo);
             if (npc is null) return false;
             if (talk.Category == "BuyItems" && Gambling.Gambles(npc.Npc.Id)) await OpenGamble(player, player.TalkingTo, npc);
+            else if (talk.Category == "BuyItems" && npc.Npc.Id == "Metadata/NPC/League/Heist/Barber") return false;
             else if (talk.Category == "BuyItems") await OpenNpcShop(player, player.TalkingTo, npc);
             else if (talk.Category == "SellItems") await OpenNpcSale(player, npc);
             else return false;

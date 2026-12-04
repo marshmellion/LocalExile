@@ -34,7 +34,7 @@ public static class HeistPlanning
             return null;
         }
         if (row == HeistTables.ContractMissionRow)
-            return baseType?.Class == "HeistContract" ? null : "Only a Heist Contract can be placed here.";
+            return HeistTables.IsAnyContract(baseType) ? null : "Only a Heist Contract can be placed here.";
         if (row == HeistTables.BlueprintMissionRow)
             return baseType?.Class == "HeistBlueprint" ? null : "Only a Heist Blueprint can be placed here.";
         if (row == HeistTables.HeistLockerRow)
@@ -341,12 +341,16 @@ public static class HeistPlanning
         Saves.Atomically(() =>
         {
             var contractEntry = items.Items(HeistTables.ContractMissionRow).FirstOrDefault();
-            if (contractEntry is null || ItemsFor(player).ByHash(contractEntry.Item.TypeHash) is not { Class: "HeistContract" } contractType)
+            var contractType = contractEntry is not null ? ItemsFor(player).ByHash(contractEntry.Item.TypeHash) : null;
+            if (contractEntry is null || contractType is null || !HeistTables.IsAnyContract(contractType))
             {
                 failure = "Place a Heist Contract into Adiyah's contract slot first.";
                 return;
             }
             contractName = contractType.Name;
+            var contractItem = HeistItems.NeedsContractRepair(contractEntry.Item, contractType)
+                ? HeistItems.PopulateQuestContract(contractEntry.Item, contractType, Random.Shared)
+                : contractEntry.Item;
 
             var seen = new HashSet<byte>();
             if (rogues.Length == 0 || rogues.Any(r => r >= InstanceHeist.RogueCount || !seen.Add(r)))
@@ -356,7 +360,7 @@ public static class HeistPlanning
             }
 
             var progress = HeistProgress.Load(player);
-            if (contractEntry.Item.HeistContract is { Jobs.Count: > 0 } cState)
+            if (contractItem.HeistContract is { Jobs.Count: > 0 } cState)
             {
                 for (int i = 0; i < cState.Jobs.Count; i++)
                 {
@@ -370,14 +374,16 @@ public static class HeistPlanning
                 }
             }
 
-            var mods = HeistModifiers.Compute(player, rogues, contractEntry.Item);
-            int areaLevel = contractEntry.Item.HeistContract?.AreaLevel is > 0
-                ? contractEntry.Item.HeistContract.AreaLevel
-                : Math.Clamp((int)contractEntry.Item.ItemLevel, 45, 83);
-            int jobLevel = contractEntry.Item.HeistContract is { Jobs.Count: > 0 } cs ? cs.Jobs[0].Level : 1;
-            travelCost = HeistItems.ContractTravelCost(areaLevel, jobLevel, mods.TravelCostDeltaPct);
+            var mods = HeistModifiers.Compute(player, rogues, contractItem);
+            int areaLevel = contractItem.HeistContract?.AreaLevel is > 0
+                ? contractItem.HeistContract.AreaLevel
+                : Math.Clamp((int)contractItem.ItemLevel, 45, 83);
+            int jobLevel = contractItem.HeistContract is { Jobs.Count: > 0 } cs ? cs.Jobs[0].Level : 1;
+            bool isQuestContract = HeistTables.IsQuestContract(contractType);
+            travelCost = isQuestContract ? 0 : HeistItems.ContractTravelCost(areaLevel, jobLevel, mods.TravelCostDeltaPct);
 
-            if (!TryComputeMarkerSplit(items, coinHash, travelCost, out int fromMain, out int fromLocker))
+            int fromMain = 0, fromLocker = 0;
+            if (travelCost > 0 && !TryComputeMarkerSplit(items, coinHash, travelCost, out fromMain, out fromLocker))
             {
                 failure = $"Requires {travelCost} Rogue's Markers to sign this contract.";
                 return;
@@ -393,7 +399,7 @@ public static class HeistPlanning
                 throw new InvalidOperationException("Contract disappeared during signing");
 
             removedContractId = contractEntry.Id;
-            signedContract = contractEntry.Item;
+            signedContract = contractItem;
         });
 
         if (failure is not null)

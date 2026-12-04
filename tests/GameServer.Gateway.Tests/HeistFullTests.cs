@@ -97,4 +97,43 @@ public class HeistFullTests
         }
         Assert.True(sawReplica, "Expected at least one Replica Unique across 100 Curio Display Cases.");
     }
+
+    [Fact]
+    public void Heist_chest_and_guard_metadata_quest_contracts_and_adiyah_slot_work()
+    {
+        using var fixture = new TriggeredSummonTests.Fixture();
+        HeistModule.LoadData();
+
+        // 1. Verify the Heist chest & Lockdown Guard metadata paths actually exist in client.db (prevents client crash!).
+        var chestIds = ClientTables.TableOrEmpty("Chests").Select(r => r.Text("Id") ?? "").ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("Metadata/Chests/LeagueHeist/HeistSmugglersCoinCacheOutdoors", chestIds);
+        var monsterIds = ClientTables.TableOrEmpty("MonsterVarieties").Select(r => r.Text("Id") ?? "").ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("Metadata/Monsters/LeagueHeist/Military/MilitaryMelee1EliteGuard", monsterIds);
+        Assert.Contains("Metadata/Monsters/LeagueHeist/Military/MilitaryCaster1EliteGuard", monsterIds);
+
+        // 2. Verify all HeistQuestContracts loaded with authentic PoE area levels (>= 45, never level 1!).
+        Assert.True(HeistTables.QuestContractByBaseRow.Count >= 30, $"Expected >= 30 quest contracts, got {HeistTables.QuestContractByBaseRow.Count}");
+        var trialType = Program.Items.ById("Metadata/Items/Heist/QuestContracts/HeistContractTutorial");
+        var vinderiType = Program.Items.ById("Metadata/Items/Heist/QuestContracts/HeistContractQuestVinderi2");
+        Assert.NotNull(trialType);
+        Assert.NotNull(vinderiType);
+
+        var bareTrial = ItemCatalog.Create(trialType!);
+        Assert.True(HeistItems.NeedsContractRepair(bareTrial, trialType!));
+        var populatedTrial = HeistItems.PopulateQuestContract(bareTrial, trialType!, new Random(123));
+        Assert.Equal(45, populatedTrial.ItemLevel);
+        Assert.NotNull(populatedTrial.HeistContract);
+        Assert.Equal(45, populatedTrial.HeistContract!.AreaLevel);
+        Assert.False(HeistItems.NeedsContractRepair(populatedTrial, trialType!));
+
+        var populatedVinderi = HeistItems.PopulateQuestContract(ItemCatalog.Create(vinderiType!), vinderiType!, new Random(456));
+        Assert.Equal(78, populatedVinderi.ItemLevel);
+        Assert.Equal(78, populatedVinderi.HeistContract!.AreaLevel);
+
+        // 3. Verify Adiyah's contract slot accepts Quest Contracts (Class == QuestItem with HeistContract component)!
+        Assert.True(HeistTables.IsAnyContract(trialType));
+        Assert.True(HeistTables.IsQuestContract(trialType));
+        Assert.Null(HeistPlanning.Refusal(fixture.Player, HeistTables.ContractMissionRow, populatedTrial));
+        Assert.Null(HeistPlanning.Refusal(fixture.Player, HeistTables.ContractMissionRow, populatedVinderi));
+    }
 }
