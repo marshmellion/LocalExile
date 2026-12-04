@@ -28,8 +28,17 @@ public sealed class Patcher : IDisposable
     readonly Dictionary<int, byte[]> _bundleCache = [];
     GameIndex _original = null!;
     IndexEditor _index = null!;
+    static readonly string[] LocalizedDataFolders =
+    [
+        "French", "German", "Japanese", "Korean", "Portuguese",
+        "Russian", "Spanish", "Thai", "Traditional Chinese",
+    ];
     readonly Dictionary<string, DatEditor> _tables = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, byte[]> _originalTableBytes = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, int> _originalRowCounts = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, List<Action<DatEditor>>> _tableOps = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, byte[]> _files = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, string> _fileAliases = new(StringComparer.OrdinalIgnoreCase);
     readonly Action<string> _log;
     readonly ServerMirror? _mirror;
     readonly Func<string, long>? _serverRows;
@@ -133,7 +142,15 @@ public sealed class Patcher : IDisposable
         // have the client's rows, or every row this patch adds would land on another number there.
         if (_serverRows?.Invoke(schema.Name) is long server && server != editor.RowCount)
             throw new InvalidDataException($"{schema.Name}: the client has {editor.RowCount} rows, client.db {server}: they are not the same tables, so nothing is patched");
+        _originalTableBytes[name] = file;
+        _originalRowCounts[name] = editor.RowCount;
         return _tables[name] = editor;
+    }
+
+    void RecordOp(DatEditor table, Action<DatEditor> op)
+    {
+        if (!_tableOps.TryGetValue(table.Name, out var ops)) _tableOps[table.Name] = ops = [];
+        ops.Add(op);
     }
 
     // ---- packs ---------------------------------------------------------------------------------------------------
@@ -233,6 +250,7 @@ public sealed class Patcher : IDisposable
     int AddRow(DatEditor table, int template)
     {
         int row = table.AddCopyOf(template);
+        RecordOp(table, t => t.AddCopyOf(template));
         _mirror?.Add(table.Name, row, template);
         // A copy has its template's text until the pack sets its own: indexed under it meanwhile.
         foreach (var ((name, column), index) in _textIndex)
@@ -265,6 +283,7 @@ public sealed class Patcher : IDisposable
             rows.Sort();
         }
         table.SetString(row, column, value);
+        RecordOp(table, t => t.SetString(row, column, value));
     }
 
     static string Str(JsonNode? n, string what) => n?.GetValue<string>() ?? throw new InvalidDataException($"missing {what}");
@@ -319,13 +338,13 @@ public sealed class Patcher : IDisposable
             void Mirror(object? sql) => _mirror?.Set(table.Name, row, column, sql);
             switch (value)
             {
-                case null: table.SetInt(row, column, -1); Mirror(null); break;
-                case JsonObject reference: { long target = RowOf(reference, label); table.SetInt(row, column, target); Mirror(target); break; }
+                case null: table.SetInt(row, column, -1); RecordOp(table, t => t.SetInt(row, column, -1)); Mirror(null); break;
+                case JsonObject reference: { long target = RowOf(reference, label); table.SetInt(row, column, target); RecordOp(table, t => t.SetInt(row, column, target)); Mirror(target); break; }
                 case JsonArray array when array.All(x => x is JsonValue v && v.TryGetValue<string>(out _)):
                 {
                     var strings = array.Select(x => x!.GetValue<string>()).ToList();
-                    if (strings.Count == 0) table.SetArray(row, column, []);
-                    else table.SetStringArray(row, column, strings);
+                    if (strings.Count == 0) { table.SetArray(row, column, []); RecordOp(table, t => t.SetArray(row, column, [])); }
+                    else { table.SetStringArray(row, column, strings); RecordOp(table, t => t.SetStringArray(row, column, strings)); }
                     Mirror(System.Text.Json.JsonSerializer.Serialize(strings));
                     break;
                 }
@@ -333,13 +352,14 @@ public sealed class Patcher : IDisposable
                 {
                     var values = array.Select(x => x is JsonObject o ? RowOf(o, label) : x!.GetValue<long>()).ToList();
                     table.SetArray(row, column, values);
+                    RecordOp(table, t => t.SetArray(row, column, values));
                     Mirror(System.Text.Json.JsonSerializer.Serialize(values));
                     break;
                 }
                 case JsonValue v when v.TryGetValue<string>(out var s): SetText(table, row, column, s); Mirror(s); break;
-                case JsonValue v when v.TryGetValue<bool>(out var b): table.SetInt(row, column, b ? 1 : 0); Mirror(b ? 1L : 0L); break;
-                case JsonValue v when v.TryGetValue<long>(out var l): table.SetInt(row, column, l); Mirror(l); break;
-                case JsonValue v when v.TryGetValue<double>(out var d): table.SetFloat(row, column, (float)d); Mirror(d); break;
+                case JsonValue v when v.TryGetValue<bool>(out var b): { long bit = b ? 1L : 0L; table.SetInt(row, column, bit); RecordOp(table, t => t.SetInt(row, column, bit)); Mirror(bit); break; }
+                case JsonValue v when v.TryGetValue<long>(out var l): table.SetInt(row, column, l); RecordOp(table, t => t.SetInt(row, column, l)); Mirror(l); break;
+                case JsonValue v when v.TryGetValue<double>(out var d): { float f = (float)d; table.SetFloat(row, column, f); RecordOp(table, t => t.SetFloat(row, column, f)); Mirror(d); break; }
                 default: throw new InvalidDataException($"{label}: {table.Name}.{column}: cannot write {value.ToJsonString()}");
             }
         }
@@ -368,6 +388,7 @@ public sealed class Patcher : IDisposable
                 long derived = MurmurHash2(System.Text.Encoding.UTF8.GetBytes(id));
                 if (taken.Contains(derived)) throw new InvalidDataException($"BaseItemTypes: the Id {id} has the same HASH32 as another base type; choose another Id");
                 table.SetInt(row, column, derived);
+                RecordOp(table, t => t.SetInt(row, column, derived));
                 _mirror?.Set(table.Name, row, column, derived);
                 continue;
             }
@@ -376,6 +397,7 @@ public sealed class Patcher : IDisposable
             long value = (long)(seed & (ulong)mask);
             while (value == 0 || taken.Contains(value)) value = (value + 1) & mask;
             table.SetInt(row, column, value);
+            RecordOp(table, t => t.SetInt(row, column, value));
             _mirror?.Set(table.Name, row, column, value);
         }
     }
@@ -406,20 +428,63 @@ public sealed class Patcher : IDisposable
     /// root hash (for data/client-constants.json).</summary>
     public byte[] Commit()
     {
-        foreach (var (name, table) in _tables) _files[$"Data/{_schema[name].Name}.datc64"] = table.Write();
+        int localizedPatched = 0, localizedShared = 0;
+        foreach (var (name, table) in _tables)
+        {
+            if (!_tableOps.TryGetValue(name, out var ops) || ops.Count == 0) continue;
+            var schema = _schema[name];
+            string englishPath = $"Data/{schema.Name}.datc64";
+            _files[englishPath] = table.Write();
+            // Non-English clients load Data/<Language>/<Table>.datc64 instead of Data/<Table>.datc64.
+            // Mirror the exact row additions/edits into every localized copy present so custom mod hashes,
+            // items and stats work in every client language while keeping native translations intact.
+            byte[] englishOrig = _originalTableBytes[name];
+            int expectedRows = _originalRowCounts[name];
+            foreach (string lang in LocalizedDataFolders)
+            {
+                string langPath = $"Data/{lang}/{schema.Name}.datc64";
+                byte[]? langOrig = ReadOriginal(langPath);
+                if (langOrig is null) continue;
+                if (langOrig.AsSpan().SequenceEqual(englishOrig))
+                {
+                    _fileAliases[langPath] = englishPath;
+                    localizedShared++;
+                    continue;
+                }
+                var langEditor = DatEditor.Parse(langOrig, schema);
+                if (langEditor.RowCount != expectedRows)
+                {
+                    _log($"{langPath}: skipped localized mirror ({langEditor.RowCount} rows vs English {expectedRows})");
+                    continue;
+                }
+                foreach (var op in ops) op(langEditor);
+                _files[langPath] = langEditor.Write();
+                localizedPatched++;
+            }
+        }
+        _originalTableBytes.Clear();
+        if (localizedPatched + localizedShared > 0)
+            _log($"mirrored patched tables to {localizedPatched} localized table(s) (+{localizedShared} shared with English)");
         using var blob = new MemoryStream();
         var places = new List<(string Path, int Offset, int Size)>();
+        var sliceByPath = new Dictionary<string, (int Offset, int Size)>(StringComparer.OrdinalIgnoreCase);
         foreach (var (path, data) in _files.OrderBy(f => f.Key, StringComparer.Ordinal))
         {
-            places.Add((path, (int)blob.Length, data.Length));
+            int offset = (int)blob.Length;
+            places.Add((path, offset, data.Length));
+            sliceByPath[path] = (offset, data.Length);
             blob.Write(data);
         }
+        foreach (var (aliasPath, targetPath) in _fileAliases.OrderBy(f => f.Key, StringComparer.Ordinal))
+            if (sliceByPath.TryGetValue(targetPath, out var slice))
+                places.Add((aliasPath, slice.Offset, slice.Size));
         int bundle = _index.Bundle(OurBundle, (int)blob.Length);
         // New paths also go into the index's path table (its directory records), as the client's own files are listed.
         var newPaths = places.Select(p => p.Path).Where(p => !_index.Has(p)).ToList();
         foreach (var (path, offset, size) in places) _index.Set(path, bundle, offset, size);
         if (newPaths.Count > 0) _log($"{_index.AddToPathTable(newPaths, Decompress)} path(s) added to the index's path table");
-        byte[] ourBundle = RawBundle.Write(blob.ToArray());
+        ReadOnlySpan<byte> blobSpan = blob.TryGetBuffer(out var seg) ? seg.AsSpan() : blob.ToArray();
+        byte[] ourBundle = RawBundle.Write(blobSpan);
         byte[] index = RawBundle.Write(_index.Write());
 
         if (_steam is not null)
