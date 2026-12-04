@@ -25,4 +25,25 @@ public sealed class ManaCostReductionTests
         Assert.Equal(60, ManaRecoveryRules.Cost(60, Stats(0)));
         Assert.Equal(0, ManaRecoveryRules.Cost(60, Stats(100)));
     }
+
+    [Fact]
+    public void Cost_over_time_applies_reduced_mana_cost_efficiency_and_ignores_flat_cost()
+    {
+        // Reduced mana cost scales per-minute cost over time and clamps to 0 at >= 100%, without applying upfront flat -cost.
+        Assert.Equal(479_316, ManaRecoveryRules.CostOverTime(3_687_040, Stats(87, flat: -14)));
+        Assert.Equal(0, ManaRecoveryRules.CostOverTime(3_687_040, Stats(100, flat: -14)));
+        Assert.Equal(0, ManaRecoveryRules.CostOverTime(3_687_040, Stats(105, flat: -14)));
+
+        // Increased mana cost and mana cost efficiency also apply to cost-over-time skills.
+        int WithEff(uint stat) => stat == Stat.BaseManaCostMinusPct ? 50
+            : stat == ItemChargeCosts.ManaEfficiency ? 100
+            : 0;
+        Assert.Equal(150, ManaRecoveryRules.CostOverTime(600, WithEff));
+
+        // Link skills also respect generic BaseManaCostMinusPct and link cost efficiency in addition to link-specific modifiers.
+        Assert.Equal(300, Game.EffectiveLinkCostPerMinute(600, Stats(50), _ => 0));
+        Assert.Equal(0, Game.EffectiveLinkCostPerMinute(600, Stats(100), _ => 0));
+        Assert.Equal(200, Game.EffectiveLinkCostPerMinute(600,
+            k => k == Stat.BaseManaCostEfficiencyPlusPctOfLinkSkills ? 50 : k == Stat.LinkSkillCostPlusPctFinal ? -50 : 0, _ => 0));
+    }
 }
