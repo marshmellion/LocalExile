@@ -1,0 +1,39 @@
+{
+  "id": "qol",
+  "name": "Quality of Life (private)",
+  "description": "All-in-one Quality of Life suite with optional LECE in-game panels & fallback overlay: Filter Loot Vacuum (F5), Inventory/Tab Sort (F6), Smart Deposit All (F7), Price Popups (F8), Auto-Collect Gold, Free Portal Keybind, Unlock All Crafting Recipes (/qol recipes), 65,000 Stacks, Vendor Tab, and Map Upgrade.",
+  "author": "marshmellion",
+  "version": "0.7.14",
+  "compatibleClientVersions": [
+    "0.6.0-beta",
+    "0.6.1-beta",
+    "0.7.0-beta",
+    "0.7.1-beta"
+  ],
+  "kind": "feature",
+  "depends": [
+    "Game"
+  ],
+  "nativeClient": {
+    "required": false,
+    "sdkVersionRange": ">=1.2.4 <2.0.0",
+    "supportedBuilds": [
+      "3.29.3d",
+      "3.29.3c"
+    ],
+    "assembly": "qol.Client.dll",
+    "payloadDir": "client-assets",
+    "replaces": [],
+    "rawAccess": false,
+    "customOpcodes": [],
+    "gealBuiltins": [],
+    "customControls": [],
+    "contentRegistries": [],
+    "serverHalf": {
+      "id": "qol",
+      "minVersion": "0.6.9",
+      "supportsGracefulFallback": true,
+      "channelName": "qol"
+    }
+  }
+}

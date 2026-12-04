@@ -1,0 +1,8451 @@
+{
+  "source": "Fused PoE 3.29 parity data from PR #1857 (58345b82d) + LootRework v0.3.0",
+  "encounterOnly": [
+    "Abhorrent Interrogation",
+    "Actum",
+    "Admiral's Arrogance",
+    "Ahkeli's Meadow",
+    "Ahkeli's Mountain",
+    "Ahkeli's Valley",
+    "Amanamu's Gaze",
+    "Amplification Rod",
+    "Anatomical Knowledge",
+    "Angler's Plait",
+    "Annihilation's Approach",
+    "Apep's Slumber",
+    "Apep's Supremacy",
+    "Apex Mode",
+    "Apparitions",
+    "Arbitrary Tenets",
+    "Arborix",
+    "Architect's Hand",
+    "Arn's Anguish",
+    "Asenath's Chant",
+    "Ashes of the Stars",
+    "Assassin's Haste",
+    "Atziri's Acuity",
+    "Atziri's Disfavour",
+    "Atziri's Promise",
+    "Atziri's Reflection",
+    "Atziri's Rule",
+    "Atziri's Splendour",
+    "Atziri's Step",
+    "Aul's Uprising",
+    "Azadi Crest",
+    "Baleful Dominion",
+    "Betrayal's Sting",
+    "Bitterbind Point",
+    "Black Thumb",
+    "Black Zenith",
+    "Blackflame",
+    "Blasphemer's Grasp",
+    "Blightwell",
+    "Bold Undertakings",
+    "Bonemeld",
+    "Bottled Faith",
+    "Bound By Destiny",
+    "Brawn",
+    "Breathstealer",
+    "Brinerot Flag",
+    "Brinerot Mark",
+    "Brinerot Whalers",
+    "Broken Faith",
+    "Brutal Restraint",
+    "Bubonic Trail",
+    "Bulwark Legion",
+    "Cadigan's Authority",
+    "Cadigan's Crown",
+    "Calamitous Visions",
+    "Call of the Void",
+    "Cameria's Avarice",
+    "Cane of Kulemak",
+    "Cassia's Pride",
+    "Ceaseless Feast",
+    "Cerberus Limb",
+    "Chaber Cairn",
+    "Cheap Construction",
+    "Chitus' Needle",
+    "Choir of the Storm",
+    "Cinderswallow Urn",
+    "Circle of Ambition",
+    "Circle of Anguish",
+    "Circle of Fear",
+    "Circle of Guilt",
+    "Circle of Nostalgia",
+    "Circle of Regret",
+    "Clear Mind",
+    "Coated Shrapnel",
+    "Coiling Whisper",
+    "Cold Steel",
+    "Collateral Damage",
+    "Combat Focus",
+    "Command of the Pit",
+    "Conqueror's Efficiency",
+    "Conqueror's Longevity",
+    "Conqueror's Potency",
+    "Corona Solaris",
+    "Coward's Chains",
+    "Coward's Legacy",
+    "Cowl of the Ceraunophile",
+    "Cowl of the Cryophile",
+    "Cowl of the Thermophile",
+    "Cragfall",
+    "Craghead",
+    "Craiceann's Carapace",
+    "Craiceann's Chitin",
+    "Craiceann's Pincers",
+    "Craiceann's Tracks",
+    "Crest of Desire",
+    "Crop Rotation",
+    "Crown of Eyes",
+    "Crown of the Inward Eye",
+    "Crown of the Tyrant",
+    "Crystal Vault",
+    "Crystallised Omniscience",
+    "Crystallised Power",
+    "Cyclopean Coil",
+    "Dance of Destruction",
+    "Dance of the Offered",
+    "Darkness Enthroned",
+    "Dawnbreaker",
+    "Dawnstrider",
+    "Dead Reckoning",
+    "Death's Door",
+    "Death's Opus",
+    "Deidbellow",
+    "Demigod's Beacon",
+    "Demigod's Bounty",
+    "Demigod's Dominance",
+    "Demigod's Eye",
+    "Demigod's Immortality",
+    "Demigod's Presence",
+    "Demigod's Stride",
+    "Demigod's Touch",
+    "Demigod's Triumph",
+    "Destructive Aspiration",
+    "Destructive Play",
+    "Dimensional Barrier",
+    "Disintegrator",
+    "Dissolution of the Flesh",
+    "Divine Inferno",
+    "Doedre's Malevolence",
+    "Doomfletch's Prism",
+    "Doppelgänger Guise",
+    "Doryani's Catalyst",
+    "Doryani's Delusion",
+    "Doryani's Invitation",
+    "Dreadbeak",
+    "Dreadsurge",
+    "Duskblight",
+    "Duskdawn",
+    "Dying Sun",
+    "Echoes of Creation",
+    "Echoforge",
+    "Eldritch Gaze",
+    "Eldritch Knowledge",
+    "Elegant Hubris",
+    "Elixir of the Unbroken Circle",
+    "Emperor's Cunning",
+    "Emperor's Mastery",
+    "Emperor's Might",
+    "Emperor's Wit",
+    "Endless Tide",
+    "Enmity's Embrace",
+    "Entropic Devastation",
+    "Esh's Mirror",
+    "Esh's Visage",
+    "Eternal Damnation",
+    "Expedition's End",
+    "Extinguishing Grasp",
+    "Extreme Archaeology",
+    "Eye of the Djinn",
+    "Eyes of the Greatwolf",
+    "Ezomyte Hold",
+    "Faithguard",
+    "Farrul's Bite",
+    "Farrul's Chase",
+    "Farrul's Fur",
+    "Farrul's Pounce",
+    "Fate of the Vaal",
+    "Fated End",
+    "Fenumus' Shroud",
+    "Fenumus' Spinnerets",
+    "Fenumus' Toxins",
+    "Fenumus' Weave",
+    "Festering Resentment",
+    "Festering Vengeance",
+    "Fight for Survival",
+    "Fireborn",
+    "First Snow",
+    "Forbidden Flame",
+    "Forbidden Flesh",
+    "Forbidden Shako",
+    "Fox's Fortune",
+    "Fragile Bloom",
+    "Frostferno",
+    "Frozen Trail",
+    "Fungal Remission",
+    "Garb of the Ephemeral",
+    "Geofri's Devotion",
+    "Geofri's Legacy",
+    "Glimpse of Chaos",
+    "Glitterdisc",
+    "Glorious Vanity",
+    "Grace of the Goddess",
+    "Grand Spectrum",
+    "Graven's Secret",
+    "Greedtrap",
+    "Growing Agony",
+    "Gruelling Gauntlet",
+    "Hale Negator",
+    "Hand of Heresy",
+    "Hand of Thought and Motion",
+    "Hand of Wisdom and Action",
+    "Hand of the Lords",
+    "Hands of the High Templar",
+    "Hateforge",
+    "Hazardous Research",
+    "Heroic Tragedy",
+    "Hopeshredder",
+    "Howlcrack",
+    "Hrimburn",
+    "Hrimnor's Dirge",
+    "Hyperboreus",
+    "Hyrri's Demise",
+    "Immutable Dogma",
+    "Impresence",
+    "Indigon",
+    "Inevitability",
+    "Inextricable Fate",
+    "Izaro's Dilemma",
+    "Izaro's Turmoil",
+    "Kaltensoul",
+    "Kaom's Way",
+    "Karui Charge",
+    "Kingmaker",
+    "Kitava's Teachings",
+    "Kurgal's Gaze",
+    "Lash of Retribution",
+    "Law of the Wilds",
+    "Leadership's Price",
+    "Legacy of Fury",
+    "Legacy of the Rose",
+    "Lethal Pride",
+    "Lightpoacher",
+    "Lone Adventurer",
+    "Lord of Steel",
+    "Loreweave",
+    "Lost Unity",
+    "Loved by the Sun",
+    "Lucid Dreams",
+    "Magna Eclipsis",
+    "Mahuxotl's Machination",
+    "Malachai's Awakening",
+    "Malicious Intent",
+    "Mantra of Flames",
+    "Mark of the Elder",
+    "Mark of the Shaper",
+    "Martyr's Crown",
+    "Mask of the Spirit Drinker",
+    "Mask of the Stitched Demon",
+    "Mask of the Tribunal",
+    "Maw of Mischief",
+    "Medved's Challenge",
+    "Megalomaniac",
+    "Melding of the Flesh",
+    "Meticulous Appraiser",
+    "Might and Influence",
+    "Might in All Forms",
+    "Militant Faith",
+    "Mirebough",
+    "Mutewind Pennant",
+    "Mutewind Seal",
+    "Mutewind Whispersteps",
+    "Nadir Mode",
+    "Natural Affinity",
+    "Natural Hierarchy",
+    "Nebulis",
+    "Nebuloch",
+    "Ngamahu Tiki",
+    "Night's Hold",
+    "Nightgrip",
+    "Nimis",
+    "Offering to the Serpent",
+    "Olesya's Delight",
+    "Olroth's Charge",
+    "Olroth's Resolve",
+    "Omen on the Winds",
+    "Omeyocan",
+    "Ominous Silence",
+    "One With Nothing",
+    "Oni-Goroshi",
+    "Oriath's End",
+    "Original Sin",
+    "Overwhelming Odds",
+    "Panquetzaliztli",
+    "Paradoxica",
+    "Pearl of Tsoatha",
+    "Perceived Greatness",
+    "Perepiteia",
+    "Pitch Darkness",
+    "Pledge of Hands",
+    "Poacher's Aim",
+    "Polaric Devastation",
+    "Pragmatism",
+    "Precursor's Emblem",
+    "Presence of Chayula",
+    "Progenesis",
+    "Pugilist",
+    "Putembo's Meadow",
+    "Putembo's Mountain",
+    "Putembo's Valley",
+    "Qotra's Regulator",
+    "Queen's Escape",
+    "Rapid Expansion",
+    "Rational Doctrine",
+    "Ravenous Passion",
+    "Realm Ender",
+    "Reckless Defence",
+    "Reclaimed Malevolence",
+    "Redblade Band",
+    "Redblade Banner",
+    "Redblade Tramplers",
+    "Reefbane",
+    "Refiner's Bargain",
+    "Relic of the Pact",
+    "Replica Abyssus",
+    "Replica Advancing Fortress",
+    "Replica Alberon's Warpath",
+    "Replica Allelopathy",
+    "Replica Allure",
+    "Replica Alpha's Howl",
+    "Replica Ambu's Charge",
+    "Replica Atziri's Acuity",
+    "Replica Atziri's Foible",
+    "Replica Badge of the Brotherhood",
+    "Replica Bated Breath",
+    "Replica Bitterdream",
+    "Replica Blood Sacrifice",
+    "Replica Blood Thorn",
+    "Replica Bloodplay",
+    "Replica Bones of Ullr",
+    "Replica Cheap Construction",
+    "Replica Cold Iron Point",
+    "Replica Conqueror's Efficiency",
+    "Replica Cortex",
+    "Replica Covenant",
+    "Replica Doedre's Damning",
+    "Replica Dragonfang's Flight",
+    "Replica Dreamfeather",
+    "Replica Duskdawn",
+    "Replica Earendel's Embrace",
+    "Replica Emberwake",
+    "Replica Eternity Shroud",
+    "Replica Farrul's Fur",
+    "Replica Fencoil",
+    "Replica Forbidden Shako",
+    "Replica Fragile Bloom",
+    "Replica Fragility",
+    "Replica Frostbreath",
+    "Replica Gifts from Above",
+    "Replica Grip of the Council",
+    "Replica Harvest",
+    "Replica Headhunter",
+    "Replica Heartbreaker",
+    "Replica Heatshiver",
+    "Replica Hinekora's Sight",
+    "Replica Hotheaded",
+    "Replica Hyrri's Ire",
+    "Replica Hyrri's Truth",
+    "Replica Infractem",
+    "Replica Innsbury Edge",
+    "Replica Inya's Epiphany",
+    "Replica Iron Commander",
+    "Replica Kalisa's Grace",
+    "Replica Kaom's Heart",
+    "Replica Karui Ward",
+    "Replica Kongor's Undying Rage",
+    "Replica Last Resort",
+    "Replica Lavianga's Spirit",
+    "Replica Leer Cast",
+    "Replica Lioneye's Paws",
+    "Replica Loreweave",
+    "Replica Maata's Teaching",
+    "Replica Malachai's Artifice",
+    "Replica Maloney's Mechanism",
+    "Replica Midnight Bargain",
+    "Replica Mistwall",
+    "Replica Nebulis",
+    "Replica Oro's Sacrifice",
+    "Replica Pacifism",
+    "Replica Paradoxica",
+    "Replica Perfect Form",
+    "Replica Powerlessness",
+    "Replica Primordial Might",
+    "Replica Prismweave",
+    "Replica Pure Talent",
+    "Replica Quill Rain",
+    "Replica Reckless Defence",
+    "Replica Red Trail",
+    "Replica Restless Ward",
+    "Replica Rumi's Concoction",
+    "Replica Shroud of the Lightless",
+    "Replica Siegebreaker",
+    "Replica Sorrow of the Divine",
+    "Replica Soul Strike",
+    "Replica Soul Taker",
+    "Replica Soul Tether",
+    "Replica Stampede",
+    "Replica Tasalio's Sign",
+    "Replica Tempestuous Steel",
+    "Replica Three-step Assault",
+    "Replica Trypanon",
+    "Replica Tukohama's Fortress",
+    "Replica Tulfall",
+    "Replica Twyzel",
+    "Replica Ungil's Gauche",
+    "Replica Unstable Payload",
+    "Replica Veil of the Night",
+    "Replica Victario's Charity",
+    "Replica Voideye",
+    "Replica Voidwalker",
+    "Replica Volkuur's Guidance",
+    "Replica Windripper",
+    "Replica Wings of Entropy",
+    "Replica Winterheart",
+    "Replica Witchfire Brew",
+    "Rigwald's Curse",
+    "Ring of Blades",
+    "Rolling Flames",
+    "Rotblood Promise",
+    "Ruinous Wager",
+    "Sacrificial Heart",
+    "Sandstorm Visage",
+    "Sanguine Gambol",
+    "Saqawal's Flock",
+    "Saqawal's Nest",
+    "Saqawal's Talons",
+    "Saqawal's Winds",
+    "Saresh's Darkness",
+    "Scornflux",
+    "Screams of the Desiccated",
+    "Sealed Domain",
+    "Secular Focus",
+    "Servant of Decay",
+    "Servant of Order",
+    "Seven Teachings",
+    "Severed in Sleep",
+    "Shadow Shaping",
+    "Shadowstitch",
+    "Shaper's Touch",
+    "Shattered Chains",
+    "Shattershard",
+    "Shavronne's Gambit",
+    "Shimmeron",
+    "Shroud of the Lightless",
+    "Silverbough",
+    "Singular Focus",
+    "Skin of the Lords",
+    "Skin of the Loyal",
+    "Slavedriver's Hand",
+    "Smash and Grab",
+    "Solstice Vigil",
+    "Song of the Sirens",
+    "Soul Catcher",
+    "Soul Ripper",
+    "Soul's Wick",
+    "Speaker of the Dead",
+    "Spinehail",
+    "Spinesnatch",
+    "Spire of Stone",
+    "Spirit Guards",
+    "Split Personality",
+    "Sporeguard",
+    "Spreading Rot",
+    "Squirming Terror",
+    "Star of Wraeclast",
+    "Starcaller",
+    "Starforge",
+    "Starlight Chalice",
+    "Stasis Prison",
+    "Static Electricity",
+    "Steel Spirit",
+    "Steppan Eard",
+    "Storm's Gift",
+    "Stormblood",
+    "Story of the Vaal",
+    "Straight and Narrow",
+    "Stranglegasp",
+    "String of Servitude",
+    "Sublime Vision",
+    "Subsume the Source",
+    "Sudden Ignition",
+    "Sunspite",
+    "Survival Instincts",
+    "Survival Secrets",
+    "Survival Skills",
+    "Svalinn",
+    "Talisman of the Victor",
+    "Tecrod's Gaze",
+    "Tempered Flesh",
+    "Tempered Mind",
+    "Tempered Spirit",
+    "Temptation Step",
+    "That Which Was Taken",
+    "The Admiral",
+    "The Adorned",
+    "The Anima Stone",
+    "The Annihilating Light",
+    "The Anticipation",
+    "The Apostate",
+    "The Arkhon's Tools",
+    "The Balance of Terror",
+    "The Bandit Lord's Band",
+    "The Blood of Innocence",
+    "The Blue Dream",
+    "The Blue Nightmare",
+    "The Broken Censer",
+    "The Broken Elegy",
+    "The Burden of Shadows",
+    "The Burden of Truth",
+    "The Cauteriser",
+    "The Celestial Brace",
+    "The Chains of Castigation",
+    "The Dancing Duo",
+    "The Dark Monarch",
+    "The Devourer of Minds",
+    "The Devouring Diadem",
+    "The Effigon",
+    "The Enmity Divine",
+    "The Eternal Struggle",
+    "The Eternity Shroud",
+    "The First Crest",
+    "The Fledgling",
+    "The Flow Untethered",
+    "The Formless Flame",
+    "The Formless Inferno",
+    "The Fracturing Spinner",
+    "The Front Line",
+    "The Fulcrum",
+    "The Ghastly Theatre",
+    "The Gilded Chalice",
+    "The Gluttonous Tide",
+    "The Goddess Scorned",
+    "The Goddess Unleashed",
+    "The Golden Charlatan",
+    "The Green Dream",
+    "The Green Nightmare",
+    "The Grey Wind",
+    "The Gryphon",
+    "The Halcyon",
+    "The Hallowed Monarch",
+    "The Hateful Accuser",
+    "The Hidden Blade",
+    "The Hour of Divinity",
+    "The Immortal Will",
+    "The Infinite Pursuit",
+    "The Interrogation",
+    "The Iron Mass",
+    "The Light of Meaning",
+    "The Long Winter",
+    "The Night Lamp",
+    "The Nomad",
+    "The Oak",
+    "The Original Scripture",
+    "The Pandemonius",
+    "The Pariah",
+    "The Perandus Pact",
+    "The Perfect Form",
+    "The Power and the Promise",
+    "The Queen's Hunger",
+    "The Queller of Minds",
+    "The Red Dream",
+    "The Red Nightmare",
+    "The Red Trail",
+    "The Retch",
+    "The Rippling Thoughts",
+    "The Sands of Time",
+    "The Saviour",
+    "The Second Sacrament",
+    "The Selfish Shepherd",
+    "The Shattered Divinity",
+    "The Siege",
+    "The Signal Fire",
+    "The Snowblind Grace",
+    "The Stampede",
+    "The Stormwall",
+    "The Sundered Will",
+    "The Surging Thoughts",
+    "The Surrender",
+    "The Tactician",
+    "The Taming",
+    "The Tempest",
+    "The Tempest Rising",
+    "The Tempest's Binding",
+    "The Tempest's Liberation",
+    "The Tides of Time",
+    "The Unblinking Eye",
+    "The Unseen Hue",
+    "The Unshattered Will",
+    "The Untouched Soul",
+    "The Utmost",
+    "The Vertex",
+    "The Vigil",
+    "The Wellhook",
+    "The Will of Esh",
+    "The Will of Tul",
+    "The Will of Uul-Netol",
+    "The Will of Xoph",
+    "The Winds of Fate",
+    "The Yielding Mortality",
+    "Thirst for Horrors",
+    "Thorough Exploration",
+    "Thread of Hope",
+    "Timeless Conflict",
+    "Timetwist",
+    "Tombfist",
+    "Trade Embargo",
+    "Transcendent Flesh",
+    "Transcendent Mind",
+    "Transcendent Spirit",
+    "Triumvirate Authority",
+    "Tulborn",
+    "Tulfall",
+    "Twist of Fate",
+    "Twisted Wish",
+    "Ulaman's Gaze",
+    "Unending Hunger",
+    "Unending Nightmare",
+    "United in Dream",
+    "Uul-Netol's Embrace",
+    "Uul-Netol's Kiss",
+    "Uul-Netol's Vow",
+    "Uzaza's Meadow",
+    "Uzaza's Mountain",
+    "Uzaza's Valley",
+    "Venarius' Astrolabe",
+    "Vessel of Vinktar",
+    "Violent Dead",
+    "Viper's Scales",
+    "Viridi's Veil",
+    "Vivinsect",
+    "Voice of the Storm",
+    "Voices",
+    "Voidfletcher",
+    "Voidforge",
+    "Voidheart",
+    "Voidwalker",
+    "Volley Fire",
+    "Vorana's March",
+    "Vorana's Preparation",
+    "Wall of Brambles",
+    "Warlord's Reach",
+    "Watcher's Eye",
+    "Waxen Soul",
+    "Weight of the Empire",
+    "Well Supplied",
+    "Wellspring of Creation",
+    "Whakatutuki o Matua",
+    "Whispers of Infinity",
+    "Wildfire",
+    "Wildwrap",
+    "Winds of Change",
+    "Windshriek",
+    "Wine of the Prophet",
+    "Wing of the Wyvern",
+    "Winter Burial",
+    "Winter's Bounty",
+    "Witchhunter's Judgment",
+    "Wrath of the Cosmos",
+    "Xirgil's Crank",
+    "Xoph's Blood",
+    "Xoph's Heart",
+    "Xoph's Inception",
+    "Xoph's Nurture",
+    "Yaomac's Accord",
+    "Ynda's Stand",
+    "Zana's Ingenuity",
+    "Zerphi's Heart"
+  ],
+  "uniques": {
+    "Abberath's Hooves": {
+      "tier": "T1",
+      "dl": 12,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Abberath's Horn": {
+      "tier": "T5",
+      "dl": 6,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Abhorrent Interrogation": {
+      "tier": "boss",
+      "dl": 45
+    },
+    "Abyssus": {
+      "tier": "T3",
+      "dl": 60,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Acton's Nightmare": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.134048,
+      "rw": 0.120643
+    },
+    "Actum": {
+      "tier": "boss",
+      "dl": 63
+    },
+    "Admiral's Arrogance": {
+      "tier": "boss",
+      "dl": 39
+    },
+    "Advancing Fortress": {
+      "tier": "T5",
+      "dl": 46,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Aegis Aurora": {
+      "tier": "T2",
+      "dl": 73,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Agnerod East": {
+      "tier": "T4",
+      "dl": 66,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Agnerod North": {
+      "tier": "T4",
+      "dl": 66,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Agnerod South": {
+      "tier": "T4",
+      "dl": 66,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Agnerod West": {
+      "tier": "T4",
+      "dl": 66,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Ahkeli's Meadow": {
+      "tier": "boss",
+      "dl": 16
+    },
+    "Ahkeli's Mountain": {
+      "tier": "boss",
+      "dl": 16
+    },
+    "Ahkeli's Valley": {
+      "tier": "boss",
+      "dl": 16
+    },
+    "Ahn's Contempt": {
+      "tier": "T4",
+      "dl": 68,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Ahn's Heritage": {
+      "tier": "T4",
+      "dl": 67,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Ahn's Might": {
+      "tier": "T4",
+      "dl": 68,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Ahuana's Bite": {
+      "tier": "T4",
+      "dl": 56,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Akoya's Gaze": {
+      "tier": "T3",
+      "dl": 52,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Al Dhih": {
+      "tier": "T4",
+      "dl": 26,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Alberon's Warpath": {
+      "tier": "T4",
+      "dl": 49,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Algor Mortis": {
+      "tier": "T4",
+      "dl": 75,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Allelopathy": {
+      "tier": "T3",
+      "dl": 41,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Allure": {
+      "tier": "T5",
+      "dl": 66,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Alpha's Howl": {
+      "tier": "T3",
+      "dl": 64,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Altered Distant Memory": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.046992,
+      "rw": 0.037594
+    },
+    "Amanamu's Gaze": {
+      "tier": "boss",
+      "dl": 80
+    },
+    "Ambu's Charge": {
+      "tier": "T4",
+      "dl": 43,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Amplification Rod": {
+      "tier": "T5",
+      "dl": 24,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Anathema": {
+      "tier": "T2",
+      "dl": 49,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Anatomical Knowledge": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Ancestral Vision": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Ancient Skull": {
+      "tier": "T4",
+      "dl": 73,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Ancient Waystones": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Andvarius": {
+      "tier": "T3",
+      "dl": 50,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Angler's Plait": {
+      "tier": "TF",
+      "dl": 45
+    },
+    "Annihilation's Approach": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "Apep's Rage": {
+      "tier": "T3",
+      "dl": 53,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Apep's Slumber": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "Apep's Supremacy": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "Apex Mode": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Apparitions": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Arakaali's Fang": {
+      "tier": "T1",
+      "dl": 53,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Araku Tiki": {
+      "tier": "T5",
+      "dl": 3,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Arbitrary Tenets": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Arborix": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "Architect's Hand": {
+      "tier": "boss",
+      "dl": 45
+    },
+    "Arn's Anguish": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Arohongui's Tending": {
+      "tier": "T5",
+      "dl": 31,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Ascent From Flesh": {
+      "tier": "T4",
+      "dl": 44,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Asenath's Chant": {
+      "tier": "T5",
+      "dl": 8,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Asenath's Gentle Touch": {
+      "tier": "T3",
+      "dl": 75,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Asenath's Mark": {
+      "tier": "T2",
+      "dl": 8,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Ashcaller": {
+      "tier": "T4",
+      "dl": 12,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Ashes of the Stars": {
+      "tier": "boss",
+      "dl": 25
+    },
+    "Ashrend": {
+      "tier": "T4",
+      "dl": 17,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Asphyxia's Wrath": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Assailum": {
+      "tier": "T3",
+      "dl": 80,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Assassin's Haste": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Astral Projector": {
+      "tier": "T2",
+      "dl": 75,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Astramentis": {
+      "tier": "T2",
+      "dl": 25,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Atziri's Acuity": {
+      "tier": "boss",
+      "dl": 63
+    },
+    "Atziri's Disfavour": {
+      "tier": "boss",
+      "dl": 64
+    },
+    "Atziri's Foible": {
+      "tier": "T2",
+      "dl": 16,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Atziri's Mirror": {
+      "tier": "T5",
+      "dl": 54,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Atziri's Promise": {
+      "tier": "boss",
+      "dl": 18
+    },
+    "Atziri's Reflection": {
+      "tier": "boss",
+      "dl": 54
+    },
+    "Atziri's Reign": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Atziri's Rule": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Atziri's Splendour": {
+      "tier": "boss",
+      "dl": 72
+    },
+    "Atziri's Step": {
+      "tier": "boss",
+      "dl": 69
+    },
+    "Augmented Distant Memory": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.046992,
+      "rw": 0.037594
+    },
+    "Augyre": {
+      "tier": "T3",
+      "dl": 77,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Aukuna's Will": {
+      "tier": "T4",
+      "dl": 31,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Aul's Uprising": {
+      "tier": "boss",
+      "dl": 25
+    },
+    "Aurseize": {
+      "tier": "T3",
+      "dl": 36,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Aurumvorax": {
+      "tier": "T5",
+      "dl": 17,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Auxium": {
+      "tier": "T3",
+      "dl": 73,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Axiom Perpetuum": {
+      "tier": "T5",
+      "dl": 10,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Azadi Crest": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Badge of the Brotherhood": {
+      "tier": "T2",
+      "dl": 68,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Balefire": {
+      "tier": "T5",
+      "dl": 60,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Baleful Dominion": {
+      "tier": "T5",
+      "dl": 79,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Bated Breath": {
+      "tier": "T5",
+      "dl": 22,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Beacon of Madness": {
+      "tier": "T3",
+      "dl": 75,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Bear's Girdle": {
+      "tier": "T4",
+      "dl": 10,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Belly of the Beast": {
+      "tier": "T3",
+      "dl": 46,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Belt of the Deceiver": {
+      "tier": "T4",
+      "dl": 20,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Beltimber Blade": {
+      "tier": "T3",
+      "dl": 77,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Berek's Grip": {
+      "tier": "T4",
+      "dl": 20,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Berek's Pass": {
+      "tier": "T4",
+      "dl": 20,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Berek's Respite": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Betrayal's Sting": {
+      "tier": "T2",
+      "dl": 78,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Bino's Kitchen Knife": {
+      "tier": "T0",
+      "dl": 58,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "Bisco's Collar": {
+      "tier": "T3",
+      "dl": 30,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Bisco's Leash": {
+      "tier": "T3",
+      "dl": 30,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Bitter Instinct": {
+      "tier": "T3",
+      "dl": 62,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Bitterbind Point": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Bitterdream": {
+      "tier": "T3",
+      "dl": 32,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Black Sun Crest": {
+      "tier": "T5",
+      "dl": 51,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Black Thumb": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Black Zenith": {
+      "tier": "boss",
+      "dl": 70
+    },
+    "Blackflame": {
+      "tier": "T2",
+      "dl": 38,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Blackgleam": {
+      "tier": "T5",
+      "dl": 45,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Blackheart": {
+      "tier": "T5",
+      "dl": 2,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Blasphemer's Grasp": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Blightwell": {
+      "tier": "boss",
+      "dl": 28
+    },
+    "Blood Price": {
+      "tier": "T3",
+      "dl": 40,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Blood Sacrifice": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Blood of Corruption": {
+      "tier": "T3",
+      "dl": 7,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Blood of the Karui": {
+      "tier": "T4",
+      "dl": 50,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Bloodboil": {
+      "tier": "T3",
+      "dl": 24,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Bloodbond": {
+      "tier": "T4",
+      "dl": 35,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Bloodgrip": {
+      "tier": "T5",
+      "dl": 74,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Bloodnotch": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Bloodplay": {
+      "tier": "T5",
+      "dl": 15,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Bloodseeker": {
+      "tier": "T0",
+      "dl": 62,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "Bloodsoaked Medallion": {
+      "tier": "T4",
+      "dl": 49,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Blunderbore": {
+      "tier": "T3",
+      "dl": 62,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Bold Undertakings": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Bonemeld": {
+      "tier": "T3",
+      "dl": 74,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Bones of Ullr": {
+      "tier": "T5",
+      "dl": 22,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Bottled Faith": {
+      "tier": "boss",
+      "dl": 27
+    },
+    "Bound By Destiny": {
+      "tier": "boss",
+      "dl": 79
+    },
+    "Bound Fate": {
+      "tier": "T3",
+      "dl": 49,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Brain Rattler": {
+      "tier": "T3",
+      "dl": 77,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Bramblejack": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Brawn": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Breath of the Council": {
+      "tier": "T4",
+      "dl": 66,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Breathstealer": {
+      "tier": "boss",
+      "dl": 59
+    },
+    "Brightbeak": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Brinerot Flag": {
+      "tier": "boss",
+      "dl": 23
+    },
+    "Brinerot Mark": {
+      "tier": "boss",
+      "dl": 55
+    },
+    "Brinerot Whalers": {
+      "tier": "boss",
+      "dl": 41
+    },
+    "Briskwrap": {
+      "tier": "T5",
+      "dl": 32,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Brittle Barrier": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Broadstroke": {
+      "tier": "T5",
+      "dl": 7,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Broken Faith": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Bronn's Lithe": {
+      "tier": "T4",
+      "dl": 53,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Brutal Restraint": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Brute Force Solution": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Brutus' Lead Sprinkler": {
+      "tier": "T3",
+      "dl": 28,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Bubonic Trail": {
+      "tier": "boss",
+      "dl": 69
+    },
+    "Bulwark Legion": {
+      "tier": "T5",
+      "dl": 30,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Cadigan's Authority": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "Cadigan's Crown": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Caer Blaidd, Wolfpack's Den": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.122549,
+      "rw": 0.110294
+    },
+    "Calamitous Visions": {
+      "tier": "boss",
+      "dl": 1
+    },
+    "Call of the Brotherhood": {
+      "tier": "T3",
+      "dl": 40,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Call of the Void": {
+      "tier": "boss",
+      "dl": 8
+    },
+    "Callinellus Malleus": {
+      "tier": "T5",
+      "dl": 66,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Cameria's Avarice": {
+      "tier": "T3",
+      "dl": 60,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Cameria's Maul": {
+      "tier": "T5",
+      "dl": 60,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Cane of Kulemak": {
+      "tier": "boss",
+      "dl": 49
+    },
+    "Cane of Unravelling": {
+      "tier": "T4",
+      "dl": 60,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Carcass Jack": {
+      "tier": "T3",
+      "dl": 62,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Careful Planning": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Carnage Heart": {
+      "tier": "T5",
+      "dl": 25,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Cassia's Pride": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Ceaseless Feast": {
+      "tier": "boss",
+      "dl": 70
+    },
+    "Ceinture of Benevolence": {
+      "tier": "T4",
+      "dl": 40,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Cerberus Limb": {
+      "tier": "boss",
+      "dl": 47
+    },
+    "Chaber Cairn": {
+      "tier": "T5",
+      "dl": 40,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Chain of Endurance": {
+      "tier": "T5",
+      "dl": 14,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Chains of Command": {
+      "tier": "T3",
+      "dl": 70,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Chains of Emancipation": {
+      "tier": "T3",
+      "dl": 2,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Chalice of Horrors": {
+      "tier": "T4",
+      "dl": 29,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Cheap Construction": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Chernobog's Pillar": {
+      "tier": "T5",
+      "dl": 61,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Cherrubim's Maleficence": {
+      "tier": "T4",
+      "dl": 69,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Chill of Corruption": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Chin Sol": {
+      "tier": "T5",
+      "dl": 62,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Chitus' Apex": {
+      "tier": "T3",
+      "dl": 54,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Chitus' Needle": {
+      "tier": "T5",
+      "dl": 30,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Chober Chaber": {
+      "tier": "T5",
+      "dl": 40,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Choir of the Storm": {
+      "tier": "boss",
+      "dl": 7
+    },
+    "Cinderswallow Urn": {
+      "tier": "boss",
+      "dl": 27
+    },
+    "Circle of Ambition": {
+      "tier": "boss",
+      "dl": 30
+    },
+    "Circle of Anguish": {
+      "tier": "boss",
+      "dl": 16
+    },
+    "Circle of Fear": {
+      "tier": "boss",
+      "dl": 8
+    },
+    "Circle of Guilt": {
+      "tier": "boss",
+      "dl": 2
+    },
+    "Circle of Nostalgia": {
+      "tier": "boss",
+      "dl": 38
+    },
+    "Circle of Regret": {
+      "tier": "boss",
+      "dl": 12
+    },
+    "Clayshaper": {
+      "tier": "T5",
+      "dl": 41,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Clear Mind": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Cloak of Defiance": {
+      "tier": "T2",
+      "dl": 52,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Cloak of Flame": {
+      "tier": "T3",
+      "dl": 18,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Cloak of Tawm'r Isley": {
+      "tier": "T1",
+      "dl": 56,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Coated Shrapnel": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Coiling Whisper": {
+      "tier": "boss",
+      "dl": 79
+    },
+    "Cold Iron Point": {
+      "tier": "T3",
+      "dl": 62,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Cold Steel": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Collateral Damage": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Combat Focus": {
+      "tier": "T4",
+      "dl": 20,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Combustibles": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Command of the Pit": {
+      "tier": "boss",
+      "dl": 37
+    },
+    "Conqueror's Efficiency": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Conqueror's Longevity": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Conqueror's Potency": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Coralito's Signature": {
+      "tier": "T4",
+      "dl": 27,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Corona Solaris": {
+      "tier": "T5",
+      "dl": 45,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Corpsewalker": {
+      "tier": "T2",
+      "dl": 55,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Corrupted Energy": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Cortex": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.046992,
+      "rw": 0.037594
+    },
+    "Coruscating Elixir": {
+      "tier": "T3",
+      "dl": 18,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Cospri's Malice": {
+      "tier": "T2",
+      "dl": 68,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Cospri's Will": {
+      "tier": "T3",
+      "dl": 68,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Coward's Chains": {
+      "tier": "boss",
+      "dl": 2
+    },
+    "Coward's Legacy": {
+      "tier": "boss",
+      "dl": 2
+    },
+    "Cowards' Wail": {
+      "tier": "T3",
+      "dl": 64,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Cowl of the Ceraunophile": {
+      "tier": "boss",
+      "dl": 59
+    },
+    "Cowl of the Cryophile": {
+      "tier": "boss",
+      "dl": 60
+    },
+    "Cowl of the Thermophile": {
+      "tier": "boss",
+      "dl": 60
+    },
+    "Cragfall": {
+      "tier": "T5",
+      "dl": 5,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Craghead": {
+      "tier": "T5",
+      "dl": 5,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Craiceann's Carapace": {
+      "tier": "boss",
+      "dl": 56
+    },
+    "Craiceann's Chitin": {
+      "tier": "boss",
+      "dl": 58
+    },
+    "Craiceann's Pincers": {
+      "tier": "boss",
+      "dl": 69
+    },
+    "Craiceann's Tracks": {
+      "tier": "boss",
+      "dl": 54
+    },
+    "Crest of Desire": {
+      "tier": "boss",
+      "dl": 58
+    },
+    "Crest of Perandus": {
+      "tier": "T5",
+      "dl": 8,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Crop Rotation": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Crown of Eyes": {
+      "tier": "T3",
+      "dl": 69,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Crown of Thorns": {
+      "tier": "T5",
+      "dl": 3,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Crown of the Inward Eye": {
+      "tier": "boss",
+      "dl": 63
+    },
+    "Crown of the Pale King": {
+      "tier": "T4",
+      "dl": 52,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Crown of the Tyrant": {
+      "tier": "boss",
+      "dl": 58
+    },
+    "Crystal Vault": {
+      "tier": "T5",
+      "dl": 39,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Crystallised Omniscience": {
+      "tier": "boss",
+      "dl": 25
+    },
+    "Crystallised Power": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Curtain Call": {
+      "tier": "T4",
+      "dl": 20,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Cybil's Paw": {
+      "tier": "T5",
+      "dl": 37,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Cyclopean Coil": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Dance of Destruction": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Dance of the Offered": {
+      "tier": "boss",
+      "dl": 55
+    },
+    "Daresso's Courage": {
+      "tier": "T3",
+      "dl": 54,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Daresso's Defiance": {
+      "tier": "T3",
+      "dl": 63,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Daresso's Passion": {
+      "tier": "T5",
+      "dl": 43,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Daresso's Salute": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Darkness Enthroned": {
+      "tier": "boss",
+      "dl": 50
+    },
+    "Darkray Vectors": {
+      "tier": "T4",
+      "dl": 65,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Darkscorn": {
+      "tier": "T2",
+      "dl": 62,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Dawnbreaker": {
+      "tier": "boss",
+      "dl": 67
+    },
+    "Dawnstrider": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "Dead Reckoning": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Death Rush": {
+      "tier": "T2",
+      "dl": 46,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Death and Taxes": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.112233,
+      "rw": 0.089787
+    },
+    "Death's Door": {
+      "tier": "T3",
+      "dl": 74,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Death's Hand": {
+      "tier": "T5",
+      "dl": 72,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Death's Harp": {
+      "tier": "T3",
+      "dl": 32,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Death's Oath": {
+      "tier": "T3",
+      "dl": 62,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Death's Opus": {
+      "tier": "T5",
+      "dl": 32,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Debeon's Dirge": {
+      "tier": "T5",
+      "dl": 66,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Deerstalker": {
+      "tier": "T5",
+      "dl": 22,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Defiance of Destiny": {
+      "tier": "T0",
+      "dl": 75,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "Deidbell": {
+      "tier": "T3",
+      "dl": 33,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Deidbellow": {
+      "tier": "T5",
+      "dl": 33,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Demigod's Beacon": {
+      "tier": "boss",
+      "dl": 31
+    },
+    "Demigod's Bounty": {
+      "tier": "boss",
+      "dl": 12
+    },
+    "Demigod's Dominance": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Demigod's Eye": {
+      "tier": "boss",
+      "dl": 12
+    },
+    "Demigod's Immortality": {
+      "tier": "boss",
+      "dl": 12
+    },
+    "Demigod's Presence": {
+      "tier": "boss",
+      "dl": 15
+    },
+    "Demigod's Stride": {
+      "tier": "boss",
+      "dl": 12
+    },
+    "Demigod's Touch": {
+      "tier": "boss",
+      "dl": 12
+    },
+    "Demigod's Triumph": {
+      "tier": "boss",
+      "dl": 12
+    },
+    "Demon Stitcher": {
+      "tier": "T4",
+      "dl": 41,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Dendrobate": {
+      "tier": "T4",
+      "dl": 59,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Destructive Aspiration": {
+      "tier": "T5",
+      "dl": 79,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Destructive Play": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Devoto's Devotion": {
+      "tier": "T5",
+      "dl": 74,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Dialla's Malefaction": {
+      "tier": "T1",
+      "dl": 37,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Dimensional Barrier": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Disintegrator": {
+      "tier": "boss",
+      "dl": 64
+    },
+    "Dissolution of the Flesh": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Divide and Conquer": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Divinarius": {
+      "tier": "T0",
+      "dl": 66,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "Divination Distillate": {
+      "tier": "T3",
+      "dl": 30,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Divine Inferno": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Doedre's Damning": {
+      "tier": "T4",
+      "dl": 5,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Doedre's Elixir": {
+      "tier": "T5",
+      "dl": 12,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Doedre's Malevolence": {
+      "tier": "T5",
+      "dl": 12,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Doedre's Scorn": {
+      "tier": "T4",
+      "dl": 39,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Doedre's Skin": {
+      "tier": "T2",
+      "dl": 65,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Doedre's Tenure": {
+      "tier": "T5",
+      "dl": 12,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Doedre's Tongue": {
+      "tier": "T3",
+      "dl": 24,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Doomfletch": {
+      "tier": "T3",
+      "dl": 28,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Doomfletch's Prism": {
+      "tier": "T5",
+      "dl": 28,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Doomsower": {
+      "tier": "T3",
+      "dl": 65,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Doon Cuebiyari": {
+      "tier": "T3",
+      "dl": 74,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Doppelgänger Guise": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Doryani's Catalyst": {
+      "tier": "boss",
+      "dl": 64
+    },
+    "Doryani's Delusion": {
+      "tier": "boss",
+      "dl": 84
+    },
+    "Doryani's Fist": {
+      "tier": "T2",
+      "dl": 69,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Doryani's Invitation": {
+      "tier": "boss",
+      "dl": 10
+    },
+    "Doryani's Machinarium": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.020437,
+      "rw": 0.014306
+    },
+    "Doryani's Prototype": {
+      "tier": "T2",
+      "dl": 67,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Dread Captain's Cutlass": {
+      "tier": "T3",
+      "dl": 68,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Dreadarc": {
+      "tier": "T5",
+      "dl": 16,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Dreadbeak": {
+      "tier": "T5",
+      "dl": 1,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Dreadsurge": {
+      "tier": "T5",
+      "dl": 16,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Dream Fragments": {
+      "tier": "T3",
+      "dl": 24,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Dreamfeather": {
+      "tier": "T3",
+      "dl": 66,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Drillneck": {
+      "tier": "T4",
+      "dl": 36,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Duskblight": {
+      "tier": "T5",
+      "dl": 18,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Duskdawn": {
+      "tier": "boss",
+      "dl": 64
+    },
+    "Dusktoe": {
+      "tier": "T5",
+      "dl": 18,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Dyadian Dawn": {
+      "tier": "T3",
+      "dl": 60,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Dyadus": {
+      "tier": "T4",
+      "dl": 69,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Dying Breath": {
+      "tier": "T5",
+      "dl": 13,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Dying Sun": {
+      "tier": "boss",
+      "dl": 18
+    },
+    "Earendel's Embrace": {
+      "tier": "T5",
+      "dl": 35,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Eber's Unification": {
+      "tier": "T4",
+      "dl": 69,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Echoes of Creation": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "Echoforge": {
+      "tier": "boss",
+      "dl": 67
+    },
+    "Eclipse Solaris": {
+      "tier": "T1",
+      "dl": 53,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Edge of Madness": {
+      "tier": "T4",
+      "dl": 22,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Efficient Training": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "El'Abin's Visage": {
+      "tier": "T5",
+      "dl": 43,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Eldritch Gaze": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Eldritch Knowledge": {
+      "tier": "T5",
+      "dl": 30,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Elegant Hubris": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Elevore": {
+      "tier": "T5",
+      "dl": 30,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Elixir of the Unbroken Circle": {
+      "tier": "T3",
+      "dl": 27,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Emberwake": {
+      "tier": "T3",
+      "dl": 40,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Emperor's Cunning": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Emperor's Mastery": {
+      "tier": "boss",
+      "dl": 1
+    },
+    "Emperor's Might": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Emperor's Vigilance": {
+      "tier": "T2",
+      "dl": 46,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Emperor's Wit": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Empire's Grasp": {
+      "tier": "T5",
+      "dl": 53,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Endless Misery": {
+      "tier": "T4",
+      "dl": 20,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Endless Tide": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Energised Armour": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Energy From Within": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Enmity's Embrace": {
+      "tier": "boss",
+      "dl": 80
+    },
+    "Entropic Devastation": {
+      "tier": "boss",
+      "dl": 58
+    },
+    "Ephemeral Edge": {
+      "tier": "T0",
+      "dl": 32,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "Esh's Mirror": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "Esh's Visage": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "Essence Worm": {
+      "tier": "T4",
+      "dl": 45,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Essentia Sanguis": {
+      "tier": "T0",
+      "dl": 66,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "Eternal Damnation": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "Ewar's Mirage": {
+      "tier": "T5",
+      "dl": 26,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Expedition's End": {
+      "tier": "boss",
+      "dl": 59
+    },
+    "Extinguishing Grasp": {
+      "tier": "T5",
+      "dl": 79,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Extractor Mentis": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Extreme Archaeology": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Eye of Chayula": {
+      "tier": "T3",
+      "dl": 25,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Eye of Innocence": {
+      "tier": "T5",
+      "dl": 77,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Eye of Malice": {
+      "tier": "T4",
+      "dl": 73,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Eye of the Djinn": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Eyes of the Greatwolf": {
+      "tier": "boss",
+      "dl": 82
+    },
+    "Ezomyte Hold": {
+      "tier": "T5",
+      "dl": 1,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Ezomyte Peak": {
+      "tier": "T5",
+      "dl": 1,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Facebreaker": {
+      "tier": "T4",
+      "dl": 16,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Fairgraves' Tricorne": {
+      "tier": "T3",
+      "dl": 10,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Faithguard": {
+      "tier": "boss",
+      "dl": 25
+    },
+    "Faminebind": {
+      "tier": "T5",
+      "dl": 18,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Farrul's Bite": {
+      "tier": "boss",
+      "dl": 57
+    },
+    "Farrul's Chase": {
+      "tier": "boss",
+      "dl": 69
+    },
+    "Farrul's Fur": {
+      "tier": "boss",
+      "dl": 69
+    },
+    "Farrul's Pounce": {
+      "tier": "boss",
+      "dl": 59
+    },
+    "Fate of the Vaal": {
+      "tier": "boss",
+      "dl": 56
+    },
+    "Fated End": {
+      "tier": "T3",
+      "dl": 5,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Feastbind": {
+      "tier": "T5",
+      "dl": 11,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Femurs of the Saints": {
+      "tier": "T5",
+      "dl": 58,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Fencoil": {
+      "tier": "T5",
+      "dl": 4,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Fenumus' Shroud": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "Fenumus' Spinnerets": {
+      "tier": "boss",
+      "dl": 63
+    },
+    "Fenumus' Toxins": {
+      "tier": "boss",
+      "dl": 54
+    },
+    "Fenumus' Weave": {
+      "tier": "boss",
+      "dl": 50
+    },
+    "Fertile Mind": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Festering Resentment": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Festering Vengeance": {
+      "tier": "T5",
+      "dl": 79,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Fevered Mind": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Fidelitas' Spike": {
+      "tier": "T5",
+      "dl": 22,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Fight for Survival": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Fireborn": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Firesong": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "First Snow": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Flamesight": {
+      "tier": "T3",
+      "dl": 73,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Flesh and Spirit": {
+      "tier": "T4",
+      "dl": 15,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Flesh-Eater": {
+      "tier": "T5",
+      "dl": 32,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Fleshcrafter": {
+      "tier": "T2",
+      "dl": 59,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Fleshrender": {
+      "tier": "T3",
+      "dl": 70,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Fluid Motion": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Font of Thunder": {
+      "tier": "T3",
+      "dl": 66,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Forbidden Flame": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Forbidden Flesh": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Forbidden Shako": {
+      "tier": "boss",
+      "dl": 53
+    },
+    "Forbidden Taste": {
+      "tier": "T4",
+      "dl": 45,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Fortress Covenant": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Fox's Fortune": {
+      "tier": "T5",
+      "dl": 25,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Foxshade": {
+      "tier": "T5",
+      "dl": 25,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Fractal Thoughts": {
+      "tier": "T3",
+      "dl": 62,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Fragile Bloom": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Fragility": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "From Dust": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Frostbreath": {
+      "tier": "T4",
+      "dl": 50,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Frostferno": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Frozen Trail": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Fungal Remission": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Fury Valve": {
+      "tier": "T3",
+      "dl": 40,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Galesight": {
+      "tier": "T3",
+      "dl": 73,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Gamblesprint": {
+      "tier": "T3",
+      "dl": 59,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Gang's Momentum": {
+      "tier": "T5",
+      "dl": 58,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Garb of the Ephemeral": {
+      "tier": "boss",
+      "dl": 56
+    },
+    "Garukhan's Flight": {
+      "tier": "T1",
+      "dl": 62,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Geofri's Baptism": {
+      "tier": "T5",
+      "dl": 27,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Geofri's Crest": {
+      "tier": "T4",
+      "dl": 53,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Geofri's Devotion": {
+      "tier": "T5",
+      "dl": 27,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Geofri's Legacy": {
+      "tier": "T5",
+      "dl": 53,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Geofri's Sanctuary": {
+      "tier": "T4",
+      "dl": 64,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Ghostwrithe": {
+      "tier": "T4",
+      "dl": 11,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Giantsbane": {
+      "tier": "T5",
+      "dl": 23,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Gifts from Above": {
+      "tier": "T4",
+      "dl": 28,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Glimpse of Chaos": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "Glitterdisc": {
+      "tier": "T5",
+      "dl": 27,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Gloomfang": {
+      "tier": "T3",
+      "dl": 77,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Glorious Vanity": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Gluttony": {
+      "tier": "T4",
+      "dl": 48,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Goblinedge": {
+      "tier": "T5",
+      "dl": 60,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Goldrim": {
+      "tier": "T4",
+      "dl": 3,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Goldwyrm": {
+      "tier": "T4",
+      "dl": 34,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Gorebreaker": {
+      "tier": "T5",
+      "dl": 10,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Goredrill": {
+      "tier": "T5",
+      "dl": 5,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Gorgon's Gaze": {
+      "tier": "T3",
+      "dl": 52,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Grace of the Goddess": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Grand Spectrum": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Grasping Nightshade": {
+      "tier": "T3",
+      "dl": 52,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Grattus Signet": {
+      "tier": "T4",
+      "dl": 25,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Gravebind": {
+      "tier": "T2",
+      "dl": 59,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Graven's Secret": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Great Old One's Tentacles": {
+      "tier": "T4",
+      "dl": 70,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Great Old One's Ward": {
+      "tier": "T4",
+      "dl": 46,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Greed's Embrace": {
+      "tier": "T4",
+      "dl": 56,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Greedtrap": {
+      "tier": "T5",
+      "dl": 9,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Grelwood Shank": {
+      "tier": "T3",
+      "dl": 77,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Grip of the Council": {
+      "tier": "T3",
+      "dl": 60,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Growing Agony": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Gruelling Gauntlet": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Gruthkul's Pelt": {
+      "tier": "T1",
+      "dl": 38,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Haemophilia": {
+      "tier": "T3",
+      "dl": 43,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Hair Trigger": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Hale Negator": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "Hall of Grandmasters": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.134048,
+      "rw": 0.120643
+    },
+    "Hallowed Ground": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.126263,
+      "rw": 0.113636
+    },
+    "Hand of Heresy": {
+      "tier": "boss",
+      "dl": 78
+    },
+    "Hand of Thought and Motion": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Hand of Wisdom and Action": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Hand of the Fervent": {
+      "tier": "T2",
+      "dl": 43,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Hand of the Lords": {
+      "tier": "T2",
+      "dl": 50,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Hands of the High Templar": {
+      "tier": "boss",
+      "dl": 66
+    },
+    "Hateforge": {
+      "tier": "boss",
+      "dl": 47
+    },
+    "Haunting Memories": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Hazardous Research": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Headhunter": {
+      "tier": "T0",
+      "dl": 75,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "Healthy Mind": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Heartbound Loop": {
+      "tier": "T4",
+      "dl": 50,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Heartbreaker": {
+      "tier": "T5",
+      "dl": 50,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Heatshiver": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Hegemony's Era": {
+      "tier": "T3",
+      "dl": 71,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Heretic's Veil": {
+      "tier": "T2",
+      "dl": 67,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Heroic Tragedy": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Hezmana's Bloodlust": {
+      "tier": "T3",
+      "dl": 64,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Hidden Potential": {
+      "tier": "T3",
+      "dl": 75,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Hiltless": {
+      "tier": "T4",
+      "dl": 59,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Hinekora's Sight": {
+      "tier": "T3",
+      "dl": 44,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Honoured Alliance": {
+      "tier": "T4",
+      "dl": 20,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Honourhome": {
+      "tier": "T5",
+      "dl": 12,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Hopeshredder": {
+      "tier": "boss",
+      "dl": 75
+    },
+    "Hotfooted": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Howlcrack": {
+      "tier": "T3",
+      "dl": 68,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Hrimburn": {
+      "tier": "T5",
+      "dl": 9,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Hrimnor's Dirge": {
+      "tier": "T5",
+      "dl": 17,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Hrimnor's Hymn": {
+      "tier": "T5",
+      "dl": 17,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Hrimnor's Resolve": {
+      "tier": "T5",
+      "dl": 55,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Hrimsorrow": {
+      "tier": "T5",
+      "dl": 9,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Hungry Abyss": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Hyaon's Fury": {
+      "tier": "T4",
+      "dl": 62,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Hyperboreus": {
+      "tier": "boss",
+      "dl": 10
+    },
+    "Hyrri's Bite": {
+      "tier": "T5",
+      "dl": 14,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Hyrri's Demise": {
+      "tier": "T5",
+      "dl": 14,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Hyrri's Ire": {
+      "tier": "T2",
+      "dl": 65,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Hyrri's Truth": {
+      "tier": "T4",
+      "dl": 64,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Icefang Orbit": {
+      "tier": "T4",
+      "dl": 49,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Icetomb": {
+      "tier": "T5",
+      "dl": 39,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Ichimonji": {
+      "tier": "T4",
+      "dl": 58,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Immortal Flesh": {
+      "tier": "T5",
+      "dl": 50,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Immutable Dogma": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Immutable Force": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Impresence": {
+      "tier": "boss",
+      "dl": 80
+    },
+    "Incandescent Heart": {
+      "tier": "T3",
+      "dl": 70,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Indigon": {
+      "tier": "boss",
+      "dl": 69
+    },
+    "Inertia": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Inevitability": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Inextricable Fate": {
+      "tier": "boss",
+      "dl": 70
+    },
+    "Infernal Mantle": {
+      "tier": "T3",
+      "dl": 65,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Infractem": {
+      "tier": "T5",
+      "dl": 53,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Infused Beachhead": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.014765,
+      "rw": 0.010335
+    },
+    "Innsbury Edge": {
+      "tier": "T4",
+      "dl": 47,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Inpulsa's Broken Heart": {
+      "tier": "T2",
+      "dl": 68,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Inspired Learning": {
+      "tier": "T2",
+      "dl": 50,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Intuitive Leap": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Invictus Solaris": {
+      "tier": "T3",
+      "dl": 68,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Inya's Epiphany": {
+      "tier": "T3",
+      "dl": 61,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Iron Commander": {
+      "tier": "T4",
+      "dl": 32,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Iron Heart": {
+      "tier": "T2",
+      "dl": 59,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Ixchel's Temptation": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Izaro's Dilemma": {
+      "tier": "T5",
+      "dl": 68,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Izaro's Turmoil": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Jack, the Axe": {
+      "tier": "T3",
+      "dl": 65,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Jaws of Agony": {
+      "tier": "T5",
+      "dl": 70,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Jiquani's Potential": {
+      "tier": "T0",
+      "dl": 66,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "Jorrhast's Blacksteel": {
+      "tier": "T4",
+      "dl": 44,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Kahuturoa's Certainty": {
+      "tier": "T4",
+      "dl": 46,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Kalandra's Touch": {
+      "tier": "T0",
+      "dl": 60,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "Kalisa's Grace": {
+      "tier": "T5",
+      "dl": 47,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Kaltenhalt": {
+      "tier": "T5",
+      "dl": 16,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Kaltensoul": {
+      "tier": "T5",
+      "dl": 16,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Kaom's Binding": {
+      "tier": "T3",
+      "dl": 57,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Kaom's Command": {
+      "tier": "T3",
+      "dl": 48,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Kaom's Heart": {
+      "tier": "T2",
+      "dl": 68,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Kaom's Primacy": {
+      "tier": "T2",
+      "dl": 58,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Kaom's Roots": {
+      "tier": "T3",
+      "dl": 68,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Kaom's Sign": {
+      "tier": "T4",
+      "dl": 4,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Kaom's Spirit": {
+      "tier": "T3",
+      "dl": 69,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Kaom's Way": {
+      "tier": "T5",
+      "dl": 4,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Karui Charge": {
+      "tier": "T5",
+      "dl": 7,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Karui Ward": {
+      "tier": "T5",
+      "dl": 7,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Khatal's Geyser": {
+      "tier": "T4",
+      "dl": 52,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Khatal's Weeping": {
+      "tier": "T4",
+      "dl": 52,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Kiara's Determination": {
+      "tier": "T5",
+      "dl": 27,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Kikazaru": {
+      "tier": "T4",
+      "dl": 20,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Kiloava's Bluster": {
+      "tier": "T4",
+      "dl": 57,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Kingmaker": {
+      "tier": "boss",
+      "dl": 66
+    },
+    "Kingsguard": {
+      "tier": "T5",
+      "dl": 61,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Kintsugi": {
+      "tier": "T2",
+      "dl": 62,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Kitava's Feast": {
+      "tier": "T1",
+      "dl": 68,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Kitava's Hunger": {
+      "tier": "T2",
+      "dl": 53,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Kitava's Teachings": {
+      "tier": "boss",
+      "dl": 1
+    },
+    "Kitava's Thirst": {
+      "tier": "T4",
+      "dl": 44,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Kondo's Pride": {
+      "tier": "T5",
+      "dl": 61,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Kongming's Stratagem": {
+      "tier": "T4",
+      "dl": 45,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Kongor's Undying Rage": {
+      "tier": "T4",
+      "dl": 67,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Kurgal's Gaze": {
+      "tier": "boss",
+      "dl": 80
+    },
+    "Lakishu's Blade": {
+      "tier": "T5",
+      "dl": 28,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Lash of Retribution": {
+      "tier": "boss",
+      "dl": 73
+    },
+    "Last Resort": {
+      "tier": "T5",
+      "dl": 3,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Lavianga's Spirit": {
+      "tier": "T4",
+      "dl": 50,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Lavianga's Wisdom": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Law of the Wilds": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "Le Heup of All": {
+      "tier": "T4",
+      "dl": 24,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Leadership's Price": {
+      "tier": "boss",
+      "dl": 25
+    },
+    "Leash of Oblation": {
+      "tier": "T3",
+      "dl": 73,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Leer Cast": {
+      "tier": "T5",
+      "dl": 28,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Legacy of Fury": {
+      "tier": "boss",
+      "dl": 51
+    },
+    "Legacy of the Rose": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Leper's Alms": {
+      "tier": "T5",
+      "dl": 77,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Lethal Pride": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Lifesprig": {
+      "tier": "T5",
+      "dl": 1,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Light of Lunaris": {
+      "tier": "T1",
+      "dl": 28,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Lightbane Raiment": {
+      "tier": "T5",
+      "dl": 47,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Lightning Coil": {
+      "tier": "T3",
+      "dl": 60,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Lightpoacher": {
+      "tier": "boss",
+      "dl": 53
+    },
+    "Limbsplit": {
+      "tier": "T5",
+      "dl": 13,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Lion's Roar": {
+      "tier": "T3",
+      "dl": 35,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Lioneye's Fall": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Lioneye's Glare": {
+      "tier": "T0",
+      "dl": 66,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "Lioneye's Paws": {
+      "tier": "T4",
+      "dl": 30,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Lioneye's Remorse": {
+      "tier": "T3",
+      "dl": 70,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Lioneye's Vision": {
+      "tier": "T4",
+      "dl": 71,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Lochtonial Caress": {
+      "tier": "T5",
+      "dl": 1,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Lone Adventurer": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Lord of Steel": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Loreweave": {
+      "tier": "boss",
+      "dl": 64
+    },
+    "Lori's Lantern": {
+      "tier": "T4",
+      "dl": 30,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Lost Unity": {
+      "tier": "boss",
+      "dl": 57
+    },
+    "Loved by the Sun": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Lucid Dreams": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Lycosidae": {
+      "tier": "T3",
+      "dl": 11,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Maata's Teaching": {
+      "tier": "T2",
+      "dl": 56,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Machina Mitts": {
+      "tier": "T2",
+      "dl": 67,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Mageblood": {
+      "tier": "T0",
+      "dl": 75,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "Magna Eclipsis": {
+      "tier": "boss",
+      "dl": 70
+    },
+    "Mahuxotl's Machination": {
+      "tier": "boss",
+      "dl": 46
+    },
+    "Malachai's Artifice": {
+      "tier": "T4",
+      "dl": 45,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Malachai's Awakening": {
+      "tier": "T5",
+      "dl": 17,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Malachai's Loop": {
+      "tier": "T4",
+      "dl": 65,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Malachai's Mark": {
+      "tier": "T1",
+      "dl": 67,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Malachai's Simula": {
+      "tier": "T4",
+      "dl": 17,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Malachai's Vision": {
+      "tier": "T3",
+      "dl": 68,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Malicious Intent": {
+      "tier": "T5",
+      "dl": 60,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Maligaro's Cruelty": {
+      "tier": "T4",
+      "dl": 20,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Maligaro's Lens": {
+      "tier": "T5",
+      "dl": 45,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Maligaro's Restraint": {
+      "tier": "T4",
+      "dl": 44,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Maligaro's Virtuosity": {
+      "tier": "T3",
+      "dl": 75,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Maloney's Mechanism": {
+      "tier": "T2",
+      "dl": 68,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Maloney's Nightfall": {
+      "tier": "T5",
+      "dl": 55,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Manastorm": {
+      "tier": "T1",
+      "dl": 73,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Mantra of Flames": {
+      "tier": "T5",
+      "dl": 50,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Mao Kun": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.137931,
+      "rw": 0.124138
+    },
+    "March of the Legion": {
+      "tier": "T5",
+      "dl": 58,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Mark of Submission": {
+      "tier": "T5",
+      "dl": 45,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Mark of the Doubting Knight": {
+      "tier": "T5",
+      "dl": 64,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Mark of the Elder": {
+      "tier": "boss",
+      "dl": 78
+    },
+    "Mark of the Red Covenant": {
+      "tier": "T5",
+      "dl": 26,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Mark of the Shaper": {
+      "tier": "boss",
+      "dl": 78
+    },
+    "Marohi Erqi": {
+      "tier": "T0",
+      "dl": 57,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "Martial Artistry": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Martyr of Innocence": {
+      "tier": "T1",
+      "dl": 52,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Martyr's Crown": {
+      "tier": "T5",
+      "dl": 3,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Marylene's Fallacy": {
+      "tier": "T3",
+      "dl": 40,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Mask of the Spirit Drinker": {
+      "tier": "boss",
+      "dl": 58
+    },
+    "Mask of the Stitched Demon": {
+      "tier": "boss",
+      "dl": 58
+    },
+    "Mask of the Tribunal": {
+      "tier": "boss",
+      "dl": 58
+    },
+    "Matua Tupuna": {
+      "tier": "T4",
+      "dl": 23,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Maw of Conquest": {
+      "tier": "T3",
+      "dl": 48,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Maw of Mischief": {
+      "tier": "T3",
+      "dl": 73,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Medved's Challenge": {
+      "tier": "boss",
+      "dl": 69
+    },
+    "Megalomaniac": {
+      "tier": "boss",
+      "dl": 1
+    },
+    "Meginord's Girdle": {
+      "tier": "T4",
+      "dl": 20,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Meginord's Vise": {
+      "tier": "T3",
+      "dl": 35,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Melding of the Flesh": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Memory Vault": {
+      "tier": "T3",
+      "dl": 77,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Mercenary's Lot": {
+      "tier": "T5",
+      "dl": 70,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Meticulous Appraiser": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Midnight Bargain": {
+      "tier": "T4",
+      "dl": 40,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Might and Influence": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Might in All Forms": {
+      "tier": "T5",
+      "dl": 40,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Might of the Meek": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Mightblood Ire": {
+      "tier": "T3",
+      "dl": 18,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Mightflay": {
+      "tier": "T5",
+      "dl": 30,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Militant Faith": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Mind of the Council": {
+      "tier": "T3",
+      "dl": 57,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Mindspiral": {
+      "tier": "T5",
+      "dl": 37,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Ming's Heart": {
+      "tier": "T3",
+      "dl": 65,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Mirebough": {
+      "tier": "T5",
+      "dl": 4,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Mistwall": {
+      "tier": "T3",
+      "dl": 73,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Mjölner": {
+      "tier": "T2",
+      "dl": 60,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Mokou's Embrace": {
+      "tier": "T4",
+      "dl": 16,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Mon'tregul's Grasp": {
+      "tier": "T3",
+      "dl": 68,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Moonbender's Wing": {
+      "tier": "T4",
+      "dl": 39,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Moonsorrow": {
+      "tier": "T5",
+      "dl": 59,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Mortem Morsu": {
+      "tier": "T5",
+      "dl": 34,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Mother's Embrace": {
+      "tier": "T3",
+      "dl": 40,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Mutated Growth": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Mutewind Pennant": {
+      "tier": "boss",
+      "dl": 42
+    },
+    "Mutewind Seal": {
+      "tier": "boss",
+      "dl": 55
+    },
+    "Mutewind Whispersteps": {
+      "tier": "boss",
+      "dl": 42
+    },
+    "Mystic Refractor": {
+      "tier": "T3",
+      "dl": 81,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Nadir Mode": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Nametaker": {
+      "tier": "T4",
+      "dl": 50,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Natural Affinity": {
+      "tier": "T3",
+      "dl": 1,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Natural Hierarchy": {
+      "tier": "boss",
+      "dl": 44
+    },
+    "Nebulis": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Nebuloch": {
+      "tier": "boss",
+      "dl": 75
+    },
+    "Nevalius Inheritance": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Ngamahu Tiki": {
+      "tier": "T5",
+      "dl": 3,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Ngamahu's Flame": {
+      "tier": "T3",
+      "dl": 55,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Ngamahu's Sign": {
+      "tier": "T4",
+      "dl": 16,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Night's Hold": {
+      "tier": "boss",
+      "dl": 10
+    },
+    "Nightgrip": {
+      "tier": "boss",
+      "dl": 48
+    },
+    "Nimis": {
+      "tier": "boss",
+      "dl": 87
+    },
+    "Nomic's Storm": {
+      "tier": "T5",
+      "dl": 16,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Null and Void": {
+      "tier": "T4",
+      "dl": 57,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Null's Inclination": {
+      "tier": "T3",
+      "dl": 60,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Nuro's Harp": {
+      "tier": "T5",
+      "dl": 68,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Nycta's Lantern": {
+      "tier": "T3",
+      "dl": 41,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Oba's Cursed Trove": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.122549,
+      "rw": 0.110294
+    },
+    "Obliteration": {
+      "tier": "T5",
+      "dl": 59,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Obscurantis": {
+      "tier": "T4",
+      "dl": 77,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Offering to the Serpent": {
+      "tier": "boss",
+      "dl": 57
+    },
+    "Olesya's Delight": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Olmec's Sanctum": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.115607,
+      "rw": 0.092486
+    },
+    "Olroth's Charge": {
+      "tier": "boss",
+      "dl": 48
+    },
+    "Olroth's Resolve": {
+      "tier": "boss",
+      "dl": 27
+    },
+    "Omen on the Winds": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Omeyocan": {
+      "tier": "boss",
+      "dl": 55
+    },
+    "Ominous Silence": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Ondar's Clasp": {
+      "tier": "T5",
+      "dl": 5,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Ondar's Flight": {
+      "tier": "T4",
+      "dl": 12,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "One With Nothing": {
+      "tier": "boss",
+      "dl": 1
+    },
+    "Oni-Goroshi": {
+      "tier": "boss",
+      "dl": 2
+    },
+    "Orbala's Stand": {
+      "tier": "T5",
+      "dl": 39,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Oriath's End": {
+      "tier": "boss",
+      "dl": 8
+    },
+    "Original Sin": {
+      "tier": "boss",
+      "dl": 83
+    },
+    "Ornament of the East": {
+      "tier": "T5",
+      "dl": 46,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Oro's Sacrifice": {
+      "tier": "T5",
+      "dl": 67,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Oskarm": {
+      "tier": "T4",
+      "dl": 52,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Overwhelming Odds": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Pacifism": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Painseeker": {
+      "tier": "T5",
+      "dl": 73,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Panquetzaliztli": {
+      "tier": "T5",
+      "dl": 22,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Paradoxica": {
+      "tier": "boss",
+      "dl": 66
+    },
+    "Pearl of Tsoatha": {
+      "tier": "boss",
+      "dl": 60
+    },
+    "Perandus Blazon": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Perandus Signet": {
+      "tier": "T3",
+      "dl": 75,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Perceived Greatness": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Perepiteia": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "Perfidy": {
+      "tier": "T3",
+      "dl": 82,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Perquil's Toe": {
+      "tier": "T4",
+      "dl": 50,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Perseverance": {
+      "tier": "T4",
+      "dl": 73,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Pillar of the Caged God": {
+      "tier": "T5",
+      "dl": 13,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Pillars of Arun": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.115607,
+      "rw": 0.092486
+    },
+    "Piscator's Vigil": {
+      "tier": "T4",
+      "dl": 59,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Pitch Darkness": {
+      "tier": "T5",
+      "dl": 70,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Pledge of Hands": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Plume of Pursuit": {
+      "tier": "T4",
+      "dl": 34,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Poacher's Aim": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Polaric Devastation": {
+      "tier": "boss",
+      "dl": 78
+    },
+    "Poorjoy's Asylum": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.126263,
+      "rw": 0.113636
+    },
+    "Powerlessness": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Pragmatism": {
+      "tier": "boss",
+      "dl": 49
+    },
+    "Praxis": {
+      "tier": "T5",
+      "dl": 22,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Precursor's Emblem": {
+      "tier": "boss",
+      "dl": 32
+    },
+    "Presence of Chayula": {
+      "tier": "boss",
+      "dl": 25
+    },
+    "Primordial Eminence": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Primordial Harmony": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Primordial Might": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Prism Guardian": {
+      "tier": "T2",
+      "dl": 68,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Prismatic Eclipse": {
+      "tier": "T5",
+      "dl": 53,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Prismweave": {
+      "tier": "T5",
+      "dl": 25,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Profane Proxy": {
+      "tier": "T3",
+      "dl": 52,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Progenesis": {
+      "tier": "boss",
+      "dl": 18
+    },
+    "Prospero's Protection": {
+      "tier": "T5",
+      "dl": 63,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Pugilist": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Pure Talent": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Putembo's Meadow": {
+      "tier": "boss",
+      "dl": 12
+    },
+    "Putembo's Mountain": {
+      "tier": "boss",
+      "dl": 12
+    },
+    "Putembo's Valley": {
+      "tier": "boss",
+      "dl": 12
+    },
+    "Pyre": {
+      "tier": "T3",
+      "dl": 8,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Pyroshock Clasp": {
+      "tier": "T4",
+      "dl": 54,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Qotra's Regulator": {
+      "tier": "T2",
+      "dl": 54,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Quecholli": {
+      "tier": "T5",
+      "dl": 22,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Queen of the Forest": {
+      "tier": "T3",
+      "dl": 59,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Queen's Decree": {
+      "tier": "T5",
+      "dl": 27,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Queen's Escape": {
+      "tier": "T5",
+      "dl": 27,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Quickening Covenant": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Quill Rain": {
+      "tier": "T4",
+      "dl": 5,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Rain of Splinters": {
+      "tier": "T3",
+      "dl": 50,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Rainbowstride": {
+      "tier": "T3",
+      "dl": 53,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Rakiata's Dance": {
+      "tier": "T0",
+      "dl": 70,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "Ralakesh's Impatience": {
+      "tier": "T1",
+      "dl": 36,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Rapid Expansion": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Rashkaldor's Patience": {
+      "tier": "T3",
+      "dl": 48,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Rat's Nest": {
+      "tier": "T5",
+      "dl": 55,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Rathpith Globe": {
+      "tier": "T2",
+      "dl": 68,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Rational Doctrine": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Ravenous Passion": {
+      "tier": "boss",
+      "dl": 44
+    },
+    "Razor of the Seventh Sun": {
+      "tier": "T3",
+      "dl": 77,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Reach of the Council": {
+      "tier": "T3",
+      "dl": 64,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Realm Ender": {
+      "tier": "T5",
+      "dl": 13,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Realmshaper": {
+      "tier": "T5",
+      "dl": 13,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Reaper's Pursuit": {
+      "tier": "T5",
+      "dl": 33,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Rearguard": {
+      "tier": "T4",
+      "dl": 31,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Rebuke of the Vaal": {
+      "tier": "T3",
+      "dl": 64,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Reckless Defence": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Reclaimed Malevolence": {
+      "tier": "boss",
+      "dl": 17
+    },
+    "Redbeak": {
+      "tier": "T5",
+      "dl": 1,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Redblade Band": {
+      "tier": "boss",
+      "dl": 55
+    },
+    "Redblade Banner": {
+      "tier": "boss",
+      "dl": 35
+    },
+    "Redblade Tramplers": {
+      "tier": "boss",
+      "dl": 46
+    },
+    "Reefbane": {
+      "tier": "TF",
+      "dl": 50
+    },
+    "Refiner's Bargain": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Refuge in Isolation": {
+      "tier": "T3",
+      "dl": 78,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Relentless Fury": {
+      "tier": "T5",
+      "dl": 29,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Relic of the Pact": {
+      "tier": "boss",
+      "dl": 30
+    },
+    "Repentance": {
+      "tier": "T3",
+      "dl": 66,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Replica Abyssus": {
+      "tier": "boss",
+      "dl": 60
+    },
+    "Replica Advancing Fortress": {
+      "tier": "boss",
+      "dl": 46
+    },
+    "Replica Alberon's Warpath": {
+      "tier": "boss",
+      "dl": 49
+    },
+    "Replica Allelopathy": {
+      "tier": "boss",
+      "dl": 41
+    },
+    "Replica Allure": {
+      "tier": "boss",
+      "dl": 66
+    },
+    "Replica Alpha's Howl": {
+      "tier": "boss",
+      "dl": 64
+    },
+    "Replica Ambu's Charge": {
+      "tier": "boss",
+      "dl": 43
+    },
+    "Replica Atziri's Acuity": {
+      "tier": "boss",
+      "dl": 63
+    },
+    "Replica Atziri's Foible": {
+      "tier": "boss",
+      "dl": 3
+    },
+    "Replica Badge of the Brotherhood": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Bated Breath": {
+      "tier": "boss",
+      "dl": 2
+    },
+    "Replica Bitterdream": {
+      "tier": "boss",
+      "dl": 32
+    },
+    "Replica Blood Sacrifice": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Blood Thorn": {
+      "tier": "boss",
+      "dl": 4
+    },
+    "Replica Bloodplay": {
+      "tier": "boss",
+      "dl": 15
+    },
+    "Replica Bones of Ullr": {
+      "tier": "boss",
+      "dl": 22
+    },
+    "Replica Cheap Construction": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Cold Iron Point": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "Replica Conqueror's Efficiency": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Cortex": {
+      "tier": "boss",
+      "dl": 81
+    },
+    "Replica Covenant": {
+      "tier": "boss",
+      "dl": 49
+    },
+    "Replica Doedre's Damning": {
+      "tier": "boss",
+      "dl": 5
+    },
+    "Replica Dragonfang's Flight": {
+      "tier": "boss",
+      "dl": 56
+    },
+    "Replica Dreamfeather": {
+      "tier": "boss",
+      "dl": 66
+    },
+    "Replica Duskdawn": {
+      "tier": "boss",
+      "dl": 64
+    },
+    "Replica Earendel's Embrace": {
+      "tier": "boss",
+      "dl": 35
+    },
+    "Replica Emberwake": {
+      "tier": "boss",
+      "dl": 16
+    },
+    "Replica Eternity Shroud": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "Replica Farrul's Fur": {
+      "tier": "boss",
+      "dl": 69
+    },
+    "Replica Fencoil": {
+      "tier": "boss",
+      "dl": 4
+    },
+    "Replica Forbidden Shako": {
+      "tier": "boss",
+      "dl": 53
+    },
+    "Replica Fragile Bloom": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Fragility": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Frostbreath": {
+      "tier": "boss",
+      "dl": 50
+    },
+    "Replica Gifts from Above": {
+      "tier": "boss",
+      "dl": 28
+    },
+    "Replica Grip of the Council": {
+      "tier": "boss",
+      "dl": 60
+    },
+    "Replica Harvest": {
+      "tier": "boss",
+      "dl": 37
+    },
+    "Replica Headhunter": {
+      "tier": "boss",
+      "dl": 40
+    },
+    "Replica Heartbreaker": {
+      "tier": "boss",
+      "dl": 50
+    },
+    "Replica Heatshiver": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Hinekora's Sight": {
+      "tier": "boss",
+      "dl": 44
+    },
+    "Replica Hotheaded": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Hyrri's Ire": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "Replica Hyrri's Truth": {
+      "tier": "boss",
+      "dl": 7
+    },
+    "Replica Infractem": {
+      "tier": "boss",
+      "dl": 53
+    },
+    "Replica Innsbury Edge": {
+      "tier": "boss",
+      "dl": 47
+    },
+    "Replica Inya's Epiphany": {
+      "tier": "boss",
+      "dl": 61
+    },
+    "Replica Iron Commander": {
+      "tier": "boss",
+      "dl": 32
+    },
+    "Replica Kalisa's Grace": {
+      "tier": "boss",
+      "dl": 47
+    },
+    "Replica Kaom's Heart": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Replica Karui Ward": {
+      "tier": "boss",
+      "dl": 7
+    },
+    "Replica Kongor's Undying Rage": {
+      "tier": "boss",
+      "dl": 67
+    },
+    "Replica Last Resort": {
+      "tier": "boss",
+      "dl": 3
+    },
+    "Replica Lavianga's Spirit": {
+      "tier": "boss",
+      "dl": 50
+    },
+    "Replica Leer Cast": {
+      "tier": "boss",
+      "dl": 28
+    },
+    "Replica Lioneye's Paws": {
+      "tier": "boss",
+      "dl": 30
+    },
+    "Replica Loreweave": {
+      "tier": "boss",
+      "dl": 64
+    },
+    "Replica Maata's Teaching": {
+      "tier": "boss",
+      "dl": 56
+    },
+    "Replica Malachai's Artifice": {
+      "tier": "boss",
+      "dl": 45
+    },
+    "Replica Maloney's Mechanism": {
+      "tier": "boss",
+      "dl": 45
+    },
+    "Replica Midnight Bargain": {
+      "tier": "boss",
+      "dl": 40
+    },
+    "Replica Mistwall": {
+      "tier": "boss",
+      "dl": 60
+    },
+    "Replica Nebulis": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Replica Oro's Sacrifice": {
+      "tier": "boss",
+      "dl": 67
+    },
+    "Replica Pacifism": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Paradoxica": {
+      "tier": "boss",
+      "dl": 66
+    },
+    "Replica Perfect Form": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "Replica Powerlessness": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Primordial Might": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Prismweave": {
+      "tier": "boss",
+      "dl": 2
+    },
+    "Replica Pure Talent": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Quill Rain": {
+      "tier": "boss",
+      "dl": 5
+    },
+    "Replica Reckless Defence": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Red Trail": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Replica Restless Ward": {
+      "tier": "boss",
+      "dl": 71
+    },
+    "Replica Rumi's Concoction": {
+      "tier": "boss",
+      "dl": 27
+    },
+    "Replica Shroud of the Lightless": {
+      "tier": "boss",
+      "dl": 71
+    },
+    "Replica Siegebreaker": {
+      "tier": "boss",
+      "dl": 10
+    },
+    "Replica Sorrow of the Divine": {
+      "tier": "boss",
+      "dl": 27
+    },
+    "Replica Soul Strike": {
+      "tier": "boss",
+      "dl": 40
+    },
+    "Replica Soul Taker": {
+      "tier": "boss",
+      "dl": 59
+    },
+    "Replica Soul Tether": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Stampede": {
+      "tier": "boss",
+      "dl": 63
+    },
+    "Replica Tasalio's Sign": {
+      "tier": "boss",
+      "dl": 8
+    },
+    "Replica Tempestuous Steel": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Three-step Assault": {
+      "tier": "boss",
+      "dl": 55
+    },
+    "Replica Trypanon": {
+      "tier": "boss",
+      "dl": 40
+    },
+    "Replica Tukohama's Fortress": {
+      "tier": "boss",
+      "dl": 61
+    },
+    "Replica Tulfall": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "Replica Twyzel": {
+      "tier": "boss",
+      "dl": 40
+    },
+    "Replica Ungil's Gauche": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Unstable Payload": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Replica Veil of the Night": {
+      "tier": "boss",
+      "dl": 22
+    },
+    "Replica Victario's Charity": {
+      "tier": "boss",
+      "dl": 50
+    },
+    "Replica Voideye": {
+      "tier": "boss",
+      "dl": 45
+    },
+    "Replica Voidwalker": {
+      "tier": "boss",
+      "dl": 69
+    },
+    "Replica Volkuur's Guidance": {
+      "tier": "boss",
+      "dl": 43
+    },
+    "Replica Windripper": {
+      "tier": "boss",
+      "dl": 66
+    },
+    "Replica Wings of Entropy": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "Replica Winterheart": {
+      "tier": "boss",
+      "dl": 31
+    },
+    "Replica Witchfire Brew": {
+      "tier": "boss",
+      "dl": 27
+    },
+    "Retaliation Charm": {
+      "tier": "T5",
+      "dl": 30,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Reverberation Rod": {
+      "tier": "T3",
+      "dl": 24,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Rewritten Distant Memory": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.046992,
+      "rw": 0.037594
+    },
+    "Rigwald's Charge": {
+      "tier": "T5",
+      "dl": 44,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Rigwald's Command": {
+      "tier": "T4",
+      "dl": 77,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Rigwald's Crest": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Rigwald's Curse": {
+      "tier": "boss",
+      "dl": 60
+    },
+    "Rigwald's Hunt": {
+      "tier": "T2",
+      "dl": 66,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Rigwald's Quills": {
+      "tier": "T2",
+      "dl": 77,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Rigwald's Savagery": {
+      "tier": "T4",
+      "dl": 77,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Rime Gaze": {
+      "tier": "T3",
+      "dl": 65,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Ring of Blades": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Rise of the Phoenix": {
+      "tier": "T4",
+      "dl": 65,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Rive": {
+      "tier": "T5",
+      "dl": 70,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Rolling Flames": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Romira's Banquet": {
+      "tier": "T4",
+      "dl": 60,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Rotblood Promise": {
+      "tier": "T3",
+      "dl": 45,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Rotgut": {
+      "tier": "T5",
+      "dl": 40,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Roth's Reach": {
+      "tier": "T5",
+      "dl": 18,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Rotmother's Mutiny": {
+      "tier": "T3",
+      "dl": 35,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Rotting Legion": {
+      "tier": "T5",
+      "dl": 58,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Ruinous Wager": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Rumi's Concoction": {
+      "tier": "T3",
+      "dl": 70,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Ryslatha's Coil": {
+      "tier": "T1",
+      "dl": 32,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Sacrificial Harvest": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Sacrificial Heart": {
+      "tier": "boss",
+      "dl": 3
+    },
+    "Sadima's Touch": {
+      "tier": "T4",
+      "dl": 3,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Saemus' Gift": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Saffell's Frame": {
+      "tier": "T3",
+      "dl": 59,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Sandstorm Visage": {
+      "tier": "boss",
+      "dl": 54
+    },
+    "Sanguine Gambol": {
+      "tier": "T5",
+      "dl": 5,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Sap of the Seasons": {
+      "tier": "T3",
+      "dl": 18,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Saqawal's Flock": {
+      "tier": "boss",
+      "dl": 60
+    },
+    "Saqawal's Nest": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "Saqawal's Talons": {
+      "tier": "boss",
+      "dl": 59
+    },
+    "Saqawal's Winds": {
+      "tier": "boss",
+      "dl": 51
+    },
+    "Saresh's Darkness": {
+      "tier": "boss",
+      "dl": 24
+    },
+    "Scaeva": {
+      "tier": "T4",
+      "dl": 60,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Scold's Bridle": {
+      "tier": "T3",
+      "dl": 65,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Scornflux": {
+      "tier": "T4",
+      "dl": 68,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Scorpion's Call": {
+      "tier": "T4",
+      "dl": 61,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Screams of the Desiccated": {
+      "tier": "boss",
+      "dl": 70
+    },
+    "Seablister": {
+      "tier": "T4",
+      "dl": 71,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Sealed Domain": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Secular Focus": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Self-Flagellation": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Sentari's Answer": {
+      "tier": "T4",
+      "dl": 33,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Serle's Masterwork": {
+      "tier": "T4",
+      "dl": 53,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Servant of Decay": {
+      "tier": "boss",
+      "dl": 78
+    },
+    "Servant of Order": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Seven Teachings": {
+      "tier": "boss",
+      "dl": 73
+    },
+    "Seven-League Step": {
+      "tier": "T2",
+      "dl": 75,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Severed in Sleep": {
+      "tier": "boss",
+      "dl": 38
+    },
+    "Shackles of the Wretched": {
+      "tier": "T4",
+      "dl": 7,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Shade of Solaris": {
+      "tier": "T1",
+      "dl": 30,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Shadow Shaping": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Shadows and Dust": {
+      "tier": "T4",
+      "dl": 31,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Shadowstitch": {
+      "tier": "boss",
+      "dl": 72
+    },
+    "Shaper's Seed": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Shaper's Touch": {
+      "tier": "boss",
+      "dl": 66
+    },
+    "Shattered Chains": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Shattershard": {
+      "tier": "boss",
+      "dl": 49
+    },
+    "Shavronne's Gambit": {
+      "tier": "T5",
+      "dl": 32,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Shavronne's Pace": {
+      "tier": "T5",
+      "dl": 32,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Shavronne's Revelation": {
+      "tier": "T2",
+      "dl": 70,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Shavronne's Wrappings": {
+      "tier": "T2",
+      "dl": 62,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Shimmeron": {
+      "tier": "boss",
+      "dl": 75
+    },
+    "Shiversting": {
+      "tier": "T5",
+      "dl": 12,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Shroud of the Lightless": {
+      "tier": "boss",
+      "dl": 71
+    },
+    "Sibyl's Lament": {
+      "tier": "T5",
+      "dl": 45,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Sidhebreath": {
+      "tier": "T5",
+      "dl": 3,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Siegebreaker": {
+      "tier": "T5",
+      "dl": 44,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Sign of the Sin Eater": {
+      "tier": "T5",
+      "dl": 58,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Silverbough": {
+      "tier": "T5",
+      "dl": 1,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Silverbranch": {
+      "tier": "T5",
+      "dl": 1,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Sin Trek": {
+      "tier": "T5",
+      "dl": 62,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Sin's Rebirth": {
+      "tier": "T1",
+      "dl": 27,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Singular Focus": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Singularity": {
+      "tier": "T4",
+      "dl": 62,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Sinvicta's Mettle": {
+      "tier": "T5",
+      "dl": 62,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Sire of Shards": {
+      "tier": "T4",
+      "dl": 49,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Skin of the Lords": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "Skin of the Loyal": {
+      "tier": "boss",
+      "dl": 3
+    },
+    "Skirmish": {
+      "tier": "T5",
+      "dl": 36,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Skullhead": {
+      "tier": "T5",
+      "dl": 36,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Skyforth": {
+      "tier": "T2",
+      "dl": 84,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Skysunder": {
+      "tier": "T3",
+      "dl": 70,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Slavedriver's Hand": {
+      "tier": "boss",
+      "dl": 45
+    },
+    "Slitherpinch": {
+      "tier": "T5",
+      "dl": 27,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Slivertongue": {
+      "tier": "T4",
+      "dl": 77,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Smash and Grab": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Snakebite": {
+      "tier": "T4",
+      "dl": 58,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Snakepit": {
+      "tier": "T3",
+      "dl": 77,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Solaris Lorica": {
+      "tier": "T4",
+      "dl": 17,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Solerai's Radiance": {
+      "tier": "T5",
+      "dl": 24,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Solstice Vigil": {
+      "tier": "boss",
+      "dl": 25
+    },
+    "Song of the Sirens": {
+      "tier": "TF",
+      "dl": 5
+    },
+    "Soul Ascension": {
+      "tier": "T1",
+      "dl": 87,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Soul Catcher": {
+      "tier": "boss",
+      "dl": 27
+    },
+    "Soul Mantle": {
+      "tier": "T4",
+      "dl": 49,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Soul Ripper": {
+      "tier": "boss",
+      "dl": 27
+    },
+    "Soul Strike": {
+      "tier": "T4",
+      "dl": 64,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Soul Taker": {
+      "tier": "T0",
+      "dl": 65,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "Soul Tether": {
+      "tier": "T3",
+      "dl": 48,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Soul's Wick": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Soulbound": {
+      "tier": "T4",
+      "dl": 44,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Soulthirst": {
+      "tier": "T3",
+      "dl": 45,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Soulwrest": {
+      "tier": "T4",
+      "dl": 60,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Southbound": {
+      "tier": "T5",
+      "dl": 51,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Speaker of the Dead": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Speaker's Wreath": {
+      "tier": "T4",
+      "dl": 63,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Spine of the First Claimant": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Spinehail": {
+      "tier": "boss",
+      "dl": 72
+    },
+    "Spinesnatch": {
+      "tier": "boss",
+      "dl": 70
+    },
+    "Spire of Stone": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Spirit Guards": {
+      "tier": "T4",
+      "dl": 20,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Spirited Response": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Split Personality": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Sporeguard": {
+      "tier": "boss",
+      "dl": 67
+    },
+    "Spreading Rot": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Springleaf": {
+      "tier": "T5",
+      "dl": 7,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Squirming Terror": {
+      "tier": "boss",
+      "dl": 92
+    },
+    "Star of Wraeclast": {
+      "tier": "boss",
+      "dl": 50
+    },
+    "Starcaller": {
+      "tier": "boss",
+      "dl": 59
+    },
+    "Starforge": {
+      "tier": "boss",
+      "dl": 67
+    },
+    "Starkonja's Head": {
+      "tier": "T4",
+      "dl": 60,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Starlight Chalice": {
+      "tier": "boss",
+      "dl": 27
+    },
+    "Stasis Prison": {
+      "tier": "boss",
+      "dl": 71
+    },
+    "Static Electricity": {
+      "tier": "T5",
+      "dl": 40,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Steel Spirit": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Steelworm": {
+      "tier": "T4",
+      "dl": 49,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Steppan Eard": {
+      "tier": "boss",
+      "dl": 67
+    },
+    "Stone of Lazhwar": {
+      "tier": "T5",
+      "dl": 7,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Storm Cloud": {
+      "tier": "T5",
+      "dl": 9,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Storm Prison": {
+      "tier": "T5",
+      "dl": 24,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Storm Secret": {
+      "tier": "T4",
+      "dl": 56,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Storm's Gift": {
+      "tier": "boss",
+      "dl": 58
+    },
+    "Stormblood": {
+      "tier": "T3",
+      "dl": 36,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Stormcharger": {
+      "tier": "T5",
+      "dl": 23,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Stormfire": {
+      "tier": "T4",
+      "dl": 78,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Stormseeker": {
+      "tier": "T4",
+      "dl": 45,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Stormshroud": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Story of the Vaal": {
+      "tier": "boss",
+      "dl": 56
+    },
+    "Straight and Narrow": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Stranglegasp": {
+      "tier": "boss",
+      "dl": 25
+    },
+    "String of Servitude": {
+      "tier": "boss",
+      "dl": 10
+    },
+    "Sublime Vision": {
+      "tier": "boss",
+      "dl": 1
+    },
+    "Subsume the Source": {
+      "tier": "boss",
+      "dl": 73
+    },
+    "Sudden Dawn": {
+      "tier": "T4",
+      "dl": 48,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Sudden Ignition": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Sunblast": {
+      "tier": "T2",
+      "dl": 37,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Sundance": {
+      "tier": "T5",
+      "dl": 27,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Sunspite": {
+      "tier": "T5",
+      "dl": 27,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Surgebinders": {
+      "tier": "T5",
+      "dl": 67,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Survival Instincts": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Survival Secrets": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Survival Skills": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Survivor's Guilt": {
+      "tier": "T3",
+      "dl": 10,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Svalinn": {
+      "tier": "boss",
+      "dl": 51
+    },
+    "Tabula Rasa": {
+      "tier": "T3",
+      "dl": 3,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Tainted Pact": {
+      "tier": "T3",
+      "dl": 42,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Talisman of the Victor": {
+      "tier": "T5",
+      "dl": 1,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Tanu Ahi": {
+      "tier": "T4",
+      "dl": 49,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Taproot": {
+      "tier": "T5",
+      "dl": 60,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Taryn's Shiver": {
+      "tier": "T3",
+      "dl": 64,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Tasalio's Sign": {
+      "tier": "T4",
+      "dl": 8,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Taste of Hate": {
+      "tier": "T2",
+      "dl": 50,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Tavukai": {
+      "tier": "T3",
+      "dl": 55,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Tawhanuku's Timing": {
+      "tier": "T5",
+      "dl": 44,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Tawhoa's Felling": {
+      "tier": "T4",
+      "dl": 61,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Tear of Purity": {
+      "tier": "T5",
+      "dl": 7,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Tecrod's Gaze": {
+      "tier": "boss",
+      "dl": 80
+    },
+    "Tempered Flesh": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Tempered Mind": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Tempered Spirit": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Temptation Step": {
+      "tier": "boss",
+      "dl": 55
+    },
+    "Terminus Est": {
+      "tier": "T5",
+      "dl": 51,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "That Which Was Taken": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Admiral": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "The Adorned": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "The Anima Stone": {
+      "tier": "boss",
+      "dl": 1
+    },
+    "The Annihilating Light": {
+      "tier": "boss",
+      "dl": 45
+    },
+    "The Anticipation": {
+      "tier": "boss",
+      "dl": 64
+    },
+    "The Anvil": {
+      "tier": "T5",
+      "dl": 45,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Apostate": {
+      "tier": "boss",
+      "dl": 35
+    },
+    "The Arkhon's Tools": {
+      "tier": "boss",
+      "dl": 26
+    },
+    "The Ascetic": {
+      "tier": "T5",
+      "dl": 55,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Aylardex": {
+      "tier": "T4",
+      "dl": 32,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Balance of Terror": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "The Bandit Lord's Band": {
+      "tier": "boss",
+      "dl": 55
+    },
+    "The Bane of Hope": {
+      "tier": "T4",
+      "dl": 71,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Baron": {
+      "tier": "T4",
+      "dl": 26,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Battle Within": {
+      "tier": "T3",
+      "dl": 60,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Beachhead": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.122549,
+      "rw": 0.110294
+    },
+    "The Beast Fur Shawl": {
+      "tier": "T4",
+      "dl": 68,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Black Cane": {
+      "tier": "T4",
+      "dl": 73,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Blood Dance": {
+      "tier": "T3",
+      "dl": 44,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Blood Reaper": {
+      "tier": "T5",
+      "dl": 45,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Blood Thorn": {
+      "tier": "T5",
+      "dl": 4,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Blood of Innocence": {
+      "tier": "boss",
+      "dl": 1
+    },
+    "The Blue Dream": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "The Blue Nightmare": {
+      "tier": "boss",
+      "dl": 82
+    },
+    "The Brass Dome": {
+      "tier": "T2",
+      "dl": 77,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "The Brine Crown": {
+      "tier": "T1",
+      "dl": 63,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "The Bringer of Rain": {
+      "tier": "T3",
+      "dl": 67,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Broken Censer": {
+      "tier": "boss",
+      "dl": 75
+    },
+    "The Broken Crown": {
+      "tier": "T5",
+      "dl": 63,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Broken Elegy": {
+      "tier": "boss",
+      "dl": 55
+    },
+    "The Burden of Shadows": {
+      "tier": "boss",
+      "dl": 58
+    },
+    "The Burden of Truth": {
+      "tier": "boss",
+      "dl": 73
+    },
+    "The Caged Mammoth": {
+      "tier": "T3",
+      "dl": 39,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Cauteriser": {
+      "tier": "T5",
+      "dl": 13,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Celestial Brace": {
+      "tier": "boss",
+      "dl": 53
+    },
+    "The Chains of Castigation": {
+      "tier": "boss",
+      "dl": 80
+    },
+    "The Coming Calamity": {
+      "tier": "T4",
+      "dl": 53,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Consuming Dark": {
+      "tier": "T4",
+      "dl": 53,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Covenant": {
+      "tier": "T2",
+      "dl": 49,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "The Coward's Trial": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.174825,
+      "rw": 0.157343
+    },
+    "The Crimson Storm": {
+      "tier": "T3",
+      "dl": 57,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Crustacean's Call": {
+      "tier": "T4",
+      "dl": 71,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Dancing Dervish": {
+      "tier": "T4",
+      "dl": 59,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Dancing Duo": {
+      "tier": "T5",
+      "dl": 59,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Dark Monarch": {
+      "tier": "boss",
+      "dl": 84
+    },
+    "The Dark Seer": {
+      "tier": "T1",
+      "dl": 32,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "The Deep One's Hide": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Desecrated Chalice": {
+      "tier": "T4",
+      "dl": 69,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Devourer of Minds": {
+      "tier": "boss",
+      "dl": 63
+    },
+    "The Devouring Diadem": {
+      "tier": "boss",
+      "dl": 54
+    },
+    "The Draugur's Lantern": {
+      "tier": "T3",
+      "dl": 55,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Druggery": {
+      "tier": "T5",
+      "dl": 60,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Effigon": {
+      "tier": "T5",
+      "dl": 15,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Embalmer": {
+      "tier": "T5",
+      "dl": 50,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Enmity Divine": {
+      "tier": "boss",
+      "dl": 66
+    },
+    "The Ephemeral Bond": {
+      "tier": "T5",
+      "dl": 75,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Eternal Apple": {
+      "tier": "T5",
+      "dl": 49,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Eternal Struggle": {
+      "tier": "T3",
+      "dl": 25,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Eternity Shroud": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "The Felbog Fang": {
+      "tier": "T4",
+      "dl": 20,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The First Crest": {
+      "tier": "boss",
+      "dl": 82
+    },
+    "The Flame of Hope": {
+      "tier": "T4",
+      "dl": 71,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Flawed Refuge": {
+      "tier": "T4",
+      "dl": 39,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Fledgling": {
+      "tier": "boss",
+      "dl": 51
+    },
+    "The Flow Untethered": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "The Formless Flame": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "The Formless Inferno": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "The Fourth Vow": {
+      "tier": "T2",
+      "dl": 55,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "The Fracturing Spinner": {
+      "tier": "boss",
+      "dl": 31
+    },
+    "The Front Line": {
+      "tier": "T3",
+      "dl": 1,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Fulcrum": {
+      "tier": "boss",
+      "dl": 60
+    },
+    "The Geomantic Gyre": {
+      "tier": "T5",
+      "dl": 52,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Ghastly Theatre": {
+      "tier": "T4",
+      "dl": 58,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Gilded Chalice": {
+      "tier": "boss",
+      "dl": 75
+    },
+    "The Gluttonous Tide": {
+      "tier": "boss",
+      "dl": 58
+    },
+    "The Goddess Bound": {
+      "tier": "T4",
+      "dl": 7,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Goddess Scorned": {
+      "tier": "boss",
+      "dl": 28
+    },
+    "The Goddess Unleashed": {
+      "tier": "boss",
+      "dl": 66
+    },
+    "The Golden Charlatan": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "The Golden Rule": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Green Dream": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "The Green Nightmare": {
+      "tier": "boss",
+      "dl": 82
+    },
+    "The Grey Spire": {
+      "tier": "T3",
+      "dl": 68,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Grey Wind": {
+      "tier": "boss",
+      "dl": 33
+    },
+    "The Gryphon": {
+      "tier": "T5",
+      "dl": 6,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Gull": {
+      "tier": "T2",
+      "dl": 38,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "The Halcyon": {
+      "tier": "boss",
+      "dl": 35
+    },
+    "The Hallowed Monarch": {
+      "tier": "T3",
+      "dl": 73,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Hand of Phrecia": {
+      "tier": "T3",
+      "dl": 32,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Harvest": {
+      "tier": "T4",
+      "dl": 37,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Hateful Accuser": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "The Hidden Blade": {
+      "tier": "boss",
+      "dl": 60
+    },
+    "The Highwayman": {
+      "tier": "T5",
+      "dl": 55,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Hour of Divinity": {
+      "tier": "boss",
+      "dl": 1
+    },
+    "The Hungry Loop": {
+      "tier": "T3",
+      "dl": 70,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Ignomon": {
+      "tier": "T5",
+      "dl": 15,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Immortal Will": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "The Infinite Pursuit": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "The Interrogation": {
+      "tier": "boss",
+      "dl": 1
+    },
+    "The Iron Fortress": {
+      "tier": "T2",
+      "dl": 59,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "The Iron Mass": {
+      "tier": "boss",
+      "dl": 60
+    },
+    "The Ivory Tower": {
+      "tier": "T3",
+      "dl": 73,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Jinxed Juju": {
+      "tier": "T3",
+      "dl": 48,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Light of Meaning": {
+      "tier": "boss",
+      "dl": 1
+    },
+    "The Living Blade": {
+      "tier": "T3",
+      "dl": 61,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Long Winter": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Magnate": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "The Monastery Bell": {
+      "tier": "T4",
+      "dl": 32,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Night Lamp": {
+      "tier": "boss",
+      "dl": 1
+    },
+    "The Nomad": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Oak": {
+      "tier": "T5",
+      "dl": 7,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Oppressor": {
+      "tier": "T5",
+      "dl": 70,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Original Scripture": {
+      "tier": "boss",
+      "dl": 83
+    },
+    "The Overflowing Chalice": {
+      "tier": "T4",
+      "dl": 27,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Pandemonius": {
+      "tier": "boss",
+      "dl": 7
+    },
+    "The Pariah": {
+      "tier": "boss",
+      "dl": 45
+    },
+    "The Perandus Manor": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.10582,
+      "rw": 0.084656
+    },
+    "The Perandus Pact": {
+      "tier": "T5",
+      "dl": 1,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Peregrine": {
+      "tier": "T5",
+      "dl": 23,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Perfect Form": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "The Poet's Pen": {
+      "tier": "T2",
+      "dl": 12,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "The Poised Prism": {
+      "tier": "T4",
+      "dl": 66,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Power and the Promise": {
+      "tier": "boss",
+      "dl": 80
+    },
+    "The Primordial Chain": {
+      "tier": "T4",
+      "dl": 34,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Princess": {
+      "tier": "T5",
+      "dl": 10,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Putrid Cloister": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.108932,
+      "rw": 0.087146
+    },
+    "The Queen's Hunger": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "The Queller of Minds": {
+      "tier": "T5",
+      "dl": 68,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Rat Cage": {
+      "tier": "T3",
+      "dl": 56,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Red Dream": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "The Red Nightmare": {
+      "tier": "boss",
+      "dl": 82
+    },
+    "The Red Trail": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "The Redblade": {
+      "tier": "T5",
+      "dl": 60,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Restless Ward": {
+      "tier": "T5",
+      "dl": 71,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Retch": {
+      "tier": "boss",
+      "dl": 2
+    },
+    "The Rippling Thoughts": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "The Sacred Chalice": {
+      "tier": "T4",
+      "dl": 69,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Sands of Time": {
+      "tier": "boss",
+      "dl": 58
+    },
+    "The Saviour": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "The Scales of Justice": {
+      "tier": "T3",
+      "dl": 49,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Scourge": {
+      "tier": "T3",
+      "dl": 77,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Screaming Eagle": {
+      "tier": "T5",
+      "dl": 6,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Searing Touch": {
+      "tier": "T3",
+      "dl": 62,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Second Sacrament": {
+      "tier": "boss",
+      "dl": 83
+    },
+    "The Selfish Shepherd": {
+      "tier": "T5",
+      "dl": 68,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Shattered Divinity": {
+      "tier": "boss",
+      "dl": 31
+    },
+    "The Siege": {
+      "tier": "T3",
+      "dl": 1,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Signal Fire": {
+      "tier": "T5",
+      "dl": 45,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Snowblind Grace": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "The Sorrow of the Divine": {
+      "tier": "T4",
+      "dl": 27,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Squire": {
+      "tier": "T0",
+      "dl": 70,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "The Stampede": {
+      "tier": "boss",
+      "dl": 63
+    },
+    "The Stormheart": {
+      "tier": "T5",
+      "dl": 28,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Stormwall": {
+      "tier": "T5",
+      "dl": 28,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Sundered Will": {
+      "tier": "T4",
+      "dl": 40,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Supreme Truth": {
+      "tier": "T3",
+      "dl": 41,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Surging Thoughts": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "The Surrender": {
+      "tier": "boss",
+      "dl": 64
+    },
+    "The Tactician": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Taming": {
+      "tier": "boss",
+      "dl": 30
+    },
+    "The Tempest": {
+      "tier": "T5",
+      "dl": 9,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Tempest Rising": {
+      "tier": "boss",
+      "dl": 54
+    },
+    "The Tempest's Binding": {
+      "tier": "boss",
+      "dl": 45
+    },
+    "The Tempest's Liberation": {
+      "tier": "boss",
+      "dl": 45
+    },
+    "The Tempestuous Steel": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Three Dragons": {
+      "tier": "T5",
+      "dl": 35,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Tides of Time": {
+      "tier": "boss",
+      "dl": 73
+    },
+    "The Torrent's Reclamation": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "The Tower of Ordeals": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.003543,
+      "rw": 0.002126
+    },
+    "The Trickster's Smile": {
+      "tier": "T4",
+      "dl": 23,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Twilight Temple": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.054466,
+      "rw": 0.043573
+    },
+    "The Unblinking Eye": {
+      "tier": "boss",
+      "dl": 65
+    },
+    "The Unseen Hue": {
+      "tier": "T3",
+      "dl": 78,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Unshattered Will": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "The Untouched Soul": {
+      "tier": "boss",
+      "dl": 15
+    },
+    "The Utmost": {
+      "tier": "boss",
+      "dl": 15
+    },
+    "The Vertex": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "The Vigil": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Vinktar Square": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.016132,
+      "rw": 0.011292
+    },
+    "The Warden's Brand": {
+      "tier": "T5",
+      "dl": 30,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Wasp Nest": {
+      "tier": "T5",
+      "dl": 60,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "The Wellhook": {
+      "tier": "TF",
+      "dl": 50
+    },
+    "The Whispering Ice": {
+      "tier": "T3",
+      "dl": 33,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Will of Esh": {
+      "tier": "T4",
+      "dl": 40,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Will of Tul": {
+      "tier": "T4",
+      "dl": 40,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Will of Uul-Netol": {
+      "tier": "boss",
+      "dl": 40
+    },
+    "The Will of Xoph": {
+      "tier": "T4",
+      "dl": 40,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Winds of Fate": {
+      "tier": "boss",
+      "dl": 55
+    },
+    "The Wise Oak": {
+      "tier": "T3",
+      "dl": 8,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "The Writhing Jar": {
+      "tier": "T4",
+      "dl": 60,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "The Yielding Mortality": {
+      "tier": "boss",
+      "dl": 66
+    },
+    "Thief's Torment": {
+      "tier": "T4",
+      "dl": 30,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Thirst for Horrors": {
+      "tier": "T5",
+      "dl": 29,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Thorough Exploration": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Thousand Ribbons": {
+      "tier": "T3",
+      "dl": 3,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Thousand Teeth Temu": {
+      "tier": "T5",
+      "dl": 63,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Thread of Hope": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Three-step Assault": {
+      "tier": "T5",
+      "dl": 55,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Thrillsteel": {
+      "tier": "T5",
+      "dl": 18,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Thunderfist": {
+      "tier": "T2",
+      "dl": 67,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Thundersight": {
+      "tier": "T3",
+      "dl": 73,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Tidebreaker": {
+      "tier": "T1",
+      "dl": 65,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Timeclasp": {
+      "tier": "T4",
+      "dl": 25,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Timeless Conflict": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Timetwist": {
+      "tier": "T5",
+      "dl": 25,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Tinkerskin": {
+      "tier": "T3",
+      "dl": 68,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Titucius' Span": {
+      "tier": "T5",
+      "dl": 30,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "To Dust": {
+      "tier": "T3",
+      "dl": 20,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Tombfist": {
+      "tier": "boss",
+      "dl": 36
+    },
+    "Torchoak Step": {
+      "tier": "T5",
+      "dl": 37,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Touch of Anguish": {
+      "tier": "T4",
+      "dl": 68,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Trade Embargo": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Transcendent Flesh": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Transcendent Mind": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Transcendent Spirit": {
+      "tier": "boss",
+      "dl": 20
+    },
+    "Tremor Rod": {
+      "tier": "T3",
+      "dl": 41,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Triad Grip": {
+      "tier": "T5",
+      "dl": 32,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Triumvirate Authority": {
+      "tier": "boss",
+      "dl": 45
+    },
+    "Trolltimber Spire": {
+      "tier": "T4",
+      "dl": 17,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Trypanon": {
+      "tier": "T3",
+      "dl": 40,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Tukohama's Fortress": {
+      "tier": "T1",
+      "dl": 61,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Tulborn": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "Tulfall": {
+      "tier": "boss",
+      "dl": 62
+    },
+    "Twist of Fate": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Twisted Distant Memory": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.046992,
+      "rw": 0.037594
+    },
+    "Twisted Wish": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Twyzel": {
+      "tier": "T5",
+      "dl": 40,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Ulaman's Gaze": {
+      "tier": "boss",
+      "dl": 80
+    },
+    "Umbilicus Immortalis": {
+      "tier": "T3",
+      "dl": 30,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Unending Hunger": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Unending Nightmare": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Ungil's Gauche": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Ungil's Harmony": {
+      "tier": "T3",
+      "dl": 23,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Unholy Accomplice": {
+      "tier": "T1",
+      "dl": 75,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "United in Dream": {
+      "tier": "boss",
+      "dl": 38
+    },
+    "Unlight Extant": {
+      "tier": "T4",
+      "dl": 30,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Unnatural Instinct": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Unstable Payload": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Untainted Paradise": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.174825,
+      "rw": 0.157343
+    },
+    "Unyielding Flame": {
+      "tier": "T4",
+      "dl": 74,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Usurper's Penance": {
+      "tier": "T3",
+      "dl": 69,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Uul-Netol's Embrace": {
+      "tier": "boss",
+      "dl": 64
+    },
+    "Uul-Netol's Kiss": {
+      "tier": "boss",
+      "dl": 64
+    },
+    "Uul-Netol's Vow": {
+      "tier": "boss",
+      "dl": 45
+    },
+    "Uzaza's Meadow": {
+      "tier": "boss",
+      "dl": 8
+    },
+    "Uzaza's Mountain": {
+      "tier": "boss",
+      "dl": 8
+    },
+    "Uzaza's Valley": {
+      "tier": "boss",
+      "dl": 8
+    },
+    "Vaal Caress": {
+      "tier": "T3",
+      "dl": 27,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Vaal Sentencing": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Valako's Sign": {
+      "tier": "T4",
+      "dl": 38,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Valyrium": {
+      "tier": "T5",
+      "dl": 38,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Varunastra": {
+      "tier": "T0",
+      "dl": 64,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "Vaults of Atziri": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.137931,
+      "rw": 0.124138
+    },
+    "Veil of the Night": {
+      "tier": "T4",
+      "dl": 22,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Venarius' Astrolabe": {
+      "tier": "boss",
+      "dl": 75
+    },
+    "Venopuncture": {
+      "tier": "T4",
+      "dl": 49,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Ventor's Gamble": {
+      "tier": "T4",
+      "dl": 65,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Veruso's Ambition": {
+      "tier": "T4",
+      "dl": 34,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Veruso's Battering Rams": {
+      "tier": "T5",
+      "dl": 69,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Vessel of Vinktar": {
+      "tier": "boss",
+      "dl": 18
+    },
+    "Victario's Acuity": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Victario's Charity": {
+      "tier": "T5",
+      "dl": 50,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Victario's Influence": {
+      "tier": "T4",
+      "dl": 52,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Violent Dead": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Viper's Scales": {
+      "tier": "T5",
+      "dl": 28,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Viridi's Veil": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Vis Mortis": {
+      "tier": "T4",
+      "dl": 65,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Vivinsect": {
+      "tier": "boss",
+      "dl": 45
+    },
+    "Vix Lunaris": {
+      "tier": "T3",
+      "dl": 66,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Vixen's Entrapment": {
+      "tier": "T3",
+      "dl": 36,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Voice of the Storm": {
+      "tier": "boss",
+      "dl": 40
+    },
+    "Voices": {
+      "tier": "boss",
+      "dl": 1
+    },
+    "Void Battery": {
+      "tier": "T2",
+      "dl": 77,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Voidbringer": {
+      "tier": "T4",
+      "dl": 55,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Voideye": {
+      "tier": "T4",
+      "dl": 45,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Voidfletcher": {
+      "tier": "boss",
+      "dl": 66
+    },
+    "Voidforge": {
+      "tier": "boss",
+      "dl": 67
+    },
+    "Voidheart": {
+      "tier": "T5",
+      "dl": 2,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Voidhome": {
+      "tier": "T4",
+      "dl": 54,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Voidwalker": {
+      "tier": "boss",
+      "dl": 69
+    },
+    "Volkuur's Guidance": {
+      "tier": "T3",
+      "dl": 43,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Voll's Devotion": {
+      "tier": "T2",
+      "dl": 70,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Voll's Protector": {
+      "tier": "T3",
+      "dl": 35,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Voll's Vision": {
+      "tier": "T3",
+      "dl": 68,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Volley Fire": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Voltaxic Rift": {
+      "tier": "T0",
+      "dl": 64,
+      "w": 0.0016,
+      "rw": 0.0008
+    },
+    "Vorana's March": {
+      "tier": "boss",
+      "dl": 69
+    },
+    "Vorana's Preparation": {
+      "tier": "boss",
+      "dl": 27
+    },
+    "Vulconus": {
+      "tier": "T3",
+      "dl": 77,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Wake of Destruction": {
+      "tier": "T5",
+      "dl": 28,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Wall of Brambles": {
+      "tier": "T5",
+      "dl": 1,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Wanderlust": {
+      "tier": "T5",
+      "dl": 3,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Warlord's Reach": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Warped Timepiece": {
+      "tier": "T4",
+      "dl": 50,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Warrior's Legacy": {
+      "tier": "T2",
+      "dl": 75,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Warrior's Tale": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Watcher's Eye": {
+      "tier": "boss",
+      "dl": 1
+    },
+    "Waxen Soul": {
+      "tier": "boss",
+      "dl": 67
+    },
+    "Weight of Sin": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Weight of the Empire": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Well Supplied": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Wellspring of Creation": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Wellwater Phylactery": {
+      "tier": "T3",
+      "dl": 30,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Whakatutuki o Matua": {
+      "tier": "T5",
+      "dl": 23,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Whakawairua Tuahu": {
+      "tier": "T4",
+      "dl": 1,
+      "w": 0.126263,
+      "rw": 0.113636
+    },
+    "Wheel of the Stormsail": {
+      "tier": "T5",
+      "dl": 5,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Whispers of Infinity": {
+      "tier": "boss",
+      "dl": 74
+    },
+    "White Wind": {
+      "tier": "T5",
+      "dl": 66,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Wideswing": {
+      "tier": "T5",
+      "dl": 18,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Widowhail": {
+      "tier": "T3",
+      "dl": 1,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Widowmaker": {
+      "tier": "T5",
+      "dl": 44,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Wildfire": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Wildfire Phloem": {
+      "tier": "T3",
+      "dl": 32,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Wildslash": {
+      "tier": "T5",
+      "dl": 12,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Wildwrap": {
+      "tier": "T5",
+      "dl": 9,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Willclash": {
+      "tier": "T5",
+      "dl": 35,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Willowgift": {
+      "tier": "T4",
+      "dl": 73,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Wilma's Requital": {
+      "tier": "T3",
+      "dl": 59,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Windripper": {
+      "tier": "T2",
+      "dl": 70,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Winds of Change": {
+      "tier": "T2",
+      "dl": 47,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Windscream": {
+      "tier": "T3",
+      "dl": 33,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Windshriek": {
+      "tier": "T5",
+      "dl": 33,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Wine of the Prophet": {
+      "tier": "boss",
+      "dl": 59
+    },
+    "Wing of the Wyvern": {
+      "tier": "boss",
+      "dl": 66
+    },
+    "Wings of Entropy": {
+      "tier": "T5",
+      "dl": 62,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Winter Burial": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Winter's Bounty": {
+      "tier": "T5",
+      "dl": 20,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Winterheart": {
+      "tier": "T5",
+      "dl": 42,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Winterweave": {
+      "tier": "T3",
+      "dl": 24,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Witchbane": {
+      "tier": "T2",
+      "dl": 20,
+      "w": 0.0109,
+      "rw": 0.00763
+    },
+    "Witchfire Brew": {
+      "tier": "T3",
+      "dl": 48,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Witchhunter's Judgment": {
+      "tier": "boss",
+      "dl": 52
+    },
+    "Woespike": {
+      "tier": "T3",
+      "dl": 78,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Wondertrap": {
+      "tier": "T5",
+      "dl": 9,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Worldcarver": {
+      "tier": "T5",
+      "dl": 73,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Wraithlord": {
+      "tier": "T1",
+      "dl": 34,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Wrath of the Cosmos": {
+      "tier": "boss",
+      "dl": 68
+    },
+    "Wreath of Phrecia": {
+      "tier": "T4",
+      "dl": 8,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Wurm's Molt": {
+      "tier": "T5",
+      "dl": 42,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Wyrmsign": {
+      "tier": "T4",
+      "dl": 49,
+      "w": 0.315,
+      "rw": 0.2835
+    },
+    "Xirgil's Crank": {
+      "tier": "T3",
+      "dl": 30,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Xoph's Blood": {
+      "tier": "boss",
+      "dl": 7
+    },
+    "Xoph's Heart": {
+      "tier": "boss",
+      "dl": 35
+    },
+    "Xoph's Inception": {
+      "tier": "boss",
+      "dl": 58
+    },
+    "Xoph's Nurture": {
+      "tier": "boss",
+      "dl": 58
+    },
+    "Yaomac's Accord": {
+      "tier": "boss",
+      "dl": 64
+    },
+    "Ylfeban's Trickery": {
+      "tier": "T3",
+      "dl": 69,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Ynda's Stand": {
+      "tier": "boss",
+      "dl": 52
+    },
+    "Yoke of Suffering": {
+      "tier": "T1",
+      "dl": 77,
+      "w": 0.004,
+      "rw": 0.0024
+    },
+    "Yriel's Fostering": {
+      "tier": "T3",
+      "dl": 62,
+      "w": 0.0605,
+      "rw": 0.0484
+    },
+    "Zahndethus' Cassock": {
+      "tier": "T5",
+      "dl": 37,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Zana's Ingenuity": {
+      "tier": "boss",
+      "dl": 79
+    },
+    "Zeel's Amplifier": {
+      "tier": "T5",
+      "dl": 49,
+      "w": 0.42,
+      "rw": 0.42
+    },
+    "Zerphi's Heart": {
+      "tier": "boss",
+      "dl": 3
+    },
+    "Zerphi's Last Breath": {
+      "tier": "T1",
+      "dl": 50,
+      "w": 0.004,
+      "rw": 0.0024
+    }
+  },
+  "currency329": {
+    "Orb of Augmentation": {
+      "id": "Metadata/Items/Currency/CurrencyAddModToMagic",
+      "w": 240.0,
+      "dl": 1
+    },
+    "Exalted Orb": {
+      "id": "Metadata/Items/Currency/CurrencyAddModToRare",
+      "w": 2.8,
+      "dl": 35
+    },
+    "Armourer's Scrap": {
+      "id": "Metadata/Items/Currency/CurrencyArmourQuality",
+      "w": 220.0,
+      "dl": 1
+    },
+    "Orb of Scouring": {
+      "id": "Metadata/Items/Currency/CurrencyConvertToNormal",
+      "w": 22.0,
+      "dl": 12
+    },
+    "Vaal Orb": {
+      "id": "Metadata/Items/Currency/CurrencyCorrupt",
+      "w": 18.0,
+      "dl": 12
+    },
+    "Mirror of Kalandra": {
+      "id": "Metadata/Items/Currency/CurrencyDuplicate",
+      "w": 0.001,
+      "dl": 35
+    },
+    "Glassblower's Bauble": {
+      "id": "Metadata/Items/Currency/CurrencyFlaskQuality",
+      "w": 9.0,
+      "dl": 2
+    },
+    "Gemcutter's Prism": {
+      "id": "Metadata/Items/Currency/CurrencyGemQuality",
+      "w": 7.5,
+      "dl": 12
+    },
+    "Scroll of Wisdom": {
+      "id": "Metadata/Items/Currency/CurrencyIdentification",
+      "w": 950.0,
+      "dl": 1
+    },
+    "Divine Orb": {
+      "id": "Metadata/Items/Currency/CurrencyModValues",
+      "w": 0.85,
+      "dl": 35
+    },
+    "Orb of Regret": {
+      "id": "Metadata/Items/Currency/CurrencyPassiveRefund",
+      "w": 12.0,
+      "dl": 2
+    },
+    "Portal Scroll": {
+      "id": "Metadata/Items/Currency/CurrencyPortal",
+      "w": 380.0,
+      "dl": 2
+    },
+    "Orb of Annulment": {
+      "id": "Metadata/Items/Currency/CurrencyRemoveMod",
+      "w": 0.42,
+      "dl": 35
+    },
+    "Blessed Orb": {
+      "id": "Metadata/Items/Currency/CurrencyRerollImplicit",
+      "w": 15.0,
+      "dl": 35
+    },
+    "Orb of Alteration": {
+      "id": "Metadata/Items/Currency/CurrencyRerollMagic",
+      "w": 320.0,
+      "dl": 2
+    },
+    "Chaos Orb": {
+      "id": "Metadata/Items/Currency/CurrencyRerollRare",
+      "w": 42.0,
+      "dl": 12
+    },
+    "Chromatic Orb": {
+      "id": "Metadata/Items/Currency/CurrencyRerollSocketColours",
+      "w": 38.0,
+      "dl": 20
+    },
+    "Orb of Fusing": {
+      "id": "Metadata/Items/Currency/CurrencyRerollSocketLinks",
+      "w": 50.0,
+      "dl": 8
+    },
+    "Jeweller's Orb": {
+      "id": "Metadata/Items/Currency/CurrencyRerollSocketNumbers",
+      "w": 140.0,
+      "dl": 8
+    },
+    "Regal Orb": {
+      "id": "Metadata/Items/Currency/CurrencyUpgradeMagicToRare",
+      "w": 20.0,
+      "dl": 12
+    },
+    "Orb of Chance": {
+      "id": "Metadata/Items/Currency/CurrencyUpgradeRandomly",
+      "w": 95.0,
+      "dl": 2
+    },
+    "Orb of Transmutation": {
+      "id": "Metadata/Items/Currency/CurrencyUpgradeToMagic",
+      "w": 360.0,
+      "dl": 1
+    },
+    "Orb of Alchemy": {
+      "id": "Metadata/Items/Currency/CurrencyUpgradeToRare",
+      "w": 80.0,
+      "dl": 2
+    },
+    "Blacksmith's Whetstone": {
+      "id": "Metadata/Items/Currency/CurrencyWeaponQuality",
+      "w": 180.0,
+      "dl": 1
+    },
+    "Orb of Unmaking": {
+      "id": "Metadata/Items/Currency/CurrencyAtlasPassiveRefund",
+      "w": 4.5,
+      "dl": 70
+    },
+    "Hinekora's Lock": {
+      "id": "Metadata/Items/Currency/CurrencyHinekorasLock",
+      "w": 0.005,
+      "dl": 72
+    },
+    "Orb of Binding": {
+      "id": "Metadata/Items/Currency/CurrencyUpgradeToRareAndSetSockets",
+      "w": 14.0,
+      "dl": 25
+    },
+    "Instilling Orb": {
+      "id": "Metadata/Items/Currency/CurrencyInstillingOrb",
+      "w": 9.0,
+      "dl": 40
+    },
+    "Enkindling Orb": {
+      "id": "Metadata/Items/Currency/CurrencyEnkindlingOrb",
+      "w": 4.0,
+      "dl": 40
+    },
+    "Cartographer's Chisel": {
+      "id": "Metadata/Items/Currency/CurrencyMapQuality",
+      "w": 12.0,
+      "dl": 52
+    },
+    "Ancient Orb": {
+      "id": "Metadata/Items/Currency/CurrencyRerollUnique",
+      "w": 0.4,
+      "dl": 35
+    },
+    "Stacked Deck": {
+      "id": "Metadata/Items/DivinationCards/DivinationCardDeck",
+      "w": 0.45,
+      "dl": 50
+    },
+    "Sacred Orb": {
+      "id": "Metadata/Items/Currency/CurrencyRerollDefences",
+      "w": 0.28,
+      "dl": 35
+    },
+    "Fracturing Orb": {
+      "id": "Metadata/Items/Currency/CurrencyFractureRare",
+      "w": 0.06,
+      "dl": 68
+    }
+  },
+  "ruthlessCurrency": {
+    "Orb of Augmentation": {
+      "id": "Metadata/Items/Currency/CurrencyAddModToMagic",
+      "w": 1.2,
+      "dl": 1
+    },
+    "Exalted Orb": {
+      "id": "Metadata/Items/Currency/CurrencyAddModToRare",
+      "w": 0.35,
+      "dl": 1
+    },
+    "Armourer's Scrap": {
+      "id": "Metadata/Items/Currency/CurrencyArmourQuality",
+      "w": 0.8,
+      "dl": 1
+    },
+    "Orb of Unmaking": {
+      "id": "Metadata/Items/Currency/CurrencyAtlasPassiveRefund",
+      "w": 0.15,
+      "dl": 1
+    },
+    "Orb of Scouring": {
+      "id": "Metadata/Items/Currency/CurrencyConvertToNormal",
+      "w": 0.15,
+      "dl": 1
+    },
+    "Vaal Orb": {
+      "id": "Metadata/Items/Currency/CurrencyCorrupt",
+      "w": 0.25,
+      "dl": 1
+    },
+    "Mirror of Kalandra": {
+      "id": "Metadata/Items/Currency/CurrencyDuplicate",
+      "w": 0.4,
+      "dl": 1
+    },
+    "Glassblower's Bauble": {
+      "id": "Metadata/Items/Currency/CurrencyFlaskQuality",
+      "w": 0.3,
+      "dl": 1
+    },
+    "Gemcutter's Prism": {
+      "id": "Metadata/Items/Currency/CurrencyGemQuality",
+      "w": 0.25,
+      "dl": 1
+    },
+    "Hinekora's Lock": {
+      "id": "Metadata/Items/Currency/CurrencyHinekorasLock",
+      "w": 0.4,
+      "dl": 1
+    },
+    "Scroll of Wisdom": {
+      "id": "Metadata/Items/Currency/CurrencyIdentification",
+      "w": 1.6,
+      "dl": 1
+    },
+    "Cartographer's Chisel": {
+      "id": "Metadata/Items/Currency/CurrencyMapQuality",
+      "w": 0.2,
+      "dl": 1
+    },
+    "Divine Orb": {
+      "id": "Metadata/Items/Currency/CurrencyModValues",
+      "w": 0.35,
+      "dl": 1
+    },
+    "Orb of Regret": {
+      "id": "Metadata/Items/Currency/CurrencyPassiveRefund",
+      "w": 0.25,
+      "dl": 1
+    },
+    "Portal Scroll": {
+      "id": "Metadata/Items/Currency/CurrencyPortal",
+      "w": 1.2,
+      "dl": 1
+    },
+    "Orb of Annulment": {
+      "id": "Metadata/Items/Currency/CurrencyRemoveMod",
+      "w": 0.3,
+      "dl": 1
+    },
+    "Sacred Orb": {
+      "id": "Metadata/Items/Currency/CurrencyRerollDefences",
+      "w": 0.35,
+      "dl": 1
+    },
+    "Orb of Alteration": {
+      "id": "Metadata/Items/Currency/CurrencyRerollMagic",
+      "w": 0.65,
+      "dl": 1
+    },
+    "Chaos Orb": {
+      "id": "Metadata/Items/Currency/CurrencyRerollRare",
+      "w": 0.18,
+      "dl": 1
+    },
+    "Chromatic Orb": {
+      "id": "Metadata/Items/Currency/CurrencyRerollSocketColours",
+      "w": 0.35,
+      "dl": 1
+    },
+    "Orb of Fusing": {
+      "id": "Metadata/Items/Currency/CurrencyRerollSocketLinks",
+      "w": 0.25,
+      "dl": 1
+    },
+    "Jeweller's Orb": {
+      "id": "Metadata/Items/Currency/CurrencyRerollSocketNumbers",
+      "w": 0.35,
+      "dl": 1
+    },
+    "Regal Orb": {
+      "id": "Metadata/Items/Currency/CurrencyUpgradeMagicToRare",
+      "w": 0.2,
+      "dl": 1
+    },
+    "Orb of Chance": {
+      "id": "Metadata/Items/Currency/CurrencyUpgradeRandomly",
+      "w": 0.45,
+      "dl": 1
+    },
+    "Orb of Transmutation": {
+      "id": "Metadata/Items/Currency/CurrencyUpgradeToMagic",
+      "w": 1.4,
+      "dl": 1
+    },
+    "Orb of Alchemy": {
+      "id": "Metadata/Items/Currency/CurrencyUpgradeToRare",
+      "w": 0.12,
+      "dl": 1
+    },
+    "Orb of Binding": {
+      "id": "Metadata/Items/Currency/CurrencyUpgradeToRareAndSetSockets",
+      "w": 0.12,
+      "dl": 1
+    },
+    "Blacksmith's Whetstone": {
+      "id": "Metadata/Items/Currency/CurrencyWeaponQuality",
+      "w": 0.8,
+      "dl": 1
+    },
+    "Stacked Deck": {
+      "id": "Metadata/Items/DivinationCards/DivinationCardDeck",
+      "w": 0.2,
+      "dl": 1
+    }
+  },
+  "globalRare": [
+    {
+      "id": "Metadata/Items/Currency/CurrencyValdoPuzzleBox",
+      "name": "Valdo's Puzzle Box",
+      "w": 1.8e-05,
+      "dl": 83
+    },
+    {
+      "id": "Metadata/Items/MapFragments/VoidbornVaultKey",
+      "name": "Voidborn Reliquary Key",
+      "w": 8e-06,
+      "dl": 35
+    },
+    {
+      "id": "Metadata/Items/Currency/ReflectiveMist",
+      "name": "Reflecting Mist",
+      "w": 1.5e-05,
+      "dl": 68
+    },
+    {
+      "id": "Metadata/Items/Sanctum/SanctumKey",
+      "name": "Forbidden Tome",
+      "w": 0.00018,
+      "dl": 68
+    },
+    {
+      "id": "Metadata/Items/Currency/CurrencyScryingOrb",
+      "name": "Scrying Orb",
+      "w": 4e-05,
+      "dl": 78
+    }
+  ],
+  "retiredCards": [
+    "Broken Promises",
+    "Magnum Opus",
+    "Parasitic Passengers",
+    "The Cartographer",
+    "The Cheater",
+    "The Emptiness",
+    "The Landing",
+    "The Obscured"
+  ]
+}
