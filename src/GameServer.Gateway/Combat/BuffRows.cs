@@ -25,7 +25,7 @@ public static class BuffRows
     static readonly uint[] TwoZeros = [0u, 0u];
     static readonly uint[] ThreeZeros = [0u, 0u, 0u];
     static readonly uint[] FiveZeros = [0u, 0u, 0u, 0u, 0u];
-    static readonly uint[] ChronomancerDefaults = [42u, 100u];
+    static readonly uint[] ChronomancerDefaults = [42u, 100u, 0u];
     static readonly uint[] PenanceChargeDefaults = [20u];
 
     /// <summary>The minimum trailing <c>0x01c1</c> list words (<c>Buff+0x80</c>) that the client's native buff backend
@@ -38,7 +38,8 @@ public static class BuffRows
         {
             // TempestShieldBuff (0x1417a9410 / 0x1417a945f): [artVariation, hideVisual] read unchecked.
             "TempestShieldBuff" => TwoZeros,
-            // ChronomancerBuff (0x141f83180 / 0x141f832b0): [sampleCount, intervalMs] read unchecked.
+            // ChronomancerBuff (0x141f83180 / 0x141f832b0) + ChronomancerClient (0x14179d871 / 0x14179ed30):
+            // [sampleCount, intervalMs, artVariation] read unchecked (word 2: 0 = Default, 1 = Hide).
             "ChronomancerBuff" => ChronomancerDefaults,
             // Guard / absorption backends (0x141f84000): [remainingCapacity] read unchecked.
             "QuickGuardBuff" or "DamageAbsorptionBuff" or "BoneArmourBuff" or "ArcaneCloakBuff" => OneZero,
