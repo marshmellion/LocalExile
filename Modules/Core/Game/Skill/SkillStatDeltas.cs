@@ -21,10 +21,7 @@ public static partial class Game
     {
         detonate = false;
         if (!SentSkillLists.TryGetValue(player, out var sent)) return null;                 // 1
-        // EndTriggeredGuard clears Until to 0 while keeping the entry in TriggeredGuards for cooldown/damage-window
-        // history: only a currently running guard buff needs the whole-list path to re-hold its zero-rate cooldown.
-        if (TriggeredGuards.TryGetValue(player, out var guard) && guard.Until > AreaTime(player)
-            && TriggeredGuardCurrent(player, guard)) return null;                            // 5
+        if (TriggeredGuards.TryGetValue(player, out var heldGuard) && !heldGuard.Ended) return null; // 5
         foreach (var cooldown in player.SingleUseCooldowns.Values)
             if (cooldown.NeedsNativeRefresh) return null;                                    // 6
         detonate = CanDetonateMines(player);

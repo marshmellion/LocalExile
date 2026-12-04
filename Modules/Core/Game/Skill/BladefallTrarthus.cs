@@ -15,6 +15,21 @@ public static partial class Game
     // while it runs does nothing (no 0x1ce): the original server answered a second press with nothing.
     public static bool IsBladefallTrarthus(int effect) => Skills.EffectId(effect) == BladefallVolleys.EffectId;
 
+    /// <summary>Effective per-minute cost of Bladefall of Trarthus from its supported <c>base_mana_cost_%_per_minute</c>
+    /// and the caster's maximum pool, after skill cost reductions, increases, multipliers and cost efficiency.</summary>
+    public static int BladefallCostPerMinute(Player player, int effect, IReadOnlyDictionary<uint, int> own,
+        IReadOnlyDictionary<uint, int> mergedStats, bool paysLife)
+    {
+        int costPct = mergedStats.GetValueOrDefault(Stat.BaseManaCostPctPerMinute);
+        if (costPct <= 0) return 0;
+        int basePerMinute = BladefallVolleys.ManaPerMinute(costPct, paysLife ? player.Pools.Life : player.Pools.Mana);
+        if (basePerMinute <= 0) return 0;
+        int Read(uint stat) => mergedStats.GetValueOrDefault(stat);
+        var skills = SkillsFor(player);
+        double more = ScopedManaCostMore(player, SkillCostMore(player, own), skills.HasType(effect, "Lightning"), Read);
+        return ManaRecoveryRules.CostOverTime(basePerMinute, Read, more);
+    }
+
     public static async Task<bool> ActivateBladefallTrarthus(Player player, ushort skillId)
     {
         if (BladefallVolleys.BuffRow(BladefallVolleys.CostBuff) is not ushort costRow
@@ -24,11 +39,11 @@ public static partial class Game
         (ushort Id, ushort Action)? icon = SkillsFor(player).ActionHash(gem.Effect) is ushort action ? (skillId, action) : null;
         BladefallTrarthusState state;
         if (player.BladefallTrarthus is not null || player.PlayerLife == 0 || player.Closed || player.LeavingArea) return false;
-        var stats = CharacterPlayerStats(player);
+        var stats = SupportedStats(player, skillId);
         bool paysLife = Lifetap.ConvertsCostToLife(gem.Stats, stats);
-        bool freeMana = NoManaCostFor(player, stats.GetValueOrDefault(Stat.NoManaCost));
-        if (paysLife ? player.PlayerLife <= 1 : !freeMana && player.PlayerMana == 0) return false;
-        int rate = BladefallVolleys.ManaPerMinute(Own(Stat.BaseManaCostPctPerMinute), paysLife ? player.Pools.Life : player.Pools.Mana);
+        int rate = BladefallCostPerMinute(player, gem.Effect, gem.Stats, stats, paysLife);
+        bool freeMana = rate <= 0 || NoManaCostFor(player, stats.GetValueOrDefault(Stat.NoManaCost));
+        if (paysLife ? rate > 0 && player.PlayerLife <= 1 : !freeMana && player.PlayerMana == 0) return false;
         state = new(player.NextBuff++, player.NextBuff++, skillId)
         {
             PaysLife = paysLife, CostPerMinute = rate,

@@ -11,7 +11,26 @@ public static class ManaRecoveryRules
     internal static int Cost(int supportedBase, Func<uint, int> player, bool? channelled, double more, bool applyManaEfficiency,
         int focusedPercent)
     {
-        decimal scaled = ScaledCost(supportedBase, player, more, focusedPercent);
+        decimal scaled = ApplyPostScaleCost(ScaledCost(supportedBase, player, channelled, more, focusedPercent), player, applyManaEfficiency);
+        // Flat total-cost modifiers apply after support multipliers and percentage modifiers. The skill's type,
+        // rather than whether the actor is presently channelling, selects the channel-specific term.
+        return (int)Math.Clamp(scaled + FlatManaCost(player, channelled), 0m, int.MaxValue);
+    }
+
+    /// <summary>Stat-driven per-minute Mana or Life cost over time (Bladefall of Trarthus, Link skills): applies
+    /// percentage cost reductions/increases, support/skill final multipliers, and resource cost efficiency without
+    /// upfront per-use flat total-cost additions.</summary>
+    public static int CostOverTime(int supportedBasePerMinute, Func<uint, int> player, double more = 1,
+        bool applyManaEfficiency = true)
+    {
+        if (supportedBasePerMinute <= 0) return 0;
+        decimal scaled = ApplyPostScaleCost(ScaledCost(supportedBasePerMinute, player, channelled: null, more, focusedPercent: 100),
+            player, applyManaEfficiency);
+        return (int)Math.Clamp(scaled, 0m, int.MaxValue);
+    }
+
+    static decimal ApplyPostScaleCost(decimal scaled, Func<uint, int> player, bool applyManaEfficiency)
+    {
         // Resource conversion precedes resource-specific efficiency. Mana efficiency cannot reduce a Life cost,
         // while generic/skill Cost Efficiency reduces both Mana and Life costs.
         if (!ConvertsManaToLife(player))
@@ -29,12 +48,10 @@ public static class ManaRecoveryRules
             if (efficiency != 0)
                 scaled = ApplyCostEfficiency(scaled, efficiency);
         }
-        // Flat total-cost modifiers apply after support multipliers and percentage modifiers. The skill's type,
-        // rather than whether the actor is presently channelling, selects the channel-specific term.
-        return (int)Math.Clamp(scaled + FlatManaCost(player, channelled), 0m, int.MaxValue);
+        return scaled;
     }
 
-    static decimal ScaledCost(int supportedBase, Func<uint, int> player, double more, int focusedPercent)
+    static decimal ScaledCost(int supportedBase, Func<uint, int> player, bool? channelled, double more, int focusedPercent)
     {
         // The published cost takes a floored reduction off the base, not a floored product: base 55 with 47% less and a
         // flat -14 publishes 16 (flooring the product gives 15), 50% less publishes 14 (13). Those samples carry no
@@ -42,11 +59,15 @@ public static class ManaRecoveryRules
         int reduction = player(Stat.BaseManaCostMinusPct);
         decimal reduced = ComputeReducedBase(supportedBase, reduction);
         decimal scaled = ComputeIncreasedScaled(reduced, player(Stat.ManaCostPlusPct) + player(Stat.BaseCostPlusPct));
+        scaled = Math.Clamp(FanaticismCost(scaled, player), 0m, int.MaxValue);
         if (more != 1)
             scaled = ComputeMoreScaled(scaled, more);
         int inspiration = player(Stat.SupportInspirationManaCostPlusPctFinal);
         if (inspiration != 0)
             scaled = ComputeInspirationScaled(scaled, inspiration);
+        if (channelled == true && player(Stat.CastingSpell) != 0
+            && player(Stat.ChannellingSpellManaCostPlusPctFinalFromSpiritInfusion) is int spiritCost and not 0)
+            scaled = decimal.Round(scaled * Math.Max(0m, 1m + spiritCost / 100m), 0, MidpointRounding.AwayFromZero);
         return ComputeFocusedScaled(scaled, focusedPercent);
     }
 
@@ -166,7 +187,7 @@ public static class ManaRecoveryRules
         int supportedBase, Func<uint, int> player, bool? channelled, double more, int splitPercent, int focusedPercent)
     {
         int split = Math.Clamp(splitPercent, 0, 100);
-        decimal scaled = ScaledCost(supportedBase, player, more, focusedPercent);
+        decimal scaled = ScaledCost(supportedBase, player, channelled, more, focusedPercent);
         long flat = FlatManaCost(player, channelled);
         int preEfficiencyTotal = (int)Math.Clamp(scaled + flat, 0m, int.MaxValue);
         if (preEfficiencyTotal <= 0) return (0, 0, 0);
@@ -237,14 +258,24 @@ public static class ManaRecoveryRules
         (int)Math.Clamp(efficiency != 0 ? ApplyCostEfficiency(scaled, efficiency) : scaled, 0, int.MaxValue);
 
     public static int LifeCost(long nativeLife, Func<uint, int> stat) =>
-        ResourceCost(decimal.Floor(nativeLife * Math.Max(0m, 100m + stat(Stat.BaseCostPlusPct)
-            + stat(Stat.BaseLifeCostPlusPct) + stat(Stat.LifeCostPlusPct)) / 100m), (long)stat(Stat.BaseSkillCostEfficiencyPlusPct) + stat(Stat.BaseLifeCostEfficiencyPlusPct));
+        ResourceCost(FanaticismCost(decimal.Floor(nativeLife * Math.Max(0m, 100m + stat(Stat.BaseCostPlusPct)
+            + stat(Stat.BaseLifeCostPlusPct) + stat(Stat.LifeCostPlusPct)) / 100m), stat),
+            (long)stat(Stat.BaseSkillCostEfficiencyPlusPct) + stat(Stat.BaseLifeCostEfficiencyPlusPct));
+
+    // Fanaticism multiplies each resource cost of a self-cast spell after its increases (ReminderText 229).
+    internal static decimal FanaticismCost(decimal scaled, Func<uint, int> stat) =>
+        stat(Stat.CastingSpell) != 0 && stat(Stat.IsNotHandCast) == 0
+            && stat(Stat.FanaticismHandCastManaCostPlusPct) is int fanaticismCost and not 0
+            ? decimal.Round(scaled * Math.Max(0m, 1m + fanaticismCost / 100m), 0, MidpointRounding.AwayFromZero)
+            : scaled;
 }
 
 /// <summary>Owned mana-spend progress and exact hit recoup. ReminderTextRecoup pins four game seconds, which "Recoup
 /// Effects instead occur over 3 seconds" shortens to three.</summary>
-public sealed class ManaRecoupState
+public sealed class ManaRecoupState(UtilityFlasks.Effects? manaRestrictions)
 {
+    public ManaRecoupState() : this(null) { }
+
     public const double RecoupSeconds = 4;
     int rageRemainder, frenzyRemainder, powerRemainder;
     public int SpentRemainder => rageRemainder;
@@ -324,7 +355,14 @@ public sealed class ManaRecoupState
             // Settle the exact remaining amount at expiry, instead of losing an integer boundary to double time.
             decimal earned = now >= r.Until ? r.Remaining
                 : Math.Min(r.Remaining, (decimal)Math.Max(0, now - at) * r.Rate);
-            pending += earned;
+            if (manaRestrictions is { TracksManaRecoveryRestrictions: true } && earned > 0)
+            {
+                double end = Math.Min(now, r.Until);
+                double allowed = manaRestrictions.ManaRecoverySeconds(at, end);
+                if (allowed >= end - at) pending += earned;
+                else if (allowed > 0) pending += Math.Min(earned, (decimal)allowed * r.Rate);
+            }
+            else pending += earned;
             recoup[i] = r with { Remaining = r.Remaining - earned };
         }
         at = Math.Max(now, at);

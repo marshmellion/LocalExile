@@ -222,31 +222,20 @@ public sealed class SkillStatsDeltaTests
 
         bool IsWhole(byte[][] batches) => batches.Length > 0 && (batches[0][0] << 8 | batches[0][1]) == 0x02bc;
 
-        // (a) A running held guard: a value-only change takes the whole list, not a 0x1b4.
-        Game.TriggeredGuards.AddOrUpdate(player, new Game.TriggeredGuard(player.ProjectileEpoch, Game.CombatLifetime)
-        {
-            Until = Game.AreaTime(player) + 5,
-        });
+        // (a) A held guard: a value-only change takes the whole list, not a 0x1b4; once ended, 0x1b4 resumes.
+        var guard = new Game.TriggeredGuard(player.ProjectileEpoch, Game.CombatLifetime);
+        Game.TriggeredGuards.AddOrUpdate(player, guard);
         try
         {
             fixture.Overrides[reduction] = 10;
             Assert.True(IsWhole(Game.PlayerSkillsBatchesIfChanged(player, fixture.Skills(), out bool heldWhole)));
             Assert.True(heldWhole);
-        }
-        finally { Game.TriggeredGuards.Remove(player); }
-
-        // A finished guard entry kept in TriggeredGuards (Until == 0 after EndTriggeredGuard) must NOT block 0x1b4 deltas.
-        // The first refresh after the guard ends clears AffectedByGuardSkill via the whole list; subsequent stat changes
-        // while the finished entry stays in TriggeredGuards must take the 0x1b4 delta path.
-        Game.TriggeredGuards.AddOrUpdate(player, new Game.TriggeredGuard(player.ProjectileEpoch, Game.CombatLifetime));
-        try
-        {
-            Game.PlayerSkillsBatchesIfChanged(player, fixture.Skills());
-            fixture.Overrides[reduction] = 15;
-            byte[][] finishedGuardBatches = Game.PlayerSkillsBatchesIfChanged(player, fixture.Skills(), out bool finishedWhole);
-            Assert.NotEmpty(finishedGuardBatches);
-            Assert.False(finishedWhole);
-            Assert.All(finishedGuardBatches, b => Assert.Equal(0x01b4, (ushort)(b[0] << 8 | b[1])));
+            guard.Ended = true;
+            fixture.Overrides[reduction] = 12;
+            var afterEnd = Game.PlayerSkillsBatchesIfChanged(player, fixture.Skills(), out bool afterEndWhole);
+            Assert.False(afterEndWhole);
+            Assert.NotEmpty(afterEnd);
+            Assert.False(IsWhole(afterEnd));
         }
         finally { Game.TriggeredGuards.Remove(player); }
 
