@@ -82,7 +82,7 @@ public sealed class HeistMissionController
 
     public async Task OnPlayerEntered(Player player)
     {
-        if (!HeistTables.IsMissionArea(player.Layout.Id, player.Layout.Hash)) return;
+        if (!HeistTables.IsMissionInstance(player)) return;
         var state = For(player);
         await state.Gate.WaitAsync();
         try
@@ -99,9 +99,9 @@ public sealed class HeistMissionController
         finally { state.Gate.Release(); }
     }
 
-    public async Task RaiseAlert(Player player, float delta)
+    public async Task<bool> RaiseAlert(Player player, float delta, float lockdownDuration = DefaultLockdownSeconds)
     {
-        if (!HeistTables.IsMissionArea(player.Layout.Id, player.Layout.Hash)) return;
+        if (!HeistTables.IsMissionInstance(player)) return false;
         var state = For(player);
         float alert;
         bool triggered;
@@ -109,7 +109,7 @@ public sealed class HeistMissionController
         await state.Gate.WaitAsync();
         try
         {
-            triggered = state.AddAlert(delta);
+            triggered = state.AddAlert(delta, lockdownDuration);
             alert = state.AlertLevel;
             lockdownSec = (uint)Math.Max(0, state.LastSentTimerSeconds);
             Save(player, state);
@@ -124,11 +124,15 @@ public sealed class HeistMissionController
             if (timerPkt is not null)
                 await PlayerOf(peer).Send(timerPkt, $"0x0163 Heist lockdown timer {lockdownSec}s");
         }
+        return triggered;
     }
+
+    public Task<bool> TriggerLockdown(Player player, float lockdownDuration = DefaultLockdownSeconds) =>
+        RaiseAlert(player, 1.0f, lockdownDuration);
 
     public async Task OnTick(Player player, double dt)
     {
-        if (!HeistTables.IsMissionArea(player.Layout.Id, player.Layout.Hash)) return;
+        if (!HeistTables.IsMissionInstance(player)) return;
         if (!Current(player) || player.Paused || player.PlayerLife == 0) return;
         if (!ReferenceEquals(Clients(player).Where(c => c.PlayerLife > 0).MinBy(c => c.Id), player)) return;
 

@@ -31,6 +31,7 @@ public sealed class GameDataStore : IDisposable
     public sealed record ItemWeightRow(string Category, string ItemId, double Weight, bool Enabled, string Source,
         string Confidence, string Patch, string SampledAt, string? Notes);
     public sealed record ServerLevelAreaRow(string AreaId, bool Generated, uint? SeedInPlaceOfOne);
+    public sealed record HeistCurioRewardRow(string Name, string Category, double RarityTier, int Seen, string? Notes);
 
     private readonly SqliteConnection _db;
     private readonly object _gate = new();
@@ -49,6 +50,27 @@ public sealed class GameDataStore : IDisposable
             var result = new List<ServerLevelAreaRow>();
             while (reader.Read())
                 result.Add(new(reader.GetString(0), reader.GetInt64(1) != 0, reader.IsDBNull(2) ? null : checked((uint)reader.GetInt64(2))));
+            return result;
+        }
+    }
+
+    /// <summary>Grand Heist curio display rewards from <c>heist_curio_rewards</c> (169 community-weighted rewards).</summary>
+    public IReadOnlyList<HeistCurioRewardRow> LoadHeistCurioRewards()
+    {
+        lock (_gate)
+        {
+            using var check = Command("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'heist_curio_rewards'");
+            if (check.ExecuteScalar() is null) return [];
+            using var command = Command("SELECT name, category, rarity_tier, seen, notes FROM heist_curio_rewards WHERE seen > 0 ORDER BY name");
+            using var reader = command.ExecuteReader();
+            var result = new List<HeistCurioRewardRow>();
+            while (reader.Read())
+                result.Add(new(
+                    reader.GetString(0),
+                    reader.GetString(1),
+                    reader.GetDouble(2),
+                    reader.GetInt32(3),
+                    reader.IsDBNull(4) ? null : reader.GetString(4)));
             return result;
         }
     }

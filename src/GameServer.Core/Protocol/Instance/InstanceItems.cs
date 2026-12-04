@@ -147,6 +147,8 @@ public sealed record Item(uint TypeHash, IReadOnlyList<string> Components, ushor
     /// <c>BrequelItemResourceValues</c>.</summary>
     public uint? BrequelFruitLevel { get; init; }
     public HeistBlueprintState? HeistBlueprint { get; init; }
+    public HeistContractState? HeistContract { get; init; }
+    public HeistObjectiveState? HeistObjective { get; init; }
 
     /// <summary>The DeepwaterChart component (slot 5 0x1424bbe90): u8 +0x30 the Area Level its tooltip shows, u8 +0x31
     /// the rotation, u8 a DeepwaterRooms row (+0x20). The client crashes drawing a chart whose row is out of range (0xff), so null
@@ -230,10 +232,10 @@ public sealed record Item(uint TypeHash, IReadOnlyList<string> Components, ushor
     static readonly uint[] TrailingU16 = [0x192c7aab, 0x365f206a, 0x503da850, 0x9aff2df6];
 
     /// <summary>Components whose slot 5 reads nothing (their vtables' slot 5 is the bare `ret` 0x1400f1180).</summary>
-    public static readonly HashSet<string> NoData = ["LocalStats", "AttributeRequirements", "Weapon", "Usable", "Flask", "Quest", "Shield", "RenderItem"];
+    public static readonly HashSet<string> NoData = ["LocalStats", "AttributeRequirements", "Weapon", "Usable", "Flask", "Quest", "Shield", "RenderItem", "HeistEquipment"];
 
     /// <summary>Components <see cref="Payload"/> can write.</summary>
-    public static readonly HashSet<string> Supported = [.. NoData, "Base", "Mods", "Armour", "Quality", "Sockets", "Charges", "Tincture", "Stack", "SkillGem", "StoredExperience", "Map", "MapKey", "Transformed", "Imprint", "HeistBlueprint", "DeepwaterChart", "ScryingOrb", "RitualEncounter", "IncursionTemple", "UltimatumTrial", "ExpeditionSaga", "MercenaryContract", "BrequelFruit", "SanctumKey"];
+    public static readonly HashSet<string> Supported = [.. NoData, "Base", "Mods", "Armour", "Quality", "Sockets", "Charges", "Tincture", "Stack", "SkillGem", "StoredExperience", "Map", "MapKey", "Transformed", "Imprint", "HeistBlueprint", "HeistContract", "HeistObjective", "DeepwaterChart", "ScryingOrb", "RitualEncounter", "IncursionTemple", "UltimatumTrial", "ExpeditionSaga", "MercenaryContract", "BrequelFruit", "SanctumKey"];
 
     /// <summary>The character level the item requires, sent in the Mods component (+0x2bc). The client keeps the byte
     /// it receives (it only recomputes it, 0x1421e6d40, when an item's mods change on its side) and shows it in the
@@ -363,6 +365,12 @@ public sealed record Item(uint TypeHash, IReadOnlyList<string> Components, ushor
                     break;
                 case "HeistBlueprint":
                     (HeistBlueprint ?? new HeistBlueprintState(0, 1, 1, false, [])).Write(w);
+                    break;
+                case "HeistContract":
+                    (HeistContract ?? new HeistContractState(1, Math.Max((byte)1, ItemLevel), 0, [new HeistJob(0, 1)])).Write(w);
+                    break;
+                case "HeistObjective":
+                    (HeistObjective ?? new HeistObjectiveState(Math.Max((byte)1, ItemLevel))).Write(w);
                     break;
                 case "DeepwaterChart":
                     var chart = Chart ?? new ChartData(0, 0, 0);

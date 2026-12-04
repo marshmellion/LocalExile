@@ -537,3 +537,31 @@ public sealed class CurrencyCraftedContext(
 
 /// <summary>Result of storing an inventory item into a league locker via stash affinity (C→S 0x00e1, tab 0xffff).</summary>
 public readonly record struct LockerAffinityResult(bool Stored, byte CellX);
+
+/// <summary>One Grand Heist Curio Display Case offer produced by the Heist module; mods may inspect or replace it via
+/// <see cref="GameEvents.HeistCurioRoll"/>.</summary>
+public sealed class HeistCurioEntry(string label, string category, GameServer.Core.Protocol.Instance.Item item, ItemCatalog.BaseType type)
+{
+    public string Label { get; set; } = label;
+    public string Category { get; set; } = category;
+    public GameServer.Core.Protocol.Instance.Item Item { get; set; } = item;
+    public ItemCatalog.BaseType Type { get; set; } = type;
+}
+
+/// <summary>Payload for <see cref="GameEvents.HeistCurioRoll"/>: fired after the Heist module rolls the Grand Heist
+/// wing's Curio Display Cases so mods (such as Exciting Items) can inject Twisted Replicas into Unique/Replica cases
+/// or rare crafting orbs into Currency cases.</summary>
+public sealed class HeistCurioRollContext(
+    Player player,
+    GameServer.Core.Protocol.Instance.Item? blueprint,
+    int areaLevel,
+    Random random,
+    List<HeistCurioEntry> offers)
+{
+    public Player Player { get; } = player;
+    public IPlayer ModPlayer => Program.PlayerOf(Player);
+    public GameServer.Core.Protocol.Instance.Item? Blueprint { get; } = blueprint;
+    public int AreaLevel { get; } = areaLevel;
+    public Random Random { get; } = random;
+    public List<HeistCurioEntry> Offers { get; } = offers;
+}
