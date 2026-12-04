@@ -278,13 +278,19 @@ public static partial class Game
         player.AuraDeathHandled = true;
         RaiseDeathRuleEvent(player, "self");
         // Reserved skills persist through death (current PoE): only the running instances end while dead. The saved
-        // intent (auras, stance, Petrified Blood) stays, so ReconcileOwnAuras restores them once the player is alive.
+        // intent (auras, stance, Petrified Blood) stays by default (system setting keep_auras_on_death, 0 = clear).
+        bool keep = KeepAurasOnDeath(player);
+        if (!keep)
+        {
+            CharacterSaves.ClearActiveAuras(CharacterName(player));
+            CharacterSaves.SetPetrifiedBlood(CharacterName(player), false);
+        }
         ended = [.. player.Auras.Values];
         petrifiedEnded = player.PetrifiedBlood.Active || player.Area.Buffs.Has(player.Id, PetrifiedBlood.BuffRow, player.Id);
         bool triggersEnded = ClearCooldownTriggersLocked(player);
         ClearInstantBuffSkillsLocked(player);
         player.Auras.Clear();
-        ReconcileStanceSelectionLocked(player, persist: false);
+        ReconcileStanceSelectionLocked(player, persist: !keep);
         player.PetrifiedBlood.Clear();
         player.LeechDisplay.Clear();
         player.Lifetap.Clear();
@@ -298,6 +304,11 @@ public static partial class Game
             await SendPlayerMana(player, "aura reservation cleared on death");
         }
     }
+
+    /// <summary>Whether a death keeps the remembered auras for the resurrect (system setting keep_auras_on_death, default 1).
+    /// Hardcore deaths clear them anyway (the character leaves its league).</summary>
+    public static bool KeepAurasOnDeath(Player player) =>
+        !player.Character.Hardcore && SystemSettings.Default.GetIntOrDefault("keep_auras_on_death", 1) != 0;
 
     public static Task PlayerDied(Player player, string label, byte deathKind = InstanceProtocol.DeathKindNormal) =>
         PlayerDiedAtEpoch(player, label, deathKind: deathKind);
@@ -2438,6 +2449,13 @@ public static partial class Game
                 "0x01b3 player is_dead = 0");
             await SendWorldRecord(player, player.Id, InstanceProtocol.Teleport(player.Id, x, y),
                 $"0x01b7 player to the checkpoint ({x}, {y}): {checkpointReason}");
+            if (KeepAurasOnDeath(player))
+            {
+                // Alive again: the remembered auras come back on (the area change paths restore them on entry).
+                await SendOwnAuraChanges(player);
+                await SendCharacterStats(player, PlayerStatChange.Auras);
+                await SendPlayerMana(player, "auras restored after resurrect");
+            }
             await GameEvents.RunResurrected(player);
         }
         finally { Volatile.Write(ref player.Resurrecting, 0); }
