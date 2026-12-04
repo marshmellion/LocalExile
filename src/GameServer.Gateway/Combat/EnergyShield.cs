@@ -17,6 +17,8 @@ public sealed class EnergyShield
     bool recharging;
     /// <summary>Full or Recharging changed (what stat conditions read).</summary>
     public Action? ConditionsChanged;
+    /// <summary>Energy Shield recharge transitioned from inactive to active at the supplied game time.</summary>
+    public Action<double>? RechargeStarted;
     /// <summary>Current changed (the Life component writes it: AreaLife).</summary>
     public Action? Changed;
     double interruptedAt = double.NegativeInfinity, fraction;
@@ -55,6 +57,7 @@ public sealed class EnergyShield
         interruptedAt = double.NegativeInfinity;
         rechargeStartedAt = now;
         Recharging = true;
+        RechargeStarted?.Invoke(now);
     }
 
     public int Damage(int amount, bool bypass, double now)
@@ -136,7 +139,8 @@ public sealed class EnergyShield
         get(Stat.CannotRechargeEnergyShield) != 0 || get(Stat.NoEnergyShieldRechargeOrRegeneration) != 0
             || get(Stat.KeystoneGhostReaver) != 0 ? 0 :
         BaseRechargePerMinute(max, get) * Math.Max(0, 1 + get(Stat.EnergyShieldRecoveryRatePlusPct) / 100.0)
-        * PanelStats.MapRecoveryMultiplier(get);
+        * PanelStats.MapRecoveryMultiplier(get)
+        * PanelStats.FinalRecoverySpeedMultiplier(get, Stat.EnergyShieldRecoverySpeedPlusPctFinalFromMap);
 
     public static double BaseRechargePerMinute(uint max, Func<uint, int> get) =>
         max * 20.0 * Math.Max(0, 1 + get(Stat.EnergyShieldRechargeRatePlusPct) / 100.0)
@@ -157,7 +161,8 @@ public sealed class EnergyShield
     public static double RegenerationMultiplier(Func<uint, int> get) =>
         RegenerationBlocked(get) ? 0 :
         Math.Max(0, 1 + get(Stat.EnergyShieldRegenerationRatePlusPct) / 100.0)
-        * Math.Max(0, 1 + get(Stat.EnergyShieldRecoveryRatePlusPct) / 100.0) * PanelStats.MapRecoveryMultiplier(get);
+        * Math.Max(0, 1 + get(Stat.EnergyShieldRecoveryRatePlusPct) / 100.0) * PanelStats.MapRecoveryMultiplier(get)
+        * PanelStats.FinalRecoverySpeedMultiplier(get, Stat.EnergyShieldRecoverySpeedPlusPctFinalFromMap);
 
     public static double RegenPerMinute(uint max, Func<uint, int> get) =>
         Math.Max(0, get(Stat.BaseEnergyShieldRegenerationRatePerMinute)
@@ -183,8 +188,10 @@ public sealed class EnergyShield
         double recharge = RechargePerMinute(Maximum, get);
         if (to >= start && recharge > 0)
         {
-            if (!Recharging) rechargeStartedAt = Math.Max(from, start);
+            bool started = !Recharging;
+            if (started) rechargeStartedAt = Math.Max(from, start);
             Recharging = true;
+            if (started) RechargeStarted?.Invoke(rechargeStartedAt);
         }
         else StopRecharge();
         double rechargeSeconds = Math.Max(0, to - Math.Max(from, start));

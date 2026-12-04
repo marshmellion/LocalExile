@@ -50,12 +50,15 @@ public sealed class PlayerMinions
     /// within the radius (cells).</summary>
     public sealed record Explosion(DamageType Type, int LifePct, int Radius);
 
+    public sealed record MeleeSequence(MonsterAttack Attack, double StartsAt, double Seconds, int Index, int Remaining);
+
     // A reserved contact is host-owned data, so the replacement area owner can finish the same
     // attack at its accepted deadline without keeping an old Game callback alive.
     public sealed record Attack(uint Id, SpawnedMonster Monster, (int X, int Y) From, uint TargetId,
         SpawnedMonster Target, (int X, int Y) To, double ContactAt)
     {
         public bool Started;
+        public MeleeSequence? Repeats { get; init; }
         public double? TemporaryAllyUntil { get; init; }
     }
     public readonly Dictionary<uint, Attack> Attacks = [];
@@ -72,10 +75,12 @@ public sealed class PlayerMinions
         int Poisons = 0, bool Bleeding = false, bool Marked = false, bool SelfBleeding = false, bool SelfPoisoned = false)
     {
         public bool NoArmour { get; init; }
+        public bool NoEvasion { get; init; }
     }
     public sealed record FlaskReward(MonsterRarity Rarity, IReadOnlyDictionary<uint, double>? CritGains = null)
     {
         public int KillChargesPct { get; init; }
+        public int KillGainIncrease { get; init; }
     }
     public readonly List<Output> OutputQueue = [];
     public readonly List<FlaskReward> FlaskRewards = [];

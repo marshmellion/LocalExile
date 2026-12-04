@@ -81,21 +81,24 @@ public static partial class Game
         bool shatter = cull.ShatterFrozen && !cull.CannotKill && m.Rarity != MonsterRarity.Unique
             && beforeHit * 3L < m.MaxLife
             && m.Ailments.Magnitude(MonsterElementalAilments.Kind.Freeze, ProjectileWorldTime(player)) > 0;
-        var hit = TakeOwnerDamageLocked(player, m, damage, rampageSource, playerStats);
+        var hit = TakeOwnerDamageLocked(player, m, damage, rampageSource, playerStats, deferLifeLoss: true);
         // Glacial Hammer's shatter has its own condition and leaves no overkill damage or cull recovery.
         if (shatter && hit.Life > 0 && !hit.StageStarts && !m.StageRunning)
         {
             m.Overkill = 0;
             m.Life = hit.Life;
-            return TakeOwnerDamageLocked(player, m, (int)Math.Min(int.MaxValue, hit.Life), rampageSource, playerStats);
+            hit = TakeOwnerDamageLocked(player, m, (int)Math.Min(int.MaxValue, hit.Life), rampageSource, playerStats, deferLifeLoss: true);
+            return Complete(hit);
         }
         // The direct hit's excess feeds overkill effects; a subsequent cull contributes no overkill.
         m.Overkill = beforeHit > 0 && hit.Life == 0
             ? (int)Math.Clamp((long)damage - beforeHit, 0, int.MaxValue) : 0;
         if (threshold == 0 || hit.Life == 0 || hit.StageStarts || m.StageRunning
-            || hit.Life * 100L > m.MaxLife * (long)threshold || m.Mods.Effects[Stat.ImmuneToCullingStrike] != 0) return hit;
+            || hit.Life * 100L > m.MaxLife * (long)threshold || m.Mods.Effects[Stat.ImmuneToCullingStrike] != 0) return Complete(hit);
         m.Life = hit.Life;
-        hit = TakeOwnerDamageLocked(player, m, (int)hit.Life, rampageSource, playerStats);
+        hit = TakeOwnerDamageLocked(player, m, (int)hit.Life, rampageSource, playerStats, deferLifeLoss: true);
+        if (hit.Life == 0 && m.Hostile && cullStats is not null)
+            player.RecentEvents.Record(StatConditions.Culled, AreaTime(player));
         bool cannotRecoverLife = cullStats is not null && LifeRecovery.NonLeechBlocked(
             key => cullStats.GetValueOrDefault(key));
         if (!cannotRecoverLife && hit.Life == 0 && cull.RecoverLifePct > 0 && player.PlayerLife > 0)
@@ -125,7 +128,7 @@ public static partial class Game
                     ref leech.LifeInstantCarry, minimum: 1);
                 leech.InstantLifeChanged |= before != player.PlayerLife;
             }
-            if (manaGained > 0)
+            if (manaGained > 0 && !ManaRecoveryBlocked(player, ProjectileWorldTime(player)))
             {
                 // Carry and client update follow the same rule as recovery on kill, including a gain up to full Mana.
                 var leech = LeechOf(player);
@@ -135,7 +138,14 @@ public static partial class Game
                 leech.InstantManaChanged |= before != player.PlayerMana;
             }
         }
-        return hit;
+        return Complete(hit);
+
+        (uint Life, bool StageStarts) Complete((uint Life, bool StageStarts) result)
+        {
+            if (result.Life > 0 && result.Life < beforeHit)
+                GainFrenzyFromQuarterLifeLostLocked(player.Area, m, beforeHit, result.Life, ProjectileWorldTime(player));
+            return result;
+        }
     }
 
     // Burning covers the supported non-ignite sources too. Righteous Fire only puts its aura on the monsters in range
@@ -150,13 +160,6 @@ public static partial class Game
         foreach (var other in player.Instance?.Presence.PlayersExcept(player.Id) ?? [])
             if (other.PlayerLife > 0 && other.Instance == player.Instance
                 && InfernalLegionFields.TryGetValue(other, out var otherField) && otherField.Burning.Contains(m)) return true;
-        if (player.Placed.Grounds.Count > 0)
-        {
-            var position = m.Walk.Position(now);
-            foreach (var ground in player.Placed.Grounds)
-                if (now < ground.Until && Dist(position, ground.At) <= ground.Radius) return true;
-        }
-        return player.RighteousFire is { } rf && player.Area.Monsters.Any(pair =>
-            pair.Value == m && rf.Auras.ContainsKey(pair.Key));
+        return DamageAuraBurning(player.Area, m, now);
     }
 }

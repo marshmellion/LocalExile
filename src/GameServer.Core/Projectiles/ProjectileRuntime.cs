@@ -2,8 +2,10 @@ namespace GameServer.Core.Projectiles;
 
 /// <summary>A deterministic connection/instance-owned combat simulator. The caller serializes all access.
 /// Simulation never awaits presentation. Global earliest contacts run before later contacts in other flights.</summary>
-public sealed partial class ProjectileRuntime(IProjectileWorld world)
+public sealed partial class ProjectileRuntime(IProjectileWorld world, IReadOnlyList<ProjectileInteraction>? areaInteractions)
 {
+    public ProjectileRuntime(IProjectileWorld world) : this(world, null) { }
+
     public const long QuantaPerSecond = 120000, TickQuanta = 4000;
     readonly SortedDictionary<long, ProjectileEntity> projectiles = [];
     readonly PriorityQueue<Action, (long At, long Order)> scheduled = new();
@@ -17,12 +19,14 @@ public sealed partial class ProjectileRuntime(IProjectileWorld world)
     // The ledger is pruned only when this moved, because otherwise no key can have become stale.
     long removals, prunedAt;
     public long Now { get; private set; }
+    public Func<Action, Action>? WrapScheduled { get; set; }
     public IReadOnlyCollection<ProjectileEntity> Projectiles => projectiles.Values;
     public static long Time(double seconds) => checked((long)Math.Round(seconds * QuantaPerSecond));
 
     public void Schedule(long at, Action command)
     {
         if (at < Now) throw new ArgumentOutOfRangeException(nameof(at), "Cannot insert a command in committed history.");
+        if (WrapScheduled is { } wrap) command = wrap(command);
         scheduled.Enqueue(command, (at, ++commandSequence));
     }
 
@@ -152,7 +156,7 @@ public sealed partial class ProjectileRuntime(IProjectileWorld world)
         int index = 0, bool fork = false)
     {
         var splitForm = split ? use.Profile.SplitForm : null;
-        if (splitForm is { } form && (form.Metadata is not null || form.ContactCells is not null || form.EndArea is not null))
+        if (splitForm is { } form && (form.Metadata is not null || form.ContactCells is not null || form.EndArea is not null || form.HidePredictedVisual))
         {
             var profile = use.Profile;
             use = use with { Profile = profile with
@@ -160,6 +164,7 @@ public sealed partial class ProjectileRuntime(IProjectileWorld world)
                 Id = form.Metadata ?? profile.Id,
                 ContactCells = form.ContactCells ?? profile.ContactCells,
                 EndArea = form.EndArea ?? profile.EndArea,
+                HidePredictedVisual = form.HidePredictedVisual || profile.HidePredictedVisual,
             } };
         }
         var p = new ProjectileEntity(++sequence, useId, emission, parent, use, position, direction, Now)
@@ -172,11 +177,14 @@ public sealed partial class ProjectileRuntime(IProjectileWorld world)
             p.Remaining = p.Profile.Range; p.Distance = previous.Distance; p.ExpiresAt = previous.ExpiresAt;
             p.Speed = previous.Speed; p.Form = previous.Form; p.DamageMultiplier = previous.DamageMultiplier;
             p.CompletedChains = previous.CompletedChains; p.EnemiesPierced = previous.EnemiesPierced;
+            p.SuccessfulHits = previous.SuccessfulHits;
             p.OutboundContacts = previous.OutboundContacts;
             p.Phase = previous.Phase; p.ReturnContacts = previous.ReturnContacts;
             p.TurnaroundTarget = previous.TurnaroundTarget;
             p.Pierce = fork && p.Profile.PierceAllAfterFork && !p.Profile.CannotPierce ? -1 : previous.Pierce;
             p.Fork = previous.Fork; p.Chain = previous.Chain; p.Split = 0;
+            p.ContactedForceWall = previous.ContactedForceWall;
+            p.Augmentation = previous.Augmentation;
             p.Contacts.UnionWith(previous.Contacts); p.Interactions.UnionWith(previous.Interactions);
         }
         if (splitForm is not null)
@@ -317,19 +325,32 @@ public sealed partial class ProjectileRuntime(IProjectileWorld world)
             best = new(Now + (long)Math.Ceiling((end - Now) * fraction), p, null,
                 ProjectileEndReason.Terrain, wall.Normal, TerrainPoint: wall.StopPosition ?? p.Position + (to - p.Position) * fraction);
         }
-        if (Interactions.Count > 0)
-            foreach (var interaction in Interactions.OrderBy(w => w.Id))
-            {
-                if (interaction.Capacity <= 0 || p.Interactions.Contains(interaction.Id)
-                    || (interaction.Team is int team && team != p.Use.Team)) continue;
-                if (Crossing(p.Position, to, interaction) is not double fraction) continue;
-                long at = Now + (long)Math.Ceiling((end - Now) * fraction);
-                if (best is null || at < best.Value.At) best = new(at, p, null, null, default, interaction);
-            }
         int? contactLimit = p.Phase == 0 ? p.Profile.OutboundHitLimit : p.Profile.ReturnHitLimit;
         int contacts = p.Phase == 0 ? p.OutboundContacts : p.ReturnContacts;
-        if (!p.Profile.DirectDamage || p.Profile.Lobbed && !p.Profile.LobbedEnemyContacts
-            || contactLimit is int limit && contacts >= limit) return best;
+        bool contactsEnemies = p.Profile.DirectDamage && (!p.Profile.Lobbed || p.Profile.LobbedEnemyContacts)
+            && (contactLimit is not int limit || contacts < limit);
+        if (Interactions.Count != 0) ConsiderInteractions(Interactions);
+        if (areaInteractions is { Count: > 0 }) ConsiderInteractions(areaInteractions);
+
+        void ConsiderInteractions(IReadOnlyList<ProjectileInteraction> surfaces)
+        {
+            for (int i = 0; i < surfaces.Count; i++)
+            {
+                var surface = surfaces[i];
+                if (surface.Capacity <= 0 || p.Interactions.Contains(surface.Id)
+                    || (surface.Team is int team && team != p.Use.Team)
+                    || (surface.Kind == ProjectileInteractionKind.ForceWall
+                        && (!contactsEnemies || p.ContactedForceWall || p.Use.IgnoreForceWall))) continue;
+                if (Crossing(p.Position, to, surface) is not double fraction) continue;
+                long at = Now + (long)Math.Ceiling((end - Now) * fraction);
+                if (at < surface.StartsAt || at >= surface.EndsAt) continue;
+                if (best is null || at < best.Value.At || (at == best.Value.At && best.Value.Interaction is { } other
+                    && surface.Id < other.Id))
+                    best = new(at, p, null, null, default, surface, p.Position + (to - p.Position) * fraction);
+            }
+        }
+
+        if (!contactsEnemies) return best;
         var directRule = DirectHitRule(p);
         bool skipDenied = p.Phase == 0 ? p.Profile.SkipDeniedContacts || p.Profile.OutboundHitLimit is not null
             : p.Profile.SkipDeniedReturnContacts || p.Profile.ReturnHitLimit is not null;
@@ -441,7 +462,9 @@ public sealed partial class ProjectileRuntime(IProjectileWorld world)
             p.Contacts.Add(target.Key);
             if (p.Phase > 0) p.ReturnContacts++;
             else p.OutboundContacts++;
-            bool targetPierces = !p.Profile.CannotPierce && !p.Profile.StopOnEnemy && p.Use.TargetPierce?.Invoke(target.Key) == true;
+            bool targetPierces = !p.Profile.CannotPierce && !p.Profile.StopOnEnemy
+                && (p.Use.TargetPierce?.Invoke(target.Key) == true
+                    || (p.Profile.PierceAllNearbyDistance > 0 && p.Distance <= p.Profile.PierceAllNearbyDistance));
             int splitBonus = p.Profile is { DirectDamage: true, CannotSplit: false, StopOnEnemy: false } && !p.HasSplit
                 ? Math.Clamp(p.Use.TargetSplit?.Invoke(target.Key, Now) ?? 0, 0, 256) : 0;
             bool splitImpact = p.Split > 0 && p.Profile is { CannotSplit: false, StopOnEnemy: false, SplitWithoutTargets: true }
@@ -590,7 +613,10 @@ public sealed partial class ProjectileRuntime(IProjectileWorld world)
             return result != ProjectileHitResult.Miss;
         });
         if (result == ProjectileHitResult.Hit)
+        {
+            p.SuccessfulHits++;
             world.Publish(new(ProjectileEventKind.Hit, p, Now, target.Position(Now), Stage: stage));
+        }
         return result;
     }
 

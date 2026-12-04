@@ -25,9 +25,10 @@ public static class Hierophant
     /// <summary>"{0}% increased Area of Effect per 50 Unreserved Maximum Mana, up to 100%".</summary>
     public const int ManaPerAreaStep = 50, AreaCap = 100;
 
-    /// <summary>Divine Guidance: the increased damage from the summed <c>maximum_mana_+%</c>, truncated toward zero.</summary>
+    /// <summary>Divine Guidance: converts the sum of additive maximum mana modifiers to increased damage.</summary>
     public static int DamageFromMana(Func<uint, int> get) =>
-        get(ManaModifiersToDamage) == 0 ? 0 : (int)((long)get(Stat.MaximumManaPlusPct) * ManaToDamagePct / 100);
+        get(ManaModifiersToDamage) == 0 ? 0 : (int)(((long)get(Stat.MaximumManaPlusPct)
+            + get(Stat.MaximumLifeManaAndEnergyShieldPlusPct)) * ManaToDamagePct / 100);
 
     /// <summary>Sanctuary of Thought: X% per whole 50 unreserved maximum mana, the product capped at 100.</summary>
     public static int AreaFromMana(int perStep, int unreservedMana) =>
@@ -49,6 +50,7 @@ public static class Hierophant
     public static State Of(Player player) => States.GetValue(player, _ => new());
 
     public static long Revision(Player player) => States.TryGetValue(player, out var state) ? state.Revision : 0;
+    internal static int TotemCount(Player player) => States.TryGetValue(player, out var state) ? state.Totems : 0;
 
     // The passive and item sum (the stat sources cache), without what PlayerStats adds.
     static int Raw(Player player, uint name) => name is var key && player.StatSourcesCache is { } cached
@@ -87,16 +89,18 @@ public static class Hierophant
         state.LastTick = now;
         bool alive = player.PlayerLife > 0;
         int lifePerTotem = Raw(player, LifeRegenPerTotem);
+        int ownRegen = Raw(player, Stat.TotemsRegeneratePctLifePerMinute);
         // Counted for everyone: the client reads number_of_active_totems for its own per-totem stats (the skill
         // tooltip's damage), as Slayer's nearby enemies.
         int totems = alive ? player.Totems.Living(now).Count() : 0;
         // "You and your Totems Regenerate 1% of Life per second for each Summoned Totem": the totems' part.
-        if (totems > 0 && lifePerTotem > 0 && elapsed > 0)
+        long regeneration = (long)lifePerTotem * totems + ownRegen;
+        if (totems > 0 && regeneration > 0 && elapsed > 0)
             foreach (var totem in player.Totems.Living(now))
             {
                 if (totem.Life >= totem.MaxLife) continue;
                 var carry = TotemCarry.GetValue(totem, _ => new());
-                carry.Life += totem.MaxLife * (double)lifePerTotem * totems / 100 / 60 * elapsed;
+                carry.Life += totem.MaxLife * (double)regeneration / 100 / 60 * elapsed;
                 uint whole = (uint)Math.Min(totem.MaxLife - totem.Life, Math.Floor(carry.Life));
                 carry.Life -= whole;
                 totem.Life += whole;

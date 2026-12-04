@@ -86,6 +86,7 @@ public static class ChargeEffects
         E(Stat.MinimumAddedPhysicalDamagePerEnduranceCharge, Stat.AttackMinimumAddedPhysicalDamage, Stat.SpellMinimumAddedPhysicalDamage),
         E(Stat.MaximumAddedPhysicalDamagePerEnduranceCharge, Stat.AttackMaximumAddedPhysicalDamage, Stat.SpellMaximumAddedPhysicalDamage),
         E(Stat.FireDamagePctToAddAsChaosPerEnduranceCharge, Stat.FireDamagePctToAddAsChaos),
+        E(Stat.BleedingDotMultiplierPlusPerEnduranceCharge, Stat.BleedingDotMultiplierPlus),
         // Frenzy
         F(Stat.BaseAttackSpeedPlusPctPerFrenzyCharge, Stat.AttackSpeedPlusPct),
         F(Stat.BaseCastSpeedPlusPctPerFrenzyCharge, Stat.BaseCastSpeedPlusPct),
@@ -229,7 +230,7 @@ public static class ChargeEffects
         foreach (var c in Conditional)
             if (get(c.Stat) is int value and not 0 && (Standard(c.Type) == 0) == c.WhenNone)
                 foreach (uint target in c.Targets) Add(target, value);
-        if (includePhysicalReduction)
+        if (includePhysicalReduction && get(Stat.NoPhysicalDamageReduction) == 0)
             Add(AdditionalPhysicalReduction, (long)get(PhysicalReduction) + added.GetValueOrDefault(PhysicalReduction));
         return added;
     }
@@ -303,6 +304,7 @@ public static class ChargeEffects
     /// resistance (DamageModel.MitigatePhysical, DamageModel.Reduce).
     /// </summary>
     public static (int Physical, int Elemental) Reduction(Func<uint, int> get) =>
-        (Math.Clamp(get(PhysicalReduction), 0, GameServer.Core.World.DamageModel.DamageReductionCap),
+        (get(Stat.NoPhysicalDamageReduction) != 0 ? 0
+            : Math.Clamp(get(PhysicalReduction), 0, GameServer.Core.World.DamageModel.DamageReductionCap),
          Math.Clamp(get(AdditionalElementalReduction), 0, GameServer.Core.World.DamageModel.DamageReductionCap));
 }

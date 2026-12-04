@@ -91,6 +91,13 @@ public static partial class MapStrongboxes
 
     static async Task Run(Player player, Area area, Box box, string mod, string daemon, string skill, int seed)
     {
+        bool storm = skill is "ChestFirestorm" or "ChestLightningStorm";
+        var instance = player.Instance;
+        var frames = player.Frames;
+        bool InOriginalInstance(Player member) => !member.Closed && !member.LeavingArea
+            && ReferenceEquals(member.Instance, instance);
+        Player? Runner() => InOriginalInstance(player) ? player
+            : storm ? frames.Players().FirstOrDefault(p => InOriginalInstance(p) && p.Connection.PlayerSent) : null;
         try
         {
             var catalog = SkillsFor(player);
@@ -117,8 +124,8 @@ public static partial class MapStrongboxes
             // spell appear the moment the box opened (live 2026-11-23). The end comes with the effect, so the client's
             // release animation and the server's hit land together.
             await Task.Delay(TimeSpan.FromSeconds(cast));
-            if (player.Closed || player.LeavingArea) return;
-            await EndAction(player, shown);
+            if (Runner() is not { } runner) return;
+            await EndAction(runner, shown);
             switch (skill)
             {
                 case "ChestIceNova":
@@ -144,13 +151,14 @@ public static partial class MapStrongboxes
                     // The server lands the hits, one per fire_storm_fireball_delay_ms at a random spot in the storm's area. The
                     // falling meteors/bolts are not drawn: the client shows only its own first one, and the server-side
                     // art tried for the rest did not match the game (the issue "Strongbox daemon spells").
-                    for (double t = 0; t < Math.Max(delay, seconds) && !player.Closed && !player.LeavingArea; t += delay)
+                    for (double t = 0; t < Math.Max(delay, seconds); t += delay)
                     {
+                        if (Runner() is not { } member) break;
                         double angle = random.NextDouble() * Math.Tau, d = Math.Sqrt(random.NextDouble()) * area_;
-                        var spot = player.Layout.Near((at.X + (int)Math.Round(Math.Cos(angle) * d), at.Y + (int)Math.Round(Math.Sin(angle) * d)));
-                        await HitPlayers(player, spot, impact, type, Hit("spell"));
-                        if (ground > 0)
-                            AddZone(player, area, new(spot, impact, Now + ground, type, fire ? burning : 0, fire ? null : "shock", 0),
+                        var spot = member.Layout.Near((at.X + (int)Math.Round(Math.Cos(angle) * d), at.Y + (int)Math.Round(Math.Sin(angle) * d)));
+                        await HitPlayers(member, spot, impact, type, Hit("spell"));
+                        if (ground > 0 && Runner() is { } groundRunner)
+                            AddZone(groundRunner, area, new(spot, impact, Now + ground, type, fire ? burning : 0, fire ? null : "shock", 0),
                                 fire ? "Metadata/Effects/Spells/ground_effects/fire/fire1.ao" : "Metadata/Effects/Spells/ground_effects/lightning/lightning_ground_01.ao");
                         await Task.Delay(TimeSpan.FromSeconds(delay));
                     }
@@ -182,7 +190,8 @@ public static partial class MapStrongboxes
                     break;
             }
             await Task.Delay(TimeSpan.FromSeconds(1));
-            RemoveDaemon(player, shown);
+            if (Runner() is { } cleanupRunner)
+                RemoveDaemon(cleanupRunner, shown);
         }
         catch (Exception ex)
         {
@@ -211,6 +220,10 @@ public static partial class MapStrongboxes
         void Set(string name, int value) { if (Stats.Key(name) is uint key) stats[key] = value; }
         Set("active_skill_area_of_effect_radius", radius);
         Set("total_skill_area_of_effect_radius_+%_including_final", SkillArea.RadiusPercent(GetKey, true));
+        // Actions::FireStorm::StartStorm (0x141d34a85) reads skill_effect_duration (stat 0x168), not
+        // base_skill_effect_duration; without it the meteor/bolt loop exits after the first impact at t = 0.
+        int baseDuration = GetStat("base_skill_effect_duration");
+        if (baseDuration > 0) Set("skill_effect_duration", baseDuration);
         // GrantedEffects SkillID: the client's own skill-stat builder adds it as skill_behaviour_variation, and an action
         // takes its data row from it (ChestExplode's is 30: its geometry; without it the box's Explodes drew nothing).
         Set("skill_behaviour_variation", catalog.BehaviourVariation(effect));
@@ -257,8 +270,10 @@ public static partial class MapStrongboxes
     /// <summary>A spell hit on the players within the radius, through the player's own defences (as a shrine's spell).</summary>
     static async Task HitPlayers(Player source, (int X, int Y) at, double radius, DamageType type, DamagePacket packet)
     {
+        var instance = source.Instance;
         foreach (var player in PlayersNear(source, at, radius).ToArray())
         {
+            if (player.Closed || player.LeavingArea || !ReferenceEquals(player.Instance, instance)) continue;
             int amount = (int)Math.Clamp(packet.Roll(AreaRng(player)).MinTotal, 0, int.MaxValue);
             if (amount <= 0 || player.Immune || InGracePeriod(player) || !TrySyntheticEnemyHit(player, type, amount, block: true, spell: true, suppress: true, out var hit)) continue;
             if (hit.Damage > 0)
@@ -298,9 +313,11 @@ public static partial class MapStrongboxes
         foreach (var player in PlayersNear(source, at, radius).ToArray())
         {
             if (player.Immune || InGracePeriod(player)) continue;
-            var stats = skillStats.Where(p => CurseOnPlayerStats.Contains(Stats.Name(p.Key) ?? "")).ToDictionary(p => p.Key, p => p.Value);
+            double casterMore = Math.Max(0, 1 + skillStats.GetValueOrDefault(Stat.CurseEffectPlusPctFinalVsPlayers) / 100d);
+            var stats = skillStats.Where(p => CurseOnPlayerStats.Contains(Stats.Name(p.Key) ?? ""))
+                .ToDictionary(p => p.Key, p => p.Value);
             if (Stats.Key("you_are_cursed_with_" + curse.Name) is uint flag) stats[flag] = 1;
-            await AddPlayerDebuff(player, curse.Buff, 0, stats, seconds);
+            await AddPlayerDebuff(player, curse.Buff, 0, stats, seconds, endsOnDeath: false, casterMore: casterMore);
         }
     }
 
@@ -333,14 +350,15 @@ public static partial class MapStrongboxes
     /// as the box's guards: its loot waits for them too.</summary>
     static async Task Revive(Player player, Area area, Box box, int radius)
     {
-        var dead = new List<(uint Id, MonsterCatalog.Variety Variety, byte Level, MonsterRarity Rarity, (int X, int Y) At, bool Remove)>();
+        var dead = new List<(uint Id, MonsterCatalog.Variety Variety, byte Level, MonsterRarity Rarity,
+            MonsterModSet Mods, (int X, int Y) At, bool Remove)>();
         double now = AreaTime(player);
         foreach (var (id, m) in player.Area.Monsters)
             if (m.Hostile && m.Dead && !m.CorpseConsumed && !m.Ailments.Shattered && !Game.IsSpectreCorpse(m) && m.Variety is { } variety
                 && Distance(m.Walk.Position(now), (box.X, box.Y)) <= radius * 2)
             {
                 m.CorpseConsumed = true;
-                dead.Add((id, variety, (byte)m.Level, m.Rarity, m.Walk.Position(now), !m.CreatedAsCorpse));
+                dead.Add((id, variety, (byte)m.Level, m.Rarity, m.Mods, m.Walk.Position(now), !m.CreatedAsCorpse));
             }
         if (dead.Count == 0) return;
         var onslaught = new MonsterModSet([], [], new MonsterModEffects(new Dictionary<uint, int>
@@ -348,11 +366,11 @@ public static partial class MapStrongboxes
             [Stat.AttackSpeedPlusPct] = 20, [Stat.CastSpeedPlusPct] = 20, [Stat.BaseMovementVelocityPlusPct] = 20,
         }));
         var risen = new List<uint>();
-        foreach (var (id, variety, level, rarity, at, remove) in dead)
+        foreach (var (id, variety, level, rarity, mods, at, remove) in dead)
         {
             if (remove) await SendWorldRemoval(player, id, null);
-            uint again = await SpawnMonster(player, variety, level, rarity, at.X, at.Y, alone: false, log: false,
-                extraMods: onslaught, owned: (_, m) => m.Aggro = true);
+            // Rebuild native modifiers from the corpse's affix rolls before applying the box's Onslaught.
+            uint again = await ReviveMonster(player, variety, level, rarity, at, mods, onslaught);
             if (again != 0) risen.Add(again);
         }
         await area.Gate.WaitAsync();
@@ -460,21 +478,30 @@ public static partial class MapStrongboxes
         var here = player.Walk.Position(at);
         bool alive = player.PlayerLife > 0 && !player.Paused && !InGracePeriod(player);
         var inside = alive ? zones.Where(z => Distance(here, z.At) <= z.Radius).ToArray() : [];
+        var contact = GroundContact.None;
+        foreach (var zone in inside)
+        {
+            if (zone.Type == DamageType.Fire && zone.Dps > 0) contact |= GroundContact.Burning;
+            if (zone.Ailment == "chill") contact |= GroundContact.Chilled;
+            if (zone.Ailment == "shock") contact |= GroundContact.Shocked;
+        }
+        SetGroundContact(player, GroundContactSource.Strongbox, contact);
         if (inside.Length > 0 && UnaffectedByGround(player) is var unaffected)
             inside = [.. inside.Where(z => !(unaffected.Burning && z.Type == DamageType.Fire && z.Dps > 0
                 || unaffected.Chilled && z.Ailment == "chill" || unaffected.Shocked && z.Ailment == "shock"))];
         var immune = inside.Length > 0 ? PlayerImmunities(player) : [];
-        double physical = 0, elemental = 0, chaos = 0;
+        Span<double> rates = stackalloc double[5];
+        rates.Clear();
         foreach (var zone in inside)
         {
             if (zone.Dps <= 0 || immune.Contains(zone.Type)) continue;
-            if (zone.Type == DamageType.Physical) { physical += zone.Dps; continue; }
-            double resisted = zone.Dps * (1 - Math.Min(MaxResistance(player, zone.Type), Resistance(player, zone.Type)) / 100.0);
-            if (zone.Type == DamageType.Chaos) chaos += resisted;
-            else elemental += resisted;
+            double resisted = zone.Type == DamageType.Physical ? zone.Dps
+                : zone.Dps * (1 - Math.Min(MaxResistance(player, zone.Type), DamageTakenResistance(player, zone.Type)) / 100.0);
+            rates[(int)zone.Type] += resisted;
         }
-        player.Degens.Set(share, physical, elemental, chaos);
-        share.Dps = physical + elemental + chaos;
+        player.Degens.Set(share, rates[(int)DamageType.Physical], rates[(int)DamageType.Fire], rates[(int)DamageType.Cold],
+            rates[(int)DamageType.Lightning], rates[(int)DamageType.Chaos]);
+        share.Dps = player.Degens[share];
         foreach (var zone in inside.Where(z => z.Ailment is not null))
         {
             var kind = zone.Ailment == "chill" ? PlayerElementalAilments.Kind.Chill : PlayerElementalAilments.Kind.Shock;
@@ -492,6 +519,7 @@ public static partial class MapStrongboxes
     /// <summary>The zones' share of a leaving player's degen goes with them.</summary>
     static void LeaveZones(Player player)
     {
+        SetGroundContact(player, GroundContactSource.Strongbox, GroundContact.None);
         if (!ZoneShare.TryGetValue(player, out var share)) return;
         player.Degens[share] = 0;
         share.Dps = 0;

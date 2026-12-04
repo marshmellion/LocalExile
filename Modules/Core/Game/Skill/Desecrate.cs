@@ -25,8 +25,11 @@ public static partial class Game
         using (ProjectileMutation(player))
         {
             if (!Current() || !SameTriggerSource(gem, SupportedSkill(player, source))) return false;
+            var origin = player.Walk.Position(ProjectileWorldTime(player));
+            int radius = SkillRadius(player, 20, gem.Stats, spell: true, gem.Effect);
+            areas.AddRange(SpellCascadeAreas(player, gem.Effect, gem.Stats, origin, aim, radius));
             if (!triggered && CastingBeidatSpell(player, source) is { ExtraAreas: > 0 } beidat)
-                AppendBeidatAreas(player, gem.Effect, gem.Stats, player.Walk.Position(ProjectileWorldTime(player)), aim, beidat.ExtraAreas, areas);
+                AppendBeidatAreas(player, gem.Effect, gem.Stats, origin, aim, beidat.ExtraAreas, areas);
             var session = ProjectilesFor(player);
             double more = triggered ? 1 : GhorrDotMore(player, source);
             foreach (var centre in areas)
@@ -46,9 +49,8 @@ public static partial class Game
         int count = Math.Max(1, GolemStat(gem.Stats, Stat.DesecrateNumberOfCorpsesToCreate));
         int maximum = Math.Max(count, GolemStat(gem.Stats, Stat.DesecrateMaximumNumberOfCorpses));
         byte level = (byte)Math.Clamp(Math.Min(GolemStat(gem.Stats, Stat.DesecrateCorpseLevel), Packs.For(player.Layout.Id)?.AreaLevel ?? 1), 1, 100);
-        // Earlier corpses beyond the cap would be replaced by this cast before the player can use them.
         int total = count * areas.Count;
-        for (int i = Math.Max(0, total - maximum); i < total; i++)
+        for (int i = 0; i < total && Current(); i++)
         {
             var centre = areas[i / count];
             double angle = Math.Tau * (i % count) / count;
@@ -70,7 +72,7 @@ public static partial class Game
             int Get(uint stat) => ActorScale.Saturate((long)Own(stat) + Caster(stat));
             if (DamageStats.Prohibited(DamageType.Chaos, Get)) return;
             var placed = PlacedKind(gem);
-            double increased = (double)Get(Stat.DamagePlusPct) + Get(Stat.ChaosDamagePlusPct) + Get(Stat.AreaDamagePlusPct)
+            double increased = DamageStats.GlobalDamageIncrease(Get) + Get(Stat.ChaosDamagePlusPct) + Get(Stat.AreaDamagePlusPct)
                 + Get(Stat.DamageOverTimePlusPct) + Get(Stat.ChaosDamageOverTimePlusPct)
                 + Get(Stat.DamageOverTimePlusPctWithSpells) + Get(Stat.DesecrateDamagePlusPct);
             if (placed.Trap || placed.Mine)
@@ -85,13 +87,33 @@ public static partial class Game
                     * Math.Max(0, 1 + Own(placed.Mine ? Stat.SupportRemoteMine2DamagePlusPctFinal : Stat.SupportTrapDamagePlusPctFinal) / 100d);
             double multiplier = Math.Max(0, 1 + ((double)Get(Stat.DotMultiplierPlus) + Get(Stat.ChaosDotMultiplierPlus)
                 + Get(Stat.DamageOverTimeMultiplierPlusWithSpells)) / 100d);
-            double dps = Own(Stat.BaseChaosDamageToDealPerMinute) / 60d * Math.Max(0, 1 + increased / 100d) * more * multiplier;
+            double dps = Own(Stat.BaseChaosDamageToDealPerMinute) / 60d * Math.Max(0, 1 + increased / 100d) * more * multiplier
+                * DamageStats.SkillDotMore(DamageType.Chaos, Get);
             double seconds = SkillDurationModifiers.Seconds(Own(Stat.BaseSkillEffectDuration), Caster, Own);
             var damage = new SkillDamageContext(SkillHitKind.Spell, caster).OverTime(new(DamageType.Chaos, dps, seconds));
             int radius = SkillRadius(Player, 20, gem.Stats, spell: true, gem.Effect, caster);
             if (damage.DamagePerSecond > 0 && seconds > 0 && radius > 0)
+            {
+                Visual? visual = null;
+                if (GroundKindOf("Desecration") is { Art.Length: > 0 } kind)
+                {
+                    uint id = Player.TakeObjectId();
+                    visual = new Visual(id, default);
+                    Player.TrackProjectileObject(id);
+                    float scale = kind.ArtCells > 0 ? (float)(radius / kind.ArtCells) : 1;
+                    var ground = new GroundEffectObject(aim.X, aim.Y, kind.ArtRow, kind.Art, (float)seconds)
+                        { Scale = scale, Team = 0 };
+                    Create(id, () =>
+                    {
+                        if (visual.Ended) return null;
+                        visual.Created = true;
+                        return InstanceEntities.CreateObject(id,
+                            InstanceEntities.ObjectTypeHash(GroundEffectObject.TypePath), ground.Blob());
+                    }, wake: true);
+                }
                 AddDamageGround(Vector(aim), radius, seconds, DamageType.Chaos, damage.DamagePerSecond,
-                    Runtime.Now, desecrated: true);
+                    Runtime.Now, visual, desecrated: true, loot: KillLootSupport.Read(gem.Stats));
+            }
         }
     }
 
@@ -106,11 +128,15 @@ public static partial class Game
                 corpse.CreatedAsCorpse = corpse.Dead = true;
                 corpse.Life = 0;
                 corpse.NoRewards = true;
+                double now = AreaTime(player);
+                NotePlayerSpawnedCorpseLocked(player, id, corpse.Walk.Position(now), now);
                 corpses.Enqueue(id);
+                while (corpses.Count > maximum && player.Area.Monsters.GetValueOrDefault(corpses.Peek()) is not { CorpseConsumed: false })
+                    corpses.Dequeue();
                 while (corpses.Count > maximum)
                 {
                     uint expired = corpses.Dequeue();
-                    if (player.Area.Monsters.Remove(expired))
+                    if (player.Area.Monsters.GetValueOrDefault(expired) is { CorpseConsumed: false } && player.Area.Monsters.Remove(expired))
                         player.Minions.OutputQueue.Add(new(InstanceProtocol.RemoveObject(expired),
                             "old skill corpse removed", WorldId: expired, RemovesObject: true));
                     player.Instance.World.MonsterOrigins.TryRemove(expired, out _);

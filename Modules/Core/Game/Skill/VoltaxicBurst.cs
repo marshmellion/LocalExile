@@ -10,7 +10,7 @@ public static partial class Game
     public const string VoltaxicBurstAo = "Metadata/Effects/Spells/void_burst/explosion.ao";
     const double VoltaxicBurstArtSeconds = 1.5;
     const double VoltaxicBurstDebuffSeconds = 1.0;
-    const int VoltaxicBurstBaseRadius = 22;
+    const int VoltaxicBurstBaseRadius = 26;
 
     sealed class VoltaxicBurstActorState
     {
@@ -305,7 +305,7 @@ public static partial class Game
             DamagePacket Resolve(DamagePacket basis) => PlayerHitDamage.Resolve(basis, StatValue, conversion,
                 spell: false, area: true, secondary: true, supportModifiers: supports);
             ReleaseSkillCorpseExplosion(this, death.Entity, corpse, death.At, now, mark.Radius,
-                DamagePacket.Of(DamageType.Lightning, raw, raw), Resolve,
+                DamagePacket.Of(DamageType.Lightning, raw, raw), Resolve, stats,
                 Penetration.Of(stats, Stats, attack: false, skill: mark.Stats),
                 StatValue(Stat.CannotPenetrateOrIgnoreElementalResistances), "Voltaxic Burst");
         }

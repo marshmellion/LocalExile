@@ -56,14 +56,17 @@ public static class ResistanceOvercap
         if (StatOf(Stat.ElementalResistancesAreLimitedByHighestMaximumElementalResistance) != 0)
             fireMax = coldMax = lightningMax = Math.Max(fireMax, Math.Max(coldMax, lightningMax));
         bool tempered = StatOf(Stat.KeystoneTemperedByWar) != 0;
+        bool zeroElemental = StatOf(Stat.ZeroElementalResistance) != 0;
         int coldForOvercap = tempered ? (coldRaw + penalty) / 2 : coldRaw + penalty;
         int lightningForOvercap = tempered ? (lightningRaw + penalty) / 2 : lightningRaw + penalty;
-        var derived = Increases(coldForOvercap, coldMax, Enabled(stats, sources, ColdEvasionFlag),
-            lightningForOvercap, lightningMax, Enabled(stats, sources, LightningCritFlag));
+        var derived = zeroElemental ? Derived.None : Increases(coldForOvercap, coldMax,
+            Enabled(stats, sources, ColdEvasionFlag), lightningForOvercap, lightningMax,
+            Enabled(stats, sources, LightningCritFlag));
         int manaDivisor = StatOf(Stat.ManaIncreasedPerXOvercappedLightningResistanceChoirOfTheStorm);
-        int manaIncrease = manaDivisor > 0
+        int manaIncrease = !zeroElemental && manaDivisor > 0
             ? GameServer.Core.World.DamageModel.Overcap(lightningForOvercap, lightningMax) / manaDivisor : 0;
-        int chaosIncrease = StatOf(Stat.EnergyShieldIncreasedByChaosResistance) == 0 ? 0
+        int chaosIncrease = StatOf(Stat.EnergyShieldIncreasedByChaosResistance) == 0
+            || StatOf(Stat.ZeroChaosResistance) != 0 ? 0
             : GameServer.Core.World.DamageModel.Capped(bonus.ChaosResistance + penalty,
                 GameServer.Core.World.DamageModel.DefaultMaxResistance + bonus.ChaosMaxResistance);
         return bonus with
@@ -86,8 +89,8 @@ public static class ResistanceOvercap
         or Stat.ElementalResistancesAreLimitedByHighestMaximumElementalResistance or Stat.BaseMaximumFireDamageResistancePct
         or Stat.BaseMaximumColdDamageResistancePct or Stat.BaseMaximumLightningDamageResistancePct
         or Stat.AdditionalMaximumAllResistancesPct or Stat.AdditionalMaximumAllElementalResistancesPct
-        or Stat.KeystoneTemperedByWar or Stat.ManaIncreasedPerXOvercappedLightningResistanceChoirOfTheStorm
-        or Stat.EnergyShieldIncreasedByChaosResistance;
+        or Stat.KeystoneTemperedByWar or Stat.ZeroElementalResistance or Stat.ManaIncreasedPerXOvercappedLightningResistanceChoirOfTheStorm
+        or Stat.EnergyShieldIncreasedByChaosResistance or Stat.ZeroChaosResistance;
 
     /// <summary>Whether a flag stat is set in the passive and item sources.</summary>
     public static bool Enabled(StatCatalog stats, IReadOnlyDictionary<uint, int> sources, uint flag) =>

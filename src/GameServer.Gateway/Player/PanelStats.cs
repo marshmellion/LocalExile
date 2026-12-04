@@ -79,6 +79,7 @@ public static class PanelStats
         new(Stat.VirtualTotalSpellChanceToPoisonOnHitPct, [Stat.BaseChanceToPoisonOnHitPct, Stat.SpellsChanceToPoisonOnHitPct]),
         new(Stat.VirtualTotalSecondaryChanceToPoisonOnHitPct, [Stat.BaseChanceToPoisonOnHitPct]),
         new(Stat.VirtualTotalSpellImpaleOnHitPctChance, [Stat.SpellsImpaleOnHitPctChance, Stat.ImpaleOnHitPctChance]),
+        new(Stat.VirtualImpaleDebuffEffectPlusPct, [Stat.ImpaleDebuffEffectPlusPct]),
         new(Stat.ReduceEnemyFireResistancePct, [Stat.BaseReduceEnemyFireResistancePct, ElementalPenetration, PenetrateElemental]),
         new(Stat.ReduceEnemyColdResistancePct, [Stat.BaseReduceEnemyColdResistancePct, ElementalPenetration, PenetrateElemental]),
         new(Stat.ReduceEnemyLightningResistancePct, [Stat.BaseReduceEnemyLightningResistancePct, ElementalPenetration, PenetrateElemental]),
@@ -317,12 +318,21 @@ public static class PanelStats
         _ => null,
     };
 
-    static long QualifiedProjectileChance(Sum sum, Func<uint, int> get,
+    static long QualifiedProjectileChance(Sum sum, Func<uint, long> get,
         bool mainProjectileAttack, bool offProjectileAttack)
     {
         if (sum.Hand == Hand.Main ? !mainProjectileAttack : sum.Hand == Hand.Off && !offProjectileAttack) return 0;
-        return QualifiedProjectileSource(sum) is { } source ? get(source) : 0;
+        long chance = QualifiedProjectileSource(sum) is { } source ? get(source) : 0;
+        if (get(Stat.KeystoneBarbedTips) != 0 && sum.Display is
+            Stat.VirtualTotalMainHandChanceToBleedOnHitPct or Stat.VirtualTotalOffHandChanceToBleedOnHitPct or
+            Stat.MainHandMaimOnHitPct or Stat.OffHandMaimOnHitPct)
+            chance += 100;
+        return chance;
     }
+
+    static long QualifiedProjectileChance(Sum sum, Func<uint, int> get,
+        bool mainProjectileAttack, bool offProjectileAttack) =>
+        QualifiedProjectileChance(sum, k => (long)get(k), mainProjectileAttack, offProjectileAttack);
 
     static readonly Sum[] SelectedSums = [.. Sums.Where(s => s.Display is Stat.SkillAreaOfEffectPlusPct
         or Stat.DisplaySkillIncreasedItemRarityPlusPct or Stat.DisplaySkillIncreasedItemQuantityPlusPct or Stat.VirtualMinionDamagePlusPct or Stat.BrandsPerTargetLimit
@@ -359,9 +369,7 @@ public static class PanelStats
             + Total(sum.Local, sum.Hand switch { Hand.Main => mainHand, Hand.Off => offHand, _ => null }, level)
             + (sum.Hand switch { Hand.Main => mainArmed, Hand.Off => offArmed, _ => false }
                 ? sum.Armed?.Sum(s => Combined(s.Name) * s.Mul / s.Div) ?? 0 : 0)
-            + (QualifiedProjectileSource(sum) is { } source
-                && (sum.Hand == Hand.Main ? mainProjectileAttack : sum.Hand == Hand.Off && offProjectileAttack)
-                    ? Combined(source) : 0);
+            + QualifiedProjectileChance(sum, Combined, mainProjectileAttack, offProjectileAttack);
         return [.. SelectedSums.Select(sum => (sum.Display,
             blockElemental && Penetration.IsElementalDisplay(sum.Display) ? 0
                 : Project(sum, BleedFlags(sum, SelectedSum(sum), Combined,
@@ -374,9 +382,17 @@ public static class PanelStats
         Total(GlobalFlaskDurationSources, get, Math.Clamp(playerLevel, 1, Progression.MaxLevel));
 
     // Sum one raw snapshot. The level is the player level supplied by the caller, never a native stat/gem level.
-    static long Total(IEnumerable<Src>? sources, Func<uint, int>? get, int playerLevel) =>
-        get is null || sources is null ? 0 : sources.Sum(s =>
-            (long)get(s.Name) * s.Mul * (s.PerPlayerLevel ? playerLevel : 1) / s.Div);
+    static long Total(Src[]? sources, Func<uint, int>? get, int playerLevel)
+    {
+        if (get is null || sources is null) return 0;
+        long total = 0;
+        for (int i = 0; i < sources.Length; i++)
+        {
+            var s = sources[i];
+            total += (long)get(s.Name) * s.Mul * (s.PerPlayerLevel ? playerLevel : 1) / s.Div;
+        }
+        return total;
+    }
 
     /// <summary>
     /// The Offence tab's per-hand damage rows (issue #75): the hit the server actually swings with, per damage type and
@@ -437,10 +453,17 @@ public static class PanelStats
                 : Math.Clamp(pools.SpellBlockChance + spellProjectileBlock, 0, pools.SpellBlockChanceMax)));
             result.Add((Stat.SpellBlockDiffersAgainstProjectiles, 1));
         }
+        bool zeroChaos = get(Stat.ZeroChaosResistance) != 0;
+        if (zeroChaos)
+        {
+            result.Add((Stat.BaseChaosDamageResistancePct, 0));
+            result.Add((Stat.ChaosDamageResistancePct, 0));
+            result.Add((Stat.UncappedChaosDamageResistancePct, 0));
+        }
         int chaosDot = get(Stat.AdditionalChaosResistanceAgainstDamageOverTimePct);
         if (chaosDot != 0)
         {
-            int uncapped = pools.ChaosResistance + chaosDot;
+            int uncapped = (zeroChaos ? 0 : pools.ChaosResistance) + chaosDot;
             result.Add((Stat.UncappedChaosDamageOverTimeResistancePct, uncapped));
             result.Add((Stat.ChaosDamageOverTimeResistancePct, DamageModel.Capped(uncapped, pools.ChaosMaxResistance)));
         }
@@ -474,31 +497,44 @@ public static class PanelStats
     /// null (no DefaultMonsterStats row for the level) leaves the rows that need them out rather than estimating
     /// against a 0-damage, 0-accuracy attacker.
     /// </summary>
+    /// <summary>Armour rating after projectile-only increased/reduced modifiers, which join ordinary armour increases.</summary>
+    public static int ProjectileArmour(CharacterStats.Pools pools, int projectilePct) =>
+        ProjectileArmour(pools.Armour, pools.ArmourPct, projectilePct);
+
+    static int ProjectileArmour(int armour, int armourPct, int projectilePct)
+    {
+        if (projectilePct == 0 || armour <= 0) return armour;
+        long baseline = 100L + armourPct;
+        return baseline <= 0 ? armour
+            : (int)Math.Clamp((long)armour * Math.Max(0, baseline + projectilePct) / baseline, 0, int.MaxValue);
+    }
+
     public static List<(uint Stat, int Value)> Defence(Func<uint, int> get, CharacterStats.Pools pools,
-        int? referenceDamage, int? referenceAccuracy)
+        int? referenceDamage, int? referenceAccuracy) => Defence(get, pools, pools.Armour, referenceDamage, referenceAccuracy);
+
+    public static List<(uint Stat, int Value)> Defence(Func<uint, int> get, CharacterStats.Pools pools,
+        int armour, int? referenceDamage, int? referenceAccuracy)
     {
         var result = new List<(uint, int)>();
         int additional = ChargeEffects.Reduction(get).Physical;
-        static int Estimate(int armour, int damage, int extra) =>
-            Math.Clamp(DamageModel.ArmourReduction(armour, damage) + Math.Max(0, extra), 0, DamageModel.DamageReductionCap);
+        bool noPhysicalReduction = get(Stat.NoPhysicalDamageReduction) != 0;
+        int Estimate(int armour, int damage, int extra) =>
+            noPhysicalReduction ? 0 : Math.Clamp(DamageModel.ArmourReduction(armour, damage) + Math.Max(0, extra), 0, DamageModel.DamageReductionCap);
         if (referenceDamage is int damage)
         {
-            result.Add((Stat.DisplayEstimatedPhysicalDamageReducitonPct, Estimate(pools.Armour, damage, additional)));
+            result.Add((Stat.DisplayEstimatedPhysicalDamageReducitonPct, Estimate(armour, damage, additional)));
             if (get(Stat.PhysicalDamageReductionRatingPlusPctAgainstProjectiles) is int projectilePct and not 0)
             {
-                // The projectile-only increase joins the ordinary increases; the pools hold their total, so scale by ratio.
-                long baseline = 100L + pools.ArmourPct;
-                int armour = baseline <= 0 ? pools.Armour
-                    : (int)Math.Clamp((long)pools.Armour * Math.Max(0, baseline + projectilePct) / baseline, 0, int.MaxValue);
-                result.Add((Stat.PhysicalDamageReductionRatingAgainstProjectiles, armour));
+                int projectileArmour = ProjectileArmour(armour, pools.ArmourPct, projectilePct);
+                result.Add((Stat.PhysicalDamageReductionRatingAgainstProjectiles, projectileArmour));
                 result.Add((Stat.ArmourDiffersAgainstProjectiles, 1));
-                result.Add((Stat.DisplayEstimatedPhysicalDamageReducitonAgainstProjectilesPct, Estimate(armour, damage, additional)));
+                result.Add((Stat.DisplayEstimatedPhysicalDamageReducitonAgainstProjectilesPct, Estimate(projectileArmour, damage, additional)));
             }
             if (get(Stat.AdditionalPhysicalDamageReductionPctAgainstHits) is int againstHits and not 0)
             {
                 result.Add((Stat.ArmourDiffersAgainstHits, 1));
                 result.Add((Stat.DisplayEstimatedPhysicalDamageReductionAgainstHitsPct,
-                    Estimate(pools.Armour, damage, additional + againstHits)));
+                    Estimate(armour, damage, additional + againstHits)));
             }
         }
         if (referenceAccuracy is int accuracy)
@@ -539,7 +575,8 @@ public static class PanelStats
         if (life != 0)
         {
             result.Add((Stat.TotalLifeRecoveryPerMinuteFromRegeneration, RecoveryValue(life)));
-            result.Add((Stat.LifeRecoveryPerMinute, RecoveryValue(life)));
+            if (get(Stat.LifeRecoveryFromRegenerationIsNotApplied) == 0)
+                result.Add((Stat.LifeRecoveryPerMinute, RecoveryValue(life)));
         }
         int mana = RecoveryValue(ManaPerMinute(get, maxMana));
         result.Add((Stat.TotalManaRecoveryPerMinuteFromRegeneration, mana));
@@ -563,6 +600,9 @@ public static class PanelStats
     public static double MapRecoveryMultiplier(Func<uint, int> get) =>
         Math.Max(0, 1 + get(Stat.MapPlayerLifeAndEsRecoverySpeedPlusPctFinal) / 100.0);
 
+    public static double FinalRecoverySpeedMultiplier(Func<uint, int> get, uint stat) =>
+        Math.Max(0, 1 + get(stat) / 100.0);
+
     /// <summary>Whether Life regeneration is disabled by <c>no_life_regeneration</c>, <c>cannot_recover_life</c>, or the
     /// map's no-regeneration modifier. Vaal Pact blocks committing non-leech recovery to Life, not the stats themselves.</summary>
     public static bool LifeRegenerationBlocked(Func<uint, int> get) =>
@@ -574,7 +614,8 @@ public static class PanelStats
     public static double LifeRegenerationMultiplier(Func<uint, int> get) =>
         LifeRegenerationBlocked(get) ? 0 :
         Math.Max(0, 1 + get(Stat.LifeRegenerationRatePlusPct) / 100.0)
-        * Math.Max(0, 1 + get(Stat.LifeRecoveryRatePlusPct) / 100.0) * MapRecoveryMultiplier(get);
+        * Math.Max(0, 1 + get(Stat.LifeRecoveryRatePlusPct) / 100.0) * MapRecoveryMultiplier(get)
+        * FinalRecoverySpeedMultiplier(get, Stat.LifeRecoverySpeedPlusPctFinalFromMap);
 
     /// <summary>Flat plus percentage Life regeneration, scaled by regeneration and recovery increases.
     /// PoB 3.29.x CalcDefence's regeneration calculation; conditional/conversion operators remain separate.
@@ -633,9 +674,10 @@ public static class PanelStats
                 es += (flatLife * share + maxEnergyShield * (pctLife * share) / 100.0) * EnergyShield.RegenerationMultiplier(get);
             }
             if (PiousPathActive(get))
-                es += lifeBeforeRecovery * Math.Max(0, 1 + get(Stat.EnergyShieldRecoveryRatePlusPct) / 100.0) * MapRecoveryMultiplier(get);
+                es += lifeBeforeRecovery * Math.Max(0, 1 + get(Stat.EnergyShieldRecoveryRatePlusPct) / 100.0)
+                    * MapRecoveryMultiplier(get) * FinalRecoverySpeedMultiplier(get, Stat.EnergyShieldRecoverySpeedPlusPctFinalFromMap);
         }
-        return (life, es);
+        return (life * FinalRecoverySpeedMultiplier(get, Stat.LifeRecoverySpeedPlusPctFinalFromMap), es);
     }
 
     /// <summary>
@@ -650,5 +692,6 @@ public static class PanelStats
         (maxMana * (BaseManaRegenPctPerMinute + (double)get(Stat.ManaRegenerationRatePerMinutePct)) / 100.0
             + get(Stat.BaseManaRegenerationRatePerMinute))
         * Math.Max(0, 1 + get(Stat.ManaRegenerationRatePlusPct) / 100.0)
-        * Math.Max(0, 1 + get(Stat.ManaRecoveryRatePlusPct) / 100.0);
+        * Math.Max(0, 1 + get(Stat.ManaRecoveryRatePlusPct) / 100.0)
+        * FinalRecoverySpeedMultiplier(get, Stat.ManaRecoverySpeedPlusPctFinalFromMap);
 }

@@ -391,6 +391,20 @@ public static partial class Game
             TriggerEarthshatterSpikesLocked(player, at, radius, now);
             stats = AreaPlayerStats(player);
             GainValourLocked(player, stats, stats.GetValueOrDefault(Stat.BannerGainXResourcesOnWarcry));
+            // Warcry2 Mastery: "Recover 15% of Life when you use a Warcry".
+            if (stats.GetValueOrDefault(Stat.RestoreLifeOnWarcryPct) is int restoreLifePct and > 0
+                && !LifeRecovery.NonLeechBlocked(key => stats.GetValueOrDefault(key)))
+            {
+                var leech = LeechOf(player);
+                uint before = player.PlayerLife;
+                player.PlayerLife = PetrifiedBlood.RecoverLife(player, before,
+                    player.PlayerMaxLife * (double)restoreLifePct / 100d, ref leech.LifeInstantCarry, minimum: 1);
+                if (player.PlayerLife != before)
+                {
+                    leech.InstantLifeChanged = true;
+                    player.Frames.Area?.Life.Resend(player);
+                }
+            }
             int ashMs = stats.GetValueOrDefault(Stat.WarcriesApplyCoverInAshForXMs);
             bool debilitate = stats.GetValueOrDefault(Stat.WarcriesDebilitateEnemiesFor1Second) != 0;
             if (ashMs > 0 || debilitate)
@@ -444,6 +458,14 @@ public static partial class Game
         int Get(uint key) => stats.GetValueOrDefault(key);
         // "Removes Bleeding when you use a Warcry": the bleed owner a flask's bleed suffix also clears, with no protection.
         if (Get(Stat.RemoveBleedingOnWarcry) != 0) player.IncomingAilments.RemoveOrProtectBleeding(AreaTime(player), 0);
+        // Warcry5 Mastery: "Remove all Damaging Ailments when you Warcry" (Bleeding, Poison and Ignite).
+        if (Get(Stat.RemoveAllDamagingAilmentsOnWarcry) != 0)
+        {
+            double ailmentNow = AreaTime(player);
+            player.IncomingAilments.RemoveOrProtectBleeding(ailmentNow, 0);
+            player.IncomingAilments.RemoveOrProtectPoison(ailmentNow, 0);
+            player.ElementalAilments.RemoveOrProtectIgnite(ailmentNow, 0);
+        }
         if (Get(CorpseExplosionStat) is int percent and > 0)
             await ExplodeCorpses(player, at, radius, epoch, percent, stats);
         bool current;
@@ -475,9 +497,11 @@ public static partial class Game
                 await DropLoot(player, monster, corpseAt);
     }
 
-    // A corpse the engine has: a monster killed in this area visit whose Life type allows corpse use, not yet consumed.
+    // A corpse the engine has: a hostile monster killed in this area visit whose Life type allows corpse use, not yet consumed.
+    // A dead summon owns its body for a while (the death clip), and owned actors are no corpses (MonsterLifeData.IsUsableAsCorpse);
+    // the rampage and Raise Zombie both agree only hostile bodies are corpses.
     static bool IsCorpse(SpawnedMonster m) =>
-        m.Dead && m.Life == 0 && !m.CorpseConsumed && CorpseTypeAllowsUse(m);
+        m.Hostile && m.Dead && m.Life == 0 && !m.CorpseConsumed && CorpseTypeAllowsUse(m);
 
     // The explosion's hit before the target's mitigation: the corpse's maximum Life x percent as physical damage, with the
     // owner's global increases and more multipliers, then his global conversion and gain as extra (poewiki Explode: global,
@@ -489,7 +513,7 @@ public static partial class Game
         DamageRange addedPhysical)
     {
         double damage = corpseMaxLife * (double)percent / 100;
-        long increased = (long)get(Stat.DamagePlusPct) + get(Stat.PhysicalDamagePlusPct) + get(Stat.AreaDamagePlusPct);
+        long increased = (long)get(Stat.DamagePlusPct) + get(Stat.OnWeaponGlobalDamagePlusPct) + get(Stat.PhysicalDamagePlusPct) + get(Stat.AreaDamagePlusPct);
         return DamagePacket.Of(DamageType.Physical, new DamageRange(damage, damage).Add(addedPhysical))
             .Scale(Math.Max(0, 1 + increased / 100.0) * ChargeEffects.DamageMore(get)).Convert(conversion);
     }
@@ -529,7 +553,8 @@ public static partial class Game
                     var rng = AreaRng(player);
                     var added = PoachersAddedPhysical(m, now);
                     var contact = added.IsZero ? hit : CorpseExplosionHit(corpse.MaxLife, percent, Get, conversion, added);
-                    var resisted = MitigateMonsterHit(m, contact.Roll(rng), now, penetration, cannotPenetrate, lowestElemental);
+                    var resisted = MitigateMonsterHit(m, contact.Roll(rng), now, PenetrationAgainst(player, targetId, now, penetration),
+                        cannotPenetrate, lowestElemental);
                     int witheredElemental = WitheredElementalHitTaken(m, player.Id, now, witherElementalPerStack);
                     int damage = MonsterTakesMitigated(m, resisted, false, now, random: rng, additionalElementalTakenPct: witheredElemental);
                     int chaosDamage = MonsterHitChaosDamage(m, resisted, false, now, damage,

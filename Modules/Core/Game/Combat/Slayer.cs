@@ -17,6 +17,8 @@ public static class Slayer
     public const uint AreaPerEnemyKilled = Stat.SlayerAreaOfEffectPlusPctPerEnemyKilledRecentlyUpTo50Pct;
     public const uint MoreVsUnique = Stat.SlayerDamagePlusPctFinalAgainstUniqueEnemies;
     public const uint MoreIfKilledRecently = Stat.DamagePlusPctIfEnemyKilledRecentlyFinal;
+    /// <summary>Attack Mastery's "increased Attack Speed per Enemy in Close Range" (no cap in its description).</summary>
+    public const uint AttackSpeedPerCloseEnemy = Stat.AttackSpeedPlusPctPerEnemyInCloseRange;
     public const uint NearbyEnemies = Stat.NumberOfNearbyEnemies, EnemiesKilledRecently = Stat.NumberOfEnemiesKilledRecently,
         HaveKilledRecently = Stat.HaveKilledRecently;
 
@@ -47,6 +49,23 @@ public static class Slayer
     public static int UpToCap(int count, int perUnit, int cap) =>
         perUnit > 0 ? Math.Min(count, (cap + perUnit - 1) / perUnit) : count;
 
+    /// <summary>Whether moving between two enemy counts changes any of the player's nearby bonuses.</summary>
+    internal static bool NearbyEffectsChanged(int before, int after, int critPerEnemy, IReadOnlyDictionary<uint, int> stats)
+    {
+        if (before == after) return false;
+        int lower = Math.Min(before, after);
+        bool ProductChanges(int perEnemy, int cap) => perEnemy != 0 && (long)lower * perEnemy < cap;
+        if (ProductChanges(critPerEnemy, 100)
+            || ProductChanges(stats.GetValueOrDefault(Stat.MovementSpeedPlusPctPerNearbyEnemyUpTo50Pct), 50)
+            || ProductChanges(stats.GetValueOrDefault(Stat.AttackAndCastSpeedPlusPctPerNearbyEnemyUpTo30Pct), 30)) return true;
+        // Both Lunaris bonuses use the first eight enemies (PlayerDamageReduction and BuildPoolsFor).
+        if (lower < 8 && (stats.GetValueOrDefault(Stat.PhysicalDamageReductionPctPerNearbyEnemy) != 0
+            || stats.GetValueOrDefault(Stat.MovementSpeedPlusPctPerNearbyEnemy) != 0)) return true;
+        if ((before == 1 || after == 1) && (stats.GetValueOrDefault(Stat.PhysicalDamageReductionPctIfOnlyOneEnemyNearby) != 0
+            || stats.GetValueOrDefault(Stat.SelfTakeNoExtraDamageFromCriticalStrikesIfOnlyOneNearbyEnemy) != 0)) return true;
+        return (before >= 5) != (after >= 5) && stats.GetValueOrDefault(Stat.AdditionalBlockPctWith5OrMoreNearbyEnemies) != 0;
+    }
+
     // Other stats the client reads in the same calculators as number_of_nearby_enemies (0x18a1: 0x14251aa40,
     // 0x142525b99, 0x142710f20, 0x142753203, 0x14285d770) or number_of_enemies_killed_recently (0x1f22, area
     // 0x14274c820), each with its own cap or threshold.
@@ -72,7 +91,7 @@ public static class Slayer
         public double MovementShown, AttackSpeedShown;
         public ushort MovementBuff, AttackSpeedBuff;
         // What the stat sum adds now (PlayerStats). Only the tick changes them, so pools and client switch together.
-        public int Nearby, Killed, Movement, AttackSpeed;
+        public int Nearby, Killed, Movement, AttackSpeed, Close;
         // Counts each applied change: the player stats cache (PlayerStatsKey) rebuilds on it, as the pools do not hold
         // everything these values change (the area total).
         public long Revision;
@@ -127,6 +146,9 @@ public static class Slayer
         Add(SkillArea.BaseIncreased, (int)AreaFromKills(name => name is var k ? stats.GetValueOrDefault(k) : 0));
         Add(Stat.BaseMovementVelocityPlusPct, state.Movement);
         Add(Stat.AttackSpeedPlusPct, state.AttackSpeed);
+        if (state.Close != 0)
+            Add(Stat.AttackSpeedPlusPct, (int)Math.Clamp((long)state.Close * stats.GetValueOrDefault(AttackSpeedPerCloseEnemy),
+                int.MinValue, int.MaxValue));
         return stats;
     }
 
@@ -167,36 +189,42 @@ public static class Slayer
         var currentStats = PlayerStatValues(player);
         bool otherNearby = OtherNearbyReaders.Any(n => currentStats.GetValueOrDefault(n) != 0);
         bool otherKills = OtherKillReaders.Any(n => Raw(player, n) != 0);
-        int nearby = 0, critPerEnemy = Raw(player, CritPerNearbyEnemy);
-        if (alive && (critPerEnemy != 0 || otherNearby))
+        int nearby = 0, close = 0, critPerEnemy = Raw(player, CritPerNearbyEnemy);
+        bool countNearby = critPerEnemy != 0 || otherNearby;
+        bool countClose = currentStats.GetValueOrDefault(AttackSpeedPerCloseEnemy) != 0;
+        if (alive && (countNearby || countClose))
         {
             // Awake hostile monsters the client has been shown, as Flicker Strike's targets (FlickerDestination).
             var here = player.Walk.Position(now);
             foreach (var (id, m) in player.Area.Monsters)
-                if (m is { Hostile: true, Dead: false, Life: > 0 } && !MonsterAsleep(player, id)
+                if (m is { Hostile: true, Dead: false, Life: > 0, WorldHidden: false } && !MonsterAsleep(player, id)
                     && (player.Instance is null || MonsterShown(player, id))
-                    && Dist(m.Walk.Position(now), here) <= NearbyRadius) nearby++;
+                    && Dist(m.Walk.Position(now), here) is var distance)
+                {
+                    if (countNearby && distance <= NearbyRadius) nearby++;
+                    if (countClose && TargetAccuracy.InCloseRange(distance)) close++;
+                }
         }
         int movement = now < state.MovementUntil ? Raw(player, MovementOnKill) : 0;
         int attackSpeed = now < state.AttackSpeedUntil ? Raw(player, AttackSpeedOnRareKill) : 0;
-        // The counts sent are the real ones; a resend happens when a value one of the player's stats reads changes.
-        // With only Slayer's stats that is each count up to where its capped product stops (at one for Bane's
-        // "killed recently" alone); another stat reading a count makes every change of it count.
-        int Near(int count) => otherNearby ? count : UpToCap(count, critPerEnemy, 100);
+        // The counts sent are the real ones; a resend happens only when a reader's effective value/threshold changes.
         int Kills(int count) => otherKills ? count : areaPerKill != 0 ? UpToCap(count, areaPerKill, 50) : Math.Min(count, 1);
-        changed = (Near(nearby), Kills(killed), movement, attackSpeed)
-            != (Near(state.Nearby), Kills(state.Killed), state.Movement, state.AttackSpeed);
+        bool nearbyChanged = alive && countNearby
+            ? NearbyEffectsChanged(state.Nearby, nearby, critPerEnemy, currentStats) : state.Nearby != 0;
+        changed = nearbyChanged || (Kills(killed), movement, attackSpeed, close)
+            != (Kills(state.Killed), state.Movement, state.AttackSpeed, state.Close);
         Present(player, ref state.MovementBuff, ref state.MovementShown, MovementBuffRow, movement != 0, state.MovementUntil, now, packets);
         Present(player, ref state.AttackSpeedBuff, ref state.AttackSpeedShown, AttackSpeedBuffRow, attackSpeed != 0,
             state.AttackSpeedUntil, now, packets);
-        if (changed) (state.Nearby, state.Killed, state.Movement, state.AttackSpeed) = (nearby, killed, movement, attackSpeed);
+        if (changed)
+            (state.Nearby, state.Killed, state.Movement, state.AttackSpeed, state.Close) = (nearby, killed, movement, attackSpeed, close);
         if (changed)
         {
             state.Revision++; MarkPlayerStats(player, PlayerStatStep.Sources);
             RecomputePoolsAndSpeed(player);
             int Stat(uint key) => CharacterPlayerStats(player).GetValueOrDefault(key);
             Console.WriteLine($"[gateway] Slayer: {nearby} nearby enemies, {killed} killed recently, Headsman +{movement}% "
-                + $"movement +{attackSpeed}% attack speed; crit multiplier {player.Pools.CriticalStrikeMultiplier}%, "
+                + $"movement +{attackSpeed}% attack speed, {close} enemies in close range; crit multiplier {player.Pools.CriticalStrikeMultiplier}%, "
                 + $"area +{Stat(global::Stat.SkillAreaOfEffectPlusPct)}%");
         }
         foreach (var packet in packets) await Send(player, packet, null);

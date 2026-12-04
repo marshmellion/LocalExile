@@ -21,7 +21,8 @@ using Kind = MonsterElementalAilments.Kind;
 ///   <c>list: [attachedMiscAnimatedRow, 0]</c>.
 /// - Penance energy: <c>1551 magma_pustule</c> (<c>PenanceBrandCharge</c>) displays stacks relative to the maximum in <c>list[0]</c>.
 /// - Wintertide DoT: <c>1550 immolation_brand_burn</c> (primary) and <c>1552 immolation_brand_burn_secondary</c>
-///   (Wintertide's End), neither reading <c>list</c>.
+///   (Wintertide's End). Primary <c>WinterBrandIntensity</c> (3.29.3d <c>0x141631f40</c>) reads
+///   <c>list: [stages, maxStages]</c> unchecked; the secondary has no intensity list.
 /// - HUD counters: <c>SigilDisplay</c> stats (<c>current_number_of_active_*_sigils</c>,
 ///   <c>current_number_of_inactive_*_sigils</c>, <c>current_total_number_of_sigils</c>) published via
 ///   <see cref="GameEvents.PlayerStatSources"/> and <c>0x1b3</c> <see cref="InstanceEntities.StatsUpdate"/>.
@@ -100,6 +101,7 @@ public static partial class Game
         "support_area_concentrate_area_damage_+%_final",
         "support_controlled_destruction_spell_damage_+%_final",
         "support_gem_elemental_damage_+%_final",
+        "support_bonechill_cold_damage_+%_final",
         "support_rapid_decay_damage_over_time_+%_final",
         "support_efficacy_spell_damage_+%_final",
         "support_efficacy_damage_over_time_+%_final",
@@ -153,6 +155,7 @@ public static partial class Game
 
         // Wintertide Brand stage count (1..20)
         public int Stages;
+        public int WintertideMaxStages = 1;
         public double WintertidePrimaryDps;
         public int AttachedTakenPct;
         // Arcanist Brand linked spell rotation cursor
@@ -224,7 +227,9 @@ public static partial class Game
     sealed class MonsterBrandVisuals
     {
         public readonly Dictionary<BrandFamily, (ushort Buff, int Stacks, double Until)> Attached = [];
+        public readonly Dictionary<BrandFamily, (int Count, double MaxRemaining, ushort SkillId, int Stages, int MaxStages)> Desired = [];
         public ushort WintertidePrimaryBuff;
+        public (int Stages, int MaxStages) WintertideIntensity;
         public double WintertideCarry;
         public double WintertidePending;
         public SpawnedMonster? WintertideTarget;
@@ -523,12 +528,18 @@ public static partial class Game
         int? castMs = CastMs(player, gem.Effect, skillId);
         if (castMs is null) return false;
         double delay = castMs.Value / 1000.0 * Animations.SpellAreaRelease(SkillsFor(player).ClassFor(player.Character.ClassRow).AnimatedObject);
-        await Task.Delay(TimeSpan.FromSeconds(Math.Max(0.03, delay)));
-        await WhilePaused(player);
-        if (player.Closed || player.LeavingArea || !current() || player.ActionInterruptionGeneration != recoveryGeneration)
-            return false;
-
-        return await ResolveCastBrand(player, skillId, gem, to, recoveryGeneration, current);
+        int repeats = SpellRepeats(player, skillId, gem.Effect);
+        var source = SupportedSkill(player, skillId);
+        bool spawned = false;
+        for (int repeat = 0; repeat <= repeats; repeat++)
+        {
+            await AreaDelay(player, repeat == 0 ? Math.Max(TickSeconds, delay) : castMs.Value / 1000d);
+            await WhilePaused(player);
+            if (player.Closed || player.LeavingArea || !current() || player.ActionInterruptionGeneration != recoveryGeneration
+                || !SameTriggerSource(source, SupportedSkill(player, skillId))) break;
+            spawned |= await ResolveCastBrand(player, skillId, gem, to, recoveryGeneration, current);
+        }
+        return spawned;
     }
 
     internal static async Task<bool> ResolveCastBrand(Player player, ushort skillId,
@@ -548,11 +559,12 @@ public static partial class Game
     }
 
     static bool ResolveCastBrandLocked(Player player, ushort skillId, int effect, (int X, int Y) to,
-        int? recoveryGeneration, Func<bool> current, WorldRecordBuilder bytes, PlacedAreaHit? placement = null)
+        int? recoveryGeneration, Func<bool> current, WorldRecordBuilder bytes, PlacedAreaHit? placement = null,
+        SupportedGem? capturedSkill = null)
     {
         if (!CurrentGameWork || player.Closed || player.LeavingArea || player.Paused || player.PlayerLife == 0
             || !current() || recoveryGeneration is int generation && player.ActionInterruptionGeneration != generation) return false;
-        var supported = SupportedSkill(player, skillId);
+        var supported = capturedSkill ?? SupportedSkill(player, skillId);
         if (supported.Effect != effect || !supported.RequirementsMet) return false;
         string? effectId = SkillsFor(player).EffectId(effect);
         if (BrandFamilyOf(effectId) is not { } family) return false;
@@ -580,6 +592,7 @@ public static partial class Game
                 ExpireBrandLocked(player, session, state, state.Brands[0], now, bytes, replaced: true);
 
             var brand = CreateBrandLocked(state, skillId, effect, effectId!, family, supported, playerStats, place, now);
+            if (CastingMasterDistiller(player, skillId) is { } distiller) BrandDistillers.Add(brand, distiller);
             brand.Placement = placement;
             if (placement is null) brand.SourceLifetime = CaptureGemSourceLifetimeLocked(player, skillId, effect);
             state.Brands.Add(brand);
@@ -620,7 +633,7 @@ public static partial class Game
 
             var bytes = new WorldRecordBuilder(player, admission);
             var session = ProjectilesFor(player);
-            var recalledFamilies = new HashSet<BrandFamily>();
+            var recallCircles = new uint[BrandPresentations.Length];
             Dictionary<ushort, int>? foulgrasp = null;
 
             foreach (var brand in state.Brands.ToArray())
@@ -644,7 +657,10 @@ public static partial class Game
                 if (extendDetached > 0)
                     brand.DetachedRemaining = Math.Min(brand.DetachedDurationTotal, brand.DetachedRemaining + extendDetached);
 
-                recalledFamilies.Add(brand.Family);
+                ref uint circle = ref recallCircles[(int)brand.Family];
+                if (circle == 0)
+                    circle = SpawnTempEffectLocked(player, state, here,
+                        PresentationOf(brand.Family).RecallCircleAo, now + 0.6, bytes);
                 recalled = true;
                 if (FoulgraspForRecallLocked(player, brand) is ushort foulgraspSkill)
                 {
@@ -663,11 +679,11 @@ public static partial class Game
                     if (spendPct > 0)
                     {
                         if (SupportedSkill(player, brand.SkillId).Effect != brand.Effect ||
-                            !PayMana(player, brand.SkillId, out var mana, out var life, spendPct, useSpell: false)) continue;
+                            !PayMana(player, brand.SkillId, out var mana, out var life, spendPct, useSpell: false, upfront: false)) continue;
                         paid |= mana > 0 || life > 0;
                         extraLifeSpent += life;
                     }
-                    ActivateBrandLocked(player, session, state, brand, playerStats, now, bytes, fromRecall: true);
+                    ActivateBrandLocked(player, session, state, brand, playerStats, now, bytes, recallCircle: circle);
                     double interval = BrandActivationSeconds(player, brand.Gem, playerStats, AttachedFraction(brand),
                         brand.Overcharged ? now - brand.OverchargedAt : 0, brand.OverchargeFasterActivationPctPerSec);
                     brand.NextActivationAt = now + interval;
@@ -683,10 +699,6 @@ public static partial class Game
                         paid |= mana > 0 || life > 0;
                         extraLifeSpent += life;
                     }
-
-            // Spawn recall circle art at player
-            foreach (var fam in recalledFamilies)
-                SpawnTempEffectLocked(player, state, here, PresentationOf(fam).RecallCircleAo, now + 0.6, bytes);
 
             ApplyWintertidePrimaryLocked(player, state, now);
             ReconcileBrandPresentationLocked(player, state, now, bytes);
@@ -795,7 +807,8 @@ public static partial class Game
                 state.Meteors.Clear();
                 foreach (var hand in state.FoulgraspHands) bytes.Remove(hand.Object);
                 state.FoulgraspHands.Clear();
-                foreach (var t in state.TempObjects) bytes.Remove(t.ObjectId);
+                // Beams are created after their endpoints and must be removed first.
+                for (int i = state.TempObjects.Count - 1; i >= 0; i--) bytes.Remove(state.TempObjects[i].ObjectId);
                 state.TempObjects.Clear();
                 ClearAllBrandVisualsLocked(state, bytes);
                 ReconcileBrandPresentationLocked(player, state, now, bytes);
@@ -950,7 +963,7 @@ public static partial class Game
                 brand.Overcharged ? at - brand.OverchargedAt : 0, brand.OverchargeFasterActivationPctPerSec, at);
             brand.NextActivationAt = at + interval;
 
-            ActivateBrandLocked(player, session, state, brand, playerStats, at, bytes, fromRecall: false);
+            ActivateBrandLocked(player, session, state, brand, playerStats, at, bytes);
             if (!state.Brands.Contains(brand)) return true;
             if (brand.RemovedAfterActivating)
             {
@@ -989,6 +1002,7 @@ public static partial class Game
 
     static bool RefreshBrandSourceLocked(Player player, ActiveBrand brand)
     {
+        using var distillerScope = BrandDistillers.TryGetValue(brand, out var distiller) ? new MasterDistillerScope(distiller) : null;
         var live = SupportedSkill(player, brand.SkillId);
         if (live.Effect != brand.Effect || !live.RequirementsMet || live.Host != brand.Gem.Host
             || live.WornGrant != brand.Gem.WornGrant
@@ -1089,12 +1103,23 @@ public static partial class Game
     {
         var fromAt = brand.At;
         brand.RecallSearchBonus = 0;
-        RemoveDetachedVisualLocked(brand, bytes);
+        var targetAt = monster.Walk.Position(now);
+        bool attachBeam = Dist(fromAt, targetAt) >= 2;
+        uint source = 0;
+        if (attachBeam)
+        {
+            // Beam endpoints retain their object reference until removal, including immediate attachments.
+            SpawnDetachedVisualLocked(player, brand, bytes);
+            source = brand.GroundObjectId;
+            state.TempObjects.Add((source, now + 0.25));
+            brand.GroundObjectId = 0;
+        }
+        else RemoveDetachedVisualLocked(brand, bytes);
 
         brand.AttachedMonsterId = monsterId;
         brand.AttachedMonster = monster;
         brand.AttachedAt = now;
-        brand.At = monster.Walk.Position(now);
+        brand.At = targetAt;
 
         var mark = BrandMonsterMarks.GetOrCreateValue(monster);
         mark.AttachedCount++;
@@ -1102,15 +1127,15 @@ public static partial class Game
         mark.TakenPct += brand.AttachedTakenPct;
 
         // Visual attach beam from old location to target
-        if (Dist(fromAt, brand.At) >= 2)
-            SpawnBeamLocked(player, state, fromAt, 0, brand.At, monsterId, PresentationOf(brand.Family).AttachBeamRow, now + 0.25, bytes);
+        if (attachBeam)
+            SpawnBeamLocked(player, state, fromAt, source, brand.At, monsterId, PresentationOf(brand.Family).AttachBeamRow, now + 0.25, bytes);
 
         double interval = BrandActivationSeconds(player, brand.Gem, playerStats, AttachedFraction(brand),
             brand.Overcharged ? now - brand.OverchargedAt : 0, brand.OverchargeFasterActivationPctPerSec);
         if (triggerImmediately)
         {
             brand.NextActivationAt = now + interval;
-            ActivateBrandLocked(player, session, state, brand, playerStats, now, bytes, fromRecall: false);
+            ActivateBrandLocked(player, session, state, brand, playerStats, now, bytes);
             if (state.Brands.Contains(brand) && brand.RemovedAfterActivating)
                 ExpireBrandLocked(player, session, state, brand, now, bytes, replaced: false);
         }
@@ -1167,7 +1192,8 @@ public static partial class Game
                 TriggerWintertideEndLocked(player, state, brand, at, playerStats, now, bytes);
 
             // Brand Mastery Brand1: "Recover 10% of Mana when a Brand expires while Attached"
-            if (!replaced && BrandStat(playerStats, "recover_%_mana_when_attached_brand_expires") is int manaPct and > 0)
+            if (!replaced && !ManaRecoveryBlocked(player, now)
+                && BrandStat(playerStats, "recover_%_mana_when_attached_brand_expires") is int manaPct and > 0)
             {
                 uint gain = (uint)Math.Max(1, player.Pools.Mana * (long)manaPct / 100);
                 uint cap = (uint)Math.Max(0, UnreservedMana(player));
@@ -1240,15 +1266,15 @@ public static partial class Game
 
     static void ActivateBrandLocked(Player player,
         ProjectileSession session, BrandState state, ActiveBrand brand, IReadOnlyDictionary<uint, int> playerStats,
-        double now, WorldRecordBuilder bytes, bool fromRecall)
+        double now, WorldRecordBuilder bytes, uint recallCircle = 0)
     {
         switch (brand.Family)
         {
             case BrandFamily.Conduit:
-                ActivateStormBrandLocked(player, state, brand, playerStats, now, bytes);
+                ActivateStormBrandLocked(player, state, brand, playerStats, now, bytes, recallCircle);
                 break;
             case BrandFamily.Cataclysm:
-                ActivateArmageddonBrandLocked(player, state, brand, playerStats, now, bytes, fromRecall);
+                ActivateArmageddonBrandLocked(player, state, brand, playerStats, now, bytes, fromRecall: recallCircle != 0);
                 break;
             case BrandFamily.Magma:
                 ActivatePenanceBrandLocked(player, state, brand, playerStats, now, bytes);
@@ -1266,7 +1292,7 @@ public static partial class Game
 
     static void ActivateStormBrandLocked(
         Player player, BrandState state, ActiveBrand brand, IReadOnlyDictionary<uint, int> playerStats,
-        double now, WorldRecordBuilder bytes)
+        double now, WorldRecordBuilder bytes, uint recallCircle)
     {
         var origin = brand.At;
         var areaStats = BrandAreaStats(player, brand, playerStats);
@@ -1299,11 +1325,14 @@ public static partial class Game
 
         // All impacts from one activation share a hit set. Later activations and other brands can hit again.
         var victims = new Dictionary<uint, SpawnedMonster>(targets.Count);
+        // Recall can activate a detached brand. Its stationary circle outlives every beam from this activation.
+        uint source = brand.Attached ? brand.AttachedMonsterId : recallCircle;
         foreach (var (id, monster, at) in targets)
         {
             victims.Add(id, monster);
-            SpawnBeamLocked(player, state, origin, brand.AttachedMonsterId, at, id,
-                StormBrandDamageBeamRow, now + 0.25, bytes);
+            if (id != brand.AttachedMonsterId)
+                SpawnBeamLocked(player, state, origin, source, at, id,
+                    StormBrandDamageBeamRow, now + 0.25, bytes);
             SpawnTempEffectLocked(player, state, at, StormBrandImpactAo, now + 0.25, bytes);
         }
         foreach (var (_, _, at) in targets)
@@ -1319,7 +1348,7 @@ public static partial class Game
         int attachedMorePct = BrandStat(brand.Gem.Stats, "sigil_attached_target_hit_damage_+%_final");
         int extraPen = BrandStat(playerStats, "storm_brand_attached_target_lightning_penetration_%")
             + BrandStat(playerStats, "sigil_attached_target_lightning_penetration_%");
-        var multipliers = BrandHitMultipliers(playerStats, brand.Gem);
+        var multipliers = BrandHitMultipliers(player, playerStats, brand.Gem);
         foreach (var (id, monster) in victims)
         {
             bool isBranded = id == brand.AttachedMonsterId;
@@ -1372,7 +1401,7 @@ public static partial class Game
         bool bypassPenalty = meteor.FromRecall && meteor.EffectId == "ArmageddonBrandAltY";
         int extraFirePen = BrandStat(playerStats, "armageddon_brand_attached_target_fire_penetration_%")
             + BrandStat(playerStats, "sigil_attached_target_fire_penetration_%");
-        var multipliers = BrandHitMultipliers(playerStats, meteor.Gem);
+        var multipliers = BrandHitMultipliers(player, playerStats, meteor.Gem);
 
         foreach (var (id, m) in player.Area.Monsters.ToArray())
         {
@@ -1418,7 +1447,7 @@ public static partial class Game
             bool atMax = brand.Energy >= PenanceMaxEnergy;
             SpawnTempEffectLocked(player, state, at, atMax ? PenanceExplosionBigAo : PenanceExplosionSmallAo,
                 now + 0.45, bytes, (float)Math.Clamp(radius / 22.0, 0.5, 3.0));
-            var multipliers = BrandHitMultipliers(playerStats, brand.Gem);
+            var multipliers = BrandHitMultipliers(player, playerStats, brand.Gem);
 
             foreach (var (id, m) in player.Area.Monsters.ToArray())
             {
@@ -1473,7 +1502,7 @@ public static partial class Game
         (int X, int Y) primaryAt, IReadOnlyDictionary<uint, int> playerStats, double now, WorldRecordBuilder bytes)
     {
         int attachedMorePct = BrandStat(brand.Gem.Stats, "sigil_attached_target_hit_damage_+%_final");
-        var multipliers = BrandHitMultipliers(playerStats, brand.Gem);
+        var multipliers = BrandHitMultipliers(player, playerStats, brand.Gem);
 
         void ExplodeAt(uint centreId, SpawnedMonster centreMonster, (int X, int Y) centreAt, int energy)
         {
@@ -1520,13 +1549,19 @@ public static partial class Game
         double baseDps = Get(Stat.BaseColdDamageToDealPerMinute) / 60.0;
         if (!(baseDps > 0) || DamageStats.Prohibited(DamageType.Cold, Get)) return 0;
 
-        double increased = (double)Get(Stat.DamagePlusPct) + Get(Stat.ColdDamagePlusPct) + Get(Stat.ElementalDamagePlusPct)
+        double increased = DamageStats.GlobalDamageIncrease(Get) + Get(Stat.ColdDamagePlusPct) + Get(Stat.ElementalDamagePlusPct)
             + Get(Stat.DamageOverTimePlusPct) + Get(Stat.ColdDamageOverTimePlusPct) + Get(Stat.AreaDamagePlusPct)
             + Get(Stat.SigilDamagePlusPct) + Get(Stat.WinterBrandDamagePlusPct)
-            + (Get(Stat.SpellDamageModifiersApplyToSkillDot) != 0 ? Get(Stat.SpellDamagePlusPct) : 0);
+            + (Get(Stat.SpellDamageModifiersApplyToSkillDot) != 0 ? DamageStats.SpellIncrease(Get) : 0);
         double more = WintertideDotSupportMore.Aggregate(
             DamageStats.ElementalMore(Get(Stat.CombinedElementalDamagePlusPctFinal)),
             (m, name) => m * Math.Max(0, 1 + Own(name) / 100.0));
+        if (Get(Stat.BerserkerDamagePlusPctFinal) is var berserkerMore and not 0)
+            more *= Math.Max(0, 1 + berserkerMore / 100.0);
+        if (Get(Stat.TricksterDamagePlusPctFinalPerDifferentMastery) is var perMastery and not 0)
+            more *= Math.Max(0, 1 + (double)perMastery * Get(Stat.NumberOfDifferentMasteries) / 100);
+        if (Get(Stat.OccultistColdDamagePlusPctFinal) is var occultistCold and not 0)
+            more *= Math.Max(0, 1 + occultistCold / 100.0);
         if (placement is not null)
         {
             increased += (double)Get(placement.Device.Mine ? Stat.MineDamagePlusPct : Stat.TrapDamagePlusPct)
@@ -1540,7 +1575,8 @@ public static partial class Game
         int perStage = Math.Max(0, GolemStat(gem.Stats, Stat.ImmolationBrandBurnDamagePlusPctFinalPerStage));
         more *= 1.0 + Math.Max(0, stages) * perStage / 100.0;
         double dotMult = Math.Max(0, 1.0 + ((double)Get(Stat.DotMultiplierPlus) + Get(Stat.ColdDotMultiplierPlus)) / 100.0);
-        return baseDps * Math.Max(0, 1 + increased / 100.0) * more * dotMult;
+        return baseDps * Math.Max(0, 1 + increased / 100.0) * more * dotMult
+            * DamageStats.SkillDotMore(DamageType.Cold, Get);
     }
 
     static void ActivateWintertideBrandLocked(Player player, BrandState state, ActiveBrand brand,
@@ -1549,6 +1585,7 @@ public static partial class Game
         if (!brand.Attached || brand.AttachedMonster is not { } target) return;
         int maxStages = Math.Max(1, BrandStat(brand.Gem.Stats, "winter_brand_max_number_of_stages")
             + BrandStat(playerStats, "winter_brand_max_number_of_stages_+"));
+        brand.WintertideMaxStages = maxStages;
         if (brand.Stages < maxStages) brand.Stages++;
 
         brand.WintertidePrimaryDps = WintertideDpsFor(brand.Gem, playerStats, brand.Stages, brand.Placement);
@@ -1556,7 +1593,9 @@ public static partial class Game
         // Inflict Chill on the attached enemy
         int chillEffect = BrandStat(playerStats, "winter_brand_chill_effect_+%") + BrandStat(brand.Gem.Stats, "winter_brand_chill_effect_+%");
         var merged = MergeSkillStats(playerStats, brand.Gem.Stats);
-        int Get(uint k) => merged.GetValueOrDefault(k) + (k == Stat.ChillEffectPlusPct ? chillEffect : 0);
+        int Raw(uint k) => merged.GetValueOrDefault(k) + (k == Stat.ChillEffectPlusPct ? chillEffect : 0);
+        int Get(uint k) => PanelStats.Of(k, Raw);
+        if (MonsterElementalAilments.CannotInflict("chill", Get)) return;
         InflictedLocked(player, target, target.Ailments.WithoutDamage(Kind.Chill, 2.0, now, Get, k => target.Effects[k], 1.0));
     }
 
@@ -1576,7 +1615,9 @@ public static partial class Game
 
         var merged = MergeSkillStats(playerStats, brand.Gem.Stats);
         int chillEffect = BrandStat(merged, "winter_brand_chill_effect_+%");
-        int Get(uint k) => merged.GetValueOrDefault(k) + (k == Stat.ChillEffectPlusPct ? chillEffect : 0);
+        int Raw(uint k) => merged.GetValueOrDefault(k) + (k == Stat.ChillEffectPlusPct ? chillEffect : 0);
+        int Get(uint k) => PanelStats.Of(k, Raw);
+        bool canChill = !MonsterElementalAilments.CannotInflict("chill", Get);
 
         foreach (var (id, m) in player.Area.Monsters)
         {
@@ -1585,7 +1626,8 @@ public static partial class Game
             if (!state.WintertideEnds.TryGetValue(id, out var end) || !ReferenceEquals(end.Monster, m))
                 state.WintertideEnds[id] = end = new(m, now);
             end.Apply(now, until, dps);
-            InflictedLocked(player, m, m.Ailments.WithoutDamage(Kind.Chill, duration, now, Get, k => m.Effects[k], 1.0));
+            if (canChill)
+                InflictedLocked(player, m, m.Ailments.WithoutDamage(Kind.Chill, duration, now, Get, k => m.Effects[k], 1.0));
         }
     }
 
@@ -1603,7 +1645,7 @@ public static partial class Game
             vis.WintertideCarry = total - damage;
             if (damage <= 0 || ApplyMonsterIndirectDamageLocked(player, m, damage, allyAt: m.Walk.Position(now)) is not { } hit) continue;
             if (hit.StageStarts) { CommitBossStage(player, id, m, now); hit = hit with { StageStarts = false }; }
-            CommitAcceptedHitLocked(player, id, m, hit, damage, now, "Wintertide Brand", playerKill: true);
+            CommitAcceptedHitLocked(player, id, m, hit, damage, now, "Wintertide Brand", playerKill: true, damageOverTime: true);
         }
     }
 
@@ -1640,7 +1682,7 @@ public static partial class Game
             }
             if (damage <= 0 || ApplyMonsterIndirectDamageLocked(player, m, damage, allyAt: m.Walk.Position(now)) is not { } hit) continue;
             if (hit.StageStarts) { CommitBossStage(player, id, m, now); hit = hit with { StageStarts = false }; }
-            CommitAcceptedHitLocked(player, id, m, hit, damage, now, "Wintertide's End", playerKill: true);
+            CommitAcceptedHitLocked(player, id, m, hit, damage, now, "Wintertide's End", playerKill: true, damageOverTime: true);
         }
     }
 
@@ -1700,8 +1742,7 @@ public static partial class Game
 
             var release = PrepareTriggeredPayload(player, session, spellSkillId, aim, Current, origin, brand.AttachedMonster);
             if (release is null) continue;
-            int extraMs = spellGem.Stats.GetValueOrDefault(Stat.SpellCastTimeAddedToCooldownIfTriggered) != 0
-                ? catalog.CastTimeMs(spellGem.Effect) : 0;
+            int extraMs = TriggeredSpellCastTimeCooldown(player, spellSkillId, spellGem);
             uint mana, life;
             if (cooldown is { } plan)
             {
@@ -1722,7 +1763,7 @@ public static partial class Game
             }
             else
             {
-                if (!PayMana(player, spellSkillId, out mana, out life))
+                if (!PayMana(player, spellSkillId, out mana, out life, 100, triggered: true))
                 {
                     brand.TriggerRotation = (idx + 1) % linked.Count;
                     return;
@@ -1756,7 +1797,7 @@ public static partial class Game
         int radius = (int)Math.Round(SkillRadius(player, surgeGem.Stats, spell: true, surgeGem.Effect) * brand.OverchargeAreaMore);
         SpawnTempEffectLocked(player, state, at, PresentationOf(brand.Family).ExplosionAo, now + 0.55, bytes,
             (float)Math.Clamp(radius / 24.0, 0.7, 3.0));
-        var multipliers = BrandHitMultipliers(playerStats, surgeGem);
+        var multipliers = BrandHitMultipliers(player, playerStats, surgeGem);
 
         foreach (var (id, m) in player.Area.Monsters.ToArray())
         {
@@ -1824,9 +1865,10 @@ public static partial class Game
     }
 
     static (HitRollModifiers Ordinary, HitRollModifiers Critical) BrandHitMultipliers(
-        IReadOnlyDictionary<uint, int> stats, SupportedGem gem)
+        Player player, IReadOnlyDictionary<uint, int> stats, SupportedGem gem)
     {
-        var ordinary = HitRollsFor(stats).ForSkill(gem.Stats.GetValueOrDefault, spell: true);
+        var ordinary = HitRollsFor(stats).ForSkill(gem.Stats.GetValueOrDefault, spell: true,
+            elementalSkill: IsElementalSkill(player, gem.Effect), area: SkillsFor(player).IsArea(gem.Effect));
         return (ordinary, ordinary.ForCriticalStrike(true, stats, gem.Stats));
     }
 
@@ -1846,7 +1888,13 @@ public static partial class Game
             ailmentMore *= placement.DamageMore;
         }
 
-        long vsBlinded = Blinded(player, monsterId) ? inputs.Get(PlayerHitDamage.VsBlindedDamageStat) : 0;
+        bool blinded = Blinded(player, monsterId, now);
+        long vsBlinded = blinded ? inputs.Get(PlayerHitDamage.VsBlindedDamageStat) : 0;
+        if (blinded && inputs.Get(FireVsBlinded) != 0)
+        {
+            var source = inputs.Get;
+            inputs = inputs with { Get = name => TypedTargetDamageStat(source, name, ignited: false, bleeding: false, blinded: true) };
+        }
         long brandSpecific = BrandFamilyOf(SkillsFor(player).EffectId(gem.Effect)) switch
         {
             BrandFamily.Conduit => BrandStat(playerStats, "storm_brand_damage_+%"),
@@ -1861,14 +1909,14 @@ public static partial class Game
         if (hitMore != 1.0) hit = hit.Scale(hitMore);
 
         var rolled = WithConditionalSupportDamageLocked(player, gem.Stats, attack: false, m,
-            GameEvents.WithOutgoingDamage(player, playerStats, m, hit.Roll(AreaRng(player))), now);
+            GameEvents.WithOutgoingDamage(player, playerStats, m, multipliers.Ordinary.RollBeforeDamageMultiplier(hit, AreaRng(player))), now);
 
         int Chance(long extra) => SupportedCriticalChanceFor(player, gem, release: false, extra, null, 0, caster);
         int blindedCrit = player.Pools.VsBlindedCriticalPct;
         int critChance = CriticalChanceOn(player, monsterId, Chance(0), blindedCrit != 0 ? Chance(blindedCrit) : null,
             SpellCriticalChanceVsGround(player, Chance, blindedCrit));
-        bool critical = RollCriticalStrike(player, critChance, gem.Stats, attack: false, playerStats: playerStats);
-        var hitRolls = critical ? multipliers.Critical : multipliers.Ordinary;
+        bool critical = RollCriticalStrike(player, critChance, out bool twiceCritical, gem.Stats, attack: false, playerStats: playerStats);
+        var hitRolls = (critical ? multipliers.Critical : multipliers.Ordinary).Against(m, now);
         rolled = hitRolls.ApplyDamageMultiplier(rolled, AreaRng(player));
         int critMult = CriticalMultiplierOn(m, SupportedCriticalMultiplier(player, gem, hitWeapon: null, playerStats),
             now, playerStats, gem.Stats);
@@ -1885,34 +1933,39 @@ public static partial class Game
         var resistMods = HitResistMods(playerStats, gem.Stats);
 
         int witheredElemental = placement is null ? WitheredElementalHitTaken(m, player.Id, now, playerStats) : 0;
-        var (damage, _, mitigated, takenRules) = ResolveMonsterHit(m, rolled, critical, attack: false, now, resistMods, pen,
-            hitRolls.InvertsResistance(AreaRng(player)), AreaRng(player), trapOrMine: placement is not null,
+        var (damage, _, mitigated, takenRules) = ResolveMonsterHit(m, rolled, critical, attack: false, now, resistMods,
+            PenetrationAgainst(player, monsterId, now, pen),
+            hitRolls.InvertsResistance(AreaRng(player), gem.Stats.GetValueOrDefault(Stat.TreatEnemyResistancesAsNegatedOnElementalDamageHitPctChance)), AreaRng(player), trapOrMine: placement is not null,
             additionalElementalTakenPct: witheredElemental);
-        if (critical) damage = DamageModel.CriticalDamage(damage, critMult);
+        if (critical) damage = DamageModel.CriticalDamage(damage, BifurcatedCriticalMultiplier(critMult, twiceCritical));
         if (damage <= 0) return;
 
+        DamagePacket? brandTaken = null;
         if (placement is null)
         {
-            var taken = MonsterTakenComponents(m, mitigated, spell: true, now, takenRules);
+            brandTaken = MonsterTakenComponents(m, mitigated, spell: true, now, takenRules);
             var leech = HitLeechSources(playerStats, attack: false, gem.Stats, null, melee: false);
-            LeechOnHitLocked(player, m, taken, damage, leech);
+            LeechOnHitLocked(player, m, brandTaken, damage, leech);
         }
         else if (placement.Device.Mine)
             LeechPlacedMineHitLocked(player, m, mitigated, spell: true, damage, now, playerStats, monsterId, takenRules);
 
         var stun = OwnerStun(player, gem.Effect, m, damage, mitigated, melee: false, spell: true, critical, playerStats, gem.Stats);
         int chaosDamage = MonsterHitChaosDamage(m, mitigated, spell: true, now, damage, takenRules);
-        if (ApplyMonsterHitLocked(player, m, damage, null, null, allyAt: placement?.Device.At,
+        if (ApplyMonsterHitCoreLocked(player, m, damage, null, null, allyAt: placement?.Device.At,
                 cull: placement is null ? Cull.Of(playerStats, gem.Stats, critical, spell: true) : default, cullPlayer: playerStats,
-                chaosDamage: chaosDamage)
+                chaosDamage: chaosDamage, critical: critical)
             is not { } applied) return;
         if (applied.StageStarts) { CommitBossStage(player, monsterId, m, now); applied = applied with { StageStarts = false }; }
 
         if (placement is null)
         {
+            ApplyMonsterReflectToPlayerLocked(player, monsterId, m, brandTaken!, damage, critical, now, playerStats, gem.Stats);
+            player.RecentEvents.RecordCriticalOutcome(m.PlayerHitAt, critical, attack: false);
             ChargesOnHit(player, m, critical, spell: true, gem.Effect, gem.Level, gem.Quality, melee: false, primary: true, skillStats: gem.Stats);
             CrueltyOnHitLocked(player, skillId, damage, m.Life + (uint)damage, m.MaxLife, gem.Stats, now);
             ArcaneSurgeOnSpellHitLocked(player, playerStats, m);
+            MasteryMechanics.OnHitChargeBuffsLocked(player, playerStats, gem.Stats, m, spell: true, attack: false, now, AreaRng(player));
             if (ElementalOverloadCritLocked(player, skillId, SkillsFor(player).EffectId(gem.Effect), playerStats, critical) is { } eoPacket)
                 player.Minions.OutputQueue.Add(new(eoPacket, "Elemental Overload from brand crit", WorldId: player.Id));
         }
@@ -1926,7 +1979,8 @@ public static partial class Game
                     CriticalMin = poison.CriticalMin * ailmentMore, CriticalMax = poison.CriticalMax * ailmentMore };
             AilmentsOnHitLocked(player, monsterId, m, mitigated, spell: true, critical, critMult, playerStats, gem.Stats, now,
                 AreaRng(player), sourceEffect: gem.Effect, poison: poison, sourceSkill: skillId,
-                blind: BlindHitInput.Capture(playerStats, gem.Stats), playerHit: placement is null);
+                blind: BlindHitInput.Capture(playerStats, gem.Stats), playerHit: placement is null,
+                decay: placement is null ? default : new(placement.Device.Mine ? DecayActor.Mine : DecayActor.Trap));
             var ignite = SupportedIgnite(player, skillId, spell: true, playerStats, additionalIncreased: vsBlinded, capturedInputs: inputs);
             if (ignite.Max > 0)
             {
@@ -1936,10 +1990,25 @@ public static partial class Game
                     player.Minions.OutputQueue.Add(new(packet, $"{label} ignite", monsterId, m));
             }
         }
-        if (placement is null && applied.Life == 0) SetAcceptedKillSkill(player, gem.Stats);
+        if (placement is null && applied.Life == 0)
+        {
+            uint previousLife = player.PlayerLife, previousMana = player.PlayerMana;
+            DevourOnKill(player, m, gem.Stats);
+            var leech = LeechOf(player);
+            leech.InstantLifeChanged |= previousLife != player.PlayerLife;
+            leech.InstantManaChanged |= previousMana != player.PlayerMana;
+            // Lethal brand hits skip the ailment pass, but can still kill an already shocked enemy.
+            GainInnervationLocked(player, m, gem.Stats, playerStats, now, gem.Effect);
+            m.KilledWithItemRarityPct = gem.Stats.GetValueOrDefault(Stat.BaseKilledMonsterDroppedItemRarityPlusPct);
+            SetAcceptedKillSkill(player, gem.Stats);
+        }
         try
         {
-            CommitAcceptedHitLocked(player, monsterId, m, applied, damage, now, label, playerKill: placement is null, stun: stun);
+            CommitAcceptedHitLocked(player, monsterId, m, applied, damage, now, label, playerKill: placement is null, stun: stun,
+                skill: gem.Stats);
+            if (placement is null && applied.Life == 0 && ConsumeDevouredCorpseLocked(player, monsterId, m, now))
+                player.Minions.OutputQueue.Add(new(InstanceProtocol.RemoveObject(monsterId), "brand devours corpse",
+                    WorldId: monsterId, RemovesObject: true));
         }
         finally { if (placement is null && applied.Life == 0) ClearAcceptedKillSkill(player); }
     }
@@ -1963,7 +2032,7 @@ public static partial class Game
         brand.GroundObjectId = 0;
     }
 
-    static void SpawnTempEffectLocked(Player player, BrandState state, (int X, int Y) at, string ao,
+    static uint SpawnTempEffectLocked(Player player, BrandState state, (int X, int Y) at, string ao,
         double removeAt, WorldRecordBuilder bytes, float scale = 1f)
     {
         uint id = player.TakeObjectId();
@@ -1971,6 +2040,7 @@ public static partial class Game
             new EffectObject(at.X, at.Y, ao) { Flags0 = EffectObject.FixedRotation, Scale = scale }.Blob()));
         bytes.Presentation(id, InstanceProtocol.EnterWakeZone(id));
         state.TempObjects.Add((id, removeAt));
+        return id;
     }
 
     static void SpawnBeamLocked(Player player, BrandState state, (int X, int Y) start, uint startObj,
@@ -2011,20 +2081,28 @@ public static partial class Game
         state.TotalBrands = state.Brands.Count;
 
         // Per-monster desired attached brand buffs by family
-        var desiredAttached = new Dictionary<uint, Dictionary<BrandFamily, (int Count, double MaxRemaining, ushort SkillId)>>();
+        foreach (var vis in state.MonsterVisuals.Values)
+            vis.Desired.Clear();
         foreach (var b in state.Brands)
         {
             int fi = (int)b.Family;
             if (b.Attached && player.Area.Monsters.ContainsKey(b.AttachedMonsterId))
             {
                 state.ActiveByFamily[fi]++;
-                if (!desiredAttached.TryGetValue(b.AttachedMonsterId, out var map))
-                    desiredAttached[b.AttachedMonsterId] = map = [];
+                if (!state.MonsterVisuals.TryGetValue(b.AttachedMonsterId, out var vis))
+                    state.MonsterVisuals[b.AttachedMonsterId] = vis = new();
+                var map = vis.Desired;
                 double rem = b.InfiniteAttachedDuration ? 0 : Math.Max(0.1, b.AttachedRemaining);
+                // Removing a maximum-stage modifier can leave this brand with previously earned stages.
+                int visualStages = Math.Min(b.Stages, b.WintertideMaxStages);
                 if (map.TryGetValue(b.Family, out var prev))
-                    map[b.Family] = (prev.Count + 1, Math.Max(prev.MaxRemaining, rem), b.SkillId);
+                {
+                    bool brighter = (long)visualStages * prev.MaxStages > (long)prev.Stages * b.WintertideMaxStages;
+                    map[b.Family] = (prev.Count + 1, Math.Max(prev.MaxRemaining, rem), b.SkillId,
+                        brighter ? visualStages : prev.Stages, brighter ? b.WintertideMaxStages : prev.MaxStages);
+                }
                 else
-                    map[b.Family] = (1, rem, b.SkillId);
+                    map[b.Family] = (1, rem, b.SkillId, visualStages, b.WintertideMaxStages);
             }
             else
             {
@@ -2033,31 +2111,22 @@ public static partial class Game
         }
 
         // 2. Reconcile attachment and Wintertide visuals. Penance energy is shared as an area buff.
-        var allMonsters = new HashSet<uint>(state.MonsterVisuals.Keys);
-        foreach (uint mid in desiredAttached.Keys) allMonsters.Add(mid);
-
-        foreach (uint mid in allMonsters)
+        foreach (var (mid, vis) in state.MonsterVisuals)
         {
             bool exists = player.Area.Monsters.TryGetValue(mid, out var monster) && monster is { Dead: false, Life: > 0 };
-            if (!state.MonsterVisuals.TryGetValue(mid, out var vis))
-            {
-                if (!exists) continue;
-                vis = state.MonsterVisuals[mid] = new();
-            }
-
-            desiredAttached.TryGetValue(mid, out var wantedFamilies);
+            var wantedFamilies = vis.Desired;
             // Remove ended attached family buffs
-            foreach (var fam in vis.Attached.Keys.ToArray())
+            foreach (var (fam, current) in vis.Attached)
             {
-                if (!exists || wantedFamilies is null || !wantedFamilies.ContainsKey(fam))
+                if (!exists || !wantedFamilies.ContainsKey(fam))
                 {
                     if (player.Area.Monsters.ContainsKey(mid))
-                        bytes.World(mid, InstanceEntities.RemoveBuff(mid, vis.Attached[fam].Buff));
+                        bytes.World(mid, InstanceEntities.RemoveBuff(mid, current.Buff));
                     vis.Attached.Remove(fam);
                 }
             }
             // Add or update active attached family buffs (with verified 2-entry list [MiscAnimatedRow, 0]!)
-            if (exists && wantedFamilies is not null)
+            if (exists)
             {
                 foreach (var (fam, info) in wantedFamilies)
                 {
@@ -2074,18 +2143,25 @@ public static partial class Game
             }
 
             // Wintertide Brand primary DoT visual (BuffDefinitions 1550 immolation_brand_burn)
-            bool hasWinterPrimary = exists && desiredAttached.TryGetValue(mid, out var winterFamilies) && winterFamilies.ContainsKey(BrandFamily.Immolation);
+            bool hasWinterPrimary = wantedFamilies.TryGetValue(BrandFamily.Immolation, out var winter) && exists;
             if (!hasWinterPrimary && vis.WintertidePrimaryBuff != 0)
             {
                 if (player.Area.Monsters.ContainsKey(mid)) bytes.World(mid, InstanceEntities.RemoveBuff(mid, vis.WintertidePrimaryBuff));
                 vis.WintertidePrimaryBuff = 0;
+                vis.WintertideIntensity = default;
                 vis.WintertideTarget = null;
                 vis.WintertideCarry = 0;
             }
-            else if (hasWinterPrimary && vis.WintertidePrimaryBuff == 0)
+            else if (hasWinterPrimary)
             {
-                vis.WintertidePrimaryBuff = player.NextBuff++;
-                bytes.World(mid, InstanceEntities.AddBuff(mid, vis.WintertidePrimaryBuff, WintertidePrimaryBuffRow, player.Id));
+                var intensity = (winter.Stages, winter.MaxStages);
+                if (vis.WintertidePrimaryBuff == 0 || vis.WintertideIntensity != intensity)
+                {
+                    if (vis.WintertidePrimaryBuff == 0) vis.WintertidePrimaryBuff = player.NextBuff++;
+                    vis.WintertideIntensity = intensity;
+                    bytes.World(mid, new Buff(WintertidePrimaryBuffRow, player.Id,
+                        List: [(uint)winter.Stages, (uint)winter.MaxStages]).Add(mid, vis.WintertidePrimaryBuff));
+                }
             }
 
             if (vis.Attached.Count == 0 && vis.WintertidePrimaryBuff == 0)

@@ -30,6 +30,8 @@ public static class ThresholdJewels
     static readonly IReadOnlyDictionary<string, Alias> Aliases = new Dictionary<string, Alias>
     {
         ["disable_combust"] = new(Stat.CombustIsDisabled, 1),
+        ["infernal_cry_exerted_attacks_ignite_damage_+%_final"] =
+            new(Stat.InfernalCryExertedAttacksIgniteDamagePlusPctFinalFromJewel),
         ["frostbolt_additional_projectiles"] = new(Stat.FrostboltNumberOfAdditionalProjectiles),
         ["ice_shot_explosion_skill_area_of_effect_+%"] = new(Stat.IceShotRadiusPlusPct),
         ["spectres_gain_soul_eater_on_kill_%_chance"] =
@@ -68,6 +70,21 @@ public static class ThresholdJewels
                 {
                     effects.Add(new(Attributes.Intelligence, 40, id == Stat.LocalJewelFireballCannotIgnite
                         ? Stat.FireballCannotIgnite : Stat.FireballChanceToScorchPct, value));
+                    continue;
+                }
+                var combatFocus = id switch
+                {
+                    Stat.LocalUniqueJewelElementalHit50PctLessFireDamagePer40IntAndDex =>
+                        new Effect(Attributes.Intelligence | Attributes.Dexterity, 40, Stat.ElementalHitDeals50PctLessFireDamage, 1),
+                    Stat.LocalUniqueJewelElementalHit50PctLessColdDamagePer40StrAndInt =>
+                        new Effect(Attributes.Strength | Attributes.Intelligence, 40, Stat.ElementalHitDeals50PctLessColdDamage, 1),
+                    Stat.LocalUniqueJewelElementalHit50PctLessLightningDamagePer40StrAndDex =>
+                        new Effect(Attributes.Strength | Attributes.Dexterity, 40, Stat.ElementalHitDeals50PctLessLightningDamage, 1),
+                    _ => null,
+                };
+                if (combatFocus is not null)
+                {
+                    effects.Add(combatFocus);
                     continue;
                 }
                 if (!TryParse(Program.Stats.Name(id), out string target, out Attributes attributes, out int required)) continue;

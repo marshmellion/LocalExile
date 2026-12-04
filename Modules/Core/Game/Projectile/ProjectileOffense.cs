@@ -12,6 +12,7 @@ public sealed record ProjectileOffenseAlternate(DamagePacket Hit, DamagePacket? 
 public sealed record ProjectileOffense(DamagePacket Hit, bool Spell, int Accuracy, int CriticalChance,
     int CriticalMultiplier, string Label)
 {
+    internal Game.ArrowDistanceCritical? DistanceCritical { get; init; }
     public bool WeaponAttack { get; init; }
     internal bool FiresWandProjectiles { get; init; }
     internal bool DirectAttackContact { get; init; }
@@ -71,8 +72,36 @@ public sealed record ProjectileOffense(DamagePacket Hit, bool Spell, int Accurac
     internal Game.ElectrocutionSpec? Electrocution { get; init; }
     internal Game.VenomGyreCapture? VenomGyre { get; init; }
     internal Game.FusilladeCast? Fusillade { get; init; }
-    public ImpaleStats.Settings? ImpaleSettings { get; init; }
-    public ImpaleStats.Settings? CriticalImpaleSettings { get; init; }
+    // Only the base settings can differ on a critical hit. Keep the two optional values and their
+    // shared mastery percentages inline so copying a shot never allocates a separate Impale profile.
+    readonly ImpaleStats.Settings impaleSettings, criticalImpaleSettings;
+    readonly bool hasImpaleSettings, hasCriticalImpaleSettings;
+    public ImpaleStats.Settings? ImpaleSettings
+    {
+        get => hasImpaleSettings ? impaleSettings : null;
+        init { impaleSettings = value.GetValueOrDefault(); hasImpaleSettings = value.HasValue; }
+    }
+    public ImpaleStats.Settings? CriticalImpaleSettings
+    {
+        get => hasCriticalImpaleSettings ? criticalImpaleSettings : null;
+        init { criticalImpaleSettings = value.GetValueOrDefault(); hasCriticalImpaleSettings = value.HasValue; }
+    }
+    internal readonly struct ImpaleModifiers(Game.ImpaleRules rules)
+    {
+        readonly int nonImpaledEffect = rules.NonImpaledEffectPercent;
+        // WeaponImpaleRules caps all five percentages at 100.
+        readonly byte consumeAll = (byte)rules.ConsumeAllChance;
+        readonly byte doNotConsume = (byte)rules.DoNotConsumeHitChance;
+        readonly byte additional = (byte)rules.AdditionalImpaleChance;
+        readonly byte ignore = (byte)rules.IgnorePhysReductionChance;
+        readonly byte overwhelm = (byte)rules.OverwhelmPhysReductionPct;
+        internal Game.ImpaleRules WithBase(ImpaleStats.Settings settings) =>
+            new(settings, nonImpaledEffect, consumeAll, doNotConsume, additional, ignore, overwhelm);
+    }
+    internal ImpaleModifiers ImpaleMasteries { get; init; }
+    internal Game.ImpaleRules ImpaleFor(bool critical) =>
+        ImpaleMasteries.WithBase(critical && hasCriticalImpaleSettings ? criticalImpaleSettings
+            : hasImpaleSettings ? impaleSettings : new(ImpaleChance));
     public AttackAccuracyProfile? AccuracyProfile { get; init; }
     public SkillCriticalRoll? CriticalRoll { get; init; }
     /// <summary>Released by the player's own totem: its kills are the player's own device's (OwnedKills).</summary>
@@ -84,15 +113,20 @@ public sealed record ProjectileOffense(DamagePacket Hit, bool Spell, int Accurac
     internal int RemainingChainDamagePercent { get; init; }
     internal int CompletedChainDamagePercent { get; init; }
     internal int DamageIncreasePerChain { get; init; }
+    internal int DamageIncreasePerRemainingChain { get; init; }
+    internal int DamageIncreasePerPreviousHit { get; init; }
     internal int DamageIncreasePerPierce { get; init; }
     /// <summary>The local stats of the weapon an attack was made with (HitRollModifiers.ForWeapon); null for a spell.</summary>
     public IReadOnlyDictionary<uint, int>? WeaponLocal { get; init; }
     internal bool OffHandWeapon { get; init; }
+    internal Game.LinkedTriggerSource? FreezingBowTrigger { get; init; }
     public string? WeaponClass { get; init; }
     public LeechSources Leech { get; init; } = new(DamagePacket.Empty, DamagePacket.Empty, DamagePacket.Empty);
     public int Effect { get; init; } = -1;
     public ushort SourceSkill { get; init; }
     public Game.LinkedTriggerSource? CriticalTrigger { get; init; }
+    internal Game.WeaponHitTrigger[]? WeaponHitTriggers { get; init; }
+    internal Game.BowKillTrigger? BowKillTrigger { get; init; }
     internal Game.SupportedGem? KineticFluxDriver { get; init; }
     internal Game.SupportedGem? VoidstormDriver { get; init; }
     public long? RampageEpoch { get; init; }
@@ -143,6 +177,8 @@ public sealed record ProjectileOffense(DamagePacket Hit, bool Spell, int Accurac
     /// <summary>The client spawns this use's primary projectiles itself (its own skill use), so the server sends no object
     /// for them; continuation children still get one.</summary>
     public bool ClientPredicted { get; init; }
+    /// <summary>Released by the player's ordinary gem action, whose animation can supply the flight visual.</summary>
+    public bool PlayerAction { get; init; }
     public Game.ProjectilePresentation? Presentation { get; init; }
     /// <summary>Send S→C 0x1af on each contact (the target's blood and particles), as the melee default attack does.
     /// <see cref="ActionSequence"/> is the shot's action, so the client matches the package to it (kind 3,
@@ -167,20 +203,22 @@ public sealed record ProjectileOffense(DamagePacket Hit, bool Spell, int Accurac
         => Against(targetWasBlinded, webs, ignited, bleeding, lowLife, maimed: false);
 
     internal ProjectileOffense Against(bool targetWasBlinded, int webs, bool ignited, bool bleeding, bool lowLife, bool maimed,
-        Game.TargetContact contact = default, bool? areaContact = null)
+        Game.TargetContact contact = default, bool? areaContact = null, TargetStateEffects targetEffects = default,
+        Random? random = null)
     {
         var cone = areaContact is true ? ConeAilments : null;
         if ((cone is null ? Spider : SpiderArea) is { } spider
-            && Game.ProjectileTargetChangesDamage(spider, targetWasBlinded, webs, ignited, bleeding, lowLife, maimed, contact))
+            && Game.ProjectileTargetChangesDamage(spider, targetWasBlinded, webs, ignited, bleeding, lowLife, maimed, contact, targetEffects))
         {
-            var profile = Game.SpiderDamageProfile(spider, webs, targetWasBlinded, ignited, bleeding, lowLife, maimed, contact: contact);
+            var profile = Game.SpiderDamageProfile(spider, webs, targetWasBlinded, ignited, bleeding, lowLife, maimed,
+                contact: contact, evaluatedEffects: targetEffects, random: random);
             if (cone is not null)
                 return this with { AreaHit = profile.Hit.Scale(HitProfileMore),
                     Ignite = Scale(profile.Ignite, AilmentProfileMore), Bleed = Scale(profile.Bleed, AilmentProfileMore),
                     Poison = Scale(profile.Poison, AilmentProfileMore) };
             var areaHit = areaContact is not false && SpiderArea is { } area
                 ? Game.SpiderDamageProfile(area, webs, targetWasBlinded, ignited, bleeding, lowLife, maimed,
-                    contact: contact, hitOnly: true).Hit.Scale(HitProfileMore) : AreaHit;
+                    contact: contact, hitOnly: true, evaluatedEffects: targetEffects, random: random).Hit.Scale(HitProfileMore) : AreaHit;
             return this with { Hit = profile.Hit.Scale(HitProfileMore), AreaHit = areaHit,
                 Ignite = Scale(profile.Ignite, AilmentProfileMore), Bleed = Scale(profile.Bleed, AilmentProfileMore),
                 Poison = Scale(profile.Poison, AilmentProfileMore) };

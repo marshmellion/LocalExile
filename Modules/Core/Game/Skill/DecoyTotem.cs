@@ -23,6 +23,12 @@ public static partial class Game
     static void DecoyTotemUseLocked(Player player, TotemState.Totem totem, double now, WorldRecordBuilder bytes)
     {
         if (player.Paused || player.Connection.LockstepClient && !player.Connection.WorldOutput.PublishedObject(totem.Id).IsReady) return;
+        if (totem.DecoyActionInterrupted)
+        {
+            bytes.World(totem.Id, InstanceProtocol.ActionEnded(totem.Id));
+            totem.DecoyActionInterrupted = false;
+        }
+        if (now < totem.DecoyStunnedUntil) return;
         if (totem.TauntAt is double contact)
         {
             if (now < contact) return;
@@ -140,7 +146,7 @@ public static partial class Game
                     || MonsterSwingOrderLocked(player, attacker, attack, action, true, attack.Seconds, now) is not { } order) return null;
                 sequence = player.Connection.LockstepClient ? order.Sequence : attacker.NextSequence();
                 // The clip, and so the release, the action's sequence picks (the Sand Spitter's attack1 or attack2).
-                attack = MonsterAttackForSequence(player, attacker, attack, sequence);
+                attack = MonsterFrenzyAttackDamage(attacker, MonsterAttackForSequence(player, attacker, attack, sequence));
                 (startedAt, contact) = (order.StartedAt, MonsterLaunchDelay(attack, attack.Release?.Fraction ?? .5, order.Seconds));
                 var from = order.From;
                 // An in-place attack leaves a walk going under it, as the client does; a melee one stands to swing and
@@ -189,17 +195,23 @@ public static partial class Game
         double clock = AreaTime(player);
         if (!totem.Alive(clock)) return false;
         var random = player.IncomingHitRandom;
-        var rolled = MonsterModHit(attacker, attack.Damage.Roll(random), totem.Life, totem.MaxLife, random,
-            out _, now: now, cannotCrit: VaalOversoul.CannotCrit(attacker, attack)).Scale(multiplier * SappedDamageFactor(attacker, now));
+        var rolled = MonsterModHit(attacker, attack.Damage.Roll(random, BoneFeederHitUnlucky(attacker, now) ? -1 : 0),
+            totem.Life, totem.MaxLife, random,
+            out bool critical, now: now, cannotCrit: MonsterAttackCannotCrit(player, attacker, attack)).Scale(multiplier * SappedDamageFactor(attacker, now));
         // Totems/Totem.ot (the variety's base type) has -80% inherent damage taken. Its elemental and chaos resistances
         // are from MonsterTypes.
         var variety = Monsters.Find(totem.VarietyId);
+        int eleResBonus = TotemElementalResistanceBonus(CharacterPlayerStats(player));
         var resisted = rolled.Select((type, range) => range.Scale(type == DamageType.Physical
             ? 1 - Math.Clamp(totem.PhysicalDamageReductionPct, 0, 90) / 100d
-            : 1 - DamageModel.Capped(variety is null ? 0 : Monsters.BaseResistance(variety, totem.Level, type) ?? 0) / 100d));
+            : 1 - DamageModel.Capped((variety is null ? 0 : Monsters.BaseResistance(variety, totem.Level, type) ?? 0)
+                + (DamageTypes.IsElemental(type) ? eleResBonus : 0)) / 100d));
         long damage = Math.Max(0, (long)Math.Round(resisted.AverageTotal * .2));
         uint before = totem.Life;
         totem.Life = (uint)Math.Max(0, before - damage);
+        if (totem.DecoyRadius > 0 && totem.Life > 0 && damage > 0 && attacker.Hostile && !attack.Secondary
+            && attacker.Effects[Stat.CannotStun] == 0 && !(critical && resisted[DamageType.Cold].Min > 0))
+            StunDecoyTotemLocked(player, totem, attacker, attack, damage, resisted, clock, random);
         RecoupTotemHitLocked(player, (uint)Math.Min(uint.MaxValue, damage), clock);
         if (attacker.Hostile && totem.Life > 0 && FlamewoodTotems.TryGetValue(totem, out var flamewood))
         {
@@ -213,5 +225,23 @@ public static partial class Game
             TotemsDiedLocked(player, clock, CharacterPlayerStats(player));
         }
         return true;
+    }
+
+    static void StunDecoyTotemLocked(Player player, TotemState.Totem totem, SpawnedMonster attacker,
+        MonsterAttack attack, long damage, DamagePacket resisted, double now, Random random)
+    {
+        var stun = MinionIncomingStun(attacker, attack, damage, resisted) with
+        {
+            Guaranteed = attacker.Effects[Stat.AlwaysStun] != 0,
+        };
+        double chance = HitReaction.Chance(stun, totem.MaxLife);
+        if (chance <= 0 || PlayerStat(player, Stat.TotemsCannotBeStunned) != 0
+            || chance < 100 && random.NextDouble() * 100 >= chance) return;
+        double seconds = .35 * Math.Max(0, 1 + stun.DurationPct / 100d) * (stun.Melee ? 1.5 : 1);
+        if (seconds <= 0) return;
+        totem.DecoyStunnedUntil = Math.Max(totem.DecoyStunnedUntil, now + seconds);
+        if (totem.TauntAt is null) return;
+        totem.TauntAt = null;
+        totem.DecoyActionInterrupted = true;
     }
 }

@@ -645,7 +645,11 @@ public sealed class ItemCatalog
     /// <summary>A gem's variant (SkillGems GemVariants → GemEffects; the SkillGem component's u32 +0x3c is its index): its
     /// name, the GrantedEffects rows it grants (a Vaal gem's Vaal skill, then its base skill; -1 for none), and whether
     /// it may be created.</summary>
-    public sealed record GemVariant(int Index, string Name, int Effect, int Effect2, bool Creatable);
+    public sealed record GemVariant(int Index, string Name, int Effect, int Effect2, bool Creatable)
+    {
+        /// <summary>The Mods row named by GemEffects.Consumed_ModsKey, if the variant can become an item modifier.</summary>
+        public int? ConsumedModRow { get; init; }
+    }
 
     /// <summary>A gem type (a SkillGems row): its variants (the first is the normal gem) and its experience thresholds,
     /// ItemExperiencePerLevel's Experience for levels 1, 2, … of its experience type; the last level is the cap.</summary>
@@ -657,6 +661,9 @@ public sealed class ItemCatalog
         /// <summary>A Vaal gem's own row (IsVaalVariant), or an Awakened or exceptional upgrade (RegularVariant set, with
         /// an experience type other than an ordinary GemProgressionN).</summary>
         public bool IsVaalOrAwakened { get; init; }
+
+        /// <summary>Whether the SkillGems row represents a Vaal gem.</summary>
+        public bool IsVaal { get; init; }
         /// <summary>The base item row SkillGems links to for its Vaal version, if it has one.</summary>
         public int? VaalBaseRow { get; init; }
 
@@ -985,13 +992,16 @@ public sealed class ItemCatalog
                     if (i > 0 && baseSkill is not null) name = "Vaal " + baseSkill;
                 }
                 exceptional |= hasGemTags && effects[v].Ints("GemTags").Any(exceptionalTags.Contains);
-                variants.Add(new GemVariant(i, name, effect, effect2, creatable));
+                variants.Add(new GemVariant(i, name, effect, effect2, creatable)
+                {
+                    ConsumedModRow = effects[v].IntOrNull("Consumed_ModsKey"),
+                });
             }
             bool exceptionalFallback = expId is "GemProgressionExceptional" or "GemProgressionExceptionalPlus";
             result.TryAdd(baseRow, new GemType(baseRow, r.Bool("IsSupport"), variants,
                 thresholds.GetValueOrDefault(expType) ?? [])
             {
-                Colour = Row(r, "GemColour"), IsVaalOrAwakened = vaal || (upgrade && !ordinaryUpgrade),
+                Colour = Row(r, "GemColour"), IsVaal = vaal, IsVaalOrAwakened = vaal || (upgrade && !ordinaryUpgrade),
                 VaalBaseRow = r.IntOrNull("VaalVariant_BaseItemTypesKey"),
                 IsAwakened = baseName.StartsWith("Awakened ", StringComparison.Ordinal),
                 IsExceptional = exceptionalTags.Count > 0 ? exceptional : exceptionalFallback,

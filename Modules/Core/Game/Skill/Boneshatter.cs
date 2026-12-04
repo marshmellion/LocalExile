@@ -130,19 +130,25 @@ static partial class Game
         int repeats = MeleeAttackRepeats(player, skillId);
         int action = player.ActionCount;
         var source = SupportedSkill(player, skillId);
-        double ruthless = RuthlessBlowMore(player, skillId, source.Stats.GetValueOrDefault);
+        var repeatTargets = CaptureMeleeRepeatTargets(player, skillId, source, repeats, sequence, targetId, aim);
+        RuthlessUse ruthless = CaptureRuthlessUse(player, skillId, source.Stats.GetValueOrDefault);
         traumaUse ??= SkillGrantsTrauma(source.Stats) ? new TraumaUse() : null;
         for (int repeat = 0; repeat <= repeats; repeat++)
         {
             int index = repeat;
-            session.Runtime.Schedule(ProjectileRuntime.Time(acceptedAt + contact + repeat * duration), () =>
+            double start = acceptedAt + repeat * duration;
+            bool Valid() => session.Active && player.ActionInterruptionGeneration == recoveryGeneration
+                && (ticket?.Current(player) ?? PlayerStateAllowsAction(player))
+                && (index == 0 || player.ActionCount == action)
+                && SameTriggerSource(source, SupportedSkill(player, skillId))
+                && GemSkillInstanceDisabled(player, gem.Effect, skillId) is null;
+            ScheduleMeleeRepeatTarget(session, repeatTargets, index, start, Valid);
+            session.Runtime.Schedule(ProjectileRuntime.Time(start + contact), () =>
             {
-                if (!session.Active || player.ActionInterruptionGeneration != recoveryGeneration
-                    || !(ticket?.Current(player) ?? PlayerStateAllowsAction(player))
-                    || (index != 0 && player.ActionCount != action)
-                    || !SameTriggerSource(source, SupportedSkill(player, skillId))
-                    || GemSkillInstanceDisabled(player, gem.Effect, skillId) is not null) return;
-                ReleaseBoneshatter(player, session, skillId, gem, from, aim, targetId,
+                if (!Valid()) return;
+                var hit = index > 0 && repeatTargets is not null
+                    ? repeatTargets.Select(index, ProjectileWorldTime(player)) : new(targetId, aim);
+                ReleaseBoneshatter(player, session, skillId, gem, from, hit.At, hit.Target,
                     criticalRoll, sequence, index, cryExerted, ruthless, traumaUse, ancestralTargets, rallyingDamage);
             });
         }
@@ -152,25 +158,26 @@ static partial class Game
     static bool ReleaseBoneshatter(Player player, ProjectileSession session, ushort skillId,
         (ushort Id, int Effect, string Name, int Level, int Quality, uint Gem) gem,
         (int X, int Y) from, (int X, int Y) aim, uint targetId, SkillCriticalRoll criticalRoll, ushort sequence,
-        int repeat, bool cryExerted, double ruthless, TraumaUse? traumaUse, int ancestralTargets, int? rallyingDamage)
+        int repeat, bool cryExerted, RuthlessUse ruthless, TraumaUse? traumaUse, int ancestralTargets, int? rallyingDamage,
+        RetainedAreaAttack? mirage = null)
     {
         double now = session.Runtime.Now / (double)ProjectileRuntime.QuantaPerSecond;
-        var source = SupportedSkill(player, skillId);
+        var source = mirage?.Gem ?? SupportedSkill(player, skillId);
         int Own(uint key) => source.Stats.GetValueOrDefault(key);
-        int stacks = CurrentTraumaCount(player, now);
+        int stacks = mirage is null ? CurrentTraumaCount(player, now) : 0;
         long increase = (long)stacks * Own(Stat.TraumaStrikeDamagePlusPctFinalPerTrauma)
             + Math.Min(200, (long)stacks * Own(Stat.TraumaStrikeDamagePlusPctFinalPerTraumaCapped));
         double more = Math.Max(0, 1 + increase / 100d);
-        double repeatMore = MeleeRepeatDamageMore(player, skillId, repeat);
+        double repeatMore = mirage is null ? MeleeRepeatDamageMore(player, skillId, repeat) : 1;
         var strike = new BoneshatterContact(more);
-        var weapon = WeaponFor(player);
+        var weapon = mirage?.Weapon ?? WeaponFor(player);
         int extraReach = MeleeSkillReach(player, weapon, gem.Effect, source.Stats) - weapon.Range;
         uint primary = LightningStrikeTarget(player, from, aim, targetId, now, extraReach);
         var centre = player.Area.Monsters.TryGetValue(primary, out var target) ? target.Walk.Position(now) : aim;
         var main = AreaSkillHitForUse(ruthless, player, skillId, gem, from, centre, immediate: true, sequence: sequence,
             damageMore: repeatMore, criticalRoll: criticalRoll, targetId: primary, repeat: repeat,
             scheduledSession: session, cryExerted: cryExerted, targetFilter: (id, _) => id == primary, boneshatter: strike,
-            ancestralTargets: ancestralTargets, rallyingDamage: rallyingDamage);
+            ancestralTargets: ancestralTargets, rallyingDamage: rallyingDamage, retainedAttack: mirage);
         if (!main.IsCompleted) throw new InvalidOperationException("Scheduled Boneshatter contact must not yield.");
         main.GetAwaiter().GetResult();
 
@@ -189,13 +196,14 @@ static partial class Game
                 session.BoneshatterPulse(at, radius, SkillArtVariation(player, gem.Gem));
                 var splash = AreaSkillHitForUse(ruthless, player, skillId, gem, at, at, immediate: true, sequence: sequence,
                     damageMore: repeatMore, criticalRoll: criticalRoll, repeat: repeat, radiusOverride: radius, once: alreadyHit,
-                    scheduledSession: session, cryExerted: cryExerted, boneshatter: pulse, ancestralTargets: ancestralTargets, rallyingDamage: rallyingDamage);
+                    scheduledSession: session, cryExerted: cryExerted, boneshatter: pulse, ancestralTargets: ancestralTargets,
+                    rallyingDamage: rallyingDamage, retainedAttack: mirage);
                 if (!splash.IsCompleted) throw new InvalidOperationException("Scheduled Boneshatter pulse must not yield.");
                 splash.GetAwaiter().GetResult();
             }
         }
 
-        if (strike.DirectHits.Count == 0) return false;
+        if (mirage is not null || strike.DirectHits.Count == 0) return false;
         string label = Own(Stat.BoneshatterTraumaBaseDurationMs) > 0 ? "Boneshatter Trauma" : "Trauma";
         return TryGainTraumaLocked(player, session, source, traumaUse, now, label);
     }

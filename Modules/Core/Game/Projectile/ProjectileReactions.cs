@@ -18,7 +18,8 @@ public static partial class Game
         double now = contact.At / (double)ProjectileRuntime.QuantaPerSecond;
         if (shot.ActualCaster is null)
         {
-            player.LastEnemyHitAt = now;
+            target.PlayerHitAt = Math.Max(target.PlayerHitAt, now);
+            RecordOwnerEnemyHitLocked(player, target, now);
             // The "recently" stats (issue #504): a projectile hit is an enemy hit, and a critical one is a crit.
             player.RecentEvents.RecordHit(now, critical, attack: !shot.Spell && !shot.FromTrapOrMine && !shot.Mirage
                 && (shot.Effect < 0 || SkillsFor(player).IsAttack(shot.Effect)));
@@ -81,8 +82,11 @@ public static partial class Game
         {
             var final = CharacterPlayerStats(player);
             int Get(uint key) => final.GetValueOrDefault(key);
+            charges.Observe(Get);
             var step = charges.Step(now, Get, () => WeaponProfileFor(player), player.PlayerLife > 0,
                 player.Walk.Moving(now), InTown(player), random);
+            foreach (string line in step.Log) Console.WriteLine($"[gateway] {player.Connection.Remote} {line} (projectile hit)");
+            ChargeSideEffectsLocked(player, charges, now);
             if (ChargePresentationPending(charges)) session.PresentCharges();
             if (step.CountsChanged)
             {
@@ -130,19 +134,26 @@ public static partial class Game
     }
 
     public static void CommitProjectileKill(ProjectileSession session, uint id, SpawnedMonster monster, long at, Random random,
-        bool playerKill = true, IReadOnlyDictionary<uint, int>? skillStats = null)
+        bool playerKill = true, IReadOnlyDictionary<uint, int>? skillStats = null) =>
+        CommitProjectileKill(session, id, monster, at, random, playerKill, skillStats, meleeKill: false);
+
+    public static void CommitProjectileKill(ProjectileSession session, uint id, SpawnedMonster monster, long at, Random random,
+        bool playerKill, IReadOnlyDictionary<uint, int>? skillStats, bool meleeKill)
     {
         var player = session.Player;
         if (player.Area.Owned) player.Area.Delta.DiscardActions(id);
         double now = at / (double)ProjectileRuntime.QuantaPerSecond;
         var position = monster.Walk.Position(now);
         if (monster.ShockedAtDeath is null) CaptureLootAilmentsAtDeath(monster, now);
-        if (!playerKill && GravebindCreditsKill(player, position, now)) playerKill = true;
+        bool creditedByGravebind = !playerKill && GravebindCreditsKill(player, position, now);
+        if (playerKill) RecordVaalDeathFortification(player, monster);
+        playerKill |= creditedByGravebind;
         // The projectile's lethal hit froze this decision before the output queue can publish it.
         TinctureKillBonus? tinctureKill;
         bool destroyCorpse;
         tinctureKill = playerKill ? TakeTinctureKill(player, monster) : null;
         destroyCorpse = playerKill && TakeUnhingedHitKillLocked(player, monster);
+        QueueEssenceDeathSpawnLocked(player, id, monster);
         if (playerKill) QueueMadnessExplosionLocked(player, id, monster);
         if (!destroyCorpse || HardcoreProgressBlocked(player) || monster.Variety is null || !monster.Hostile)
             StopCorpseBlocking(player, id, monster);
@@ -160,15 +171,19 @@ public static partial class Game
             if (HitMarkedMonsters.TryGetValue(monster, out _))
                 HitSummonsOnDeathLocked(player, id, monster, now);
         }
-        TransferMarksOnDeathLocked(player, monster, now);
+        TransferCursesOnDeathLocked(player, monster, now);
         // Match ordinary kills: corpses stay until area teardown, and impales retain their own expiry/hit state.
         if (HardcoreProgressBlocked(player) || monster.Variety is not { } variety || !monster.Hostile) return;
+        if (playerKill) QueueItemKillImpaleReflectionLocked(player, monster, now);
         // Hit-kill corpse destruction (Axe Mastery, Kitava's Feast, Unhinged, Pyre, Cremator): remove the corpse before
         // death skills (e.g. Porcupine spines), corpse consumption, or targeting can observe it.
         bool corpseDestroyed = destroyCorpse && DestroyHitKillCorpseLocked(player, id, monster);
         if (corpseDestroyed)
-            session.Enqueue(() => SendWorldRemoval(player, id,
-                $"0x02bd corpse 0x{id:x} ({monster.Label}) destroyed on hit kill"));
+            session.Enqueue(async () =>
+            {
+                await SendDestroyedCorpseArt(player, position);
+                await SendWorldRemoval(player, id, $"0x02bd corpse 0x{id:x} ({monster.Label}) destroyed on hit kill");
+            });
         // Devour consumes the killing blow's corpse: its object leaves before the kill's loot and quest work.
         bool devoured = !corpseDestroyed && ConsumeDevouredCorpseLocked(player, id, monster, now);
         if (devoured)
@@ -180,7 +195,7 @@ public static partial class Game
         var killer = PlayerOf(player);
         var modMonster = ModMonster(monster, position);
         var partyShares = PartyExperienceShares(player, position);
-        ShareKill(player, id, monster, variety, position, partyShares);
+        ShareKill(player, id, monster, variety, position, partyShares, now);
         if (playerKill)
         {
             WitchbaneOnKill(player, monster, now);
@@ -192,12 +207,16 @@ public static partial class Game
                 session.EnqueueLater(() => GameEvents.RunMonsterKilled(new(PlayerOf(killer), modMonster)));
             if (OnslaughtOnKill(player, now, monster.TauntedAtDeath))
                 session.EnqueueLater(() => SendKillOnslaught(player));
+            GainChaoticMightOnKill(player, now);
+            if (GrantKillBuffsLocked(player, monster, meleeKill, now, random))
+                session.EnqueueLater(() => SendWardBreak(player));
             var killSkill = skillStats ?? TakeAcceptedKillSkill(player);
             ChargesOnKill(player, monster, killSkill);
             if (RecoverOnKill(player, monster, tinctureKill) is int deathEpoch)
                 session.EnqueueLater(() => PlayerDiedAtEpoch(player, "death from life lost on kill", deathEpoch));
             else if (player.PlayerLife > 0)
                 GainPhasingOnKill(player);
+            QueueEquipmentKillTriggersLocked(player, monster, position);
             var explosionStats = PlayerStatValues(player);
             var explosionEquipment = CaptureKillEquipment(player, monster, position, now, explosionStats);
             SporeguardOnKillLocked(player, position, now);
@@ -208,12 +227,13 @@ public static partial class Game
             && PlayerStatValues(player).GetValueOrDefault(Stat.ExplodeEnemiesFor500PctLifeAsFireOnKillPctChance) > 0)
             session.EnqueueLater(async () => await ExplodeOnKill(player, id, monster, position, totemOnly: true));
         SoulEaterSoul(player, id, position);
+        MinionSoulEaterSoulLocked(player, monster, position, now);
         MonsterKits.GrantKinDeathChargesLocked(player.Area, id, monster, now);
         session.EnqueueLater(() => MonsterKits.ExecuteDeathSkills(player, id, monster, position));
         bool firstBossKill = HasUnsetKillQuestFlag(player, variety.Id);
         if (CommitQuestFlags(player, QuestFlagsOnKill(player, variety.Id)) is { } quest)
             session.EnqueueLater(() => PublishQuestFlags(player, quest));
-        var kill = new KillContext(player, monster, variety.Id, position) { PlayerKill = playerKill };
+        var kill = new KillContext(player, monster, variety.Id, position) { PlayerKill = playerKill, CreditedByGravebind = creditedByGravebind };
         foreach (var run in GameEvents.Kill.For(player)) run(kill);
         foreach (var send in kill.Afterwards) session.EnqueueLater(send);
         uint xp = 0, gemXp = 0;
@@ -247,7 +267,8 @@ public static partial class Game
             int flaskChargesPct = ActorScale.Saturate((long)(tinctureKill?.FlaskChargesPct ?? 0)
                 + BleedingKillFlaskChargesPct(player, monster.BleedSourcesAtDeath?.Contains(player.Id) == true));
             CommitProjectileFlaskGain(session, (_, _) => FlaskCharges.FullShortcut ? int.MaxValue
-                : FlaskCharges.KillCharges(monster.Rarity, ItemsFor(player).Mods, flaskChargesPct));
+                : FlaskCharges.KillCharges(monster.Rarity, ItemsFor(player).Mods, flaskChargesPct),
+                MarkedKillFlaskGain(player, monster));
         }
         // The map overlay's "X monsters remain" (S→C 0x1a0): coalesced once per batch instead of once per kill.
         session.QueueRemainingMonsters();
@@ -266,7 +287,7 @@ public static partial class Game
         var player = session.Player;
         if (!session.Active) return;
         var random = AreaRng(player);
-        var stacked = RollKillLoot(player, monster, position, random, firstBossKill);
+        var stacked = RollKillLoot(player, monster, position, random, firstBossKill, award: true);
         if (stacked.Count == 0) return;
         foreach (var drop in stacked)
         {
@@ -306,7 +327,10 @@ public static partial class Game
     }
 
     public static void CommitProjectileFlaskGain(ProjectileSession session,
-        Func<InventoryItem, IReadOnlyDictionary<uint, int>, double> gain)
+        Func<InventoryItem, IReadOnlyDictionary<uint, int>, double> gain) => CommitProjectileFlaskGain(session, gain, 0);
+
+    static void CommitProjectileFlaskGain(ProjectileSession session,
+        Func<InventoryItem, IReadOnlyDictionary<uint, int>, double> gain, int killIncrease)
     {
         var player = session.Player;
         if (HardcoreProgressBlocked(player)) return;
@@ -323,7 +347,7 @@ public static partial class Game
             if (amount > 0) (gaining ??= []).Add((flask, local, charges, amount));
         }
         if (gaining is null) return;
-        int areaIncrease = MapFlaskChargeGain(player);
+        int areaIncrease = ActorScale.Saturate((long)MapFlaskChargeGain(player) + killIncrease);
         var stats = PlayerStatValues(player);
         int Get(uint key) => stats.GetValueOrDefault(key);
         var changed = new List<InventoryItem>(gaining.Count);

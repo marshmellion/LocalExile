@@ -64,8 +64,8 @@ public static partial class Game
                     secondary: true, additionalIncreased: increased + target.HitIncrease);
                 var rows = AilmentPanelStats.Compute(new("secondary", false), woven, conversion, TargetStat,
                     increased + target.AilmentIncrease);
-                var ignite = IgniteSettingsFrom(rows, "secondary", TargetStat);
-                var poison = PoisonSettingsFrom(rows, "secondary", TargetStat);
+                var ignite = IgniteSettingsFrom(rows, "secondary", TargetStat, player);
+                var poison = PoisonSettingsFrom(rows, "secondary", TargetStat, player: player);
                 if (target.HitMore != 1) hit = hit.Scale(target.HitMore);
                 return target.AilmentMore == 1 ? new(hit, ignite, MonsterIgnites.Settings.None, poison)
                     : new(hit, RepeatAilment(ignite, target.AilmentMore), MonsterIgnites.Settings.None,
@@ -76,7 +76,7 @@ public static partial class Game
                 ? Profile(increased) : normal;
             var penetration = Penetration.Of(playerStats, Stats, attack: false);
             var resistanceMods = HitResistMods(playerStats);
-            var hitRolls = HitRollsFor(playerStats);
+            var hitRolls = HitRollsFor(playerStats) with { AreaHit = true };
             bool previousSecondary = player.Reservations.Secondary;
             player.Reservations.Secondary = true;
             try
@@ -100,7 +100,7 @@ public static partial class Game
                         : CriticalChanceFinal.Project(Get(AddedBaseCriticalStrike.Generic), Get(Stat.CriticalStrikeChancePlusPct), Get, _ => 0);
                     bool critical = RandomRolls.Chance(critChance, 10000, player.Madness.Random);
                     var rolled = GameEvents.WithOutgoingDamage(player, playerStats, target,
-                        hitRolls.ForCriticalStrike(critical, playerStats, null).RollOutgoingHit(profile.Hit, player.Madness.Random));
+                        hitRolls.Against(target, now).ForCriticalStrike(critical, playerStats, null).RollOutgoingHit(profile.Hit, player.Madness.Random));
                     var strike = new HitResistances.Strike(Critical: critical, Attack: false);
                     bool invert = hitRolls.InvertsResistance(player.Madness.Random);
                     var defenses = ImpurityHitMods(target, now, resistanceMods);

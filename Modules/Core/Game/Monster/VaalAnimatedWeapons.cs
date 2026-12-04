@@ -1,16 +1,33 @@
 using System.Net.Sockets;
+using GameServer.Core;
 using GameServer.Core.Protocol.Instance;
 using GameServer.Core.Protocol.Login;
 
 public static partial class Game
 {
-    static bool ConsumeAnimatedSourceLocked(Player player, AnimatedSource? source)
+    static HashSet<(int Class, ushort Visual)> VaalAnimatedWeaponPool = [];
+
+    static void LoadVaalAnimatedWeaponPool()
     {
-        if (source?.Ground is { } ground) return player.Instance.Ground.Take(source.Id, ground) is not null;
-        if (source?.BladeSource is not { } blades) return true;
+        VaalAnimatedWeaponPool = [];
+        if (!ClientTables.Has("ItemVisualIdentity")) return;
+        var visuals = ClientTables.Table("ItemVisualIdentity");
+        foreach (var row in ClientTables.TableOrEmpty("AnimateWeaponUniques"))
+            if (row.IntOrNull("ItemVisualIdentity") is int visual && visual >= 0 && visual < visuals.Count
+                && row.IntOrNull("ItemClass") is int itemClass && visuals[visual].Int("HASH16") is > 0 and <= ushort.MaxValue and var hash)
+                VaalAnimatedWeaponPool.Add((itemClass, (ushort)hash));
+    }
+
+    static bool ConsumeAnimatedSourceLocked(Player player, AnimatedSource? source, Func<bool>? admit = null)
+    {
+        if (source?.Ground is { } ground) return player.Instance.Ground.Take(source.Id, ground, admit) is not null;
+        if (source?.BladeSource is not { } blades) return admit is null;
         if (!player.LingeringBladeSources.Contains(blades)) return false;
         double now = AreaTime(player);
-        return blades.Blades.RemoveAll(b => b.Id == source.Id && b.Landed == 0 && b.Gone > now) == 1;
+        int blade = blades.Blades.FindIndex(b => b.Id == source.Id && b.Landed == 0 && b.Gone > now);
+        if (blade < 0 || admit is not null && !admit()) return false;
+        blades.Blades.RemoveAt(blade);
+        return true;
     }
 
     static IEnumerable<Item> RollVaalWeapons(Player player, int minimum, int maximum)
@@ -24,7 +41,8 @@ public static partial class Game
         foreach (var definition in definitions)
         {
             if (uniques.Create(definition, AreaRng(player)) is not { } item || items.ByHash(item.TypeHash) is not { } type
-                || type.Class is "Bow" or "Wand" || skills.WeaponBase(type.Row) is null) continue;
+                || type.Class is "Bow" or "Wand" || skills.WeaponBase(type.Row) is null
+                || !VaalAnimatedWeaponPool.Contains((type.ClassRow, item.VisualIdentity))) continue;
             int required = ItemModStats.LevelRequirement(item, type.DropLevel, items.Mods);
             if (required >= minimum && required <= maximum) yield return item;
         }

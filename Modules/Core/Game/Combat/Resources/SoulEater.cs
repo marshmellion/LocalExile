@@ -49,7 +49,27 @@ public static partial class Game
         || SoulEaterStatPresent(stats) && AnyFlaskEffect(player);
 
     public static bool SoulEaterActive(Player player, IReadOnlyDictionary<uint, int> stats) =>
-        NearbySoulsActive(player, stats) || SoulEaterHitCooldownMs(stats) > 0;
+        TimedNearbySoulsActive(player) || NearbySoulsActive(player, stats) || SoulEaterHitCooldownMs(stats) > 0
+        || HasWeaponSoulEaterOnKill(player) || DevouredSoulsActive(player);
+
+    static bool HasWeaponSoulEaterOnKill(Player player)
+    {
+        var mods = ItemsFor(player).Mods;
+        return (ActiveMainHand(player) is { } main
+                && ItemModStats.LocalValue(main.Item, mods, Stat.LocalGainXSoulEaterStacksOnKillVsRareOrUniqueWithThisWeapon) > 0)
+            || (ActiveOffHand(player) is { } off
+                && ItemModStats.LocalValue(off.Item, mods, Stat.LocalGainXSoulEaterStacksOnKillVsRareOrUniqueWithThisWeapon) > 0);
+    }
+
+    static bool DevouredSoulsActive(Player player) => player.SoulEater.DevourFed && SoulEaterStacks(player) > 0;
+
+    static bool TimedNearbySoulsActive(Player player)
+    {
+        double remaining = player.SoulEater.NearbyUntil - AreaTime(player);
+        if (remaining <= 0) return false;
+        StatsChangeIn(remaining);
+        return true;
+    }
 
     /// <summary>The buff's attack speed part, added to the final main-hand value without rebuilding the pools.</summary>
     public static int SoulEaterAttackSpeed(Player player, IReadOnlyDictionary<uint, int> stats)
@@ -73,7 +93,7 @@ public static partial class Game
     {
         bool flask = NearbySoulsActive(player, stats);
         int hitCooldown = SoulEaterHitCooldownMs(stats);
-        bool active = flask || hitCooldown > 0;
+        bool active = TimedNearbySoulsActive(player) || flask || hitCooldown > 0 || HasWeaponSoulEaterOnKill(player) || DevouredSoulsActive(player);
         player.SoulEater.Enabled = active;
         player.SoulEater.FlaskFed = flask;
         player.SoulEater.HitFed = hitCooldown > 0;
@@ -104,9 +124,9 @@ public static partial class Game
     /// when the source is active and the player is near. Soul Ascension's hit source does not feed on kills.</summary>
     public static void SoulEaterSoul(Player player, uint id, (int X, int Y) at)
     {
-        if (!player.SoulEater.FlaskFed) return;
         if (player.Closed || player.LeavingArea || player.PlayerLife == 0) return;
         double now = AreaTime(player);
+        if (!player.SoulEater.FlaskFed && player.SoulEater.NearbyUntil <= now) return;
         if (Dist(at, player.Walk.Position(now)) > SoulEaterRadius) return;
         player.SoulEater.Soul(now);
         QueueSoul(player, id, at);
@@ -121,6 +141,21 @@ public static partial class Game
         if (player.Closed || player.LeavingArea || player.PlayerLife == 0) return;
         if (monster.Rarity is not (MonsterRarity.Rare or MonsterRarity.Unique)) return;
         player.SoulEater.TryHitSoul(AreaTime(player));
+    }
+
+    internal static void SoulEaterWeaponKill(Player player, SpawnedMonster monster, IReadOnlyDictionary<uint, int>? weaponLocal, double now)
+    {
+        if (weaponLocal is null || player.Closed || player.LeavingArea || player.PlayerLife == 0) return;
+        if (monster.Rarity is not (MonsterRarity.Rare or MonsterRarity.Unique)) return;
+        int stacks = weaponLocal.GetValueOrDefault(Stat.LocalGainXSoulEaterStacksOnKillVsRareOrUniqueWithThisWeapon);
+        if (stacks <= 0) return;
+        if (!player.SoulEater.Enabled)
+        {
+            player.SoulEater.Enabled = true;
+            player.SoulEater.SetMaximum(SoulEaterMaximum(CharacterPlayerStats(player)));
+        }
+        for (int i = 0; i < stacks; i++)
+            player.SoulEater.Soul(now);
     }
 
     static void QueueSoul(Player player, uint id, (int X, int Y) at)

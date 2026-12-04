@@ -6,7 +6,8 @@ public static partial class Game
         int spent, double now, double effectPower, Func<uint, int> character)
     {
         double lifeRecovery = 0;
-        if (local.GetValueOrDefault(Stat.LocalUniqueFlaskInstantlyRecoversPctMaximumLife) is > 0 and var heal)
+        if (local.GetValueOrDefault(Stat.LocalUniqueFlaskInstantlyRecoversPctMaximumLife) is > 0 and var heal
+            && !LifeRecovery.NonLeechBlocked(character))
             lifeRecovery = Math.Floor(player.PlayerMaxLife * (double)heal * effectPower / 100);
         if (local.GetValueOrDefault(Stat.LocalFlaskLoseAllEnduranceChargesAndRecoverPctLifeForEachOnUse) is > 0 and var healPerCharge)
         {
@@ -81,15 +82,25 @@ public static partial class Game
         if (raw <= 0 || player.Closed || player.LeavingArea || player.Immune || InGracePeriod(player) || InTown(player)
             || HardcoreProgressBlocked(player) || PlayerImmunities(player, stats).Contains(type)) return;
         int Get(uint stat) => stats.GetValueOrDefault(stat);
-        double resisted = DamageModel.Mitigate(raw, Resistance(player, type), MaxResistance(player, type));
-        int damage = IncomingResourceDefences.TakenOverTime(resisted, Get, ref progress.TakenCarry,
+        int resistance = ActorScale.Saturate((long)Resistance(player, type) + Get(Stat.AdditionalChaosResistanceAgainstDamageOverTimePct));
+        double resisted = DamageModel.Mitigate(raw, resistance, MaxResistance(player, type));
+        int damage = PlayerTakenOverTime(player, resisted, Get, ref progress.TakenCarry,
             IncomingResourceDefences.LessTakenPct(player.Pools, Get), typedIncreasedPct: Get(Stat.ChaosDamageTakenPlusPct),
             finalTakenPct: Get(IncomingResourceDefences.UnhingedSaneDamageFinal));
         int life = DamagePlayerChaosOverTime(player, damage, now, stats);
+        life = PlayerDamageTaken.ApplyDissolutionLifeDamage(player, life, now, stats);
         player.PlayerLife = VaalImmortalCallLife(player, (uint)Math.Max(0, (long)player.PlayerLife - life), now);
         if (player.PlayerLife > 0) return;
         ClearUtilityFlaskDamage(player, now);
         player.InvalidateIncomingHits();
         RecordHardcoreDeath(player);
+    }
+
+    /// <summary>Grants life leech from incoming hit damage when <c>life_leech_on_damage_taken_%_permyriad</c> is active (e.g. Cinderswallow Urn).</summary>
+    public static void LeechOnHitTakenLocked(Player player, int damageTaken, double now, IReadOnlyDictionary<uint, int> stats)
+    {
+        int permyriad = stats.GetValueOrDefault(Stat.LifeLeechOnDamageTakenPctPermyriad);
+        if (permyriad <= 0 || damageTaken <= 0 || player.PlayerLife == 0 || player.Closed || player.LeavingArea) return;
+        ApplyOwnedLeechLocked(player, LeechOf(player), damageTaken * (permyriad / 10000d), 0, now);
     }
 }

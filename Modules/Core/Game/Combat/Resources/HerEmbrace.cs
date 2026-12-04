@@ -111,10 +111,11 @@ public static partial class Game
         int Get(uint name) => GolemStat(stats, name);
         if (DamageImmunities.From(Get).Contains(DamageType.Fire)) return 0;
         double resistance = Math.Clamp(Resistance(player, DamageType.Fire), -200, MaxResistance(player, DamageType.Fire));
-        int damage = IncomingResourceDefences.TakenOverTime(raw * (1 - resistance / 100d), Get, ref state.TakenCarry,
+        int damage = PlayerTakenOverTime(player, raw * (1 - resistance / 100d), Get, ref state.TakenCarry,
             IncomingResourceDefences.LessTakenPct(player.Pools, Get),
             typedIncreasedPct: ActorScale.Saturate((long)Get(Stat.FireDamageTakenPlusPct) + Get(Stat.ElementalDamageTakenPlusPct)));
         int life = DamagePlayerNonChaosOverTime(player, DamageType.Fire, damage, now, Get, ref state.BypassCarry);
+        life = PlayerDamageTaken.ApplyDissolutionLifeDamage(player, life, now, Get);
         player.PlayerLife = VaalImmortalCallLife(player, (uint)Math.Max(0, (long)player.PlayerLife - life), now);
         if (player.PlayerLife == 0) { player.InvalidateIncomingHits(); RecordHardcoreDeath(player); }
         return life;

@@ -120,20 +120,44 @@ public static partial class Game
                 || Flag(Stat.ResoluteTechnique) || Flag(Stat.KeystonePreciseTechnique));
     }
 
+    static int WeaponCriticalChanceOverride(int chance, IReadOnlyDictionary<uint, int>? weaponLocal) =>
+        weaponLocal?.GetValueOrDefault(Stat.LocalWeaponCritChanceIsPct) is > 0 and var fixedPct
+            ? Math.Min(100, fixedPct) * 100 : chance;
+
     // The original per-type damage draws still precede the original critical Next(10000). Conditional luck adds
     // at most one following draw. This RNG order is a local policy, not evidence of the official server's sequence.
     public static bool RollCriticalStrike(Player player, int chance, IReadOnlyDictionary<uint, int>? own = null,
-        bool attack = true, SkillCriticalRoll? skillRoll = null, IReadOnlyDictionary<uint, int>? playerStats = null)
+        bool attack = true, SkillCriticalRoll? skillRoll = null, IReadOnlyDictionary<uint, int>? playerStats = null) =>
+        RollCriticalStrike(player, chance, out _, own, attack, skillRoll, playerStats);
+
+    public static bool RollCriticalStrike(Player player, int chance, out bool twice,
+        IReadOnlyDictionary<uint, int>? own = null, bool attack = true, SkillCriticalRoll? skillRoll = null,
+        IReadOnlyDictionary<uint, int>? playerStats = null, bool forced = false, Random? random = null)
     {
-        if (chance <= 0 && !HoldingFishingRod(player)) return false;
+        twice = false;
+        if (!forced && chance <= 0 && !(playerStats is null
+            ? BoundFateRotations.TryGetValue(player, out _)
+            : playerStats.GetValueOrDefault(Stat.AlwaysCrit) != 0) && !HoldingFishingRod(player)) return false;
         playerStats ??= CharacterPlayerStats(player);
         if (AlwaysCritical(player, name => name is var key ? playerStats.GetValueOrDefault(key) : 0))
             return !CriticalProhibitedBy(playerStats, attack, own);
         if (chance <= 0) return false;
         int allowedChance = CriticalProhibitedBy(playerStats, attack, own) ? 0 : chance;
-        return skillRoll is not null ? skillRoll.Check(allowedChance, player.CriticalRandom)
-            : CriticalStrikePolicy.Roll(allowedChance, player.CriticalRandom, CriticalExtraRollsFor(player, playerStats, own));
+        if (allowedChance == 0) return false;
+        random ??= player.CriticalRandom;
+        int luck = skillRoll is null ? CriticalExtraRollsFor(player, playerStats, own) : 0;
+        bool first = skillRoll?.Check(allowedChance, random) ?? CriticalStrikePolicy.Roll(allowedChance, random, luck);
+        if (attack || forced || !BifurcatesSpellCritical(playerStats, own)) return first;
+        bool second = skillRoll?.CheckSecond(allowedChance, random) ?? CriticalStrikePolicy.Roll(allowedChance, random, luck);
+        twice = first && second;
+        return first || second;
     }
+
+    static bool BifurcatesSpellCritical(IReadOnlyDictionary<uint, int> player, IReadOnlyDictionary<uint, int>? own) =>
+        player.GetValueOrDefault(Stat.SpellCriticalStrikesBifurcate) != 0 || (own?.GetValueOrDefault(Stat.SpellCriticalStrikesBifurcate) ?? 0) != 0;
+
+    static int BifurcatedCriticalMultiplier(int multiplier, bool twice) => twice && multiplier > 100
+        ? ActorScale.Saturate(100L + 2L * (multiplier - 100)) : multiplier;
 
     public static SkillCriticalRoll CaptureSkillCriticalRoll(Player player, ushort skillId)
     {
@@ -149,7 +173,7 @@ public static partial class Game
     // virtual_always_crit calculator (0x1427625b0) reads the stat only for main_hand_weapon_type 15; PoB: CritChance
     // OVERRIDE 100.
     static bool AlwaysCritical(Player player, Func<uint, int> get) =>
-        get(Stat.AlwaysCritWhileHoldingFishingRod) != 0 && HoldingFishingRod(player);
+        get(Stat.AlwaysCrit) != 0 || get(Stat.AlwaysCritWhileHoldingFishingRod) != 0 && HoldingFishingRod(player);
 
     // The chance the panel shows under it: 100% where the hit could crit at all; a 0% base still shows 0 although its
     // hits crit (wiki Baited Breath). Prohibited chances are already 0.

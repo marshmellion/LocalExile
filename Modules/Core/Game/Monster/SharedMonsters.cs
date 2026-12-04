@@ -76,12 +76,19 @@ public static partial class Game
     // TargetMargin and in its reach, so it does not flip between two standing side by side. A dead, gone or other-area
     // target leaves it to whoever is near.
     public static bool MonsterTargetsLocked(Player player, uint id, SpawnedMonster m, (int X, int Y) at, double d, double now)
+        => MonsterTargetsLocked(player, id, m, at, d, now, m.Aggro ? 1 : PlayerNoticeRangeFactor(player, now));
+
+    static bool MonsterTargetsLocked(Player player, uint id, SpawnedMonster m, (int X, int Y) at, double d,
+        double now, double playerNoticeFactor)
     {
-        (double Distance, bool Taunted) TargetPriority(Player owner, double distance)
+        double noticeRange = Math.Max(1, MonsterNoticeRange(m));
+        (double Distance, bool Taunted) TargetPriority(Player owner, double distance, double noticeFactor)
         {
-            if (m.Attack is null || InTown(owner) || InGracePeriod(owner)) return (distance, false);
+            double best = m.Aggro || noticeFactor == 1 || distance <= noticeRange * noticeFactor
+                ? distance : double.PositiveInfinity;
+            if (m.Attack is null || InTown(owner) || InGracePeriod(owner)) return (best, false);
             var minion = GolemTargetLocked(owner, id, m, at, now, distance);
-            double best = minion.G is null ? distance : Math.Min(distance, minion.Distance);
+            if (minion.G is not null) best = Math.Min(best, minion.Distance);
             bool taunted = minion.G is not null && minion.G.Taunts.GetValueOrDefault(id) > now;
             if (owner.Companion is { } comp && CompanionAliveInArea(owner, comp)
                 && !comp.Monster.Invulnerable && comp.Monster.Effects[Stat.BaseCannotBeDamaged] == 0)
@@ -109,12 +116,12 @@ public static partial class Game
             {
                 (m.LastTarget, m.SwingGeneration) = (null, null);
                 m.ActionGeneration++;
-                if (double.IsPositiveInfinity(m.BusyUntil)) (m.BusyUntil, m.ScriptHeld) = (now, false);
+                if (double.IsPositiveInfinity(m.BusyUntil) && !(m.ScriptHeld && m.EntranceGrace)) (m.BusyUntil, m.ScriptHeld) = (now, false);
                 m.Target = player;
             }
             return true;
         }
-        var candidate = TargetPriority(player, d);
+        var candidate = TargetPriority(player, d, playerNoticeFactor);
         var t = m.Target;
         bool live = TargetLive(t, player);
         if (live && ReferenceEquals(t, player))
@@ -123,13 +130,13 @@ public static partial class Game
             return true;
         }
         // In its reach, or still chasing (the AI gives up beyond its leash range).
-        double reach = Math.Max(1, !m.Aggro ? MonsterNoticeRange(m) : live ? m.AggroRange : MonsterLeashRange(m));
+        double reach = !m.Aggro ? noticeRange : Math.Max(1, live ? m.AggroRange : MonsterLeashRange(m));
         if (player.PlayerLife == 0 || candidate.Distance > reach) return false;
         if (live)
         {
             var there = t!.Walk.Position(now);
             double dt = Math.Sqrt((double)(at.X - there.X) * (at.X - there.X) + (double)(at.Y - there.Y) * (at.Y - there.Y));
-            var incumbent = TargetPriority(t, dt);
+            var incumbent = TargetPriority(t, dt, m.Aggro || dt > noticeRange ? 1 : PlayerNoticeRangeFactor(t, now));
             if (incumbent.Taunted || (!candidate.Taunted && candidate.Distance + TargetMargin >= incumbent.Distance)) return false;
         }
         // From another player: what it did for that one ends (its next pass orders after this one).
@@ -137,7 +144,7 @@ public static partial class Game
         {
             (m.LastTarget, m.SwingGeneration) = (null, null);
             m.ActionGeneration++;
-            if (double.IsPositiveInfinity(m.BusyUntil)) (m.BusyUntil, m.ScriptHeld) = (now, false);
+            if (double.IsPositiveInfinity(m.BusyUntil) && !(m.ScriptHeld && m.EntranceGrace)) (m.BusyUntil, m.ScriptHeld) = (now, false);
         }
         m.Target = player;
         return true;
@@ -185,52 +192,73 @@ public static partial class Game
     internal static void StepAreaWake(Player view)
     {
         double now = AreaTime(view);
-        var players = view.Frames.Players().Where(p => !p.Closed && !p.LeavingArea && p.Connection.PlayerSent)
-            .Select(p => p.Walk.Position(now)).ToArray();
-        if (players.Length == 0) return;
-        StepAreaWake(view, players, now);
+        var framePlayers = view.Frames.Players();
+        if (framePlayers.Length == 0) return;
+        Span<(int X, int Y)> positions = framePlayers.Length <= 16
+            ? stackalloc (int X, int Y)[framePlayers.Length]
+            : new (int X, int Y)[framePlayers.Length];
+        int count = 0;
+        for (int i = 0; i < framePlayers.Length; i++)
+        {
+            var p = framePlayers[i];
+            if (!p.Closed && !p.LeavingArea && p.Connection.PlayerSent)
+                positions[count++] = p.Walk.Position(now);
+        }
+        if (count == 0) return;
+        StepAreaWake(view, positions[..count], now);
     }
 
-    internal static void StepAreaWake(Player view, (int X, int Y)[] players, double now)
+    internal static void StepAreaWake(Player view, (int X, int Y)[] players, double now) =>
+        StepAreaWake(view, players.AsSpan(), now);
+
+    static void StepAreaWake(Player view, ReadOnlySpan<(int X, int Y)> players, double now)
     {
-        if (players.Length == 0) return;
+        if (players.IsEmpty) return;
         var area = view.Area;
-        foreach (var (id, m) in area.Monsters.Concat(area.DormantMonsters))
+        foreach (var (id, m) in area.Monsters) StepMonsterWake(view, area, id, m, players, now);
+        if (area.DormantMonsters.Count > 0)
+            foreach (var (id, m) in area.DormantMonsters) StepMonsterWake(view, area, id, m, players, now);
+    }
+
+    static void StepMonsterWake(Player view, GameArea area, uint id, SpawnedMonster m, ReadOnlySpan<(int X, int Y)> players, double now)
+    {
+        if (m.OwnerId is not null || m.WorldHidden || m.CorpseConsumed || m.Ailments.Shattered) return;
+        // Corpses join the wake zone too: the official wakes and sleeps them like live monsters, but they get
+        // only the enter / leave messages -- no walk to stop, no AI to clear, no teleport back (a corpse stands
+        // where it died). Consumed or shattered corpses were already removed from the client (0x2bd / shatter)
+        // and stay skipped.
+        bool corpse = m.Dead || m.Life <= 0;
+        var at = m.Walk.Position(now);
+        long nearest = long.MaxValue;
+        for (int i = 0; i < players.Length; i++)
         {
-            if (m.OwnerId is not null || m.WorldHidden || m.CorpseConsumed || m.Ailments.Shattered) continue;
-            // Corpses join the wake zone too: the official wakes and sleeps them like live monsters, but they get
-            // only the enter / leave messages -- no walk to stop, no AI to clear, no teleport back (a corpse stands
-            // where it died). Consumed or shattered corpses were already removed from the client (0x2bd / shatter)
-            // and stay skipped.
-            bool corpse = m.Dead || m.Life <= 0;
-            var at = m.Walk.Position(now);
-            long nearest = long.MaxValue;
-            foreach (var p in players)
-                nearest = Math.Min(nearest, Math.Max(Math.Abs((long)at.X - p.X), Math.Abs((long)at.Y - p.Y)));
-            if (!m.Asleep && nearest > WakeZoneHalfSide)
+            var p = players[i];
+            long dist = Math.Max(Math.Abs((long)at.X - p.X), Math.Abs((long)at.Y - p.Y));
+            if (dist < nearest) nearest = dist;
+        }
+        if (!m.Asleep && nearest > WakeZoneHalfSide)
+        {
+            m.Asleep = true;
+            if (!corpse)
             {
-                m.Asleep = true;
-                if (!corpse)
-                {
-                    m.Walk.StopAt(now);
-                    m.Leg = null;
-                    m.ClientChase = null;
-                    m.LastTarget = null;
-                    m.SwingGeneration = null;
-                    m.ActionGeneration++;
-                }
-                area.Delta.Add(id, InstanceProtocol.LeaveWakeZone(id), $"0x01aa monster 0x{id:x} leaves the area's wake zone");
+                m.Walk.StopAt(now);
+                m.Leg = null;
+                m.ClientChase = null;
+                m.LastTarget = null;
+                m.SwingGeneration = null;
+                m.ActionGeneration++;
             }
-            else if (m.Asleep && nearest <= WakeZoneHalfSide)
+            area.Delta.Add(id, InstanceProtocol.LeaveWakeZone(id), $"0x01aa monster 0x{id:x} leaves the area's wake zone");
+        }
+        else if (m.Asleep && nearest <= WakeZoneHalfSide)
+        {
+            m.Asleep = false;
+            area.Delta.Add(id, InstanceProtocol.EnterWakeZone(id), $"0x01a9 monster 0x{id:x} enters the area's wake zone");
+            if (!corpse)
             {
-                m.Asleep = false;
-                area.Delta.Add(id, InstanceProtocol.EnterWakeZone(id), $"0x01a9 monster 0x{id:x} enters the area's wake zone");
-                if (!corpse)
-                {
-                    // Back where the server has it (its walk stood while it slept).
-                    area.Delta.Add(id, InstanceProtocol.Teleport(id, at.X, at.Y));
-                    if (Arakaali.StanceUpdateLocked(view, id, now) is { } stance) area.Delta.Add(id, stance);
-                }
+                // Back where the server has it (its walk stood while it slept).
+                area.Delta.Add(id, InstanceProtocol.Teleport(id, at.X, at.Y));
+                if (Arakaali.StanceUpdateLocked(view, id, now) is { } stance) area.Delta.Add(id, stance);
             }
         }
     }

@@ -39,10 +39,15 @@ public static partial class Game
         string cap = absolution ? "absolution_sentinels" : "dominated_monsters";
         limit = ApplyDarkMonarchLimit(Math.Clamp(limit + PlayerStat(Stat.Of("base_max_number_of_vaal_" + cap))
             + PlayerStat(Stat.Of("max_number_of_vaal_" + cap)), 0, 200), PlayerStat, family);
-        var living = player.Summons.Fighters.Values.Where(g => !g.Monster.Dead && g.Monster.Life > 0 && SameSummonGem(player,g,gem)).ToArray();
+        var living = player.Summons.Fighters.Values.Where(g => !g.Monster.Dead && g.Monster.Life > 0);
         var ascended = living.Where(g => g.Definition.Kind == family).ToArray();
-        return (living.OrderByDescending(g => g.Id == target).FirstOrDefault(g => absolution ? g.Definition.Kind == regular : g.Definition.Kind.StartsWith(regular,StringComparison.Ordinal)),
-            ascended.Length >= limit ? ascended.MinBy(g => player.Summons.Until[g.Id]) : null, family,limit);
+        // The ascended limit belongs to the character; an unascended body still comes from this gem.
+        if (ascended.Length >= limit)
+            return (null, ascended.MinBy(g => player.Summons.Until.GetValueOrDefault(g.Id, double.PositiveInfinity)), family, limit);
+        var body = living.Where(g => absolution ? g.Definition.Kind == regular
+                : g.Definition.Kind.StartsWith(regular, StringComparison.Ordinal))
+            .OrderByDescending(g => g.Id == target).FirstOrDefault(g => SameSummonGem(player, g, gem));
+        return (body, null, family, limit);
     }
 
     static bool VaalMinionAvailable(Player player, ushort source)
@@ -83,7 +88,9 @@ public static partial class Game
             foreach (var (stat,body,variants) in new[] { ("melee","Melee",2), ("archer","Ranged",2), ("mage","Spellcaster",3), ("leader","General",4) })
                 for (int i=0;i<Math.Clamp(GolemStat(gem.Stats,Stat.Of("number_of_"+stat+"_skeletons_to_summon")),0,200)&&Live();i++)
                 {
-                    string path="Metadata/Monsters/RaisedSkeletons/RaisedSkeleton"+body+AreaRng(player).Next(1,variants+1)+"Army";
+                    int variant = AreaRng(player).Next(1, variants + 1);
+                    string path = ResolveVaalSkeletonArmyCosmeticVariety(player, source, body, variant)
+                        ?? $"Metadata/Monsters/RaisedSkeletons/RaisedSkeleton{body}{variant}Army";
                     if (await SummonFighter(player,source,definition,aim,restoredVariety:path,
                         current:Live,remaining:duration,triggered:true)==0) return false;
                 }
@@ -100,9 +107,12 @@ public static partial class Game
         }
         if (plan.Body is not { } old) return false;
         var regular=SupportedSkill(player,old.Source);
+        string vaalVariety = plan.Family == "VaalAbsolution"
+            ? Art.MonsterVariety("vaal_absolution_blast", SkillArtVariation(player, GemSkillEffects(player).FirstOrDefault(g => g.Id == source).Gem)) is { } vaalMtx && Monsters.Find(vaalMtx) is { Supported: true }
+                ? vaalMtx : "Metadata/Monsters/TemplarJudge/AbsolutionTemplarJudgeVaal"
+            : "Metadata/Monsters/Axis/AxisEliteSoldierDominatingBlowVaal";
         var definitionVaal=new SummonCatalog.Definition(SkillsFor(player).EffectId(regular.Effect)!,plan.Family,
-            plan.Family=="VaalAbsolution" ? "Metadata/Monsters/TemplarJudge/AbsolutionTemplarJudgeVaal"
-                : "Metadata/Monsters/Axis/AxisEliteSoldierDominatingBlowVaal",
+            vaalVariety,
             plan.Family=="VaalAbsolution" ? Stat.BaseMaxNumberOfVaalAbsolutionSentinels : Stat.BaseMaxNumberOfVaalDominatedMonsters, 0);
         var upgrade=new Dictionary<uint,int>();
         foreach(uint name in new[]{Stat.VaalUpgradeMinionDamagePlusPctFinal,Stat.VaalUpgradeMinionDamageTakenPlusPctFinal})

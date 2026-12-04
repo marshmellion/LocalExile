@@ -40,13 +40,21 @@ public static partial class Game
     static readonly RuleTable<LinkSkills.Link, LinkTargetTag> LinkTargetTags = new();
 
     /// <summary>Effective per-minute cost of a Link skill after <c>link_skill_mana_cost_+%</c> and
-    /// <c>link_skill_cost_+%_final</c> (Oath of Fealty: -50% less).</summary>
-    public static int EffectiveLinkCostPerMinute(int baseCostPerMinute, Func<uint, int> playerStats, Func<uint, int> ownStats)
+    /// <c>link_skill_cost_+%_final</c> (Oath of Fealty: -50% less), and Link Mana cost efficiency.</summary>
+    public static int EffectiveLinkCostPerMinute(int baseCostPerMinute, Func<uint, int> playerStats, Func<uint, int> ownStats) =>
+        EffectiveLinkCostPerMinute(baseCostPerMinute, playerStats, ownStats, paysLife: false);
+
+    static int EffectiveLinkCostPerMinute(int baseCostPerMinute, Func<uint, int> playerStats, Func<uint, int> ownStats,
+        bool paysLife)
     {
         if (baseCostPerMinute <= 0) return 0;
-        double increased = Math.Max(0, 1 + ((long)playerStats(Stat.LinkSkillManaCostPlusPct) + ownStats(Stat.LinkSkillManaCostPlusPct)) / 100.0);
-        double more = Math.Max(0, 1 + ((long)playerStats(Stat.LinkSkillCostPlusPctFinal) + ownStats(Stat.LinkSkillCostPlusPctFinal)) / 100.0);
-        return (int)Math.Clamp(Math.Floor(baseCostPerMinute * increased * more), 0, int.MaxValue);
+        long Sum(uint stat) => (long)playerStats(stat) + ownStats(stat);
+        decimal increased = Math.Max(0m, 1 + Sum(Stat.LinkSkillManaCostPlusPct) / 100m);
+        decimal more = Math.Max(0m, 1 + Sum(Stat.LinkSkillCostPlusPctFinal) / 100m);
+        decimal scaled = baseCostPerMinute * increased * more;
+        if (scaled == 0) return 0;
+        long denominator = paysLife ? 100 : 100 + Sum(Stat.BaseManaCostEfficiencyPlusPctOfLinkSkills);
+        return denominator <= 0 ? int.MaxValue : (int)Math.Clamp(scaled * 100 / denominator, 0m, int.MaxValue);
     }
 
     /// <summary>
@@ -87,7 +95,10 @@ public static partial class Game
             player.Links.PaidAt = now; // the cost runs from the first link
         }
         foreach (var old in player.Links.All.Where(l => l.SkillId == skillId || l.Target == target).ToArray())
+        {
+            if (Player(Stat.NoManaCost) == 0) player.Links.ManaCarry += LinkManaDue(player, old, player.Links.PaidAt, now);
             EndLinkLocked(player, old, bytes);
+        }
         if (recipient.Peer?.Links.Incoming is { } oldIncoming)
         {
             EndLinkLocked(oldIncoming.Source, oldIncoming.Link, bytes);
@@ -98,7 +109,7 @@ public static partial class Game
             }
         }
         bool paysLife = Lifetap.ConvertsCostToLife(gem.Stats, playerStats);
-        int costPerMinute = EffectiveLinkCostPerMinute(Own(Stat.ManaCostPerMinute), Player, Own);
+        int costPerMinute = EffectiveLinkCostPerMinute(Own(Stat.ManaCostPerMinute), Player, Own, paysLife);
         link = new(target, skillId, effectId)
         {
             SkillStats = gem.Stats,
@@ -106,8 +117,9 @@ public static partial class Game
             PlayerTarget = recipient.Peer,
             StartedAt = now,
             Until = infinite ? double.PositiveInfinity : now + seconds,
+            HalfAt = infinite ? double.PositiveInfinity : now + seconds / 2,
             ManaPerMinute = paysLife ? 0 : costPerMinute,
-            LifePerMinute = paysLife ? costPerMinute : 0, LifePaidAt = now,
+            LifePerMinute = paysLife ? costPerMinute : 0, LifePaidAt = now, ManaPaidAt = now,
             SourceBuff = player.NextBuff++, TargetBuff = player.NextBuff++, SourceRow = rows.Source, TargetRow = rows.Target,
         };
         if (recipient.Peer is { } peer)
@@ -120,9 +132,11 @@ public static partial class Game
         else if (recipient.Minion is { } minion)
             LinkTargetTags.Add(link, new(isCompanion: false, isPermanent: false, minion.Monster, minion));
         player.Links.Add(link);
+        player.RecentEvents.Record(StatConditions.LinkedTarget, now);
         if (RandomRolls.Chance(Player(Stat.ChanceToStartEnergyShieldRechargePctOnLinkingTarget), 100, AreaRng(player)))
             player.EnergyShield.StartRecharge(now, Player);
         PhaseRunOnSkillUse(player, skillId);
+        WitheringStepOnSkillUse(player, skillId);
         if (effectId == "IntuitiveLink") CaptureIntuitiveLink(player, link, gem);
         uint? buffDuration = infinite ? null : Buff.Seconds(seconds);
         player.Area.Buffs.Set(player.Id, new(rows.Source, player.Id, skillId, U68: buffDuration, Tag: link.SourceBuff));
@@ -263,8 +277,18 @@ public static partial class Game
         }
     }
 
-    static long LinkBuffPercent(GolemState.Golem fighter, IReadOnlyDictionary<uint, int> casterStats) =>
+    static long LinkTimingEffectIncrease(Player player, LinkSkills.Link link, IReadOnlyDictionary<uint, int> casterStats, double now)
+    {
+        int half = now >= link.HalfAt ? casterStats.GetValueOrDefault(Stat.LinkEffectPlusPctWhen50PctExpired) : 0;
+        int recent = casterStats.GetValueOrDefault(Stat.LinkSkillBuffEffectPlusPctIfLinkedTargetRecently);
+        return (long)half + (recent != 0 && player.RecentEvents.LastWindow(StatConditions.LinkedTarget) is { } window
+            && window.From <= now && now < window.Until ? recent : 0);
+    }
+
+    internal static long LinkBuffPercent(Player player, GolemState.Golem fighter, LinkSkills.Link link,
+        IReadOnlyDictionary<uint, int> casterStats, double now) =>
         Math.Max(0, 100L + casterStats.GetValueOrDefault(Stat.LinkSkillBuffEffectPlusPct)
+            + LinkTimingEffectIncrease(player, link, casterStats, now)
             + fighter.InheritedMods.Effects[Stat.LinkBuffEffectOnSelfPlusPct]
             + (fighter.Definition.Kind == "AnimatedGuardian" ? casterStats.GetValueOrDefault(Stat.LinkBuffEffectPlusPctOnAnimateGuardian) : 0));
 
@@ -283,7 +307,7 @@ public static partial class Game
         if (ActiveMinionLink(player, fighter, now) is not { } link) return 1;
         var stats = PlayerStatValues(player);
         double damageTaken = HallowedMonarchDamageTaken(link, stats);
-        return link.EffectId == "SoulLink" ? damageTaken * SoulLinkDamageTaken(link, LinkBuffPercent(fighter, stats)) : damageTaken;
+        return link.EffectId == "SoulLink" ? damageTaken * SoulLinkDamageTaken(link, LinkBuffPercent(player, fighter, link, stats, now)) : damageTaken;
     }
 
     readonly record struct LinkOffence(int FireMin = 0, int FireMax = 0, int Ignite = 0,
@@ -293,7 +317,7 @@ public static partial class Game
         IReadOnlyDictionary<uint, int> casterStats, double now)
     {
         if (ActiveMinionLink(player, fighter, now) is not { } link) return default;
-        return LinkOffenceAt(player, link, LinkBuffPercent(fighter, casterStats));
+        return LinkOffenceAt(player, link, LinkBuffPercent(player, fighter, link, casterStats, now));
     }
 
     static LinkOffence LinkOffenceAt(Player player, LinkSkills.Link link, long effect)
@@ -307,6 +331,13 @@ public static partial class Game
         int Fire(uint stat) => ActorScale.Saturate((fromLife + link.SkillStats.GetValueOrDefault(stat)) * effect / 100);
         return new(Fire(Stat.FlameLinkMinimumFireDamage), Fire(Stat.FlameLinkMaximumFireDamage),
             ScaledLinkStat(link, Stat.FlameLinkGrantsChanceToIgnitePct, effect));
+    }
+
+    static double LinkManaDue(Player player, LinkSkills.Link link, double previous, double now)
+    {
+        double from = Math.Max(link.StartedAt, double.IsFinite(link.ManaPaidAt) ? link.ManaPaidAt : previous);
+        double to = Math.Min(now, LinkEndAt(link));
+        return to > from ? link.ManaPerMinute * Math.Max(0, to - from - LinkedManaWaiverSeconds(player, from, to)) / 60 : 0;
     }
 
     // A link ends: both its buffs come off (the target's only while its object is there).
@@ -350,6 +381,7 @@ public static partial class Game
     public static async Task LinkSkillsTick(Player player, double now)
     {
         if (!CurrentGameWork || player.Closed || player.LeavingArea) return;
+        ExpireLinkedPeerFlasksLocked(player, now);
         if (player.Links.Count == 0 && player.Links.Flasks.Count == 0) { player.Links.PaidAt = now; return; }
         var playerStats = CharacterPlayerStats(player);
         var bytes = new List<byte>();
@@ -397,7 +429,7 @@ public static partial class Game
                 }
                 if (paysMana && link.ManaPerMinute > 0)
                 {
-                    double from = Math.Max(links.PaidAt, link.StartedAt);
+                    double from = Math.Max(double.IsFinite(link.ManaPaidAt) ? link.ManaPaidAt : links.PaidAt, link.StartedAt);
                     double to = Math.Min(now, end);
                     double billable = to > from ? Math.Max(0, (to - from) - LinkedManaWaiverSeconds(player, from, to)) : 0;
                     due += link.ManaPerMinute * billable / 60;
@@ -411,6 +443,7 @@ public static partial class Game
             if (player.PlayerMana < whole) outOfMana = true;
             else (player.PlayerMana, links.ManaCarry, paid) = (player.PlayerMana - whole, due - whole, whole > 0);
         }
+        foreach (var link in links.All) link.ManaPaidAt = now;
         links.PaidAt = now;
         foreach (var link in active)
         {
@@ -489,6 +522,11 @@ public static partial class Game
         double now = AreaTime(player);
         foreach (var link in player.Links.All.ToArray())
         {
+            if (link.PlayerTarget is { } peer && ActivePlayerLink(player, peer, link, now))
+            {
+                ApplyLinkedPeerFlaskLocked(player, peer, utility, stats, seconds, now);
+                continue;
+            }
             if (OwnedFighter(player, link.Target) is not { } minion || !LinkTargetAliveLocked(player, link.Target)
                 || ActiveMinionLink(player, minion, now) is null) continue;
             ushort buff = player.NextBuff++;

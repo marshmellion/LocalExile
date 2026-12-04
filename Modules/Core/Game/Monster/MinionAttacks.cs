@@ -9,15 +9,24 @@ public readonly record struct MinionTarget(uint Id, SpawnedMonster Monster, (int
 
 public static partial class Game
 {
+    public const string EinharMonsterType = "Metadata/Monsters/Masters/Einhar";
+
     sealed record FriendlyAttackDamage(DamagePacket Raw, MonsterModEffects Mods, byte Level, double Effectiveness);
     static readonly RuleTable<MonsterAttack, FriendlyAttackDamage> FriendlyAttackDamageInputs = new();
 
-    static DamagePacket FriendlyHitAgainst(MonsterAttack attack, SpawnedMonster target, double now)
+    static DamagePacket FriendlyHitAgainst(SpawnedMonster attacker, MonsterAttack attack, SpawnedMonster target,
+        double now, DamageRange addedFire = default)
     {
         var added = PoachersAddedPhysical(target, now);
-        if (added.IsZero || !FriendlyAttackDamageInputs.TryGetValue(attack, out var source) || source.Effectiveness == 0)
-            return attack.Damage;
-        return source.Mods.Hit(source.Raw.Add(DamageType.Physical, added.Scale(source.Effectiveness)), source.Level);
+        bool brined = HasAllyBrine(attacker);
+        if (!brined && added.IsZero && addedFire.IsZero) return attack.Damage;
+        if (!FriendlyAttackDamageInputs.TryGetValue(attack, out var source))
+            return brined ? MonsterModEffects.AddedTo(attack.Damage, BrineAllyStats) : attack.Damage;
+        if (!brined && source.Effectiveness == 0) return attack.Damage;
+        var raw = source.Raw;
+        if (!added.IsZero) raw = raw.Add(DamageType.Physical, added.Scale(source.Effectiveness));
+        if (!addedFire.IsZero) raw = raw.Add(DamageType.Fire, addedFire.Scale(source.Effectiveness));
+        return (brined ? attacker.Effects : source.Mods).Hit(raw, source.Level);
     }
 
     // A fighting minion reaches a monster's edge: its attack's distance (MaximumAttackDistance, as a monster's reach of the
@@ -56,9 +65,17 @@ public static partial class Game
         return best;
     }
 
-    internal static byte[] MinionActionHit(uint attacker, uint target, byte code, byte angle) =>
-        InstanceProtocol.ActionHit(attacker, 0xffff, target,
-            flags: MonsterHitFlags(blocked: false, critical: false), kind: 0x03, code: code, angle: angle);
+    internal static byte[] MinionActionHit(uint attacker, uint target, byte code, byte angle, bool critical = false,
+        SpawnedMonster? knockedBack = null)
+    {
+        ushort flags = MonsterHitFlags(blocked: false, critical);
+        byte kind = 0x03;
+        ushort speed = 0, distance = 0;
+        if (knockedBack is not null)
+            ConsumeNativeKnockbackLocked(knockedBack, ref flags, ref kind, ref angle, out speed, out distance);
+        return InstanceProtocol.ActionHit(attacker, 0xffff, target, flags: flags, kind: kind,
+            code: code, angle: angle, u3c: speed, u3e: distance);
+    }
 
     /// <summary>
     /// A fighting minion's hit at its swing's contact, in the area's frame: both still there and the target in reach,
@@ -68,12 +85,18 @@ public static partial class Game
     /// land.
     /// </summary>
     public static (MonsterHit Hit, int Damage, byte HitCode)? MinionHitLocked(Player player, uint id, SpawnedMonster m, MinionTarget target,
-        double now, Random random) =>
-        MinionHitTargetLocked(player, id, m, target.Id, target.Monster, now, random, checkReach: true);
+        double now, Random random)
+    {
+        var hit = MinionHitTargetLocked(player, id, m, target.Id, target.Monster, now, random, checkReach: true);
+        return hit is { } landed ? (landed.Hit, landed.Damage, landed.HitCode) : null;
+    }
 
-    internal static (MonsterHit Hit, int Damage, byte HitCode)? MinionHitTargetLocked(Player player, uint id, SpawnedMonster m,
+    internal readonly record struct MinionContact(MonsterHit Hit, int Damage, byte HitCode, bool Critical, bool KnockedBack);
+
+    internal static MinionContact? MinionHitTargetLocked(Player player, uint id, SpawnedMonster m,
         uint targetId, SpawnedMonster targetMonster, double now, Random random, bool checkReach,
-        MonsterAttack? attack = null, int? accuracy = null)
+        MonsterAttack? attack = null, int? accuracy = null, GolemState.Ability? beastAttack = null,
+        double damageMore = 1, DamageRange addedFire = default)
     {
         var t = targetMonster;
         if (!CurrentGameWork || (attack ?? m.Attack) is not { } a || m.Dead || !player.Minions.Fights(id) && !m.FightsForPlayers || !player.Area.Monsters.TryGetValue(id, out var self)
@@ -81,41 +104,145 @@ public static partial class Game
             || !player.Area.Monsters.TryGetValue(targetId, out var current) || !ReferenceEquals(current, t)) return null;
         var at = m.Walk.Position(now);
         if (checkReach && Dist(at, t.Walk.Position(now)) > MinionReach(a, t) + 2) return null;
-        if (!TauntPreventsAttackEvasion(player, t, now))
+        if (!a.Spell && !a.Secondary && !TauntPreventsAttackEvasion(player, t, now))
         {
             int hitAccuracy = accuracy ?? m.Mods.Effects.Accuracy(Monsters.BaseAccuracy(m.Level) ?? 0);
-            int evasion = UnderBlind(player, targetId, t.Mods.Effects.Evasion(Monsters.BaseEvasion(t.Level) ?? 0));
-            if (!DamageModel.Hits(DamageModel.AccuracyHitChance(evasion, hitAccuracy), random.Next(100))) return null;
+            int evasion = UnderBlind(player, targetId, EnemyEvasionAt(t, t.Effects, Monsters.BaseEvasion(t.Variety, t.Level) ?? 0, now));
+            if (!DamageModel.Hits(MonsterAdditionalEvasion(t, DamageModel.AccuracyHitChance(evasion, hitAccuracy)), random.Next(100))) return null;
         }
-        if (MonsterBlocks(t, random, spell: false)) return null;
-        var supported = BeastSupportedAttack(player, id, m, a, now);
-        DamagePacket offense;
-        if (supported is not null)
+        if (!a.Secondary && MonsterBlocks(t, random, spell: a.Spell)) return null;
+        var supportedFromBeast = BeastSupportedAttack(player, id, m, a, now, out var beast);
+        var supported = beastAttack ?? supportedFromBeast;
+        MinionHitProfile? profile = null;
+        if (supported is not null) MinionHitProfiles.TryGetValue(supported, out profile);
+        DamagePacket offense = supported is not null
+            ? MinionHitAgainst(supported, profile, t, now, addedFire) : FriendlyHitAgainst(m, a, t, now, addedFire);
+        if (t.Rarity == MonsterRarity.Unique && m.Variety?.Id == "Metadata/Monsters/Masters/Einhar")
         {
-            MinionHitProfiles.TryGetValue(supported, out var profile);
-            offense = MinionHitAgainst(supported, profile, t, now);
+            int increased = MapModsOf(player)?.Get(Stat.MapEinharDamageVsUniqueMonstersPlusPctFinal) ?? 0;
+            if (increased != 0) offense = offense.Scale(Math.Max(0, 1 + increased / 100d));
         }
-        else offense = FriendlyHitAgainst(a, t, now);
         // A minion the player summoned takes his minion modifiers; a shrine's ally is not his to scale (GGG: "You are not
         // considered to be summoning them").
         int Flat(string bound) => player.Minions.Owns(id) && Stats.Key($"non_golem_minion_global_{bound}_added_physical_damage") is uint key
             ? player.Golems.OwnerStats.GetValueOrDefault(key) : 0;
         if (supported is null && Flat("maximum") > 0) offense = offense.Add(GameServer.Core.World.DamageType.Physical,
             new GameServer.Core.World.DamageRange(Flat("minimum"), Flat("maximum")).Scale(Math.Max(0, 1 + m.Mods.Effects[Stat.DamagePlusPct] / 100.0)));
-        if (supported is not null && player.Beasts.Active is { } companion)
-            offense = offense.Scale(MeatShieldDamage(player, companion.SkillStats, t, now));
-        var mitigated = MitigateMonsterHit(t, offense.Roll(random), now,
-            cannotPenetrateOrIgnore: m.Mods.Effects[Stat.CannotPenetrateOrIgnoreElementalResistances]);
+        bool critical = false;
+        double ailmentFactor = 1;
+        var effects = m.Effects;
+        if (supported is not null && beast is not null)
+        {
+            ailmentFactor = MeatShieldDamage(player, beast.Own, t, now);
+            int powerCharges = BeastPowerChargeCount(player, id, m, now);
+            double conditional = ConditionalSupportMore(beast.Own, attack: !a.Spell,
+                chilled: t.Ailments.Magnitude(MonsterElementalAilments.Kind.Chill, now) > 0,
+                lowLife: FlaskRecovery.LowLife(t.Life, t.MaxLife), fullLife: m.Life >= m.MaxLife, lifetap: false,
+                poisonStacks: t.Poisons.Stacks(now), powerCharges: powerCharges, enduranceCharges: 0);
+            critical = GolemCriticalStrike(supported, m.Mods, random.Next(10_000),
+                additionalIncrease: MinionPowerChargeCritIncrease * powerCharges,
+                additionalChance: t.Curses[Stat.EnemyAdditionalCriticalStrikeChanceAgainstSelf] + BrittleCriticalChance(t, now));
+            double crit = critical && !t.Effects.NoExtraCriticalDamage ? 1.3
+                + (effects[Stat.BaseCriticalStrikeMultiplierPlus] + effects[Stat.Of("critical_strike_multiplier_+")]
+                    + t.Curses[Stat.EnemyAdditionalCriticalStrikeMultiplierAgainstSelf]) / 100d : 1;
+            offense = offense.Scale(ailmentFactor * conditional * Math.Max(0, crit));
+        }
+        var rolled = default(HitRollModifiers).Against(t, now).ApplyDamageMultiplier(offense.Roll(random), random);
+        if (!a.Spell && !a.Secondary)
+            TryConsumeHallowingFlameLocked(player, t, ref rolled, now, isMinion: true);
+        var mitigated = MitigateMonsterHit(t, rolled, now, profile?.Penetration ?? default,
+            cannotPenetrateOrIgnore: m.Mods.Effects[Stat.CannotPenetrateOrIgnoreElementalResistances], random: random);
         bool ignorePhysical = MinionIgnoresPhysicalReduction(mitigated, m.Effects, t, random, supported?.Stats);
-        int damage = MonsterTakesMitigated(t, mitigated, spell: false, now: now, ignorePhysicalReduction: ignorePhysical);
-        var cull = (player.Minions.Owns(id, m) ? MinionIgniteKillRule(PlayerStatValues(player), t, now) : default)
-            with { Threshold = MinionCullLocked(player, null, at, now).Threshold };
-        int chaosDamage = MonsterHitChaosDamage(t, mitigated, spell: false, now, damage, ignorePhysicalReduction: ignorePhysical);
-        if (ApplyMonsterHitLocked(player, t, damage, rampageSource: null, playerStats: null, allyAt: at,
-            cull: cull, cullPlayer: null, chaosDamage: chaosDamage) is not { } hit) return null;
-        if (!t.Dead && damage > 0 && supported is not null && player.Beasts.Active is { } beast)
-            MinionExposureOnHitLocked(beast.SkillStats, t, mitigated, now, random);
-        return (hit, damage, HitCode(mitigated));
+        int damage = MonsterTakesMitigated(t, mitigated, spell: a.Spell, now: now, ignorePhysicalReduction: ignorePhysical);
+        var cull = supported is null ? default : Cull.Of(effects.Stats, supported.Stats, critical, a.Spell);
+        cull = cull with
+        {
+            Threshold = Math.Max(cull.Threshold, MinionCullLocked(player, null, at, now).Threshold),
+            RecoverLifePct = 0,
+            CannotKill = cull.CannotKill || player.Minions.Owns(id, m)
+                && MinionIgniteKillRule(PlayerStatValues(player), t, now).CannotKill,
+        };
+        int chaosDamage = MonsterHitChaosDamage(t, mitigated, spell: a.Spell, now, damage, ignorePhysicalReduction: ignorePhysical);
+        bool physicalAttack = !a.Spell && !a.Secondary && rolled[DamageType.Physical].Min > 0;
+        var impaleRules = physicalAttack && supported is not null
+            ? WeaponImpaleRules(effects.Stats, Stats, attack: true, supported.Stats, null, critical, melee: !a.Ranged)
+            : default;
+        ImpaleContact? impale = impaleRules.Base.Chance > 0 || t.Impale.Stacks > 0
+            ? new(physicalAttack ? rolled[DamageType.Physical].Min : 0, now, impaleRules, random) : null;
+        bool feedingFrenzy = supported is not null && beast is not null && damage > 0 && !t.Invulnerable
+            && GolemStat(beast.Own, Stat.MinionGrantPuppetMasterBuffToParentOnHitPct) > 0;
+        uint lifeBefore = t.Life;
+        uint shieldBefore = feedingFrenzy ? MonsterEnergyShieldOf(t).Current : 0;
+        if (ApplyMonsterHitCoreLocked(player, t, damage, rampageSource: null, playerStats: null, allyAt: at,
+            cull: cull, cullPlayer: null, chaosDamage: chaosDamage, impale: impale) is not { } hit) return null;
+        bool knockedBack = false;
+        if (supported is not null && beast is not null)
+        {
+            PhantasmsOnHitLocked(player, t, beast.Source, now, random, beast);
+            if (feedingFrenzy && (t.Life < lifeBefore || shieldBefore > 0 && MonsterEnergyShieldOf(t).Current < shieldBefore))
+                FeedingFrenzyOnHitLocked(player, beast, now);
+            if (!t.Dead)
+            {
+                if (damage > 0 && (long)effects[KnockbackChanceStat] + GolemStat(supported.Stats, KnockbackChanceStat) > 0)
+                    knockedBack = KnockbackOnHitLocked(player, t, effects.Stats, supported.Stats, now, random,
+                        origin: at, attackerSize: LivingCollision.Size(m));
+                int Raw(uint stat) => effects[stat] + GolemStat(supported.Stats, stat);
+                int Get(uint stat) => PanelStats.Of(stat, Raw);
+                if (damage > 0) MinionExposureOnHitLocked(beast.Own, t, mitigated, now, random);
+                t.Ailments.Inflict(mitigated, critical, t.MaxLife, now, Get, stat => t.Effects[stat], random);
+                HitDebuffsOnHitLocked(t, Get, a.Spell, critical, now, random);
+                WitherOnHitLocked(t, Get, now, random);
+                InflictMonsterBlind(player, targetId, t, now, BlindHitInput.Capture(Get), a.Spell, critical, random);
+                MinionAilmentsLocked(player, beast, supported, beast.Own, targetId, t, critical, now, ailmentFactor,
+                    controlledBlaze: false, recentIgnites: 0);
+                ApplyMinionDecayLocked(player, beast, supported, targetId, t, now, beastCompanion: true);
+                if (damage > 0)
+                {
+                    int flee = Get(Stat.GlobalHitCausesMonsterFleePct);
+                    if (!a.Spell) flee += Get(Stat.MainHandHitCausesMonsterFleePct);
+                    TryFleeFromHitLocked(player, t, at, flee, now);
+                }
+            }
+        }
+        else if (m.TemporarilyAllied && !t.Dead && damage > 0)
+            t.Ailments.Inflict(mitigated, false, t.MaxLife, now, stat => effects[stat], stat => t.Effects[stat], random);
+        return new(hit, damage, HitCode(mitigated), critical, knockedBack);
+    }
+
+    static PlayerMinions.MeleeSequence? BeastMeleeSequence(Player player, uint id, SpawnedMonster minion,
+        MonsterAttack attack, double startsAt)
+    {
+        if (attack.Spell || attack.Ranged || attack.Projectile is not null || attack.Effect is not int effect
+            || player.Beasts.Active is not { } beast || beast.Id != id || !ReferenceEquals(beast.Monster, minion)) return null;
+        int Get(uint stat) => beast.SkillStats.GetValueOrDefault(stat);
+        int repeats = Math.Clamp(Get(Stat.BaseMeleeAttackRepeatCount), 0, 3);
+        if (repeats == 0 || Get(Stat.DisableAttackRepeats) != 0 || Get(Stat.DisableSkillRepeats) != 0
+            || !SkillsFor(player).IsMelee(effect) || !MinionSupportMatches(effect, "SupportMultistrike")) return null;
+        double seconds = Math.Max(.1, attack.Seconds /
+            Math.Max(.01, 1 + Get(Stat.SupportMultipleAttacksMeleeAttackSpeedPlusPctFinal) / 100d));
+        return new(attack, startsAt, seconds, 0, repeats);
+    }
+
+    static void ReserveBeastMeleeRepeat(Player player, PlayerMinions.Attack previous, MonsterAttack attack,
+        (int X, int Y) at, double now)
+    {
+        if (previous.Repeats is not { Remaining: > 0 } repeats || player.PlayerLife == 0
+            || player.Beasts.Active is not { } beast || !ReferenceEquals(beast.Monster, previous.Monster)
+            || !player.Minions.Owns(previous.Id, previous.Monster) || previous.Monster.Dead
+            || !BeastSourceGenerationCurrentLocked(player, beast.Source)) return;
+        var next = player.Area.MonstersNear(at, attack.Range)
+            .Where(entry => !entry.Value.WorldHidden && MinionMayTarget(entry.Value)
+                && Dist(at, entry.Value.Walk.Position(now)) <= MinionReach(attack, entry.Value) + 2)
+            .OrderBy(entry => entry.Key == previous.TargetId ? 0 : 1)
+            .ThenBy(entry => Dist(at, entry.Value.Walk.Position(now))).FirstOrDefault();
+        if (next.Value is not { } target) return;
+        double start = Math.Max(now, repeats.StartsAt + repeats.Seconds);
+        previous.Monster.BusyUntil = start + repeats.Seconds;
+        player.Minions.Attacks[previous.Id] = new(previous.Id, previous.Monster, at, next.Key, target,
+            target.Walk.Position(now), start + repeats.Seconds * (attack.Release?.Fraction ?? .5))
+        {
+            Repeats = repeats with { StartsAt = start, Index = repeats.Index + 1, Remaining = repeats.Remaining - 1 },
+        };
     }
 
     // A fighting minion attacks its target: its skill aimed at it (0x1ab with the target's id, as a monster's swing at the
@@ -152,10 +279,11 @@ public static partial class Game
             && player.Area.Monsters.TryGetValue(id, out var held) && ReferenceEquals(held, m) && !m.Dead
             && player.Minions.Attacks.TryGetValue(id, out var pending) && ReferenceEquals(pending, attack);
         if (!Current()) return;
-        var a = m.Attack!;
+        var a = attack.Repeats?.Attack ?? m.Attack!;
+        if (attack.Repeats is { Index: > 0 } repeat && !await WaitForSwingTime(repeat.StartsAt)) return;
         if (!attack.Started)
-            await Send(player, [],
-                $"0x01ab minion 0x{id:x} ({m.Label}) attacks monster 0x{target.Id:x}, attack time {a.Seconds:0.00} s", atGate: () =>
+            await SendWorldRecord(player, id, [],
+                $"0x01ab minion 0x{id:x} ({m.Label}) attacks monster 0x{target.Id:x}, attack time {attack.Repeats?.Seconds ?? a.Seconds:0.00} s", atGate: () =>
                 {
                     if (!Current() || attack.Started) return null;
                     attack.Started = true;
@@ -172,7 +300,7 @@ public static partial class Game
             if (wait == 0) break;
             await AreaWait(PlayerUpdateRole.MonsterAction, wait);
         }
-        (MonsterHit Hit, int Damage, byte HitCode)? landed = null;
+        MinionContact? landed = null;
         (int X, int Y) at, to;
         while (true)
         {
@@ -189,25 +317,52 @@ public static partial class Game
                         return;
                     }
                     player.Minions.Attacks.Remove(id);
-                    landed = MinionHitTargetLocked(player, id, m, target.Id, target.Monster, now, AreaRng(player), checkReach: true);
-                    if (landed is { Hit.StageStarts: true } staged)
-                    {
-                        CommitBossStage(player, target.Id, target.Monster, now);
-                        landed = staged with { Hit = staged.Hit with { StageStarts = false } };
-                    }
+                    var random = AreaRng(player);
+                    var supported = BeastSupportedAttack(player, id, m, a, now, out _);
+                    double repeatMore = attack.Repeats is { Index: > 0 } swing && player.Beasts.Active is { } source
+                        ? MinionRepeatDamageMore(swing.Index, source.SkillStats.GetValueOrDefault) : 1;
+                    landed = MinionHitTargetLocked(player, id, m, target.Id, target.Monster, now, random,
+                        checkReach: true, attack: a, beastAttack: supported, damageMore: repeatMore);
                     if (landed is { } accepted)
                     {
-                        // Immediate kind 3 reaches the attacker's native result consumer; 0xffff never supplies a consuming action.
-                        player.Minions.OutputQueue.Add(new(MinionActionHit(id, target.Id, accepted.HitCode,
-                            HitAngle(to.X - at.X, to.Y - at.Y)),
-                            $"0x01af minion 0x{id:x} hit on monster 0x{target.Id:x}", target.Id, target.Monster, WorldId: id));
                         bool owned = player.Minions.Owns(id, m);
                         var fighter = owned ? OwnedFighter(player, id) : null;
-                        IReadOnlyDictionary<uint, int>? skill = fighter?.Own;
-                        if (owned && skill is null && player.Beasts.Active is { } beast && beast.Id == id) skill = beast.SkillStats;
-                        CommitMinionHitLocked(player, target.Id, target.Monster, accepted.Hit, accepted.Damage, now,
-                            $"minion 0x{id:x} ({m.Label})", source: owned ? m : null, skill: skill, fighter: fighter);
+                        var beast = owned && player.Beasts.Active is { } active && active.Id == id ? active : null;
+                        IReadOnlyDictionary<uint, int>? skill = (IReadOnlyDictionary<uint, int>?)fighter?.Own ?? beast?.SkillStats;
+                        CommitContact(target.Id, target.Monster, accepted, to);
+                        if (beast is not null && supported is not null && MinionMelee(player, supported)
+                            && MinionSupportMatches(supported.Effect, "SupportMeleeSplash")
+                            && MeleeSplash.Settings(beast.SkillStats.GetValueOrDefault) is { } splash)
+                        {
+                            foreach (var (otherId, other) in player.Area.MonstersNear(to, splash.Radius).ToArray())
+                            {
+                                if (otherId == target.Id || other.WorldHidden || !MinionMayTarget(other)) continue;
+                                var otherAt = other.Walk.Position(now);
+                                if (Dist(otherAt, to) > splash.Radius + LivingCollision.Size(other)) continue;
+                                if (MinionHitTargetLocked(player, id, m, otherId, other, now, random,
+                                        checkReach: false, attack: a, beastAttack: supported, damageMore: splash.More * repeatMore) is { } splashHit)
+                                    CommitContact(otherId, other, splashHit, otherAt);
+                            }
+                        }
+
+                        void CommitContact(uint victimId, SpawnedMonster victim,
+                            MinionContact contact, (int X, int Y) victimAt)
+                        {
+                            var result = contact.Hit;
+                            if (result.StageStarts)
+                            {
+                                CommitBossStage(player, victimId, victim, now);
+                                result = result with { StageStarts = false };
+                            }
+                            // The immediate result reaches the minion's native action consumer.
+                            player.Minions.OutputQueue.Add(new(MinionActionHit(id, victimId, contact.HitCode,
+                                HitAngle(victimAt.X - at.X, victimAt.Y - at.Y), contact.Critical, contact.KnockedBack ? victim : null),
+                                $"0x01af minion 0x{id:x} hit on monster 0x{victimId:x}", victimId, victim, WorldId: id));
+                            CommitMinionHitLocked(player, victimId, victim, result, contact.Damage, now,
+                                $"minion 0x{id:x} ({m.Label})", source: owned ? m : null, skill: skill, fighter: fighter);
+                        }
                     }
+                    ReserveBeastMeleeRepeat(player, attack, a, at, now);
                     break;
                 }
             }
@@ -219,6 +374,18 @@ public static partial class Game
             return;
         }
         await PublishMinionOutcomesFor(player, rules);
+
+        async Task<bool> WaitForSwingTime(double deadline)
+        {
+            while (Current())
+            {
+                double left = deadline - AreaTime(player);
+                if (!player.Paused && left <= 0) return true;
+                int wait = player.Paused ? 100 : (int)Math.Clamp(Math.Ceiling(left * 1000), 1, 1000);
+                await AreaWait(PlayerUpdateRole.MonsterAction, wait);
+            }
+            return false;
+        }
         }
         finally
         {

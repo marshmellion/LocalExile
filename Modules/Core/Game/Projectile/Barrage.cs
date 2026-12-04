@@ -5,7 +5,7 @@ public static partial class Game
     static bool IsBarrageGem(string? effect) => effect is "Barrage" or "BarrageAltX";
 
     static void ScheduleBarrage(Player player, ProjectileSession session, ushort skill, int effect,
-        double startedAt, double attackSeconds, ushort sequence, Func<bool> valid, Func<double, ProjectileUse> capture)
+        double startedAt, double attackSeconds, ushort sequence, Func<bool> valid, Func<double, ProjectileUse> capture, Action? completed = null)
     {
         if (ResolveProjectileDefinition(effect) is not { } definition) return;
         var stats = MergeSkillStats(CharacterPlayerStats(player), SupportedSkill(player, skill).Stats);
@@ -14,6 +14,7 @@ public static partial class Game
             + Get(Stat.BarrageNumOfAdditionalProjectiles), 1, 256);
         int extra = Math.Clamp(Get(Stat.BarrageFinalVolleyFiresXAdditionalProjectilesSimultaneously), 0, 255);
         bool spread = Get(Stat.NoBarrageProjectileSpread) == 0;
+        bool returnAtEdges = Get(Stat.FirstAndFinalBarrageProjectilesReturn) != 0;
         var (first, interval) = BarrageReleaseTiming(player, attackSeconds, count);
         ProjectileUse? captured = null;
         for (int i = 0; i < count; i++)
@@ -23,7 +24,11 @@ public static partial class Game
             session.Schedule(ProjectileRuntime.Time(startedAt + first + i * interval), valid, () =>
             {
                 var use = captured ??= capture(first);
-                var profile = use.Profile with { Count = groupCount };
+                var profile = use.Profile with
+                {
+                    Count = groupCount,
+                    Returns = use.Profile.Returns || returnAtEdges && (ordinal == 0 || ordinal == count - 1),
+                };
                 if (profile.NativeVolley is { Angles: not null })
                     profile = profile with { NativeVolley = profile.NativeVolley with
                     {
@@ -36,7 +41,7 @@ public static partial class Game
                 var rng = new AnimationVariantSelector.NativeRandom([sequence, use.Emitter.Id, (uint)ordinal]);
                 float offset = rng.Range(-MathF.PI / 72, MathF.PI / 72);
                 return use with { Profile = profile, Aim = use.Origin + (use.Aim - use.Origin).Rotate(offset) };
-            });
+            }, i == count - 1 ? completed : null);
         }
     }
 

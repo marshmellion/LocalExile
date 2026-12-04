@@ -12,13 +12,13 @@ public static partial class Game
     {
         if (MapRunOf(player) is not { } run) return null;
         if (player.Instance?.KeptAreaStats is not { Count: > 0 } stats) return run.Mods;
-        return MapModsByStats.GetValue(stats, s =>
+        return MapModsByStats.GetOrAdd(stats, static (s, run) =>
         {
             var byId = new Dictionary<uint, int>();
             foreach (var (key, value) in s)
                 if (key >= 1 && key <= Stats.Names.Count) byId[key] = byId.GetValueOrDefault(key) + value;
             return new MapMods(byId, run.Mods.Quality) { ContentFlags = run.Mods.ContentFlags };
-        });
+        }, run);
     }
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyDictionary<uint, int>, MapMods> MapModsByStats = new();
@@ -112,7 +112,8 @@ public static partial class Game
         Gain(Stat.MapMonsterProjectileChainFromTerrainChancePct, Stat.ProjectileChainFromTerrainChancePct);
         if (mods.Get(Stat.DelveBiomeMonsterProjectilesAlwaysPierce) != 0)
             extra[Stat.AlwaysPierce] = 1;
-        if (mods.Get(Stat.MapMonstersMovementSpeedCannotBeReducedBelowBase) != 0)
+        if (mods.Get(Stat.MapMonstersMovementSpeedCannotBeReducedBelowBase) != 0
+            || mods.Get(Stat.MapMonsterMovementSpeedCannotBeReducedBelowBase) != 0)
             extra[Stat.MovementSpeedCannotBeReducedBelowBase] = 1;
         if (mods.Get(Stat.MapMonsterActionSpeedCannotBeReducedBelowBase) != 0)
             extra[Stat.ActionSpeedCannotBeReducedBelowBase] = 1;
@@ -196,39 +197,40 @@ public static partial class Game
                 Stat.MapUnscaledMapItemDropChancePlusPctFinalFromUberMod);
         }
         chanceFactor *= ItemQuantityFactor(player);
-        int voidstones = 0;
-        if (tier > 0 && MapBossFights.Current is { } fights)
-        {
-            int mask = 0;
-            var catalog = ItemsFor(player);
-            foreach (var entry in ItemsOf(player).Items(PlayerInventories.AtlasUpgrades))
-                if (catalog.ByHash(entry.Item.TypeHash) is { } type && fights.StoneByItem(type.Id) is { } stone)
-                    mask |= 1 << stone.Slot;
-            voidstones = System.Numerics.BitOperations.PopCount((uint)mask);
-        }
+        int voidstones = tier > 0 ? System.Numerics.BitOperations.PopCount((uint)SocketedVoidstoneMask(player)) : 0;
         int upgrade = mods?.Get(Stat.MapTierBonusPermillage) ?? 0;
         bool corruptEightMods = (mods?.Get(Stat.MapDroppedMapsAreCorruptedWith8Mods) ?? 0) > 0;
         return DropsFor(player).Map(level, rarity, tier, rng, voidstones, chanceFactor, upgrade,
-            IncreasedItemRarity(player), corruptEightMods);
+            IncreasedItemRarity(player), corruptEightMods, nightmareChancePermyriad: 0,
+            elevatedRegion: mods?.ContentFlags.Contains(MapInfluence.ElevatedVoidstoneQuadrant) == true);
     }
+
+    internal static int SocketedVoidstoneMask(Player player) =>
+        MapBossFights.CachedVoidstoneMask(PersonalStashOf(player), ItemsFor(player));
 
     /// <summary>A map's extra drops: a card from each monster of the card-dropping magic packs, and the map's card and
     /// scarab drop factors (its increased and more modifiers multiplied, 1 for none) on the base map chances
     /// (<c>drop_card_chance_pct</c>, <c>drop_scarab_chance_pct</c>, ItemDrops.Roll): a factor f adds the base chance
     /// × (f − 1) per kill. A mod's factors per card, scarab and currency (<see cref="DropWeights.Item"/>) weigh the picks;
     /// a currency kind factor of 0 leaves the extra currency out.</summary>
-    static IEnumerable<ItemDrops.Drop> ExtraDropsFromMap(Player player, int monsterLevel, MonsterRarity rarity, Random rng,
+    internal static IEnumerable<ItemDrops.Drop> ExtraDropsFromMap(Player player, int monsterLevel, MonsterRarity rarity, Random rng,
         DropWeights? weights = null, DropContext? context = null)
     {
         if (MapModsOf(player) is not { } mods) yield break;
         var drops = DropsFor(player);
         var league = LeagueFor(player);
-        var ctx = context ?? DropContext.MapCurrency(rarity, areaId: player.Layout.Id, leagueId: league.Id, hardMode: league.HardMode);
-        if (rarity == MonsterRarity.Magic && mods.PacksDropCards > 0 && drops.Card(rng, monsterLevel, weights, ctx) is { } packCard)
+        var map = MapRunOf(player);
+        int mapTier = map?.Area.Tier ?? 0;
+        string cardAreaId = AtlasKeystoneMechanics.ResolveDivinationCardArea(player, map, mods, rng);
+        var ctx = context ?? DropContext.MapCurrency(rarity, areaId: cardAreaId, leagueId: league.Id, hardMode: league.HardMode);
+        var cardCtx = ctx with { AreaId = cardAreaId };
+        if (rarity == MonsterRarity.Magic && mods.PacksDropCards > 0
+            && drops.Card(rng, monsterLevel, cardAreaId, mapTier, weights, cardCtx) is { } packCard)
             yield return packCard;
         double card = MapDropFactor(mods, Stat.MapDivinationCardDropChancePlusPct, Stat.MapDivinationCardDropChancePlusPctFinalFromQuality,
             Stat.MapDivinationCardDropChancePlusPctFinalFromFaridunWish);
-        if (card > 1 && MapDropExtra("drop_card_chance_pct", card - 1, rng) && drops.Card(rng, monsterLevel, weights, ctx) is { } extraCard)
+        if (card > 1 && MapDropExtra("drop_card_chance_pct", card - 1, rng)
+            && drops.Card(rng, monsterLevel, cardAreaId, mapTier, weights, cardCtx) is { } extraCard)
             yield return extraCard;
         double scarab = MapDropFactor(mods, Stat.MapScarabDropChancePlusPctFinalFromUberMod,
             Stat.MapUnscaledScarabDropChancePlusPctFinalFromUberMod, Stat.MapScarabDropChancePlusPctFinalFromFaridunWish);

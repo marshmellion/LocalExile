@@ -100,7 +100,7 @@ public static partial class Game
             }
 
             // Activation checks: level requirement, cooldown, resource floor, and active tincture cap.
-            int reqLevel = ItemModStats.LevelRequirement(current.Item, type.DropLevel, catalog.Mods);
+            int reqLevel = SentLevelRequirement(current.Item, type.DropLevel, catalog.Mods);
             if (player.Pools.Level < reqLevel)
             {
                 Console.WriteLine($"[gateway] {remote} <= 0x0070 tincture {slot} ({type.Name}): refused, requires level {reqLevel} (character is {player.Pools.Level})");
@@ -115,7 +115,7 @@ public static partial class Game
             var playerStats = CharacterPlayerStats(player);
             int Get(string name) => TinctureStat(playerStats, name);
             bool lifeBurn = Get("keystone_tinctures_drain_life") != 0;
-            int recoverManaPct = Get("recover_%_maximum_mana_on_activating_tincture");
+            int recoverManaPct = ManaRecoveryBlocked(player, now) ? 0 : Get("recover_%_maximum_mana_on_activating_tincture");
             if (!lifeBurn && player.PlayerMana == 0 && recoverManaPct <= 0)
             {
                 Console.WriteLine($"[gateway] {remote} <= 0x0070 tincture {slot} ({type.Name}): refused, 0 mana");
@@ -631,7 +631,7 @@ public static partial class Game
     }
 
     // Called on a landed player weapon attack hit (melee, area attack, or projectile attack):
-    // handles The Battle Within (on-hit Mana Burn), Grasping Nightshade (Wither stacks), Wildfire Phloem (Ignite
+    // handles The Battle Within (on-hit Mana Burn), Grasping Nightshade (Wither and vines), Wildfire Phloem (Ignite
     // refresh & Covered in Ash on full life), and Nature's Concoction (adjacent flask charges on weapon hit, 0.5 s ICD).
     public static void TinctureOnWeaponHitLocked(Player player, IReadOnlyDictionary<uint, int> playerStats,
         SpawnedMonster target, uint targetLifeBefore, double now, Random? random = null)
@@ -655,13 +655,16 @@ public static partial class Game
             int ashSeconds = Get("tinctured_weapon_cover_in_ash_on_hit_for_X_seconds_vs_full_life_enemies");
             if (ashSeconds > 0 && targetLifeBefore == target.MaxLife)
                 target.CoveredInAshUntil = Math.Max(target.CoveredInAshUntil, now + ashSeconds);
+            int vines = Get("chance_to_apply_grasping_vines_on_tinctured_weapon_hit_%");
+            if (vines > 0 && !target.Invulnerable && RandomRolls.Chance(vines, 100, random))
+                AddMonsterGraspingVineLocked(target, now);
         }
 
         if (!effects.AnyActive) return;
 
-        // Nature's Concoction: flasks adjacent to active tinctures gain charges on weapon hit (0.5 s cooldown).
+        // Nature's Concoction: flasks adjacent to active tinctures gain charges on weapon hit (1 s cooldown).
         int adjCharges = Get("flasks_adjacent_to_active_tinctures_gain_X_charges_on_weapon_hit");
-        if (adjCharges > 0 && now - effects.LastAdjacentChargeGrantAt >= 0.5)
+        if (adjCharges > 0 && now - effects.LastAdjacentChargeGrantAt >= 1)
         {
             effects.LastAdjacentChargeGrantAt = now;
             foreach (var active in effects.ActiveSnapshot())

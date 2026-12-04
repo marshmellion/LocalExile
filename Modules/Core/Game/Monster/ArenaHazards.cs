@@ -3,17 +3,18 @@ using GameServer.Core.World;
 using static Game;
 using static Program;
 
-/// <summary>Campaign-owned ground contacts: typed degeneration, ordinary hit defences and shared native actors.</summary>
-internal static class ArenaHazards
+/// <summary>Arena ground contacts: typed degeneration, ordinary hit defences and shared native actors.</summary>
+public static class ArenaHazards
 {
     internal static bool Untargetable(Player c, SpawnedMonster m) =>
         c.Layout.Id == Yugul.Area && m.Variety?.Id is "Metadata/Monsters/Frog/FrogGod/SilverOrb" or "Metadata/Monsters/Frog/FrogGod/SilverPoolTurret"
         || c.Layout.Id == SolarisLunaris.Area && SolarisLunaris.IsCelestial(m.Variety);
-    internal sealed class Exposure
+    public sealed class Exposure
     {
         internal double Last = double.NaN;
         internal readonly double[] Carry = new double[5];
         internal readonly Dictionary<uint, GroundCarry> MinionCarry = [];
+        internal readonly Dictionary<uint, double[]> TypedMinionCarry = [];
         internal ushort Fear;
         internal int FearValue;
     }
@@ -55,8 +56,11 @@ internal static class ArenaHazards
         if (d <= distance) return to;
         return ((int)Math.Round(from.X + (to.X - from.X) * distance / d), (int)Math.Round(from.Y + (to.Y - from.Y) * distance / d));
     }
-    internal static async Task Hit(Player p, uint id, SpawnedMonster source, MonsterAttack attack,
-        Func<(int X, int Y), bool> inside, Func<bool> current, double minionFactor = 1)
+    /// <param name="actorSource">False when <paramref name="id"/> is an object without an Actor on the client (an effect):
+    /// the client hands S→C 0x1af to the object's Actor without checking that it has one and faults (0x141e977f0), so
+    /// such a hit skips 0x1af and keeps only the life and recovery updates.</param>
+    public static async Task Hit(Player p, uint id, SpawnedMonster source, MonsterAttack attack,
+        Func<(int X, int Y), bool> inside, Func<bool> current, double minionFactor = 1, bool actorSource = true)
     {
         MonsterHitOutcome? outcome = null;
         await SendWorldRecord(p, id, [], null, atGate: () =>
@@ -65,16 +69,16 @@ internal static class ArenaHazards
             double now = Math.Max(AreaTime(p), ProjectileWorldTime(p));
             var minion = attack with { Damage = attack.Damage.Scale(minionFactor) };
             foreach (var g in p.Golems.All.Values.Concat(p.Reservations.Fighters.Values).Concat(p.Summons.Fighters.Values).ToArray())
-                if (!g.Monster.Dead && inside(g.Monster.Walk.Position(now))) GolemTakeHitLocked(p, g, id, source, minion, now, area: true);
+                if (!g.Monster.Dead && inside(g.Monster.Walk.Position(now))) GolemTakeHitLocked(p, g, id, source, minion, now, area: true, actorSource);
             if (p.PlayerLife == 0 || !inside(p.Walk.Position(now))) return null;
             outcome = CommitMonsterHitLocked(p, id, source, attack, now, p.Walk.Position(now),
                 source.Walk.Position(now), false, p.NextActionSequence());
-            return outcome?.HitPacket;
+            return outcome is null ? null : actorSource ? outcome.HitPacket : [];
         });
         if (outcome is not null) await PresentMonsterHit(p, id, outcome);
     }
-    internal static async Task Ground(Player p, Exposure e, double now,
-        Func<(int X, int Y), bool, DamagePacket> rawAt, Func<bool> current)
+    public static async Task Ground(Player p, Exposure e, double now,
+        Func<(int X, int Y), bool, DamagePacket> rawAt, Func<bool> current, bool affectsMinions = true)
     {
         double seconds = double.IsNaN(e.Last) ? 0 : Math.Clamp(now - e.Last, 0, .5); e.Last = now;
         if (seconds == 0) return;
@@ -86,7 +90,7 @@ internal static class ArenaHazards
             int Get(uint key) => stats.GetValueOrDefault(key);
             var raw = p.PlayerLife == 0 || p.Immune || Get(global::Stat.BaseCannotBeDamaged) != 0 ? DamagePacket.Empty
                 : PlayerDamageTaken.ShiftOverTime(rawAt(p.Walk.Position(now), false), Get);
-            var immune = PlayerImmunities(p); uint before = p.PlayerLife; double shield = p.EnergyShield.Current;
+            var immune = PlayerImmunities(p); uint before = p.PlayerLife; uint reservedBefore = p.PlayerReservedLife; double shield = p.EnergyShield.Current;
             uint manaBefore = p.PlayerMana;
             int loss = 0;
             foreach (var type in DamageTypes.ConversionOrder)
@@ -99,51 +103,54 @@ internal static class ArenaHazards
                 double factor = PlayerAilmentDamageTakenFactor(p, now, Get(global::Stat.BaseDamageTakenPlusPct)
                     + Get(global::Stat.DegenEffectPlusPct) + conditional
                     + Get(global::Stat.Of(type.ToString().ToLowerInvariant() + "_damage_taken_+%")))
-                    * IncomingResourceDefences.FinalOverTimeTakenFactor(p.Pools, Get);
+                    * PlayerFinalOverTimeTakenFactor(p, Get, p.FlaskEffects.AnyLife);
                 double amount = (immune.Contains(type) ? 0 : raw[type].Min * Math.Max(0, 1 - resistance / 100d) * seconds * factor) + e.Carry[slot];
                 int damage = (int)Math.Min(int.MaxValue, Math.Floor(amount)); e.Carry[slot] = amount - damage;
                 loss += type == DamageType.Chaos
                     ? DamagePlayerChaosOverTime(p, damage, now, stats)
                     : DamagePlayerNonChaosOverTime(p, type, damage, now, Get);
             }
+            loss = PlayerDamageTaken.ApplyDissolutionLifeDamage(p, loss, now, stats);
             uint lifeAfter = VaalImmortalCallLife(p, (uint)Math.Max(0, (long)p.PlayerLife - loss), now);
             RecordRechargeLifeDamage(p, (long)p.PlayerLife - lifeAfter, now, stats);
             p.PlayerLife = lifeAfter;
             shieldChanged = shield != p.EnergyShield.Current;
             manaChanged = manaBefore != p.PlayerMana;
             if (died = before > 0 && p.PlayerLife == 0) { p.InvalidateIncomingHits(); RecordHardcoreDeath(p); }
-            foreach (var g in p.Golems.All.Values.Concat(p.Reservations.Fighters.Values).Concat(p.Summons.Fighters.Values).ToArray())
+            foreach (var g in affectsMinions
+                ? p.Golems.All.Values.Concat(p.Reservations.Fighters.Values).Concat(p.Summons.Fighters.Values).ToArray() : [])
             {
-                if (g.Monster.Dead || g.Monster.Invulnerable || g.Definition.Kind is "Agony" or "SkitterCold" or "SkitterLightning") continue;
+                if (g.Monster.Dead || GolemIgnoresDots(g)) continue;
                 var packet = rawAt(g.Monster.Walk.Position(now), true);
-                int MinionStat(uint key) => g.Player.GetValueOrDefault(key);
-                bool elementalImmune = g.Definition.IsGolem && (MinionStat(global::Stat.GolemImmunityToElementalDamage) != 0
-                    || g.Definition.Kind is "Flame" or "Ice" or "Lightning" && MinionStat(global::Stat.ElementalGolemImmunityToElementalDamage) != 0);
-                double amount = 0, elemental = 0;
-                double soulLink = MinionLinkDamageTaken(p, g, now);
+                if (!e.TypedMinionCarry.TryGetValue(g.Id, out var carry)) e.TypedMinionCarry[g.Id] = carry = new double[5];
+                long lifeDamage = 0;
+                bool healed = false;
+                uint shieldBefore = g.ShieldPool.Current;
+                bool chaosBypasses = g.Monster.Effects[global::Stat.ChaosDamageDoesNotBypassEnergyShield] == 0
+                    && g.Monster.Effects[global::Stat.VirtualChaosDamageDoesNotBypassEnergyShield] == 0;
                 foreach (var type in DamageTypes.ConversionOrder)
                 {
-                    if (elementalImmune && DamageTypes.IsElemental(type)) continue;
-                    var res = MonsterHitResistance(g.Monster, type, default);
-                    double taken = DamageModel.Mitigate(packet[type].Min, res.Value, res.Maximum) * seconds * soulLink;
-                    amount += taken;
-                    if (DamageTypes.IsElemental(type)) elemental += taken;
+                    int slot = (int)type;
+                    double amount = packet[type].Min * MinionGroundDamageTaken(p, g, type, now) * seconds + carry[slot];
+                    int damage = (int)Math.Min(int.MaxValue, Math.Floor(amount)); carry[slot] = amount - damage;
+                    if (DamageTypes.IsElemental(type) && g.Monster.Effects[global::Stat.BaseElementalDamageHeals] != 0)
+                    { healed |= RecoverMinionElementalDamageAsLife(g.Monster, damage); continue; }
+                    lifeDamage += g.ShieldPool.Damage(damage, type == DamageType.Chaos && chaosBypasses, now);
                 }
-                e.MinionCarry[g.Id] = e.MinionCarry.GetValueOrDefault(g.Id)
-                    .Apply(g.Monster, amount, elemental, out int damage, out bool healed);
-                int beforeShield = damage;
-                damage = g.ShieldPool.Damage(damage, false, now);
-                int absorbed = beforeShield - damage;
-                g.Monster.Life = (uint)Math.Max(0, (long)g.Monster.Life - damage);
-                if (absorbed > 0 || damage > 0 || healed) p.Minions.OutputQueue.Add(new([], "campaign ground changes minion life", g.Id, g.Monster, PlayerMinions.OutputKind.Life,
+                bool minionShieldChanged = shieldBefore != g.ShieldPool.Current;
+                if (minionShieldChanged) PublishEnergyShieldLocked(p, g);
+                g.Monster.Life = (uint)Math.Max(0, (long)g.Monster.Life - lifeDamage);
+                if (minionShieldChanged || lifeDamage > 0 || healed) p.Minions.OutputQueue.Add(new([], "arena ground changes minion life", g.Id, g.Monster, PlayerMinions.OutputKind.Life,
                     DeathKind: DotDeathKind(g.Monster, g.Monster.Life)));
                 if (g.Monster.Life == 0) GolemDieLocked(p, g, now);
             }
-            return before == p.PlayerLife ? null : InstanceProtocol.LifeUpdate(p.Id, p.PlayerLife, p.PlayerReservedLife,
-                u2c: p.PlayerLife == 0 ? InstanceProtocol.DeathKindDegen : InstanceProtocol.DeathKindNormal);
+            return before == p.PlayerLife && reservedBefore == p.PlayerReservedLife
+                ? null
+                : InstanceProtocol.LifeUpdate(p.Id, p.PlayerLife, p.PlayerReservedLife,
+                    u2c: p.PlayerLife == 0 ? InstanceProtocol.DeathKindDegen : InstanceProtocol.DeathKindNormal);
         });
         if (shieldChanged) await SendPlayerEnergyShield(p);
-        if (manaChanged) await SendPlayerMana(p, "campaign arena ground mana");
-        if (died) await PlayerDied(p, "campaign arena ground", deathKind: InstanceProtocol.DeathKindDegen);
+        if (manaChanged) await SendPlayerMana(p, "arena ground mana");
+        if (died) await PlayerDied(p, "arena ground", deathKind: InstanceProtocol.DeathKindDegen);
     }
 }

@@ -68,11 +68,21 @@ public static partial class Game
             double duration = SkillDurationModifiers.Seconds(Own(Stat.BaseSkillEffectDuration), PlayerStat,
                 k => k == Stat.SkillEffectDurationPlusPct ? Own(k) + Get(Stat.CausticArrowDurationPlusPct) : Own(k));
             if (duration <= 0) return;
-            double dps = new SkillDamageContext(SkillHitKind.Attack, shot.ActualCaster ?? player).Suppressed
-                ? 0 : ChaosGroundDps(Get, Own, Stat.CausticArrowDamagePlusPct) * (shot.Mirage ? MirageDamageFactor(own) : 1);
+            bool trap = shot.FromTrapOrMine && !shot.FromMine;
+            bool recentMine = shot.FromMine && Player.RecentEvents.Happened(StatConditions.DetonatedMine, AreaTime(Player));
+            double releaseMore = shot.FromTrapOrMine ? shot.DotProfileMore : 1;
+            double baseDps = ChaosGroundDps(Get, Own, Stat.CausticArrowDamagePlusPct, shot.FromTotem, trap, shot.FromMine, recentMine);
+            double dps = new SkillDamageContext(SkillHitKind.Attack, shot.ActualCaster ?? player)
+                .OverTime(new(DamageType.Chaos, baseDps * releaseMore * (shot.Mirage ? MirageDamageFactor(own) : 1), duration))
+                .DamagePerSecond;
             int worn = SkillCosmeticStat(Player, shot.Gem, Stat.GroundCausticArtVariation);
-            PlaceCausticGround(value.Position, SkillArea.Radius(20, Get, false), duration, dps,
-                (worn > 0 ? GroundArt.Of("CausticCloud", worn) : null) ?? GroundArt.Of("CausticCloud", CausticArrowGroundVariation));
+            int radius = shot.FromTrapOrMine
+                ? SkillArea.Radius(20, SkillAreaStats(Player, own, shot.Effect, shot.ActualCaster ?? player).GetValueOrDefault, false)
+                : SkillArea.Radius(20, Get, false);
+            dps *= LifetapDamageOverTimeMore(Player, ProjectileWorldTime(Player), Own);
+            PlaceCausticGround(value.Position, radius, duration, dps,
+                (worn > 0 ? GroundArt.Of("CausticCloud", worn) : null) ?? GroundArt.Of("CausticCloud", CausticArrowGroundVariation),
+                KillLootSupport.Read(own));
         }
 
         /// <summary>Where a ground's pieces go: one in the middle and one ring of at most six around it out to the radius,
@@ -105,7 +115,8 @@ public static partial class Game
 
         /// <summary>A caustic ground: chaos damage over time to the hostile monsters standing on it. Caustic grounds do
         /// not stack, so a monster standing in several takes the strongest damage rate.</summary>
-        internal void PlaceCausticGround(ProjectileVector centre, double radius, double duration, double dps, GroundArt? art)
+        internal void PlaceCausticGround(ProjectileVector centre, double radius, double duration, double dps, GroundArt? art,
+            KillLootSupport? loot = null)
         {
             if (art is { Pieces.Length: > 0 })
             {
@@ -123,7 +134,7 @@ public static partial class Game
                         endClip: clips is { } e ? (e.End, ProjectileRuntime.Time(e.EndSeconds)) : null);
                 }
             }
-            AddDamageGround(centre, radius, duration, DamageType.Chaos, dps, Runtime.Now);
+            AddDamageGround(centre, radius, duration, DamageType.Chaos, dps, Runtime.Now, loot: loot);
         }
     }
 }

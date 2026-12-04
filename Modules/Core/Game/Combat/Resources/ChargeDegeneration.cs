@@ -104,12 +104,13 @@ public static partial class Game
             if (raw <= 0 || player.PlayerLife == 0 || player.Closed || player.LeavingArea || !CurrentGameWork
                 || InGracePeriod(player) || InTown(player) || player.Immune || HardcoreProgressBlocked(player)
                 || DamageImmunities.From(Get).Contains(type)) continue;
-            double resistance = Math.Clamp(Resistance(player, type), -200, MaxResistance(player, type));
-            int damage = IncomingResourceDefences.TakenOverTime(raw * (1 - resistance / 100d), Get, ref state.TakenCarry[i],
+            double resistance = Math.Clamp(DamageTakenResistance(player, type), -200, MaxResistance(player, type));
+            int damage = PlayerTakenOverTime(player, raw * (1 - resistance / 100d), Get, ref state.TakenCarry[i],
                 IncomingResourceDefences.LessTakenPct(player.Pools, Get),
                 typedIncreasedPct: ActorScale.Saturate((long)Get(Stat.Of($"{type.ToString().ToLowerInvariant()}_damage_taken_+%")) + Get(Stat.ElementalDamageTakenPlusPct)),
                 reductionPct: ChargeEffects.Reduction(Get).Elemental);
             int life = DamagePlayerNonChaosOverTime(player, type, damage, now, Get, ref state.BypassCarry[i]);
+            life = PlayerDamageTaken.ApplyDissolutionLifeDamage(player, life, now, Get);
             player.PlayerLife = VaalImmortalCallLife(player, (uint)Math.Max(0, (long)player.PlayerLife - life), now);
             total = ActorScale.Saturate((long)total + life);
         }

@@ -316,7 +316,7 @@ public static class MemoryTears
     public static Task SendMemoryLines(Player player)
     {
         var modPlayer = PlayerOf(player);
-        var data = WorldOf(modPlayer).CharacterData;
+        var data = WorldOf(modPlayer).AccountData;
         var slots = AtlasFeature.SlotsOf(modPlayer);
         var (tangle, cleansing) = AtlasFeature.PrimordialTrackerCounts(data);
         var lines = ActiveLinesWire(data);
@@ -392,7 +392,7 @@ public static class MemoryTears
     {
         if (request.Campaign) return;
         var player = request.Player;
-        var data = WorldOf(PlayerOf(player)).CharacterData;
+        var data = WorldOf(PlayerOf(player)).AccountData;
 
         // 1. Handle C→S 0x0297 Memory Line device activation or MemoryLine items placed in the Map Device.
         bool isMemoryDevice = request.Target == MemoryLineActivateTarget;
@@ -427,9 +427,12 @@ public static class MemoryTears
         if (opening.Area.UsesAtlas && opening.Mods.MapRarity != ItemRarity.Unique)
         {
             int stage = EligibleTearStage(player, opening.Area.Tier);
+            int tearBonusPct = opening.Mods.Get(Stat.MapAtlasMemoryTearChancePlusPct)
+                + global::Game.AtlasStats(player).GetValueOrDefault(Stat.MapAtlasMemoryTearChancePlusPct);
+            double tearChance = 25.0 * Math.Max(0, 100 + tearBonusPct) / 100.0;
             bool spawnTear = stage is 1 or 2 or 3
                 || (stage == 4 && (opening.Mods.Get(Stat.MapSpawnMemoryLineInitiator) > 0
-                    || LoadLines(data).Count == 0 && Random.Shared.Next(100) < 25));
+                    || LoadLines(data).Count == 0 && Random.Shared.NextDouble() * 100.0 < tearChance));
             if (spawnTear)
             {
                 var content = opening.ContentData is null
@@ -447,7 +450,9 @@ public static class MemoryTears
 
     static void ResolveMemoryLineItemOpening(MapOpening request, MapDevice.Slot slot)
     {
-        var layout = MapDevices.Atlas?.Selected(CharacterName(request.Player)) ?? MapDevices.Atlas?.Default;
+        var layout = (global::Game.SelectedAtlasLayout(request.Player) is { } accId ? MapDevices.Atlas?.Find(accId) : null)
+            ?? MapDevices.Atlas?.Selected(CharacterName(request.Player))
+            ?? MapDevices.Atlas?.Default;
         if (layout is null)
         {
             request.Reason = "No Atlas layout is available for this Memory Line.";
@@ -753,14 +758,14 @@ public static class MemoryTears
     /// <summary>Activates the next Memory Line chain when a player opens a Memory Tear in a map.</summary>
     public static async Task<SavedMemoryLine?> ActivateMemoryTearChain(Player player, int stage)
     {
-        var data = WorldOf(PlayerOf(player)).CharacterData;
+        var data = WorldOf(PlayerOf(player)).AccountData;
         var currentNode = AtlasProgress.OfArea(player.Layout.Id);
         string typeId = stage switch
         {
             1 => "MemoryLineZana1Quest",
             2 => "MemoryLineZana2Quest",
             3 => "MemoryLineZana3Quest",
-            _ => new[] { "MemoryLineZana1", "MemoryLineZana2", "MemoryLineZana3" }[Random.Shared.Next(3)],
+            _ => PickWeightedMemoryLine(player.Instance?.AreaStats(() => global::Game.AreaLeagueStats(player)) ?? global::Game.AtlasStats(player)),
         };
         var line = CreateLine(data, typeId, currentNode);
         var lqfsToSet = new List<int> { LqfMemoryTearUsed };
@@ -772,6 +777,26 @@ public static class MemoryTears
         await SendMemoryLines(player);
         await PlayerOf(player).Tell($"Memory Tear stabilized: Originator's Memory {typeId} added to Eagon's Map Device.");
         return line;
+    }
+
+    /// <summary>Selects a repeatable Originator Memory Line weighted by Atlas <c>Anger</c>/<c>Benevolence</c>/<c>Ignorance</c> chance passives.</summary>
+    public static string PickWeightedMemoryLine(IReadOnlyDictionary<uint, int> atlasStats, Random? rng = null)
+    {
+        (string Id, int Weight)[] lines =
+        [
+            ("MemoryLineZana1", Math.Max(0, 100 + atlasStats.GetValueOrDefault(Stat.MapAtlasMemoryIgnoranceBossChancePlusPct))),
+            ("MemoryLineZana2", Math.Max(0, 100 + atlasStats.GetValueOrDefault(Stat.MapAtlasMemoryAngerBossChancePlusPct))),
+            ("MemoryLineZana3", Math.Max(0, 100 + atlasStats.GetValueOrDefault(Stat.MapAtlasMemoryBenevolenceBossChancePlusPct))),
+        ];
+        int total = lines[0].Weight + lines[1].Weight + lines[2].Weight;
+        if (total <= 0) return lines[(rng ?? Random.Shared).Next(lines.Length)].Id;
+        int roll = (rng ?? Random.Shared).Next(total);
+        foreach (var (id, w) in lines)
+        {
+            if (roll < w) return id;
+            roll -= w;
+        }
+        return lines[0].Id;
     }
 
     // ---- Eagon NPCTalk Progression -------------------------------------------------------------------------------------
@@ -787,7 +812,7 @@ public static class MemoryTears
         // EagonWild NPCTalk 3672 ("Thread Coordinates"): unlocks EagonHideout (LQF 1492) and ensures Chain 1 exists.
         if (talk.Row == 3672)
         {
-            var data = WorldOf(PlayerOf(player)).CharacterData;
+            var data = WorldOf(PlayerOf(player)).AccountData;
             if (LoadLines(data).Count == 0 && !player.Character.LeagueQuestFlags.Contains(LqfNeglectDefeated))
                 await ActivateMemoryTearChain(player, 1);
             if (!player.Character.LeagueQuestFlags.Contains(LqfEagonHideoutUnlocked))
@@ -973,6 +998,37 @@ public static class MemoryTears
     {
         if (state.Completed) return;
         state.Completed = true;
+        if (state.EagonId != 0 && player.TalkingTo == state.EagonId)
+        {
+            player.TalkingTo = 0;
+            player.InNpcTalk = false;
+            await Send(player, InstanceNpcs.Talk(0), "0x0084 close EagonFragmentedMemory dialogue");
+        }
+        if (state.EagonId != 0 && global::Game.Npcs.Find(EagonFragmentedMemoryPath) is { Components: { } eagonComponents } eagon)
+        {
+            int smIdx = eagonComponents.ToList().IndexOf("StateMachine");
+            if (smIdx >= 0)
+            {
+                var sm = (eagon.StateMachine ?? new StateMachineData([0], 0, ["disappear"])).Set("disappear", 1);
+                var previous = Program.ViewOf.Value;
+                Program.ViewOf.Value = player;
+                try
+                {
+                    await global::Game.SendWorldRecord(player, state.EagonId,
+                        InstanceEntities.StateMachineUpdate(state.EagonId, (byte)smIdx, sm),
+                        $"0x02bc EagonFragmentedMemory 0x{state.EagonId:x} disappear=1");
+                }
+                finally { Program.ViewOf.Value = previous; }
+            }
+        }
+        if (state.ZanaId != 0 && QuestObjectTypes.Find(ZanaFragmentedMemoryPath) is { } zanaInfo)
+        {
+            int smIdx = zanaInfo.Components.ToList().IndexOf("StateMachine");
+            if (smIdx >= 0)
+                await global::Game.SendWorldRecord(player, state.ZanaId,
+                    InstanceEntities.StateMachineUpdate(state.ZanaId, (byte)smIdx, new StateMachineData([1], 0, ["disappear"])),
+                    $"0x02bc ZanaFragmentedMemory 0x{state.ZanaId:x} disappear=1");
+        }
         await SetQuestFlags(player, [QfWitnessZana3_2]);
         var unlockLqfs = new[] { LqfAtlasDestructionHasBegun, LqfDestroyingAtlas1, LqfDestroyingAtlas2 }
             .Where(f => !player.Character.LeagueQuestFlags.Contains(f)).ToList();
@@ -991,7 +1047,7 @@ public static class MemoryTears
             || !uint.TryParse(lineIdStr, out uint lineId))
             return;
 
-        var data = WorldOf(PlayerOf(player)).CharacterData;
+        var data = WorldOf(PlayerOf(player)).AccountData;
         int? readyLqf = null;
         bool changed = Saves.Atomically(() =>
         {
@@ -1031,7 +1087,7 @@ public static class MemoryTears
     static async Task OnMonsterKilled(Player player, MonsterInfo monster)
     {
         string vid = monster.VarietyId;
-        var data = WorldOf(PlayerOf(player)).CharacterData;
+        var data = WorldOf(PlayerOf(player)).AccountData;
 
         switch (vid)
         {

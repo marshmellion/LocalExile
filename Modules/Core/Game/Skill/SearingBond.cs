@@ -39,21 +39,25 @@ public static partial class Game
             (monster, now) => MonsterDotTaken(monster, DamageType.Fire, now), "dies from Searing Bond")
         : Task.CompletedTask;
 
-    static double SearingBondDps(SearingBondSource source, IReadOnlyDictionary<uint, int> caster, bool area = false)
+    static double SearingBondDps(SearingBondSource source, IReadOnlyDictionary<uint, int> caster,
+        bool lifetap, bool area = false)
     {
         var stats = MergeSkillStats(caster, source.Stats);
         int Get(uint key) => stats.GetValueOrDefault(key);
-        double increased = (double)Get(Stat.DamagePlusPct) + Get(Stat.FireDamagePlusPct) + Get(Stat.ElementalDamagePlusPct)
+        double increased = DamageStats.GlobalDamageIncrease(Get) + Get(Stat.FireDamagePlusPct) + Get(Stat.ElementalDamagePlusPct)
             + Get(Stat.DamageOverTimePlusPct) + Get(Stat.FireDamageOverTimePlusPct) + Get(Stat.BurnDamagePlusPct)
             + Get(Stat.TotemDamagePlusPct) + Get(Stat.SearingBondDamagePlusPct);
-        if (Get(Stat.SpellDamageModifiersApplyToSkillDot) != 0) increased += Get(Stat.SpellDamagePlusPct);
+        if (Get(Stat.SpellDamageModifiersApplyToSkillDot) != 0) increased += DamageStats.SpellIncrease(Get);
         if (area) increased += Get(Stat.AreaDamagePlusPct);
         double more = DamageStats.ElementalMore(Get(Stat.CombinedElementalDamagePlusPctFinal));
         if (area) more *= Math.Max(0, 1 + Get(Stat.SupportAreaConcentrateAreaDamagePlusPctFinal) / 100d);
         foreach (uint modifier in SearingBondDamageMore) more *= Math.Max(0, 1 + Get(modifier) / 100d);
+        if (lifetap)
+            more *= Math.Max(0, 1 + source.Stats.GetValueOrDefault(Stat.SupportLifetapDamagePlusPctFinalWhileBuffed) / 100d);
         double dot = Math.Max(0, 1 + ((double)Get(Stat.DotMultiplierPlus) + Get(Stat.FireDotMultiplierPlus)) / 100d);
         double dps = source.Stats.GetValueOrDefault(Stat.BaseFireDamageToDealPerMinute) / 60d
-            * Math.Max(0, 1 + increased / 100d) * more * dot;
+            * Math.Max(0, 1 + increased / 100d) * more * dot
+            * DamageStats.SkillDotMore(DamageType.Fire, Get);
         return new SkillDamageContext(SkillHitKind.Spell, stats).OverTime(new(DamageType.Fire, dps, 1)).DamagePerSecond;
     }
 
@@ -64,7 +68,7 @@ public static partial class Game
         double range = source.Stats.GetValueOrDefault(Stat.BaseTotemRange)
             * Math.Max(0, 1 + (source.Stats.GetValueOrDefault(Stat.TotemRangePlusPct)
                 + (double)caster.GetValueOrDefault(Stat.TotemRangePlusPct)) / 100d);
-        double dps = SearingBondDps(source, caster);
+        double dps = SearingBondDps(source, caster, Lifetap.ActiveAt(player, now));
         HashSet<uint> linked = [];
         var time = ProjectileWorldTime(player);
         void Connect(uint target, (int X, int Y) end, bool show)
@@ -116,13 +120,14 @@ public static partial class Game
         var caster = TotemCasterStats(ownerStats);
         // A placement can finish between projectile ticks. Its burn starts no earlier than the placement.
         double at = Math.Max(now, ProjectileWorldTime(player));
+        bool lifetap = Lifetap.ActiveAt(player, now);
         foreach (var (totem, source) in detonating)
         {
             int Own(uint key) => source.Stats.GetValueOrDefault(key);
             double more = Math.Max(0, 1 + Own(Stat.SearingBondTotemsDetonationDamageOverTimePlusPctFinalPerActiveTotem)
-                * (double)detonating.Count / 100d);
+                * (double)living.Length / 100d);
             double duration = SkillDurationModifiers.Seconds(Own(Stat.BaseSkillEffectDuration), caster.GetValueOrDefault, Own);
-            double dps = SearingBondDps(source, caster, area: true) * more;
+            double dps = SearingBondDps(source, caster, lifetap, area: true) * more;
             if (dps > 0 && duration > 0)
             {
                 int radius = SkillRadius(player, source.Stats, spell: true, totem.EffectRow);

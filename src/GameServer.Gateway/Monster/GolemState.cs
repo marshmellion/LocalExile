@@ -6,7 +6,6 @@ public sealed class GolemState
     public sealed record MinionResourceSnapshot(uint Life, double LifeRegeneration, EnergyShield.Snapshot EnergyShield);
     public sealed record Saved(string Effect, ushort Skill, double Life = 1, double ReviveSeconds = 0,
         double SummonedSecondsRemaining = 0, MinionResourceSnapshot? Resources = null, uint? Host = null, int? Socket = null);
-    public sealed record Awaiting(Saved Saved, double At, GemSourceLifetimes.SourceLifetime? GemSource = null);
     public sealed class Golem(uint id, SpawnedMonster monster, GolemCatalog.Definition definition, ushort source,
         GemSourceLifetimes.SourceLifetime? gemSource = null)
     {
@@ -16,6 +15,7 @@ public sealed class GolemState
         public ushort Source = source;
         public readonly GemSourceLifetimes.SourceLifetime? GemSource = gemSource;
         public int GemLevel, Quality, Limit;
+        public double? BaseLifeOverride;
         public MonsterModSet InheritedMods = MonsterModSet.None;
         public object? SourceIdentity;
         public Dictionary<uint, int> RetainedSkillStats = [];
@@ -23,6 +23,7 @@ public sealed class GolemState
         public bool RestoredInArea;
         public double FreshMeatUntil;
         public double OnslaughtUntil;
+        public double UnholyMightUntil;
         public double Regeneration;
         public double RagingSpiritSelfDamageCarry;
         public Flasks.Effects? RecoveryFlasks;
@@ -98,7 +99,6 @@ public sealed class GolemState
     }
 
     public readonly Dictionary<uint, Golem> All = [];
-    public readonly List<Awaiting> Waiting = [];
     public readonly List<Incoming> IncomingHits = [];
     public readonly Dictionary<ushort, (uint Source, ushort Instance)> Buffs = [];
     public readonly Dictionary<uint, int> OwnerStats = [];

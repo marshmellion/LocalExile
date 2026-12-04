@@ -7,12 +7,54 @@ using DamagePacket = GameServer.Core.World.DamagePacket;
 
 public static partial class Game
 {
+    public static bool AlreadyHasAdrenaline(Player player, double now, IReadOnlyDictionary<uint, int> stats) =>
+        player.WardBreak.Adrenaline(now) || stats.GetValueOrDefault(Stat.HasAdrenaline) != 0;
+
+    public static void OnAdrenalineGainedLocked(Player player, double now, IReadOnlyDictionary<uint, int> stats)
+    {
+        if (player.PlayerLife == 0) return;
+        int Get(uint key) => stats.GetValueOrDefault(key);
+        int recovery = Get(Stat.RecoverPctLifeWhenGainingAdrenaline);
+        if (recovery > 0 && !LifeRecovery.NonLeechBlocked(Get))
+        {
+            uint before = player.PlayerLife;
+            double carry = 0;
+            player.PlayerLife = PetrifiedBlood.RecoverLife(player, before, (long)player.PlayerMaxLife * recovery / 100,
+                ref carry, minimum: 1, ceilingPct: PetrifiedBlood.RecoveryCeilingPct(Get));
+            if (player.PlayerLife != before)
+            {
+                TrimLeechLocked(player);
+                PresentStats(player);
+            }
+        }
+        if (Get(Stat.RemoveAilmentsAndBurningOnGainingAdrenaline) == 0) return;
+        ApplyPlayerAilmentsLocked(player, now, ailments =>
+        {
+            for (int count = ailments.ActiveIgnites(now); count > 0; count--)
+                ailments.EndIgnite(now, 0);
+            ailments.RemoveOrProtectChillFreeze(now, 0);
+            ailments.RemoveOrProtectShock(now, 0);
+        });
+        for (int count = player.IncomingAilments.ActiveDamagingAilments(now); count > 0; count--)
+            player.IncomingAilments.EndDamagingAilment(now, 0);
+        RemovePlayerAlternateElementalAilments(player, now);
+        if (PlanRighteousFireDetachLocked(player, expected: null) is { } fire)
+            QueueRighteousFireCleanupLocked(player, fire, "Adrenaline removed Righteous Fire burning");
+    }
+
     static void TryRestoreBrokenWard(Player player, double now, int chance, Random random)
     {
         AdvanceWardLocked(player, now);
         if (!player.Ward.Broken || !RandomRolls.Chance(chance, 100, random)) return;
         player.Ward.Restore();
         WardRestoredLocked(player, now);
+    }
+
+    static void TryRestoreWardOnHitLocked(Player player, double now, IReadOnlyDictionary<uint, int>? stats = null)
+    {
+        if (!player.Ward.Broken) return;
+        int chance = (stats ?? StatSourceValues(player)).GetValueOrDefault(Stat.RestoreWardOnHitPct);
+        if (chance > 0) TryRestoreBrokenWard(player, now, chance, AreaRng(player));
     }
 
     static void AdvanceWardLocked(Player player, double now)
@@ -105,6 +147,7 @@ public static partial class Game
         if (player.PlayerLife != 0) return;
         if (player.ResourceEffectsState is ResourceEffectsState resources) RetireFlameTouched(player, resources);
         player.WardBreak.Clear(); player.Ward.SetMaximum(0);
+        WardShatterBreaks.Remove(player);
     }
 
     public static byte[]? WardBreakPresentation(Player player)
@@ -151,7 +194,10 @@ public static partial class Game
         Send(player, [], null, atGate: () => WardBreakPresentation(player));
 
     public sealed record WardBreakTransfer(string Character, DateTime At, WardBreakState.Carried Buffs,
-        bool Broken, double WardSeconds, (double Remaining, int Regeneration) Cry);
+        bool Broken, double WardSeconds, (double Remaining, int Regeneration) Cry)
+    {
+        public double RecentBreakRemaining { get; init; }
+    }
     public static readonly ConcurrentDictionary<uint, WardBreakTransfer> CarriedWardBreak = new();
 
     public static void CarryWardBreak(Player player, uint ticket)
@@ -164,7 +210,11 @@ public static partial class Game
             if (DateTime.UtcNow - entry.At > TimeSpan.FromMinutes(5)) CarriedWardBreak.TryRemove(old, out _);
         CarriedWardBreak.TryAdd(ticket, new(CharacterName(player), DateTime.UtcNow,
             player.WardBreak.Carry(now), player.Ward.Broken, Math.Max(0, player.Ward.RestoresAt - now),
-            CarryEnduringCry(player, now)));
+            CarryEnduringCry(player, now))
+        {
+            RecentBreakRemaining = WardShatterBreaks.TryGetValue(player, out var history)
+                ? Math.Max(0, RecentWardBreakSeconds - (now - history.LastBreakAt)) : 0,
+        });
     }
 
     public static void RestoreWardBreak(Player player)
@@ -175,6 +225,8 @@ public static partial class Game
         if (player.PlayerLife == 0 || DateTime.UtcNow - carry.At > TimeSpan.FromMinutes(5)) return;
         double now = AreaTime(player);
         player.WardBreak.Restore(carry.Buffs, now);
+        if (carry.RecentBreakRemaining > 0)
+            WardShatterBreaks.GetOrCreateValue(player).LastBreakAt = now - RecentWardBreakSeconds + carry.RecentBreakRemaining;
         RestoreEnduringCry(player, now, carry.Cry);
         player.Pools = PoolsFor(player, player.Pools.Level);
         player.Ward.RestoreCarried(carry.Broken, carry.WardSeconds, now);

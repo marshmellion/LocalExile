@@ -28,6 +28,8 @@ public static partial class Game
         if (seconds <= 0) return;
 
         double dps = ColdSpellDamageOverTime(skill, Get);
+        bool canChill = !MonsterElementalAilments.CannotInflict("chill", Get);
+        bool bonechill = Get(Stat.SupportChillsAlsoGrantColdDamageTakenPlusPctEqualToSlowAmount) != 0;
         int radius = SkillArea.Radius(BondBeamRadius, Get, spell: true);
         double time = ProjectileWorldTime(player);
         ulong source = ((ulong)player.Id << 32) | link.Target;
@@ -44,8 +46,9 @@ public static partial class Game
                 damage.Renew(time, dps, seconds, source);
                 FrigidBondTargets.GetOrCreateValue(player.Area).Add(id);
             }
-            var chill = monster.Ailments.ApplyAuraEffect(MonsterElementalAilments.Kind.Chill, source, seconds, time,
-                Get, key => monster.Effects[key], stated: null, coldTakenFromChill: false, owner: 0);
+            var chill = canChill ? monster.Ailments.ApplyAuraEffect(MonsterElementalAilments.Kind.Chill, source, seconds, time,
+                key => PanelStats.Of(key, Get), key => monster.Effects[key], stated: null, coldTakenFromChill: bonechill, owner: 0) : null;
+            if (!canChill) monster.Ailments.RemoveAura(MonsterElementalAilments.Kind.Chill, source);
             if (chill is not null) player.RecentEvents.Record(StatConditions.ChilledEnemy, time);
             RecordGlacialCageAuraChill(monster, player.Id, source, time, chill?.Until ?? time,
                 Get(Stat.PermanentDamagePlusPctPerSecondOfChill));
@@ -56,14 +59,15 @@ public static partial class Game
     {
         double basis = skill.GetValueOrDefault(Stat.BaseColdDamageToDealPerMinute) / 60d;
         if (basis <= 0 || DamageStats.Prohibited(DamageType.Cold, get)) return 0;
-        double increased = (double)get(Stat.DamagePlusPct) + get(Stat.ColdDamagePlusPct) + get(Stat.ElementalDamagePlusPct)
+        double increased = DamageStats.GlobalDamageIncrease(get) + get(Stat.ColdDamagePlusPct) + get(Stat.ElementalDamagePlusPct)
             + get(Stat.DamageOverTimePlusPct) + get(Stat.ColdDamageOverTimePlusPct) + get(Stat.AreaDamagePlusPct)
-            + (get(Stat.SpellDamageModifiersApplyToSkillDot) != 0 ? get(Stat.SpellDamagePlusPct) : 0);
+            + (get(Stat.SpellDamageModifiersApplyToSkillDot) != 0 ? DamageStats.SpellIncrease(get) : 0);
         double more = WintertideDotSupportMore.Aggregate(1.0, (factor, name) =>
             factor * Math.Max(0, 1 + BrandStat(skill, name) / 100d));
         double dotMultiplier = Math.Max(0, 1 + ((double)get(Stat.DotMultiplierPlus) + get(Stat.ColdDotMultiplierPlus)) / 100d);
         return basis * Math.Max(0, 1 + increased / 100d) * more * dotMultiplier
-            * DamageStats.ElementalMore(get(Stat.CombinedElementalDamagePlusPctFinal));
+            * DamageStats.ElementalMore(get(Stat.CombinedElementalDamagePlusPctFinal))
+            * DamageStats.SkillDotMore(DamageType.Cold, get);
     }
 
     static bool InsideBondBeam((int X, int Y) at, (int X, int Y) from, (int X, int Y) to, int radius)

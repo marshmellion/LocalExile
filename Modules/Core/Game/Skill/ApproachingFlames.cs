@@ -103,8 +103,12 @@ public static partial class Game
                 var stats = CharacterPlayerStats(player);
                 flame.Start(source, now, stats.GetValueOrDefault(Stat.FireDamageTakenPerSecondWhileFlameTouched),
                     stats.GetValueOrDefault(Stat.LoseAdrenalineOnLosingFlameTouched) != 0, GuardDamageOverTime(player, DamageType.Fire));
-                if (stats.GetValueOrDefault(Stat.GainAdrenalineOnGainingFlameTouched) != 0)
+                if (stats.GetValueOrDefault(Stat.GainAdrenalineOnGainingFlameTouched) != 0
+                    && !AlreadyHasAdrenaline(player, now, stats))
+                {
                     player.WardBreak.SustainAdrenaline(now);
+                    OnAdrenalineGainedLocked(player, now, stats);
+                }
                 player.Area.Buffs.Set(player.Id, new(FlameTouchedBuffRow, player.Id));
                 MarkPlayerStats(player, PlayerStatStep.Sources);
             }
@@ -127,11 +131,12 @@ public static partial class Game
         int Get(uint stat) => stats.GetValueOrDefault(stat);
         if (PlayerImmunities(player, stats).Contains(DamageType.Fire)) return;
         double resisted = DamageModel.Mitigate(raw, Resistance(player, DamageType.Fire), MaxResistance(player, DamageType.Fire));
-        int damage = IncomingResourceDefences.TakenOverTime(resisted, Get, ref flame.TakenCarry,
+        int damage = PlayerTakenOverTime(player, resisted, Get, ref flame.TakenCarry,
             IncomingResourceDefences.LessTakenPct(player.Pools, Get),
             typedIncreasedPct: ActorScale.Saturate((long)Get(Stat.FireDamageTakenPlusPct) + Get(Stat.ElementalDamageTakenPlusPct)),
             finalTakenPct: Get(IncomingResourceDefences.UnhingedSaneDamageFinal));
         int life = DamagePlayerNonChaosOverTime(player, DamageType.Fire, damage, now, Get, ref flame.BypassCarry);
+        life = PlayerDamageTaken.ApplyDissolutionLifeDamage(player, life, now, Get);
         player.PlayerLife = VaalImmortalCallLife(player, (uint)Math.Max(0, (long)player.PlayerLife - life), now);
         if (player.PlayerLife == 0) { player.InvalidateIncomingHits(); RecordHardcoreDeath(player); }
     }

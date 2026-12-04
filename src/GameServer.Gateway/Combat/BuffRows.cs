@@ -27,6 +27,7 @@ public static class BuffRows
     static readonly uint[] FiveZeros = [0u, 0u, 0u, 0u, 0u];
     static readonly uint[] ChronomancerDefaults = [42u, 100u];
     static readonly uint[] PenanceChargeDefaults = [20u];
+    static readonly uint[] WintertideIntensityDefaults = [0u, 1u];
 
     /// <summary>The minimum trailing <c>0x01c1</c> list words (<c>Buff+0x80</c>) that the client's native buff backend
     /// reads without a length check, or null when the row's backend accepts an empty list. Prevents client access
@@ -48,6 +49,10 @@ public static class BuffRows
             "MirageArcherVisualBuff" => OneZero,
             // MirageArcherDisplayBuff (0x1417c7010): entries 0..2 read unchecked.
             "MirageArcherDisplayBuff" => ThreeZeros,
+            // BarkskinBuffStack (0x1415cbb82 / 0x1415cbe00): [stacksBeforeHit] read unchecked.
+            "BarkskinBuffStack" => OneZero,
+            // IceSiphonTrapDebuff (0x1415d0a50): [artVariation] read unchecked.
+            "IceSiphonTrapDebuff" => OneZero,
             // RecordSkillUseLocations (0x142060950): [sequence, playerX, playerY, targetX, targetY] read unchecked.
             "RecordSkillUseLocations" => FiveZeros,
             // ActiveSigil (0x1415c6860 / 0x1415c6d60): [miscAnimatedRow, phase] read unchecked.
@@ -58,6 +63,8 @@ public static class BuffRows
             "LegionRewardDisplay" => FiveZeros,
             _ => info.Id switch
             {
+                // WinterBrandIntensity (3.29.3d 0x141631f40): [stages, maxStages] read unchecked.
+                "immolation_brand_burn" => WintertideIntensityDefaults,
                 // Backends with empty Id2 that still dereference Buff+0x80[0] unchecked.
                 "mortal_call" or "vaal_immortal_call" or "elemental_hit_last_damage_type" or "skill_cost_over_time" => OneZero,
                 _ => null,

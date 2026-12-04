@@ -70,7 +70,7 @@ public static partial class Game
         int area = SkillRadius(player, own, spell: true, effect);
         int radius = (int)Math.Max(1, Math.Floor(area * Math.Sqrt(areaMore)));
         uint life = minion?.Monster.MaxLife ?? 0;
-        if (minion is not null) GolemDieLocked(player, minion, now);
+        if (minion is not null) GolemDieLocked(player, minion, now, ownerConsumed: true);   // consumed, not killed
         return (at, radius, life);
     }
 
@@ -140,7 +140,7 @@ public static partial class Game
             if (CommitBodyswapSacrifice(player, target, from, totem.Effect, own, contact, totem.BodySize) is not { } release) return;
             var (to, radius, minionLife) = release;
             totem.Relocate(to);
-            player.SetObjectBlocker(totem.Id, to.X, to.Y, totem.BodySize, true);
+            if (totem.Movement is null) player.SetObjectBlocker(totem.Id, to.X, to.Y, totem.BodySize, true);
             session.World(totem.Id, InstanceProtocol.Teleport(totem.Id, to.X, to.Y), "Bodyswap totem landing");
             var critical = CaptureSkillCriticalRoll(player, totem.SkillId);
             TotemNovaLocked(player, session, totem, from, radius, sequence, sharedCritical: critical);

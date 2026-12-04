@@ -7,10 +7,21 @@ using GameServer.Modding;
 public static class MapInfluence
 {
     public const string Shaper = "Influence.Shaper", Elder = "Influence.Elder";
+    internal const string ElevatedVoidstoneQuadrant = "Atlas.VoidstoneQuadrant";
+    public const string CeremonialVoidstoneRewards = "Atlas.CeremonialVoidstone";
+    public const string OriginatorVoidstoneRewards = "Atlas.OriginatorVoidstone";
     // Density is server calibration; the client describes packs and sizes, but does not publish a total.
     const int BasePacks = 10;
     static IReadOnlyDictionary<int, string[]> FragmentFlags = FrozenDictionary<int, string[]>.Empty;
     static IReadOnlyDictionary<uint, IReadOnlyList<PackCatalog.Pack>> Pools = FrozenDictionary<uint, IReadOnlyList<PackCatalog.Pack>>.Empty;
+    static IReadOnlyDictionary<int, IReadOnlyList<PackCatalog.Pack>> ConquerorPools = FrozenDictionary<int, IReadOnlyList<PackCatalog.Pack>>.Empty;
+    static readonly (int Citadel, string[] PackIds)[] ConquerorPackDefs =
+    [
+        (1, ["atlasexileinfluence-crusader1", "atlasexileinfluence-crusader2", "atlasexileinfluence-crusader3", "atlasexileinfluence-crusader4"]),
+        (2, ["atlasexileinfluence-eyrie1", "atlasexileinfluence-eyrie2", "atlasexileinfluence-eyrie3", "atlasexileinfluence-eyrie4", "atlasexileinfluence-eyrie5"]),
+        (3, ["atlasexileinfluence-basilisk1", "atlasexileinfluence-basilisk2", "atlasexileinfluence-basilisk3", "atlasexileinfluence-basilisk4", "atlasexileinfluence-basilisk5"]),
+        (4, ["atlasexileinfluence-adjudicator1", "atlasexileinfluence-adjudicator2", "atlasexileinfluence-adjudicator3"]),
+    ];
     static IReadOnlyDictionary<string, (ItemInfluence Influence, int Quantity)> Loot = FrozenDictionary<string, (ItemInfluence, int)>.Empty;
     static IReadOnlyDictionary<string, HashSet<int>> AreaBosses = FrozenDictionary<string, HashSet<int>>.Empty;
     static IReadOnlyDictionary<int, int> PackInfluences = FrozenDictionary<int, int>.Empty;
@@ -27,6 +38,9 @@ public static class MapInfluence
                 .Where(r => r.IntOrNull("StatsKey") == (int)s - 1 && r.IntOrNull("AdditionalMonsterPacksStatMode") == 0)
                 .SelectMany(r => r.Ints("MonsterPacksKeys")).Distinct().Select(k => Game.Packs.Find(packs[k].Text("Id") ?? ""))
                 .OfType<PackCatalog.Pack>()]);
+        ConquerorPools = ConquerorPackDefs.ToFrozenDictionary(
+            d => d.Citadel,
+            d => (IReadOnlyList<PackCatalog.Pack>)[.. d.PackIds.Select(id => Game.Packs.Find(id)).OfType<PackCatalog.Pack>().Where(p => p.Entries.Count > 0)]);
         PackInfluences = Pools.SelectMany(p => p.Value.SelectMany(pack => pack.Entries.Select(e => e.Variety).Concat(pack.BossVarieties))
             .Select(row => (Row: row, Influence: p.Key == Stat.MapShaperInfluenceAdditionalPacksOfSpaceMonsters ? 1 : 2)))
             .DistinctBy(p => p.Row).ToFrozenDictionary(p => p.Row, p => p.Influence);
@@ -46,10 +60,30 @@ public static class MapInfluence
 
     public static void Opening(MapOpening request)
     {
-        if (request.Campaign || request.Opening is not { } opening || Pools.Count != 2 || Pools.Values.Any(p => p.Count == 0) || Companions.Count != 16) return;
-        var flags = request.Slots.Where(s => !s.IsMap).SelectMany(s => FragmentFlags.GetValueOrDefault(s.BaseRow) ?? []).ToArray();
-        request.Opening = opening with { Mods = opening.Mods.WithContentFlags(flags) };
-        request.HandledContent.UnionWith(["ShaperPacks", "ElderPacks", "InfluencedPacks"]);
+        if (request.Campaign || request.Opening is not { } opening) return;
+        bool influenceDataReady = Pools.Count == 2 && Pools.Values.All(p => p.Count > 0) && Companions.Count == 16;
+        var flags = influenceDataReady
+            ? request.Slots.Where(s => !s.IsMap).SelectMany(s => FragmentFlags.GetValueOrDefault(s.BaseRow) ?? []).ToList()
+            : new List<string>();
+        if (opening.Area.UsesAtlas && Game.MapDevices?.Atlas?.ByHash16(opening.Area.Hash16) is { Region: >= 0 } layout)
+        {
+            int stones = Game.SocketedVoidstoneMask(request.Player);
+            if ((stones & 1) != 0) flags.Add(CeremonialVoidstoneRewards);
+            if ((stones & (1 << 3)) != 0) flags.Add(OriginatorVoidstoneRewards);
+            for (int slot = 0; slot < 4; slot++)
+                if ((stones & (1 << slot)) != 0 && AtlasCatalog.VoidstoneRegion(slot) == layout.Region)
+                    flags.Add(ElevatedVoidstoneQuadrant);
+            bool inherentInfluence = opening.Mods.ContentFlags.Contains(Shaper) || opening.Mods.ContentFlags.Contains(Elder)
+                || opening.Mods.Get(Stat.MapShaperInfluenceAdditionalPacksOfSpaceMonsters) > 0
+                || opening.Mods.Get(Stat.MapElderInfluenceAdditionalPacksOfElderMonsters) > 0;
+            if (influenceDataReady && (stones & (1 << 1)) != 0 && !inherentInfluence && !flags.Contains(Shaper) && !flags.Contains(Elder))
+            {
+                var random = Game.AreaRng(request.Player);
+                if (random.Next(4) == 0) flags.Add(random.Next(2) == 0 ? Shaper : Elder);
+            }
+        }
+        if (flags.Count > 0) request.Opening = opening with { Mods = opening.Mods.WithContentFlags(flags) };
+        if (influenceDataReady) request.HandledContent.UnionWith(["ShaperPacks", "ElderPacks", "InfluencedPacks"]);
     }
 
     public static IReadOnlyList<AreaPopulation.AdditionalPacks> Requests(MapMods? mods)
@@ -66,6 +100,13 @@ public static class MapInfluence
         }
         Add(Shaper, Stat.MapShaperInfluenceAdditionalPacksOfSpaceMonsters, Stat.MapShaperInfluencePackSizePlusPct);
         Add(Elder, Stat.MapElderInfluenceAdditionalPacksOfElderMonsters, Stat.MapElderInfluencePackSizePlusPct);
+        if (mods.Get(Stat.MapContainsCitadel) is int citadel and >= 1 and <= 4
+            && ConquerorPools.TryGetValue(citadel, out var conqPool) && conqPool.Count > 0)
+        {
+            int size = mods.Get(Stat.MapConquerorInfluencePackSizePlusPct);
+            if (size == 0) size = mods.Get(Stat.MapInfluencePackSizePlusPct);
+            result.Add(new($"Influence.Conqueror{citadel}", conqPool, BasePacks, mods.PackSizeFactor * Math.Max(0, 1 + size / 100d)));
+        }
         return result;
     }
 

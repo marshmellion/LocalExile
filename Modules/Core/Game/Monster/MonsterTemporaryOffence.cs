@@ -2,12 +2,28 @@ using GameServer.Core.World;
 
 public static partial class Game
 {
+    public static DamagePacket MonsterTemporaryHit(SpawnedMonster monster, MonsterAttack attack, Random random)
+    {
+        var hit = MonsterTemporaryHit(monster, attack.Damage, random, attack: !attack.Spell && !attack.Secondary);
+        return attack.OnlyDamageType is { } type && !ReferenceEquals(hit, attack.Damage)
+            ? DamagePacket.Of(type, hit[type]) : hit;
+    }
+
     /// <summary>Temporary offensive sources are added together, then converted once. The attack already includes
     /// its permanent monster modifiers; temporary type increases also apply to newly gained damage.</summary>
-    public static DamagePacket MonsterTemporaryHit(SpawnedMonster monster, DamagePacket hit, Random random)
+    public static DamagePacket MonsterTemporaryHit(SpawnedMonster monster, DamagePacket hit, Random random, bool attack = false)
     {
-        if (monster.EncounterStats is null && monster.TemporaryStats.Count == 0) return hit;
+        int buffExtraFire = monster.BuffStats?.GetValueOrDefault(Stat.PhysicalDamagePctToAddAsFire) ?? 0;
+        int randomGain = monster.Mods.Effects[Stat.PhysicalDamagePctToAddAsRandomElement];
+        if (randomGain <= 0 && monster.EncounterStats is null && buffExtraFire == 0)
+        {
+            if (monster.TemporaryStats.Count == 0) return hit;
+            if (monster.TemporaryStats.Count == 1)
+                foreach (var only in monster.TemporaryStats.Values)
+                    return TemporaryMonsterDamage(hit, only, random, attack);
+        }
         var extra = new Dictionary<uint, int>();
+        if (randomGain > 0) extra[Stat.PhysicalDamagePctToAddAsRandomElement] = randomGain;
         void Add(IReadOnlyDictionary<uint, int> source)
         {
             foreach (var (key, value) in source)
@@ -15,12 +31,28 @@ public static partial class Game
         }
         if (monster.EncounterStats is { } encounter) Add(encounter);
         foreach (var source in monster.TemporaryStats.Values) Add(source);
-        return TemporaryMonsterDamage(hit, extra, random);
+        if (buffExtraFire != 0)
+        {
+            uint stat = Stat.PhysicalDamagePctToAddAsFire;
+            extra[stat] = ActorScale.Saturate((long)extra.GetValueOrDefault(stat) + buffExtraFire);
+        }
+        return TemporaryMonsterDamage(hit, extra, random, attack);
     }
 
-    public static DamagePacket TemporaryMonsterDamage(DamagePacket hit, IReadOnlyDictionary<uint, int> extra, Random random)
+    public static DamagePacket TemporaryMonsterDamage(DamagePacket hit, IReadOnlyDictionary<uint, int> extra, Random random,
+        bool attack = false)
     {
         int Get(uint key) => extra.GetValueOrDefault(key);
+        if (attack)
+        {
+            void AddAttackDamage(DamageType type, uint minimum, uint maximum)
+            {
+                int min = Get(minimum), max = Get(maximum);
+                if (max != 0 || min != 0) hit = hit.Add(type, new(min, Math.Max(min, max)));
+            }
+            AddAttackDamage(DamageType.Fire, Stat.AttackMinimumAddedFireDamage, Stat.AttackMaximumAddedFireDamage);
+            AddAttackDamage(DamageType.Lightning, Stat.AttackMinimumAddedLightningDamage, Stat.AttackMaximumAddedLightningDamage);
+        }
         var conversion = new DamageConversion()
             .AddGain(DamageType.Physical, DamageType.Fire, Get(Stat.PhysicalDamagePctToAddAsFire))
             .AddGain(DamageType.Physical, DamageType.Cold, Get(Stat.PhysicalDamagePctToAddAsCold))
@@ -29,9 +61,17 @@ public static partial class Game
         int elementalChaos = Get(Stat.ElementalDamagePctToAddAsChaos) + Get(Stat.NonChaosDamageToAddAsChaosDamagePct);
         foreach (var type in new[] { DamageType.Fire, DamageType.Cold, DamageType.Lightning })
             conversion.AddGain(type, DamageType.Chaos, elementalChaos);
+        DamageType RandomElement() => random.Next(3) switch
+        {
+            0 => DamageType.Fire,
+            1 => DamageType.Cold,
+            _ => DamageType.Lightning,
+        };
         int randomConversion = Get(Stat.BaseConvertPctPhysicalDamageToRandomElement);
-        if (randomConversion > 0)
-            conversion.Add(DamageType.Physical, random.Next(3) switch { 0 => DamageType.Fire, 1 => DamageType.Cold, _ => DamageType.Lightning }, randomConversion);
+        if (randomConversion > 0) conversion.Add(DamageType.Physical, RandomElement(), randomConversion);
+        int randomGain = Get(Stat.PhysicalDamagePctToAddAsRandomElement);
+        if (randomGain > 0 && hit[DamageType.Physical].Max > 0)
+            conversion.AddGain(DamageType.Physical, RandomElement(), randomGain);
         var result = DamagePacket.Empty;
         foreach (var path in conversion.Trace(hit))
         {

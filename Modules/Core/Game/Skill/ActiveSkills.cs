@@ -10,14 +10,16 @@ public static partial class Game
     /// equipment is unchanged; otherwise a use works them out as before.
     /// </summary>
     sealed class ActiveSkillSet(IReadOnlyDictionary<uint, int> values, PlayerInventories items, long itemChanges,
-        (ushort Id, int Effect, string Name, int Level, int Quality, uint Gem)[] gems, Dictionary<ushort, SupportedGem> supported,
-        IReadOnlyList<(uint, int)>? final)
+        long skillHooksRevision, (ushort Id, int Effect, string Name, int Level, int Quality, uint Gem)[] gems,
+        Dictionary<ushort, SupportedGem> supported, IReadOnlyList<(uint, int)>? final)
     {
         public readonly IReadOnlyDictionary<uint, int> Values = values;
         public readonly PlayerInventories Items = items;
         public readonly long ItemChanges = itemChanges;
+        public readonly long SkillHooksRevision = skillHooksRevision;
         public readonly (ushort Id, int Effect, string Name, int Level, int Quality, uint Gem)[] Gems = gems;
         public readonly Dictionary<ushort, SupportedGem> Supported = supported;
+        public SocketedHitHex[]? HitHexes;
         // Where the skills come from (PlayerSkillSourcesLocked): made on the first use, kept while the gems are.
         public IReadOnlyList<PlayerSkillSource>? Sources;
         // The final stats (FinalPlayerStats) and those a skill's area and hits start from (AreaPlayerStats), made on the
@@ -51,7 +53,11 @@ public static partial class Game
         // The same gems with the stats of a later step (a build that found its skills unchanged).
         public ActiveSkillSet WithValues(IReadOnlyDictionary<uint, int> next)
         {
-            var later = new ActiveSkillSet(next, Items, ItemChanges, Gems, Supported, null) { Sources = Sources };
+            var later = new ActiveSkillSet(next, Items, ItemChanges, SkillHooksRevision, Gems, Supported, null)
+            {
+                Sources = Sources,
+                HitHexes = HitHexes,
+            };
             foreach (var (gem, variation) in ArtVariations) later.ArtVariations[gem] = variation;
             // The skills' graphs go on: each one runs again only for the player stats it read that changed (Changed).
             foreach (var (skill, graph) in Graphs) later.Graphs[skill] = graph;
@@ -74,11 +80,13 @@ public static partial class Game
         public readonly SupportedGem Supported;
         public readonly bool Channelled;
         readonly SkillCostScope costScope;
+        readonly bool costsMaximumMana, costsMaximumLife;
         double costMore = double.NaN;
         bool? shockedForPayment;
-        (int Support, uint Maximum) manaCostPool = (-1, 0);
+        (int ManaSupport, uint MaximumMana, uint MaximumLife) resourceCostPools = (-1, 0, 0);
         IReadOnlyDictionary<uint, int> costStats;
         object? mapMods;
+        uint cooldownWard = uint.MaxValue;
         IReadOnlyDictionary<uint, int> player = new Dictionary<uint, int>(), areaPlayer = new Dictionary<uint, int>();
         Dictionary<uint, int> areaWritten = [];
         SkillStatValues? stats, areaStats;
@@ -89,6 +97,8 @@ public static partial class Game
         {
             (this.owner, Supported, Channelled) = (owner, supported, channelled);
             costStats = supported.Stats;
+            costsMaximumMana = costStats.GetValueOrDefault(Stat.BaseManaCostPct) > 0;
+            costsMaximumLife = costStats.GetValueOrDefault(Stat.BaseLifeCostPct) > 0;
             int Tracked(IReadOnlyDictionary<uint, int> from, uint key)
             {
                 StatGraph.ReadInput((int)key);
@@ -129,12 +139,13 @@ public static partial class Game
             // The last character frame can predate an ailment change in this use's admission frame.
             bool? shocked = LightningCostShock(owner, costScope, playerStats, Supported.Stats);
             if (shocked != shockedForPayment) { shockedForPayment = shocked; graph.MarkRule(merge); }
-            var nextPool = (Support: ManaCostPool(owner, Supported),
-                Maximum: Supported.Stats.GetValueOrDefault(Stat.BaseManaCostPct) > 0 ? owner.Pools.Mana : 0u);
-            if (manaCostPool != nextPool)
+            var nextPools = (ManaSupport: ManaCostPool(owner, Supported),
+                MaximumMana: costsMaximumMana ? owner.Pools.Mana : 0u,
+                MaximumLife: costsMaximumLife ? owner.Pools.Life : 0u);
+            if (resourceCostPools != nextPools)
             {
-                manaCostPool = nextPool;
-                costStats = WithManaPoolCost(owner, Supported, Supported.Stats, nextPool.Support);
+                resourceCostPools = nextPools;
+                costStats = WithResourcePoolCosts(owner, Supported, Supported.Stats, nextPools.ManaSupport);
                 graph.MarkRule(merge);
                 graph.MarkRule(area);
                 graph.MarkRule(timing);
@@ -142,6 +153,13 @@ public static partial class Game
             // The map's cooldown mod (WithMapCooldown) is the area's, not a stat.
             var mods = MapModsOf(owner);
             if (!ReferenceEquals(mods, mapMods)) { mapMods = mods; graph.MarkRule(cooldown); }
+            if ((Supported.Stats.GetValueOrDefault(Stat.CooldownRecoveryRatePlusPctPer100Ward) != 0
+                    || playerStats.GetValueOrDefault(Stat.CooldownRecoveryRatePlusPctPer100Ward) != 0)
+                && owner.Pools.Ward != cooldownWard)
+            {
+                cooldownWard = owner.Pools.Ward;
+                graph.MarkRule(cooldown);
+            }
             if (graph.Step() || stats is null || !ReferenceEquals(stats.Player, playerStats)) stats = new(graph.Values, playerStats);
             if (areaStats is null || !ReferenceEquals(areaStats.Player, areaPlayerStats) || !ReferenceEquals(areaStats.Own, areaWritten))
                 areaStats = new(areaWritten, areaPlayerStats);
@@ -209,8 +227,8 @@ public static partial class Game
     {
         if (!FrameStatsOf.TryGetValue(player, out var frame) || !frame.ByFrame || frame.Graph is not { } graph || build.Gems is null) return;
         var items = ItemsOf(player);
-        ActiveSkillSets.AddOrUpdate(player, new ActiveSkillSet(graph.Values, items, items.Changes, build.Gems,
-            new(build.Supported), [.. final]));
+        ActiveSkillSets.AddOrUpdate(player, new ActiveSkillSet(graph.Values, items, items.Changes, GameHooks.SkillHooksRevision,
+            build.Gems, new(build.Supported), [.. final]));
     }
 
     // A build found the skills unchanged (PlayerSkillsInputs): their gems stay, with the stats of this step.
@@ -219,7 +237,9 @@ public static partial class Game
         if (!ActiveSkillSets.TryGetValue(player, out var set) || !FrameStatsOf.TryGetValue(player, out var frame) || !frame.ByFrame
             || frame.Graph is not { } graph || ReferenceEquals(set.Values, graph.Values)) return;
         var items = ItemsOf(player);
-        if (ReferenceEquals(items, set.Items) && items.Changes == set.ItemChanges) ActiveSkillSets.AddOrUpdate(player, set.WithValues(graph.Values));
+        if (ReferenceEquals(items, set.Items) && items.Changes == set.ItemChanges
+            && set.SkillHooksRevision == GameHooks.SkillHooksRevision)
+            ActiveSkillSets.AddOrUpdate(player, set.WithValues(graph.Values));
     }
 
     // The player's skills as the last build left them, while still current.
@@ -227,7 +247,8 @@ public static partial class Game
     {
         if (!ActiveSkillSets.TryGetValue(player, out var set)) return null;
         if (!FrameStatsOf.TryGetValue(player, out var frame) || !frame.ByFrame || frame.Graph is not { } graph
-            || !ReferenceEquals(graph.Values, set.Values)) return null;
+            || !ReferenceEquals(graph.Values, set.Values)
+            || set.SkillHooksRevision != GameHooks.SkillHooksRevision) return null;
         var items = ItemsOf(player);
         return ReferenceEquals(items, set.Items) && items.Changes == set.ItemChanges ? set : null;
     }

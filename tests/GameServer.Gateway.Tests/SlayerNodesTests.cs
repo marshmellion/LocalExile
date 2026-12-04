@@ -38,6 +38,25 @@ public sealed class SlayerNodesTests
         Assert.Equal(10, Slayer.UpToCap(15, 10, 100));
         Assert.Equal(7, Slayer.UpToCap(7, 10, 100));
         Assert.Equal(17, Slayer.UpToCap(40, 3, 50));
+        var solaris = Keyed((Stat.PhysicalDamageReductionPctIfOnlyOneEnemyNearby, 6));
+        Assert.False(Slayer.NearbyEffectsChanged(0, 12, 0, solaris));
+        Assert.True(Slayer.NearbyEffectsChanged(2, 1, 0, solaris));
+        Assert.False(Slayer.NearbyEffectsChanged(1, 1, 0, solaris));
+        var fivePlus = Keyed((Stat.AdditionalBlockPctWith5OrMoreNearbyEnemies, 6));
+        Assert.False(Slayer.NearbyEffectsChanged(0, 4, 0, fivePlus));
+        Assert.True(Slayer.NearbyEffectsChanged(4, 5, 0, fivePlus));
+        Assert.False(Slayer.NearbyEffectsChanged(20, 5, 0, fivePlus));
+        var cappedSpeed = Keyed((Stat.AttackAndCastSpeedPlusPctPerNearbyEnemyUpTo30Pct, 6));
+        Assert.False(Slayer.NearbyEffectsChanged(5, 14, 0, cappedSpeed));
+        Assert.True(Slayer.NearbyEffectsChanged(5, 4, 0, cappedSpeed));
+        foreach (uint stat in new[] { Stat.PhysicalDamageReductionPctPerNearbyEnemy, Stat.MovementSpeedPlusPctPerNearbyEnemy })
+        {
+            var lunaris = Keyed((stat, 1));
+            Assert.True(Slayer.NearbyEffectsChanged(7, 8, 0, lunaris));
+            Assert.False(Slayer.NearbyEffectsChanged(8, 13, 0, lunaris));
+            Assert.True(Slayer.NearbyEffectsChanged(8, 13, 10, lunaris)); // Overwhelm still changes up to ten enemies.
+            Assert.True(Slayer.NearbyEffectsChanged(12, 13, -10, lunaris)); // A negative product has no lower cap.
+        }
         var state = new Slayer.State();
         foreach (double at in new[] { 0.0, 1, 3.9 }) state.Kills.Enqueue(at);
         Assert.Equal(3, state.KilledWithin(3.95));
@@ -79,5 +98,77 @@ public sealed class SlayerNodesTests
         Assert.Equal(4, charges.Single(c => c.Stat == Stat.VirtualMaximumEnduranceCharges).Value);
         Assert.Equal(5, ChargePanelStats.Compute(With((Stat.MaxEnduranceCharges, 2)))
             .Single(c => c.Stat == Stat.VirtualMaximumEnduranceCharges).Value);
+    }
+
+    [Fact]
+    public async Task Attack_mastery_close_range_attack_speed_counts_only_visible_living_hostiles_within_20_cells()
+    {
+        using var f = new MinionUtilityTests.Fixture();
+        var player = f.Player;
+        player.Connection.PlayerSent = true;
+        player.Walk.Teleport(100, 100, Game.AreaTime(player));
+        using var slayerHook = GameEvents.PlayerStatSources.Add("Game", Slayer.PlayerStats);
+        // Allocate real Attack Mastery (Attack5: node 45372, HASH16 11938 -> 5% increased Attack Speed per Enemy in Close Range).
+        player.Character.Passives.Add(45372);
+        player.Character.MasteryEffects[45372] = 11938;
+        Game.MarkPlayerStats(player, PlayerStatStep.Sources);
+        Game.StepPlayerStats(player);
+        int baseSpeed = Game.CharacterPlayerStats(player).GetValueOrDefault(Stat.AttackSpeedPlusPct);
+        int baseMainHand = Game.CharacterPlayerStats(player).GetValueOrDefault(Stat.MainHandAttackSpeedPlusPct);
+        Assert.Equal(5, Game.PlayerStatValues(player).GetValueOrDefault(Slayer.AttackSpeedPerCloseEnemy));
+
+        var m1 = new SpawnedMonster("close-15", new(115, 100, 0), 0, 0, 100) { Hostile = true };
+        var m2 = new SpawnedMonster("close-20", new(120, 100, 0), 0, 0, 100) { Hostile = true };
+        var far = new SpawnedMonster("far-21", new(121, 100, 0), 0, 0, 100) { Hostile = true };
+        var hidden = new SpawnedMonster("hidden-5", new(105, 100, 0), 0, 0, 100) { Hostile = true, WorldHidden = true };
+        player.Area.Monsters[0x8101] = m1;
+        player.Area.Monsters[0x8102] = m2;
+        player.Area.Monsters[0x8103] = far;
+        player.Area.Monsters[0x8104] = hidden;
+
+        await Slayer.Tick(player);
+        Assert.Equal(2, Slayer.Of(player).Close);
+        var stats2 = Game.CharacterPlayerStats(player);
+        Assert.Equal(baseSpeed + 10, stats2.GetValueOrDefault(Stat.AttackSpeedPlusPct));
+        Assert.Equal(baseMainHand + 10, stats2.GetValueOrDefault(Stat.MainHandAttackSpeedPlusPct));
+
+        m1.Dead = true; m1.Life = 0;
+        await Slayer.Tick(player);
+        Assert.Equal(1, Slayer.Of(player).Close);
+        Assert.Equal(baseSpeed + 5, Game.CharacterPlayerStats(player).GetValueOrDefault(Stat.AttackSpeedPlusPct));
+
+        player.PlayerLife = 0;
+        await Slayer.Tick(player);
+        Assert.Equal(0, Slayer.Of(player).Close);
+        Assert.Equal(baseSpeed, Game.CharacterPlayerStats(player).GetValueOrDefault(Stat.AttackSpeedPlusPct));
+
+        player.PlayerLife = 1000;
+        uint nearbyStat = 0;
+        using var nearbySource = GameEvents.PlayerStatSources.Add("Game", (owner, sources) =>
+            owner == player && nearbyStat != 0 ? new Dictionary<uint, int>(sources) { [nearbyStat] = 1 } : sources);
+        void SetNearbyStat(uint stat)
+        {
+            nearbyStat = stat;
+            Game.MarkPlayerStats(player, PlayerStatStep.Sources);
+            Game.StepPlayerStats(player);
+        }
+        // Losing the last nearby reader clears the published count even while the monsters stay in range.
+        SetNearbyStat(Stat.PhysicalDamageReductionPctPerNearbyEnemy);
+        await Slayer.Tick(player);
+        Assert.Equal(2, Slayer.Of(player).Nearby);
+        SetNearbyStat(0);
+        await Slayer.Tick(player);
+        Assert.Equal(0, Slayer.Of(player).Nearby);
+        Assert.Equal(0, Game.CharacterPlayerStats(player).GetValueOrDefault(Slayer.NearbyEnemies));
+
+        // Leaving close range publishes two nearby enemies. Death must clear those two even though neither count grants block.
+        SetNearbyStat(Stat.AdditionalBlockPctWith5OrMoreNearbyEnemies);
+        player.Walk.Teleport(95, 100, Game.AreaTime(player));
+        await Slayer.Tick(player);
+        Assert.Equal(2, Slayer.Of(player).Nearby);
+        Assert.Equal(0, Slayer.Of(player).Close);
+        player.PlayerLife = 0;
+        await Slayer.Tick(player);
+        Assert.Equal(0, Slayer.Of(player).Nearby);
     }
 }

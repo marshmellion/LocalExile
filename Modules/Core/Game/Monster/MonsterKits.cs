@@ -15,6 +15,8 @@ public static class MonsterKits
 {
     public const int MaxOrdinaryKitSkills = 16;
     const double KinDeathChargeRadiusCells = 60.0;
+    const string ParasiteSwarmEffect = "SummonParasitesOnDeath";
+    const int IcebearerDeathTrigger = 11918, IcebearerDeathCloud = 5722;
 
     /// <summary>Cached un-modded template for one <c>(Variety.Row, Level)</c>, including pre-built base
     /// <see cref="GrantedSkill"/> wire entries so unmodified spawns avoid per-skill stat-table rebuilds.</summary>
@@ -40,6 +42,8 @@ public static class MonsterKits
 
     static readonly RuleTable<SkillCatalog, ConcurrentDictionary<(int VarietyRow, byte Level, int FilterVersion, int ComboVersion), CachedKit>> Cache = new();
 
+    const int EyeSpawnerFleshCall = 3070;
+
     static readonly string[] ExcludedOrdinaryTokens =
     [
         "Spectre", "WhileSpectred", "EmptyAction", "Wait", "Taunt", "ChangeToStance",
@@ -58,14 +62,17 @@ public static class MonsterKits
         if (effect < 0 || string.IsNullOrEmpty(id)) return true;
         if (MonsterKitHooks.HasEffectFilters && !MonsterKitHooks.AllowEffect(variety, effect, id))
             return true;
-        if (catalog.CastsOnDeath(effect) || BossKits.IsDamageTakenTrigger(catalog, effect) || catalog.IsAura(effect)
-            || BossKits.IsUnsafeGenericTarget(effect) || BossKits.IsMissingContactAnimationPool(catalog, variety, effect))
+        if (effect == BossKits.GlaceIceNovaEffect || catalog.CastsOnDeath(effect) || effect != EyeSpawnerFleshCall && BossKits.IsDamageTakenTrigger(catalog, effect)
+            || catalog.IsAura(effect) && !MonsterSkills.TemporaryExileAura(effect)
+            || BossKits.IsUnsafeGenericTarget(effect) && MonsterSkills.AllyThornsRow(effect) == 0 || BossKits.IsMissingContactAnimationPool(catalog, variety, effect))
             return true;
-        if (catalog.HasType(effect, "Triggered") || catalog.HasType(effect, "RemoteMined"))
+        if ((effect != EyeSpawnerFleshCall && catalog.HasType(effect, "Triggered")) || catalog.HasType(effect, "RemoteMined"))
             return true;
         // Skip skills flagged skill_unusable (they are script/death-only), combo parents included.
         if (catalog.EffectStats(effect, 1).Any(s => s.Item1 == Stat.SkillUnusable && s.Item2 != 0))
             return true;
+        if (id == "DelayedBlastSpectre" || MonsterDirectedAttacks.Handles(effect))
+            return false;
         // A bound EmptyAction* combo parent is a castable combo opener; one without a combo plays as it did before.
         // Its children leave the kit in BuildTemplate, and only once the parent has built.
         if (comboParent)
@@ -74,7 +81,9 @@ public static class MonsterKits
             || id.StartsWith("EAS", StringComparison.Ordinal) || id.StartsWith("GA", StringComparison.Ordinal))
             return true;
         for (int i = 0; i < ExcludedOrdinaryTokens.Length; i++)
-            if (id.Contains(ExcludedOrdinaryTokens[i], StringComparison.Ordinal)) return true;
+            if (id.Contains(ExcludedOrdinaryTokens[i], StringComparison.Ordinal)
+                && (ExcludedOrdinaryTokens[i] != "Taunt" || variety.Row != 451 || effect != 224)
+                && (ExcludedOrdinaryTokens[i] != "Mark" || MonsterSkills.MonsterMark(effect) == 0)) return true;
         return false;
     }
 
@@ -161,7 +170,8 @@ public static class MonsterKits
             double mapBossDamage = 1.0, bool applyAuraStats = true)
     {
         var template = TemplateFor(player, variety, level);
-        if (template.BaseKit.Count == 0 || (template.BaseKit.Count == 1 && template.BaseKit[0].Effect == defaultEffect))
+        if (template.BaseKit.Count == 0 || (template.BaseKit.Count == 1 && template.BaseKit[0].Effect == defaultEffect
+            && template.BaseKit[0].Attack.Use is null && template.BaseKit[0].Attack.ComboSteps is null))
             return ([], template.AuraStats, template.AuraRows);
         var effectiveMods = applyAuraStats && template.AuraStats.Count > 0 ? mods.Combine(template.AuraStats) : mods;
         if (effectiveMods.Ids.Count == 0 && mapBossDamage == 1.0 && template.UnmoddedKit is { } unmodded)
@@ -201,9 +211,9 @@ public static class MonsterKits
         if (!damage.IsZero)
         {
             if (mapBossDamage != 1.0) damage = damage.Scale(mapBossDamage);
-            damage = mods.Hit(damage, level);
+            damage = mods.Hit(damage, level, atk.SkillPhysicalToCold);
         }
-        double seconds = atk.Summon is not null ? atk.Seconds : mods.AttackSeconds(atk.Seconds, atk.Spell);
+        double seconds = atk.Summon is { KeepsAttack: false } ? atk.Seconds : mods.AttackSeconds(atk.Seconds, atk.Spell);
         var proj = atk.Projectile;
         if (proj is not null && (extraProj > 0 || aoeScale != 1.0))
         {
@@ -220,6 +230,7 @@ public static class MonsterKits
         {
             Damage = damage,
             Seconds = Math.Max(0.25, seconds),
+            Range = atk.Spell && atk.Ranged && atk.Summon is null ? atk.Range * MonsterSpellReachFactor(mods) : atk.Range,
             Projectile = proj,
         };
     }
@@ -233,8 +244,9 @@ public static class MonsterKits
         var (auraStats, auraRows) = MonsterSkills.Auras(catalog, variety, level);
         var deathSkills = BuildDeathSkills(player, catalog, variety, level, effects);
 
-        // Single-effect varieties stay on the ordinary single-attack path (zero extra kit overhead).
-        if (effects.Count == 1)
+        // Single-effect plain attacks stay on the fast single-attack path; utility/corpse/combo single-effect monsters still build a kit.
+        if (effects.Count == 1 && MonsterSkills.UseOf(catalog, effects[0], level) is null
+            && !(SkillCatalog.IsEmptyAction(effects[0]) && MonsterCombos.HasCombo(catalog, variety, effects[0])))
             return new([], deathSkills, auraStats, auraRows, false);
 
         // Classify usable effects into priority buckets:
@@ -269,23 +281,24 @@ public static class MonsterKits
                 if (IsExcludedOrdinaryEffect(catalog, variety, effect, id)) continue;
             }
 
-            // 1. Utility / Movement / Curse / Self-buff / Rally skills (MonsterSkills.UseOf)
+            // 1. Utility / Movement / Curse / Self-buff / Rally / Corpse detonation skills (MonsterSkills.UseOf)
             if (MonsterSkills.UseOf(catalog, effect, level) is { } use)
             {
-                // Skip non-rally, non-curse, non-travel self-buffs that have no stats and no buff icon (e.g. empty script spells).
+                // Skip non-rally, non-curse, non-travel, non-corpse self-buffs that have no stats and no buff icon.
                 if (use.Shape == MonsterSkillShape.Self && use.RallyCharge is null && use.BuffRow == 0 && use.Stats.Count == 0)
                     continue;
-                // Skip corpse skills that require raising minions unless they are damaging corpse explosions.
-                if (use.Shape == MonsterSkillShape.Corpse) continue;
 
                 int effectLevel = catalog.MaxLevelAt(effect, level);
                 double cooldown = catalog.CooldownMs(effect, effectLevel) / 1000d;
                 var built = BossKits.AttackFor(player, variety, level, effect, 0x4000) with { Effect = effect };
+                if (use.Shape == MonsterSkillShape.Corpse && (built.Summon is not null
+                    || (built.Damage.IsZero && !MonsterSkills.HasCorpseExplosionLifeDamage(catalog, effect, level))))
+                    continue;
 
                 // Ensure signature travel attacks (Shield Charge, Leap Slam, Flicker Strike, Whirling Blades) have
                 // proper range gating and cooldowns so packs engage dynamically without spamming movement every swing.
                 double reach = use.Shape == MonsterSkillShape.Travel ? MonsterSkills.TravelReach
-                    : use.Shape == MonsterSkillShape.Curse
+                    : use.Shape is MonsterSkillShape.Curse or MonsterSkillShape.Corpse or MonsterSkillShape.TargetDebuff
                         ? Math.Max(built.Range, Math.Min(variety.AggroRange, 45))
                         : Math.Max(variety.AggroRange, built.Range);
                 double minRange = use.Shape == MonsterSkillShape.Travel ? MonsterSkills.TravelMinRange : use.MinRange;
@@ -296,6 +309,10 @@ public static class MonsterKits
                     else if (id is not null && id.Contains("LeapSlam", StringComparison.Ordinal))
                         built = built with { AreaRadius = 15 };
                     cooldown = Math.Max(cooldown, 5.0);
+                }
+                else if (use.Shape == MonsterSkillShape.Corpse)
+                {
+                    cooldown = Math.Max(cooldown, 3.0);
                 }
                 else if (use.RallyCharge is not null)
                 {
@@ -311,14 +328,15 @@ public static class MonsterKits
                 }
 
                 var attack = built with { Use = use with { MinRange = minRange }, Range = reach };
-                int prio = use.RallyCharge is not null ? 2 : use.Shape == MonsterSkillShape.Curse ? 3 : 4;
+                int prio = use.RallyCharge is not null ? 2 : use.Shape == MonsterSkillShape.Corpse ? 2 : use.Shape == MonsterSkillShape.Curse ? 3 : 4;
                 primaries.Add((prio, new MonsterKitSkill(effect, attack, cooldown)));
                 continue;
             }
 
             // 2. Direct offensive / summon / trap / totem skills
             if (MonsterSkills.IsCorpseSkill(effect)) continue;
-            if (!(catalog.IsAttack(effect) || catalog.IsSpell(effect) || catalog.IsProjectile(effect))) continue;
+            if (!(catalog.IsAttack(effect) || catalog.IsSpell(effect) || catalog.IsProjectile(effect))
+                && effect != BossSummons.SummonEyeEffect) continue;
 
             int lvl = catalog.MaxLevelAt(effect, level);
             double cd = catalog.CooldownMs(effect, lvl) / 1000d;
@@ -345,7 +363,9 @@ public static class MonsterKits
             }
             else if (rawAttack.Summon is not null)
             {
-                shaped = rawAttack;
+                shaped = effect == BossSummons.SummonEyeEffect
+                    ? rawAttack with { Range = Math.Max(rawAttack.Range, Math.Min(variety.AggroRange, 45)) }
+                    : rawAttack;
                 cd = Math.Max(cd, Math.Max(rawAttack.Summon.CooldownSeconds, 6.0));
             }
             else
@@ -366,7 +386,17 @@ public static class MonsterKits
             else if (shaped.Spell && shaped.Ranged && shaped.Summon is null && shaped.Range > 45)
                 shaped = shaped with { Range = Math.Min(shaped.Range, shaped.Projectile is not null ? 45 : 32) };
 
-            if (shaped.IsDischarge)
+            if (effect == EyeSpawnerFleshCall)
+            {
+                int threshold = BossKits.DamageTakenThreshold(catalog, effect, lvl);
+                if (threshold > 0)
+                    primaries.Add((5, new MonsterKitSkill(effect, shaped, cd)
+                    {
+                        TriggerThreshold = threshold,
+                        TriggerTracksDot = GolemData.Skill(catalog, effect, level).Stats.GetValueOrDefault(Stat.CastOnDamageTakenAlsoTracksDot) != 0,
+                    }));
+            }
+            else if (shaped.IsDischarge)
             {
                 cd = Math.Max(cd, 4.0);
                 primaries.Add((2, new MonsterKitSkill(effect, shaped, cd)));
@@ -462,25 +492,92 @@ public static class MonsterKits
 
     // ---- CastsOnDeath resolution & execution -------------------------------------------------------------------------
 
+    static bool IsKamikazeSuicideEffect(string? id) =>
+        id is not null && id.Contains("SuicideExplosion", StringComparison.Ordinal)
+        && !id.Contains("SuicideExplosionSelf", StringComparison.Ordinal)
+        && !id.Contains("Daemon", StringComparison.Ordinal)
+        && !id.Contains("Support", StringComparison.Ordinal);
+
     static IReadOnlyList<DeathSkillSpec> BuildDeathSkills(Player player, SkillCatalog catalog, MonsterCatalog.Variety variety,
         byte level, IReadOnlyList<int> effects)
     {
         List<DeathSkillSpec>? list = null;
         foreach (int effect in effects)
         {
-            if (effect < 0 || !catalog.CastsOnDeath(effect)) continue;
+            if (effect == IcebearerDeathTrigger)
+            {
+                // basiczombie.ao's death cloudspawn calls GeometryTrigger 285, then CGEExpeditionZombie.
+                var cloud = GolemData.Skill(catalog, IcebearerDeathCloud, level).Stats;
+                int variation = cloud.GetValueOrDefault(Stat.GroundMaelstromArtVariation);
+                int cold = cloud.GetValueOrDefault(Stat.BaseColdDamageToDealPerMinute);
+                double seconds = cloud.GetValueOrDefault(Stat.BaseSkillEffectDuration) / 1000d;
+                if (cold > 0 && seconds > 0 && GroundKindOf("Maelstorm", variation) is { ArtCells: > 0 } kind)
+                {
+                    double cloudRadius = kind.ArtCells * Math.Sqrt(Math.Max(0, 1 + cloud.GetValueOrDefault(Stat.BaseSkillAreaOfEffectPlusPct) / 100d));
+                    var coldGround = new MonsterGroundSpec(kind.Type, variation,
+                        new Dictionary<uint, int> { [Stat.BaseColdDamageTakenPerMinute] = cold }, cloudRadius, seconds);
+                    var payload = new MonsterAttack(SkillCatalog.FirstSkillId, 0, 0, DamagePacket.Empty) { Ground = coldGround };
+                    (list ??= []).Add(new DeathSkillSpec(effect, payload, null, cloudRadius, coldGround, null, false));
+                }
+                continue;
+            }
+            if (effect < 0) continue;
             string? id = catalog.EffectId(effect);
+            bool castsOnDeath = catalog.CastsOnDeath(effect);
+            bool kamikaze = !castsOnDeath && IsKamikazeSuicideEffect(id);
+            if (!castsOnDeath && !kamikaze) continue;
             if (id is null || id.Contains("Beacon", StringComparison.Ordinal)
                 || id.Contains("Support", StringComparison.Ordinal))
                 continue;
-            // Skip summon-on-death skills handled by specialized controllers unless they are simple damaging/ground/curse skills.
-            if (catalog.HasType(effect, "Minion") || id.Contains("Summon", StringComparison.Ordinal))
+            // Other death summons may have their own encounter controller.
+            bool deathSummon = id is "SummonSilverOrbOnDeath" or ParasiteSwarmEffect;
+            if (!deathSummon && (catalog.HasType(effect, "Minion") || id.Contains("Summon", StringComparison.Ordinal)))
                 continue;
 
             var attack = BossKits.AttackFor(player, variety, level, effect, SkillCatalog.FirstSkillId) with { Effect = effect };
             var stats = GolemData.Skill(catalog, effect, level).Stats;
             int Get(uint key) => stats.GetValueOrDefault(key);
+            if (kamikaze)
+            {
+                var dmg = attack.Damage;
+                if (dmg.IsZero)
+                {
+                    var (min, max) = Monsters.BaseDamage(variety, level) ?? (15, 25);
+                    int more = Get(Stat.ActiveSkillDamagePlusPctFinal);
+                    dmg = DamagePacket.Of(DamageType.Physical, min, max).Scale(Math.Max(0.25, 1 + more / 100.0));
+                }
+                double fireShare = Math.Clamp(Get(Stat.SkillPhysicalDamagePctToConvertToFire), 0, 100) / 100.0;
+                if (fireShare > 0 && !dmg[DamageType.Physical].IsZero)
+                {
+                    var phys = dmg[DamageType.Physical];
+                    var converted = DamagePacket.Empty;
+                    foreach (var type in DamageTypes.ConversionOrder)
+                    {
+                        if (type == DamageType.Physical)
+                            converted = converted.Add(DamageType.Physical, new(phys.Min * (1 - fireShare), phys.Max * (1 - fireShare)));
+                        else if (type == DamageType.Fire)
+                            converted = converted.Add(DamageType.Fire, dmg[DamageType.Fire].Add(phys.Scale(fireShare)));
+                        else if (!dmg[type].IsZero)
+                            converted = converted.Add(type, dmg[type]);
+                    }
+                    dmg = converted;
+                }
+                double kRadius = BossKits.AreaRadius(catalog, effect, level) is > 0 and var kr ? kr
+                    : Math.Max(10, 15 * Math.Max(0.5, 1 + Get(Stat.BaseSkillAreaOfEffectPlusPct) / 100.0));
+                attack = attack with { Damage = dmg, AreaRadius = kRadius, AreaAtSelf = true, Secondary = true, Spell = catalog.IsSpell(effect) };
+                (list ??= []).Add(new DeathSkillSpec(effect, attack, null, kRadius, null, null, false, 100));
+                continue;
+            }
             int chancePct = Math.Clamp(Math.Max(Get(Stat.CastOnDeathPct), Get(Stat.AttackOnDeathPct)), 1, 100);
+            if (deathSummon)
+            {
+                var summon = id == ParasiteSwarmEffect
+                    ? ParasiteSwarm(catalog, effect, Get(Stat.AlternateMinion), Get(Stat.NumberOfMonstersToSummon))
+                    : catalog.MonsterSummon(effect, catalog.MonsterEffectLevel(effect, level));
+                if (summon is not null)
+                    (list ??= []).Add(new DeathSkillSpec(effect, attack with { Summon = summon }, null, 0, null, null, false, chancePct));
+                continue;
+            }
 
             // Check for on-death curse (e.g. MonsterConductivityOnDeath)
             if (catalog.HasType(effect, "Hex") && MonsterSkills.UseOf(catalog, effect, level) is { } curseUse)
@@ -518,18 +615,21 @@ public static class MonsterKits
             MonsterGroundSpec? ground = null;
             var shaped = BossKits.Shaped(player, variety, level, effect, attack);
             if (shaped?.Ground is { } g) ground = g;
-            else if (Get(Stat.GroundIceArtVariation) is > 0 and var iceVar && GroundKindOf("ice", iceVar) is { } iceKind)
+            else if (Get(Stat.GroundIceArtVariation) is > 0 and var iceVar && GroundKindOf("Ice", iceVar) is { } iceKind)
             {
                 double dur = Math.Max(2.0, Get(Stat.BaseSkillEffectDuration) / 1000.0);
-                ground = new("ice", iceVar, new Dictionary<uint, int> { [Stat.BaseMovementVelocityPlusPct] = -15 },
-                    Math.Max(12, iceKind.ArtCells), dur);
+                var iceStats = ActionClasses.BuffStats(iceKind.BuffRow, Get);
+                iceStats.TryAdd(Stat.ActionSpeedMinusPctFromChill,
+                    Get(Stat.ChilledGroundBaseMagnitudeOverride) is > 0 and var chill ? chill : 10);
+                ground = new("Ice", iceVar, iceStats, Math.Max(12, iceKind.ArtCells), dur);
             }
-            else if (Get(Stat.GroundCausticArtVariation) is > 0 and var causticVar && GroundKindOf("caustic", causticVar) is { } causticKind)
+            else if (Get(Stat.GroundCausticArtVariation) is > 0 and var causticVar && GroundKindOf("CausticCloud", causticVar) is { } causticKind)
             {
                 double dur = Math.Max(2.0, Get(Stat.BaseSkillEffectDuration) / 1000.0);
+                var gStats = ActionClasses.BuffStats(causticKind.BuffRow, Get);
                 int dps = Get(Stat.BaseChaosDamageToDealPerMinute);
-                var gStats = dps > 0 ? new Dictionary<uint, int> { [Stat.BaseChaosDamageToDealPerMinute] = dps } : new Dictionary<uint, int>();
-                ground = new("caustic", causticVar, gStats, Math.Max(12, causticKind.ArtCells), dur);
+                if (dps > 0) gStats.TryAdd(Stat.BaseChaosDamageTakenPerMinute, dps);
+                ground = new("CausticCloud", causticVar, gStats, Math.Max(12, causticKind.ArtCells), dur);
             }
 
             double radius = shaped?.AreaRadius is > 0 and var sr ? sr
@@ -540,6 +640,12 @@ public static class MonsterKits
         }
         return list is { Count: > 0 } ? list : [];
     }
+
+    static SkillCatalog.MonsterSummonInfo? ParasiteSwarm(SkillCatalog catalog, int effect, int variant, int count) =>
+        variant == 1 && count > 0
+        && Monsters.Find("Metadata/Monsters/Parasite/ParasiteEmergeOnDeath") is { Supported: true } parasite
+            ? new(parasite.Row, count, Offset: 0, NoRewards: true, CastSeconds: catalog.CastMs(effect) / 1000.0, CooldownSeconds: 0)
+            : null;
 
     /// <summary>Executes all <c>CastsOnDeath</c> skills carried by <paramref name="m"/> (Porcupine Goliath spine nova,
     /// death explosions, chilled/caustic ground, on-death curses) once on death, safely guarded against retired/invalid
@@ -553,6 +659,18 @@ public static class MonsterKits
             return;
         // Skip CastsOnDeath on monsters flagged NoRewards when they are retired/boss-phase escapes without a real death.
         if (BossMods.NoRewards(variety)) return;
+
+        if (m.Effects[Stat.MonsterGroundFireOnDeathPctMaxDamageToDealPerMinute] is > 0 and var rate
+            && m.Effects[Stat.MonsterGroundFireOnDeathBaseAreaOfEffectRadius] is > 0 and var fireRadius
+            && m.Effects[Stat.MonsterGroundEffectOnDeathBaseDurationMs] is > 0 and var fireMs
+            && GroundKindOf("Fire") is { } fireGround && m.Attack is { } baseAttack)
+        {
+            int damagePerMinute = (int)Math.Clamp(baseAttack.Damage.MaxTotal * rate / 100, 0, int.MaxValue);
+            if (damagePerMinute > 0)
+                await PlaceHostileGround(player, id, fireGround,
+                    new Dictionary<uint, int> { [Stat.BaseFireDamageTakenPerMinute] = damagePerMinute },
+                    at, fireRadius, fireMs / 1000d);
+        }
 
         var template = TemplateFor(player, variety, m.Level);
         if (template.DeathSkills.Count == 0) return;
@@ -568,9 +686,24 @@ public static class MonsterKits
         foreach (var spec in template.DeathSkills)
         {
             if (!Still()) return;
-            if (spec.Ground is null && !anyLivingPlayer) continue;
+            if (spec.Ground is null && spec.BaseAttack.Summon is null && !anyLivingPlayer) continue;
             if (spec.ChancePct < 100 && rng.Next(100) >= spec.ChancePct) continue;
             var attack = spec.BaseAttack;
+            if (attack.Summon is { } summon)
+            {
+                if (Monsters.Find(summon.Variety.ToString()) is { Supported: true } summoned)
+                {
+                    bool swarm = SkillsFor(player).EffectId(spec.Effect) == ParasiteSwarmEffect;
+                    double startAngle = swarm ? rng.NextDouble() * Math.Tau : 0;
+                    for (int i = 0; i < summon.Count && Still(); i++)
+                    {
+                        var place = swarm ? CampaignBossHelpers.RingSpot(player, at, startAngle + i * Math.Tau / summon.Count, 4 + i % 5) : at;
+                        await SpawnMonster(player, summoned, m.Level, MonsterRarity.Normal, place.X, place.Y,
+                            alone: true, ownedAdmission: Still, owned: (_, child) => child.NoRewards = summon.NoRewards);
+                    }
+                }
+                continue;
+            }
             if (!attack.Damage.IsZero)
                 attack = attack with { Damage = m.Mods.Effects.Hit(attack.Damage, m.Level) };
             ushort seq = m.NextSequence();
@@ -600,6 +733,13 @@ public static class MonsterKits
             if (spec.AreaRadius > 0 && (!attack.Damage.IsZero || spec.Ground is not null))
             {
                 double scaledRadius = spec.AreaRadius * m.Effects.AreaScaleFactor;
+                if (spec.Effect == IcebearerDeathTrigger && spec.Ground is { } cloud)
+                {
+                    foreach (var peer in player.Frames.Players())
+                        if (Still() && ReferenceEquals(peer.Instance, instance) && !peer.Closed && !peer.LeavingArea)
+                            await LeaveSkillGround(peer, id, attack with { Ground = cloud with { Radius = scaledRadius } }, at);
+                    continue;
+                }
                 await MonsterDetachedAreaHit(player, id, m, attack, at, scaledRadius, seq, Still);
             }
         }
@@ -649,21 +789,31 @@ public static class MonsterKits
 
     /// <summary>When a hostile monster dies, nearby living kin carrying <c>monster_gain_frenzy_charge_on_kin_death</c>
     /// (Dread Primates / Chieftain apes / Maternal Rhex) or <c>monster_gain_power_charge_on_kin_death</c> (Undying
-    /// Grapplers) gain a Frenzy or Power charge via <see cref="Game.GrantMonsterChargeLocked"/>.</summary>
+    /// Grapplers) gain their respective charges. A death-side Frenzy grant can reach any nearby hostile ally.</summary>
     public static void GrantKinDeathChargesLocked(GameArea area, uint deadId, SpawnedMonster dead, double now)
     {
-        if (dead.KinDeathChargesGranted || !dead.Hostile || dead.Variety is not { } deadVariety) return;
+        if (dead.KinDeathChargesGranted || !dead.Hostile) return;
+        int frenzyRadius = dead.Effects[Stat.MonsterGrantsFrenzyChargesToAlliesWithinDistanceOnDeath];
+        if (dead.Variety is null && frenzyRadius <= 0) return;
         dead.KinDeathChargesGranted = true;
         var origin = dead.Walk.Position(now);
         double r2 = KinDeathChargeRadiusCells * KinDeathChargeRadiusCells;
+        double frenzyR2 = (double)frenzyRadius * frenzyRadius;
         int deadPack = dead.PackId;
-        int deadType = deadVariety.MonsterType;
-        string deadFolder = FolderOf(deadVariety.Id);
+        int deadType = dead.Variety?.MonsterType ?? -1;
+        string deadFolder = dead.Variety is { } deadVariety ? FolderOf(deadVariety.Id) : "";
 
-        foreach (var (allyId, ally) in area.MonstersNear(origin, (int)KinDeathChargeRadiusCells + 4))
+        int searchRadius = (int)Math.Max(KinDeathChargeRadiusCells, frenzyRadius) + 4;
+        foreach (var (allyId, ally) in area.MonstersNear(origin, searchRadius))
         {
-            if (allyId == deadId || !ally.Hostile || ally.Dead || ally.Life == 0 || ally.Variety is not { } allyVariety)
-                continue;
+            if (allyId == deadId || !ally.Hostile || ally.Dead || ally.Life == 0) continue;
+            var at = ally.Walk.Position(now);
+            double dx = at.X - origin.X, dy = at.Y - origin.Y;
+            double distanceSquared = dx * dx + dy * dy;
+            if (frenzyRadius > 0 && distanceSquared <= frenzyR2)
+                GrantMonsterChargeLocked(area, allyId, ally, ChargeType.Frenzy, now);
+
+            if (distanceSquared > r2 || dead.Variety is null || ally.Variety is not { } allyVariety) continue;
             int frenzyOnKin = ally.Effects[Stat.MonsterGainFrenzyChargeOnKinDeath];
             int powerOnKin = ally.Effects[Stat.MonsterGainPowerChargeOnKinDeath];
             if (frenzyOnKin <= 0 && powerOnKin <= 0) continue;
@@ -673,10 +823,6 @@ public static class MonsterKits
                 || (deadType >= 0 && allyVariety.MonsterType == deadType)
                 || (deadFolder.Length > 0 && FolderOf(allyVariety.Id).Equals(deadFolder, StringComparison.OrdinalIgnoreCase));
             if (!sameKin) continue;
-
-            var at = ally.Walk.Position(now);
-            double dx = at.X - origin.X, dy = at.Y - origin.Y;
-            if (dx * dx + dy * dy > r2) continue;
 
             if (frenzyOnKin > 0) GrantMonsterChargeLocked(area, allyId, ally, ChargeType.Frenzy, now);
             if (powerOnKin > 0) GrantMonsterChargeLocked(area, allyId, ally, ChargeType.Power, now);

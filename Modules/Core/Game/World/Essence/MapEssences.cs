@@ -92,8 +92,8 @@ public static partial class MapEssences
             Monsters.Find(e.Variety.ToString()) is { Supported: true }))) return;
         request.HandledContent.UnionWith([Content, Ascent, Calcification, Stability, Adaptation]);
         if (opening.Mods.Get(Stat.MapEssenceImprisonedMonstersEnhancedForEachEssence) != 0)
-            request.ContentWarnings.Add(("Essence.AdaptationScaling",
-                $"area={opening.Area.Id} content=Essence.Adaptation: release transfers an essence modifier; per-essence difficulty/reward enhancement is not implemented"));
+            request.ContentWarnings.Add(("Essence.AdaptationBalance",
+                $"area={opening.Area.Id} content=Essence.Adaptation: per-essence difficulty/reward enhancement uses one additional native common-stat roll; the retail coefficient is not exported"));
         if (opening.Mods.Get(Stat.MapHasMonoliths) > 0 || opening.Mods.Get(Stat.MapRareMonstersTrappedInEssences) > 0
             || opening.Mods.Get(Stat.MapEssencesAre1TierHigherChancePct) > 0)
             request.ContentWarnings.Add(("Essence.Parity",
@@ -111,9 +111,7 @@ public static partial class MapEssences
 
     public static int Count(Player player)
     {
-        if (player.Instance is null || IsNonCombatHub(player)
-            || player.Layout.Walkable is null || player.Layout.Id == TutorialObjects.Strand
-            || LabyrinthTrials.InLabyrinth(player.Layout.Id)) return 0;
+        if (!AllowsRandomLeagueEncounters(player) || player.Layout.Walkable is null) return 0;
         var map = MapRunOf(player);
         string areaId = map?.Area.Id ?? player.Layout.Id;
         int level = AreaLevel(player);
@@ -172,7 +170,7 @@ public static partial class MapEssences
     {
         if (spawn.Rarity != MonsterRarity.Rare || MapModsOf(player) is not { } mods
             || mods.Get(Stat.MapRareMonstersTrappedInEssences) <= 0
-            || MapScarabPacks.Packs.Any(p => p.Id == spawn.Pack)
+            || spawn.AdditionalSource is not null || MapScarabPacks.Packs.Any(p => p.Id == spawn.Pack)
             || Monsters.Find(spawn.Variety.ToString()) is not { Supported: true } variety) return false;
         await Enter(player);
         var area = Areas.GetValue(player.Instance, _ => new());
@@ -289,9 +287,7 @@ public static partial class MapEssences
 
     public static async Task Enter(Player player)
     {
-        if (player.Instance is null || IsNonCombatHub(player)
-            || player.Layout.Walkable is null || player.Layout.Id == TutorialObjects.Strand
-            || LabyrinthTrials.InLabyrinth(player.Layout.Id)) return;
+        if (!AllowsRandomLeagueEncounters(player) || player.Layout.Walkable is null) return;
         int level = AreaLevel(player);
         var mods = MapModsOf(player) ?? MapMods.None;
         var area = Areas.GetValue(player.Instance, _ => new());
@@ -483,12 +479,7 @@ public static partial class MapEssences
         if (roll.Monster.ObjectId == 0) return;
         // Crystal Resonance: a slain map boss drops the essences it inherited from imprisoned monsters.
         BossEssenceDrops(roll);
-        if (!roll.Player.Instance.ContentState.TryGetValue(SaveKey, out string? saved)) return;
-        // Per kill: parse the snapshot only when Keep wrote a new one.
-        var cache = Parsed.GetOrCreateValue(roll.Player.Instance);
-        if (cache.Last is not { } last || last.Text != saved)
-            cache.Last = last = new(saved, JsonSerializer.Deserialize<List<Monolith>>(saved) ?? []);
-        var monolith = last.List.FirstOrDefault(m => m.Monster == roll.Monster.ObjectId && m.Stage == 4);
+        var monolith = ReleasedMonolith(roll.Player.Instance, roll.Monster.ObjectId);
         if (monolith is null || !roll.Player.Instance.SetState($"Essence/rewards/{monolith.Index}")) return;
         foreach (int row in monolith.Essences)
             if (MapEssenceCatalog.Find(row) is { } essence) roll.Items.Add(essence.Item);
@@ -502,6 +493,23 @@ public static partial class MapEssences
             && Random.Shared.Next(100) < mods.Get(Stat.MapEssenceMonstersDropRareItemWithRandomEssenceModPctChance)
             && EssenceModdedRare(roll.Player, roll.Monster.Level, Random.Shared) is { } rare)
             roll.Made.Add(rare);
+    }
+
+    internal static void Kill(KillContext kill)
+    {
+        if (kill.Player.Instance is { } instance && kill.Monster.ObjectId != 0
+            && ReleasedMonolith(instance, kill.Monster.ObjectId) is { Essences.Count: >= 5 })
+            kill.Later(() => AwardAchievementItem(kill.Player, "KillFiveEssenceMonster"));
+    }
+
+    static Monolith? ReleasedMonolith(InstanceState instance, uint monster)
+    {
+        if (!instance.ContentState.TryGetValue(SaveKey, out string? saved)) return null;
+        // The kill and the loot roll share the most recent saved monolith snapshot.
+        var cache = Parsed.GetOrCreateValue(instance);
+        if (cache.Last is not { } last || last.Text != saved)
+            cache.Last = last = new(saved, JsonSerializer.Deserialize<List<Monolith>>(saved) ?? []);
+        return last.List.FirstOrDefault(m => m.Monster == monster && m.Stage == 4);
     }
 
     /// <summary>A rare item with a random essence's guaranteed mod, as the essence itself would craft it: a random

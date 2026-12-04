@@ -2,9 +2,10 @@ using System.Net.Sockets;
 using GameServer.Core;
 using GameServer.Core.Protocol.Instance;
 using GameServer.Core.Protocol.Login;
+using GameServer.Core.World;
 
 /// <summary>
-/// A monster's traps, for any monster whose skill is a trap (ActiveSkillTypes Trapped): the same object, throw, landing,
+/// A monster's traps, admitted by the skill type or its native trap flag: the same object, throw, landing,
 /// arming and lifetime as the player's (PlacedSkills: PlacedObjectPath, PlacedFlightSeconds, PlacedDurationSeconds,
 /// TrapTriggerRadius), on the monsters' team. Set off by the player or a minion of theirs within
 /// its trigger radius, it plays its skill from where it lies (MonsterAttack.Trap), with its owner's stats, whatever its
@@ -16,6 +17,9 @@ public static partial class Game
 {
     /// <summary>Metadata/Monsters/Monster.ot: base_number_of_traps_allowed 3, every monster's.</summary>
     public const int MonsterTrapsAllowed = 3;
+    const int ExileDesecrateTrap = 3286;
+    const int FleshrendDesecrate = 3275;
+    static readonly RuleTable<SpawnedMonster, Queue<uint>> DesecratedMonsterCorpses = new();
 
     // The trap's skill: its own stats with the trap flags cleared, as the player's proxy is (PlaceSkill), so the object
     // plays the skill rather than another throw.
@@ -39,18 +43,34 @@ public static partial class Game
         var stats = GolemData.Skill(SkillsFor(player), effect, m.Level).Stats;
         int Get(uint key) => stats.GetValueOrDefault(key);
         int count = Math.Clamp(1 + Get(Stat.NumberOfAdditionalTrapsToThrow), 1, 20);
+        int circle = Get(Stat.ThrowTrapsInCircleRadius);
         int limit = Math.Max(1, MonsterTrapsAllowed + Get(Stat.NumberOfAdditionalTrapsAllowed));
         double flight = PlacedFlightSeconds(false, Get);
         string path = PlacedObjectPath(false, Get);
+        int powerChance = Get(Stat.GainPowerChargeWhenThrowingTrapPct);
         if (MonsterTrapSkill(player, id, a, effect, m.Level, stats) is not { } skill) return;
+        var selected = circle > 0 && count > 1 ? new HashSet<(int X, int Y)>() : null;
+        bool awardedThrow = false;
         for (int i = 0; i < count; i++)
         {
             uint born = 0;
             (int X, int Y) from = default;
+            (int X, int Y) spot = aim;
             double landsAt = 0;
             await SendWorldBatch(player, [], admission =>
             {
-                if (!MonsterPresent(player, id, m) || !player.Layout.WalkableFor(aim.X, aim.Y, 0)) return null;
+                if (!MonsterPresent(player, id, m)) return null;
+                if (selected is not null)
+                {
+                    bool found = false;
+                    for (int attempt = 0; attempt < 12 && !found; attempt++)
+                    {
+                        spot = PlacedThrowPoint(aim, count, circle, AreaRng(player));
+                        found = player.Layout.WalkableFor(spot.X, spot.Y, 0) && selected.Add(spot);
+                    }
+                    if (!found) return null;
+                }
+                else if (!player.Layout.WalkableFor(spot.X, spot.Y, 0)) return null;
                 double now = AreaTime(player);
                 from = m.Walk.Position(now);
                 var bytes = new WorldRecordBuilder(player, admission);
@@ -62,24 +82,34 @@ public static partial class Game
                 }
                 uint trap = player.TakeObjectId();
                 landsAt = now + flight;
-                player.MonsterPlaced.Traps[trap] = new(trap, id, m, payload, aim, landsAt, landsAt,
+                player.MonsterPlaced.Traps[trap] = new(trap, id, m, payload, spot, landsAt, landsAt,
                     landsAt + PlacedDurationSeconds(false, Get), TrapTriggerRadius(Get)) { Landed = false };
+                if (!awardedThrow)
+                {
+                    awardedThrow = true;
+                    if (powerChance > 0 && RandomRolls.Chance(powerChance, 100, AreaRng(player)))
+                        GrantMonsterChargeLocked(player.Area, id, m, ChargeType.Power, now);
+                }
                 bytes.Create(trap, InstanceEntities.CreateObject(trap, InstanceEntities.ObjectTypeHash(path),
                     new TrapMineObject(from.X, from.Y, false, [skill], PlacedObjectStats(false, flight), Team: 1).Blob()));
                 bytes.Presentation(trap, InstanceProtocol.EnterWakeZone(trap));
                 if (!player.Connection.LockstepClient)
-                    foreach (var record in PlacedThrowRecords(player, trap, from, aim, flight)) bytes.Presentation(trap, record);
+                    foreach (var record in PlacedThrowRecords(player, trap, from, spot, flight)) bytes.Presentation(trap, record);
                 born = trap;
                 return bytes.Build();
             });
-            if (born == 0) return;
+            if (born == 0)
+            {
+                if (selected is null) return;
+                continue;
+            }
             if (player.Connection.LockstepClient)
                 await SendWorldRecords(player, born, () =>
                 {
                     return player.MonsterPlaced.Traps.ContainsKey(born) && !player.Closed && !player.LeavingArea
-                        ? [.. PlacedThrowRecords(player, born, from, aim, Math.Max(0, landsAt - AreaTime(player)))] : null;
+                        ? [.. PlacedThrowRecords(player, born, from, spot, Math.Max(0, landsAt - AreaTime(player)))] : null;
                 }, "throw a monster's trap after birth");
-            Console.WriteLine($"[gateway] {player.Connection.Remote} monster 0x{id:x} ({m.Label}) throws trap 0x{born:x} {path} to ({aim.X}, {aim.Y})");
+            Console.WriteLine($"[gateway] {player.Connection.Remote} monster 0x{id:x} ({m.Label}) throws trap 0x{born:x} {path} to ({spot.X}, {spot.Y})");
         }
     }
 
@@ -88,18 +118,23 @@ public static partial class Game
     static async Task MonsterTrapsTick(Player player)
     {
         if (player.MonsterPlaced.Traps.Count == 0) return;
-        List<(MonsterPlacedObjects.Trap Trap, (int X, int Y) Aim)> fired = [];
+        List<(MonsterPlacedObjects.Trap Trap, Player Target, GolemState.Golem? Minion, bool SingleTarget)> fired = [];
         await SendWorldBatch(player, [], admission =>
         {
             if (!CurrentGameWork || player.Closed || player.LeavingArea || player.Paused) return null;
             double now = AreaTime(player);
             var bytes = new WorldRecordBuilder(player, admission);
+            var entrants = AreaPlayers(player).Where(peer => ReferenceEquals(peer.Area, player.Area)
+                && !peer.Closed && !peer.LeavingArea && !peer.Paused && peer.PendingTransfer is null
+                && peer.Connection.PlayerSent && peer.PlayerLife > 0 && !InGracePeriod(peer)).ToArray();
             foreach (var trap in player.MonsterPlaced.Traps.Values.ToArray())
             {
                 if (player.Connection.LockstepClient && !player.Connection.WorldOutput.PublishedObject(trap.Id).IsReady) continue;
                 bool owner = ReferenceEquals(player.Area.Monsters.GetValueOrDefault(trap.Owner), trap.Monster);
+                bool removeOnDeath = (trap.Monster.Dead || trap.Monster.Life == 0)
+                    && trap.Monster.Effects[Stat.KillTrapsMinesAndTotemsOnDeath] != 0;
                 // A spent trap draws its ground, which outlives its owner (Game.HostileGrounds).
-                if (!owner && !trap.Spent || now >= trap.Until)
+                if ((!owner || removeOnDeath) && !trap.Spent || now >= trap.Until)
                 {
                     player.MonsterPlaced.Traps.Remove(trap.Id);
                     bytes.Remove(trap.Id);
@@ -111,35 +146,110 @@ public static partial class Game
                     trap.Landed = true;
                     PlacedLandRecords(trap.Id, trap.At, bytes);
                 }
-                if (now < trap.Armed || player.PlayerLife == 0 || InGracePeriod(player)) continue;
-                (int X, int Y)? enemy = Dist(player.Walk.Position(now), trap.At) <= trap.TriggerRadius ? player.Walk.Position(now)
-                    : player.Golems.All.Values.Concat(player.Reservations.Fighters.Values).Concat(player.Summons.Fighters.Values)
-                        .Where(g => !g.Monster.Dead && g.Monster.Life > 0)
-                        .Select(g => g.Monster.Walk.Position(now))
-                        .Where(p => Dist(p, trap.At) <= trap.TriggerRadius)
-                        .Select(p => ((int X, int Y)?)p).FirstOrDefault();
-                if (enemy is not { } aim) continue;
-                bytes.World(trap.Id, InstanceProtocol.ActionStarted(trap.Id, trap.At.X, trap.At.Y, aim.X, aim.Y, 0x4000, 0xffff, player.MonsterOrderFlags));
+                if (now < trap.Armed) continue;
+                var target = entrants.FirstOrDefault(peer => Dist(peer.Walk.Position(now), trap.At) <= trap.TriggerRadius);
+                GolemState.Golem? minion = null;
+                if (target is null)
+                    foreach (var peer in entrants)
+                    {
+                        minion = peer.Golems.All.Values.Concat(peer.Reservations.Fighters.Values)
+                            .Concat(peer.Summons.Fighters.Values).FirstOrDefault(g => !g.Monster.Dead && g.Monster.Life > 0
+                                && Dist(g.Monster.Walk.Position(now), trap.At) <= trap.TriggerRadius);
+                        if (minion is null) continue;
+                        target = peer;
+                        break;
+                    }
+                if (target is null) continue;
+                var aim = minion?.Monster.Walk.Position(now) ?? target.Walk.Position(now);
+                bool singleTarget = trap.Payload.Effect is int effect && SkillCatalog.ActionTypeId(effect) == "TrapBeartrap";
+                bytes.World(trap.Id, InstanceProtocol.ActionStarted(trap.Id, trap.At.X, trap.At.Y, aim.X, aim.Y,
+                    0x4000, 0xffff, player.MonsterOrderFlags, targetObjectId: singleTarget ? minion?.Id ?? target.Id : null));
                 if (trap.Payload.Ground is { ClientDrawn: true } drawn)
                     player.MonsterPlaced.Traps[trap.Id] = trap with { Until = now + drawn.Seconds, Spent = true, Landed = true };
                 else player.MonsterPlaced.Traps.Remove(trap.Id);
-                fired.Add((trap, player.Walk.Position(now)));
+                fired.Add((trap, target, minion, singleTarget));
             }
             return bytes.Count > 0 ? bytes.Build() : null;
         });
-        foreach (var (trap, aim) in fired)
+        foreach (var (trap, target, minion, singleTarget) in fired)
         {
             Console.WriteLine($"[gateway] {player.Connection.Remote} trap 0x{trap.Id:x} of monster 0x{trap.Owner:x} ({trap.Monster.Label}) is set off");
-            bool Owner() { return ReferenceEquals(player.Area.Monsters.GetValueOrDefault(trap.Owner), trap.Monster); }
-            ushort sequence = player.NextActionSequence();
-            if (trap.Payload.Projectile is { } projectile)
-                LaunchDetachedMonsterProjectile(player, trap.Owner, trap.Monster, trap.Payload, projectile,
+            bool Owner() => ReferenceEquals(target.Area, player.Area)
+                && ReferenceEquals(player.Area.Monsters.GetValueOrDefault(trap.Owner), trap.Monster);
+            ushort sequence = target.NextActionSequence();
+            if (singleTarget)
+                await MonsterTrapContact(target, trap, minion, sequence, Owner);
+            else if (trap.Payload.Projectile is { } projectile)
+                LaunchDetachedMonsterProjectile(target, trap.Owner, trap.Monster, trap.Payload, projectile,
                     trap.At, Owner, sequence);
             else
-                await MonsterDetachedAreaHit(player, trap.Owner, trap.Monster, trap.Payload, trap.At,
+                await MonsterDetachedAreaHit(target, trap.Owner, trap.Monster, trap.Payload, trap.At,
                     trap.Payload.AreaRadius > 0 ? trap.Payload.AreaRadius : trap.TriggerRadius, sequence, Owner);
+            if (trap.Payload.Effect == ExileDesecrateTrap)
+                await DesecrateMonsterCorpses(player, trap.Monster, ExileDesecrateTrap, trap.At, Owner);
             if (trap.Payload.Ground is not { ClientDrawn: true })
                 await SendWorldRemoval(player, trap.Id, $"0x0013 trap 0x{trap.Id:x} set off");
+        }
+    }
+
+    static async Task MonsterTrapContact(Player player, MonsterPlacedObjects.Trap trap, GolemState.Golem? minion,
+        ushort sequence, Func<bool> still)
+    {
+        MonsterHitOutcome? outcome = null;
+        await SendWorldRecord(player, trap.Owner, [], $"monster trap 0x{trap.Id:x} contact",
+            atGate: () =>
+            {
+                using var frame = ProjectileMutation(player, phase: "send");
+                if (!still() || player.Paused || player.PlayerLife == 0 || InGracePeriod(player)) return null;
+                double now = AreaTime(player);
+                if (minion is not null)
+                {
+                    GolemTakeHitLocked(player, minion, trap.Owner, trap.Monster, trap.Payload, now);
+                    return null;
+                }
+                outcome = CommitMonsterHitLocked(player, trap.Owner, trap.Monster, trap.Payload, now,
+                    player.Walk.Position(now), trap.At, checkRange: false, sequence: sequence);
+                return outcome?.HitPacket;
+            });
+        if (outcome is not null) await PresentMonsterHit(player, trap.Owner, outcome);
+    }
+
+    static async Task DesecrateMonsterCorpses(Player player, SpawnedMonster owner, int effect, (int X, int Y) centre,
+        Func<bool> ownerPresent)
+    {
+        var instance = player.Instance;
+        bool Current() => CurrentGameWork && !player.Closed && !player.LeavingArea
+            && ReferenceEquals(player.Instance, instance) && ownerPresent();
+        if (!Current()) return;
+        var stats = GolemData.Skill(SkillsFor(player), effect, owner.Level).Stats;
+        int count = stats.GetValueOrDefault(Stat.DesecrateNumberOfCorpsesToCreate);
+        int maximum = Math.Max(count, stats.GetValueOrDefault(Stat.DesecrateMaximumNumberOfCorpses));
+        int areaLevel = Packs.For(player.Layout.Id)?.AreaLevel ?? owner.Level;
+        byte level = (byte)Math.Clamp(Math.Min(stats.GetValueOrDefault(Stat.DesecrateCorpseLevel), areaLevel), 1, 100);
+        var pool = player.Area.Monsters.Values.Where(m => m.Hostile && m.Rarity != MonsterRarity.Unique
+                && m.Variety is { Supported: true } v && v.LifeData.IsUsableAsCorpse(0) && !ItemisedCorpses.Bodies.Contains(v.Row))
+            .Select(m => m.Variety!).DistinctBy(v => v.Row).ToArray();
+        if (pool.Length == 0 && Monsters.Find("Metadata/Monsters/Zombies/Zombie") is { Supported: true } fallback)
+            pool = [fallback];
+        if (pool.Length == 0) return;
+        var corpses = DesecratedMonsterCorpses.GetOrCreateValue(owner);
+        using (ProjectileMutation(player))
+        {
+            if (!Current()) return;
+            // Consumed bodies no longer count against this caster's cap.
+            for (int remaining = corpses.Count; remaining > 0; remaining--)
+            {
+                uint id = corpses.Dequeue();
+                if (player.Area.Monsters.GetValueOrDefault(id) is { CorpseConsumed: false })
+                    corpses.Enqueue(id);
+            }
+        }
+        for (int i = 0; i < count && Current(); i++)
+        {
+            double angle = Math.Tau * i / count;
+            var at = (centre.X + (int)(Math.Cos(angle) * 6), centre.Y + (int)(Math.Sin(angle) * 6));
+            if (!player.Layout.WalkableFor(at.Item1, at.Item2, 0)) at = centre;
+            await SpawnSkillCorpse(player, pool[AreaRng(player).Next(pool.Length)], level, at, corpses, maximum, Current);
         }
     }
 }

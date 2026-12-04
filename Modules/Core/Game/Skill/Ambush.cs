@@ -75,9 +75,10 @@ public static partial class Game
                     session.Enqueue(() => SendPlayerMana(player, "Ambush: target or cost unavailable at release"));
                     return;
                 }
-                RecordAcceptedGemUse(player, effect, to);
+                RecordAcceptedGemUse(player, effect, to, manualSkill: skill);
                 RecordNonInstantSpellUseLocked(player, effect, now);
                 PhaseRunOnSkillUse(player, skill);
+                WitheringStepOnSkillUse(player, skill);
                 ChargesOnSkillUse(player, effect, vaal: false);
                 QueueFlaskTrigger(player, FlaskEnchantments.Trigger.Travel);
                 LoyaltyTravelSkillTriggered(player);

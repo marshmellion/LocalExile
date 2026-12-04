@@ -182,15 +182,18 @@ public static partial class Game
                 return true;
             }
 
+            if (activeBuff.Row == InnervationBuffRow && activeBuff.Source == player.Id)
+            {
+                ClearInnervation(player);
+                return true;
+            }
+
             // 8. Arcane Surge (row 895, Removable = 1).
             if (activeBuff.Row == ArcaneSurgeBuffRow && activeBuff.Source == player.Id
                 && (player.SupportGems.ArcaneSurgeActiveAt(now) || player.SupportGems.PresentedArcaneSurge != 0))
             {
                 var sg = player.SupportGems;
-                sg.ArcaneSurgeUntil = 0;
-                sg.ArcaneSurgeShownUntil = 0;
-                sg.ArcaneSurgeCastSpeedPct = 0;
-                sg.ArcaneSurgeManaRegenPct = 0;
+                sg.ClearArcaneSurge();
                 sg.ArcaneSurgeBuff = 0;
                 sg.PresentedArcaneSurge = 0;
                 sg.ArcaneSurgeRefresh = false;

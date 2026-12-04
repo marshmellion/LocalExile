@@ -1236,7 +1236,8 @@ Live 2026-10-18 with the Witch's Fireball. Code: `SkillCatalog.EffectStats`, `Ge
     object: Holy Strike on a monster sends 0x25, live 2026-10-25), beyond reach it is an attack-move.
     The client's threshold for that choice is not traced: its action's walk-up (`0x141e95400`) gives MoveTo the range
     less one as the max range with no branch on the kind of target, as for a monster ([07](07-latency-visibility-movement.md)
-    §5), but the Gateway keeps the whole range here (`GroundAttackWalks`) until a trace settles it.
+    §5). The predictive melee estimate keeps the whole range for its initial distance test. A projectile attack uses
+    its root action's maximum range less one for that test in both network modes ([07](07-latency-visibility-movement.md) §6).
     The client spends the skill's mana on every use it starts, including an attack-move it only walks for, so the
     Gateway answers an attack-move with the authoritative mana (S→C 0x1b1, at most four a second); otherwise the orb
     falls behind the server's and recovery flasks are refused as "full" ([13](13-items.md) §8).
@@ -1435,7 +1436,9 @@ Live 2026-10-18 with the Witch's Fireball. Code: `SkillCatalog.EffectStats`, `Ge
   With bit 1: a u16 if `flags & 0x400` (`flags >> 10 & 1` in the reader), u8 code, u8 hit angle (0..255 a full turn,
   `atan2(dx, −dy)` from attacker to target), then a u16 for kind bit 2 and one for bit 3. The handler calls the
   attacker's `ProcessDamagePackageInternal` (vtable +0x230), which plays the effects; 0x1b1 stays authoritative on
-  life. The server sends it before 0x1b1 on the default attack and on attack-gem hits (flags 0x4201, kind 3) and on a
+  life. The attacker must have an Actor: the dispatcher (`0x14218e8c8`) passes the message on without checking the
+  component lookup, and an attacker without one (an effect object, such as the flask meteor's warning) crashes the
+  client reading +0x1b0 at `0x141e97829`. The server sends it before 0x1b1 on the default attack and on attack-gem hits (flags 0x4201, kind 3) and on a
   monster's hit on the player (kind 3, sequence 0xffff, flags 0x4201 plus 0x0040 when blocked and 0x0020 when critical,
   code = the largest damage component: 0 Physical, 1 Cold, 2 Fire, 3 Lightning, 4 Chaos; `HitCode`) and on an
   ordinary arrow's or wand bolt's contact (kind 3 with the shot's own action sequence, flags 0x4201 plus 0x0020 on a
@@ -2155,7 +2158,9 @@ Native flight/contact logic resides in action/Positioned paths, not this small c
   Spectral Throw's row is `Metadata/Projectiles/ThrownWeapon` (1000). Its action (ThrownWeaponProjectile, HASH16
   0xcf7b) draws its own weapon, as a spell does, so the server sends none. Frida 2026-11-02
   (`scripts/re/frida/trace-projectile-path.js`, Positioned path of the client's object): the weapon slows evenly to a
-  stop 42 cells out over 0.85 s whatever the aim, rests 0.26 s, then speeds back to the thrower in about 0.84 s.
+  stop roughly 42 cells out on a stock throw, then speeds back to the thrower. The 3.29.3d outbound position is
+  initial speed times elapsed time minus half the deceleration times elapsed time squared. Faster Projectiles
+  therefore extends both the outward distance and the time to turn. The flight turns early at 130 cells.
   The release is not a throw clip: the class ACTs map `SpectralThrow = "@Melee"`, and with a one-handed sword, mace or
   axe and a shield (there is no one-handed mace or axe stance) that Melee alternates the views
   `attack_sword_shield_01a`/`01b` of `doublestrike_sword_shield`. Each view plays at its length over its ACT
@@ -2939,7 +2944,11 @@ The Spirit chieftains are the first (section 10f).
 
 The timed chieftain controller still uses only its first skill. Golems have a separate controller and saved source
 intent (`GolemState`), rather than persisting their area objects. Minion commands and party buff sharing remain partial.
-Local rule: an activated golem returns two game seconds after its death while its source is usable.
+A golem that dies is gone until its skill is used again, as in the game; only living golems follow the character to the
+next area. Liege of the Primordial (`revive_golems_if_killed_by_enemies_ms`) resummons a golem killed in combat from the
+same source after the delay, in the same area while its owner lives (the owner's death, an area change, logout or a new
+cast of that golem cancels it). The owner's own skills (Death Wish, Bodyswap, a Reaper's meal) are not kills for Liege,
+while a Marionette Spectre still reforms after its native delay; a minion dying of its own pools reforms in neither case.
 Animated equipment admission respects melee/ranged variants, identification, item level and the six-socket weapon
 exclusion. Skitterbots apply scaled chill and shock and trigger placed traps and mines, rearming a mine once.
 Gem skill-id assignments live in the host too: a module-local allocator reset renumbered unchanged gems after reload,
@@ -3792,8 +3801,9 @@ evidence and limits: [Paladin](../game/paladin.md#link-skills).
     duration) are not. Skill-specific reservation efficiency/effect stats are not modelled.
   - **Systems:** party/minion auras and reservation-declining or special supports.
 - **Life reservation.** GEPL `LifeReservationFlat` / `LifeReservationPercent` share the active aura's source identity
-  with Mana reservation. `base_skill_reserve_life_instead_of_mana` moves the whole skill cost to Life; Mana-only aura
-  exemptions leave Life untouched. Worn `life_reserved_by_stat_%` is permanent while its item qualifies (Midnight
+  with Mana reservation. A character stat paired with `base_skill_no_reservation` on the skill's `ActiveSkills` row
+  waives both pools. Otherwise `base_skill_reserve_life_instead_of_mana` moves the Mana reservation to Life.
+  Worn `life_reserved_by_stat_%` is permanent while its item qualifies (Midnight
   Bargain rolls 30), while Life reservation efficiency reprices skills per skill before summation. Full maximum Life
   remains `Pools.Life`; the owner exposes a separate unreserved cap used by payment, leech, flask/recovery, level,
   resurrection and wire publication. Proposed aura sets use a pure budget check; invalid or over-capacity sets are
@@ -4259,20 +4269,25 @@ buffs), `Modules/Core/Game/Combat/Resources/Charges.cs` (the Gateway glue) and `
   `Current_StatsKey` is `current_*_charges` itself) and swaps the buff when the flag changes. Live 2026-10-29 with the
   flags set by `/set_stat` (rows, buff swap and the swap back). Not modelled: the non-damaging ailment effect per
   Affliction Charge and the Absorption recoup (no consumer); no conversion unique is defined yet (#60).
-- **Blood Charges** (Reap; 2026-10-29; `BloodCharges.cs`, `Modules/Core/Game/Combat/Resources/BloodCharges.cs`). ActiveSkills `reap`: a use whose
-  hit leaves any enemy alive gives one charge, and the skill's `lose_blood_scythe_charge_on_kill` takes one per enemy
-  its hit kills (`BloodCharges.Settle`, run by `AreaSkillHit` after the sweep's kills); the maximum is Character.ot's
+- **Blood Charges** (Reap; `Modules/Core/Game/Combat/Resources/BloodCharges.cs`). A player cast, including a triggered
+  cast, gains one charge when it hits enemies and all of them survive. A marked enemy's death takes a charge from its
+  caster. Lethal Reap hits settle once in `AreaSkillHit`. The maximum is Character.ot's
   `maximum_blood_scythe_charges` 5 (PoB Misc.lua) plus the raw stat (the Reap enchantment). Each charge held is the
-  skill's own `blood_scythe_damage_+%_final_per_charge` (15%, +0.25 per quality) more damage on its hits and on its
+  skill's own `blood_scythe_damage_+%_final_per_charge` (15%, +0.25 per quality) more damage on its hits, its debuff and its
   Offence rows (the hit's raw packet is scaled, so the ranges, ailment rows and per-use rows agree), and
-  `blood_scythe_cost_+%_final_per_charge` (20%) more cost at `PayMana` (the server pays Reap's cost
-  from mana), one multiplier of value × charges (pinned PoB act_str.lua). Rows: `current_blood_scythe_charges`,
-  `maximum_blood_scythe_charges` and `show_blood_charge_info` (1 while a socketed gem has the per-charge stat; the Blood
+  `blood_scythe_cost_+%_final_per_charge` (20%) more Life cost, one multiplier of value × charges (pinned PoB act_str.lua).
+  Rows: `current_blood_scythe_charges`, `maximum_blood_scythe_charges` and `show_blood_charge_info` (1 while a socketed gem has the per-charge stat; the Blood
   Charges rows are gated by it); HUD: BuffDefinitions 1822 `blood_scythe_charge` with the count as stacks, re-sent on
-  every change with `SendChargeStats`. Death takes them (`CancelOnDeath`). No game table or PoB gives them a duration,
-  so they stay until a kill or death; an area change does not carry them; Vaal Reap's temporary maximum, Reap's
-  physical damage over time debuff and its life cost are not modelled. Live 2026-10-29 with a socketed Reap (rows,
-  gain, loss, buff).
+  every change with `SendChargeStats`. The server currently holds them until spent, death or area transfer.
+  Charge expiry outside Vaal Reap's temporary maximum remains open. Vaal Reap fills the raised maximum on a player
+  cast. BuffDefinitions row 2194 displays the eight-second increase. Recasting refreshes it, and expiration clamps the
+  held count to the normal maximum. Boiling Blood uses GroundEffects row 130 and samples enemies in its five-second
+  area. Enemies keep taking the strongest applicable ground damage for four seconds after their last exposure.
+- **Exsanguinate and Reap debuffs.** BuffDefinitions rows 1794 and 1823 present the physical damage debuffs.
+  Exsanguinate has up to three applications with separate deadlines. The strongest active Reap application deals damage.
+  Both use the levelled physical damage-per-minute stat and the monster's current physical damage taken.
+  Blood tendrils use the gem's beam count and chain count. The cone currently uses a 30-degree half-angle.
+  The chain search uses the 50-cell base and chaining range adjustment seen in the 3.29.3c beam travel calculation.
 - **Death and area changes.** Death takes every gained charge at once (`PlayerDied`; BuffDefinitions `CancelOnDeath`
   on the three rows), so a pause or Resurrect in Town cannot keep them; the minimum stays. An area change (`Transfer`)
   hands the charges to the destination ticket with the time they had left;
@@ -4348,7 +4363,7 @@ buffs), `Modules/Core/Game/Combat/Resources/Charges.cs` (the Gateway glue) and `
 - **Not modelled.** Held state and gain/expiry for the charge types without a reachable player source here: Spirit
   and Siphoning (their maxima come only from abyss-jewel and Elder/Shaper item counts the server does not model),
   Blitz and Challenger (no 3.29 player source: their stats appear only in monster/mercenary skill stat sets), Brine,
-  Divine, Crab, Fanatic and Celestial, beyond the three bounded maxima, the converted charges and the Blood Charges
+  Divine, Crab and Celestial, beyond the three bounded maxima, the converted charges and the Blood Charges
   above; stealing charges (monsters hold none); expiry triggers that use a skill (The Eternal Apple's warcry);
   gains that need an attack's own freeze or ignite, a taunt, a knockback, close range, totems, mines, Vaal souls,
   allies or the Charged Traps/Mines supports; Malachai's Loop's self-shock; conditional maxima and minima (while
@@ -4423,7 +4438,7 @@ ActiveAuras records per-character enabled intent by GrantedEffects Id. LoadProgr
 
 Campaign towns (WorldAreas.IsTown via WaypointCatalog) instantiate no aura runtime entries: no reservation, bonuses, source/recipient buffs, icons or floor effects. Saved intent stays untouched and restores automatically in hideouts, maps and campaign combat areas. Ground skill requests allow only Move in towns; gem/default attacks on objects and the shared gem cast entry point are refused there. NPC, stash and waypoint interactions remain available.
 
-Skill removal suspends runtime effects without deleting enabled intent. A skill-list refresh resumes remembered effects when their gems become available again. Manual toggles update intent normally. Actual death paths clear saved intent and runtime auras before the death screen; the player tick also handles death cleanup. Resurrection resets the per-death cleanup guard but does not reactivate cleared auras. Switching characters never changes another character's intent. Live lifecycle verification pending.
+Skill removal suspends runtime effects without deleting enabled intent. A skill-list refresh resumes remembered effects when their gems become available again. Manual toggles update intent normally. Actual death paths end the runtime auras, stance and Petrified Blood before the death screen but keep their saved intent (current PoE: reserved skills persist through death); the player tick also handles death cleanup. Resurrection resets the per-death cleanup guard, and the next own-aura reconcile restores the remembered auras outside towns. Switching characters never changes another character's intent. Live lifecycle verification pending.
 
 #### Aura restoration bootstrap correction
 

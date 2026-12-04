@@ -52,6 +52,8 @@ public static partial class Game
             Skill = 0,
             Marks = s.Marks,
             Running = () => s.Live && !player.Closed && ReferenceEquals(player.Area, s.Area),
+            SourceCurrent = () => s.Live && !player.Closed && !player.LeavingArea && player.PlayerLife > 0
+                && ReferenceEquals(player.Area, s.Area) && !InGracePeriod(player),
             Active = () =>
             {
                 // The ring: the aura's buff on its source (AuraSource) draws the radius effect, like other auras. The
@@ -85,7 +87,8 @@ public static partial class Game
                     Console.WriteLine($"[gateway] Death Aura: {perSecond:0} chaos/s, radius {s.Radius}, monster-frames hit {s.Hit}, behind walls {s.Blocked}");
                     s.NextLog = now + 1; s.Hit = s.Blocked = 0;
                 }
-                return (new SkillDamageContext(SkillHitKind.Spell, stats).OverTime(new DamageOverTime(DamageType.Chaos, perSecond, seconds)), stats);
+                return (new SkillDamageContext(SkillHitKind.Spell, stats).OverTime(new DamageOverTime(DamageType.Chaos, perSecond, seconds)),
+                    stats, KillLootSupport.Read(ownStats));
             },
         });
         if (GameServer.Core.Diagnostics.ServerTrace.Skills) Console.WriteLine($"[gateway] Death Aura on (level {g.Level}): base {own.GetValueOrDefault(Stat.BaseChaosDamageToDealPerMinute) / 60d:0} chaos/s, radius {s.Radius}");
@@ -149,7 +152,7 @@ public static partial class Game
             + (stats.GetValueOrDefault(Stat.NumberOfActiveLinks) > 0
                 ? stats.GetValueOrDefault(Stat.NonCurseAuraEffectPlusPctWhileLinked) : 0)
             + ChaosDamageAuraEffectPct(stats);
-        double increased = Get(Stat.DamagePlusPct) + Get(Stat.ChaosDamagePlusPct)
+        double increased = Get(Stat.DamagePlusPct) + Get(Stat.OnWeaponGlobalDamagePlusPct) + Get(Stat.ChaosDamagePlusPct)
             + Get(Stat.DamageOverTimePlusPct) + Get(Stat.ChaosDamageOverTimePlusPct) + Get(Stat.AreaDamagePlusPct);
         double dps = basis * Math.Max(0, 100 + auraEffect) / 100 * Math.Max(0, 100 + increased) / 100;
         foreach (uint stat in DeathAuraSupportMore) dps *= Math.Max(0, 1 + Own(stat) / 100d);
