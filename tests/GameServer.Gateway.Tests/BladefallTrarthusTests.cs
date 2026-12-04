@@ -42,4 +42,28 @@ public class BladefallTrarthusTests
             "0200" + "82010000" + "41010000" + "2EB75C3F" + "0100" + "0000"
             + "0B" + "651E0000" + "02000000" + "00000000" + "0000803F" + "01" + "01000000" + "00"), blade);
     }
+
+    [Fact]
+    public void Bladefall_of_Trarthus_per_minute_cost_respects_reduced_mana_cost_and_efficiency()
+    {
+        var skills = new SkillCatalog();
+        int effect = skills.EffectRow(BladefallVolleys.EffectId);
+        Assert.True(effect >= 0);
+
+        var player = new Player(new(1, "bladefall-cost", 100, 100, 100, 100, null, []), 1, 1);
+        player.Pools = player.Pools with { Mana = 100_000, Life = 5_000 };
+
+        var own = new Dictionary<uint, int> { [Stat.BaseManaCostPctPerMinute] = 790 };
+        var unmodified = new Dictionary<uint, int>(own);
+        Assert.Equal(790_000, Game.BladefallCostPerMinute(player, effect, own, unmodified, paysLife: false));
+
+        var reduced87 = new Dictionary<uint, int>(own) { [Stat.BaseManaCostMinusPct] = 87 };
+        Assert.Equal(102_700, Game.BladefallCostPerMinute(player, effect, own, reduced87, paysLife: false));
+
+        var reduced100 = new Dictionary<uint, int>(own) { [Stat.BaseManaCostMinusPct] = 105 };
+        Assert.Equal(0, Game.BladefallCostPerMinute(player, effect, own, reduced100, paysLife: false));
+
+        var withEfficiency = new Dictionary<uint, int>(own) { [ItemChargeCosts.ManaEfficiency] = 100 };
+        Assert.Equal(395_000, Game.BladefallCostPerMinute(player, effect, own, withEfficiency, paysLife: false));
+    }
 }
