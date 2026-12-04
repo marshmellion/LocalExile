@@ -6,7 +6,7 @@ Written by the publish step: what `EXile-Testing-Grounds` / `EXile-Release` was 
 |---|---|
 | LocalExile main (pinned) | `8e87fb593` |
 | `modding-api` | `9d2735928` |
-| `effect-rules-tables` | `7824fd966` |
+| `effect-rules-tables` | `e9d937aee` |
 | `private-hooks` | `1f793b18c` |
 | `local-hooks` (applied via `apply-local-hooks.ps1`) | `local-hooks` |
 | `jewel-allocates` | `382002783` |
@@ -19,7 +19,8 @@ Written by the publish step: what `EXile-Testing-Grounds` / `EXile-Release` was 
 | `settlers-map-ores-switch` | `00f73920b` |
 | `fix/rain-and-firestorm-visuals` | `f6dc200f2` |
 | `fix/expedition-artifact-scaling` | `85b4ed4e3` |
-| `feat/heist-full` | `6d91cf454` |
-| `exciting-kit` | `82d6ad6e5` |
+| `feat/heist-full` | `f02d5b0cc` |
+| `fix/shield-skills-and-combat-stutter` | `366b57d76` |
+| `exciting-kit` | `4d351770a` |
 
 Published 2026-12-03.
