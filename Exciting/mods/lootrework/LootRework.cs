@@ -2,15 +2,15 @@ using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using GameServer.Core.Protocol.Instance;
 
-/// <summary>Loot Rework v0.3.0 (Fused 3.29 Parity): combines Loot Rework's real PoE drop-pool shares, non-deleting
-/// reweighted 3.29 non-rarity cuts, optional 3.30 currency-by-rarity rules, rare reward modifiers, common orb pile
-/// batching, area-weighted divination cards, chests/strongboxes, Originator T16 maps and No-Nightmare-in-T17 guard
-/// with PR #1857's 4-bucket modifier isolation (Player DR with kill-skill IIQ/IIR folded before DR, Area linear, Party
-/// +23%/+100%/+50% split, Monster per-affix rare bonus + soft concave unique taper), 104 restored PoE 3.29 endgame
-/// bases, calibrated T0–T5 unique weights with 665 encounter locks / min drop levels / category density normalization /
-/// natural 1–6 drop sockets, recalibrated 3.28/3.29 &amp; Ruthless currency weights with IgnoreQuantBonus attenuation,
-/// 5 global rare drops, gem quality &amp; Portal/Ruthless gem parity, 8 retired card exclusions, Map Drop Equity,
-/// Voidstone Nightmare DR, and 16 non-core unique map exclusions.</summary>
+/// <summary>Loot Rework v0.4.0 (PR #1857 Basis): adopts LocalExile PR #1857's full PoE 3.29 parity loot system as the
+/// default engine — 8% normal drop chance, per-monster-rarity base rarity chances, 40/4/8/48 kind split with non-rarity
+/// cuts (50% magic / 80% rare &amp; unique), 4-bucket modifier isolation (Player DR + skill kill IIQ/IIR, Area linear +
+/// Meticulous Appraiser + Zana final IIQ, Monster excess + per-affix Rare scaling, Party +23%/+53% listed items only +
+/// +100% currency + +50% unique within 220 cells), Scarabs ignoring Player IIQ &amp; Party, T17/Faridun/Atlas category
+/// multipliers, 0.35 map drop rate with 55/25/11/5/4 geometric spread and elevated-quadrant Map Drop Equity → Gold
+/// conversion, 104 restored endgame bases, calibrated T0–T5 unique pools &amp; 665 encounter locks, 22 PR #1857 calibrated
+/// chase cards + 352 stacked-deck weights, and container party rules — while retaining targeted fixes over PR #1857
+/// (Crystal Belt 40x rarer, No-Nightmare-in-T17 guard, Rogue Exiles full gear set, and common orb stack batching).</summary>
 public sealed class LootReworkMod : IMod
 {
     sealed record RarityChoices(double Unique = 0.04, double Rare = 1.2, double Magic = 8, bool UniqueTaper = true);
@@ -29,8 +29,8 @@ public sealed class LootReworkMod : IMod
     sealed record PartyChoices(double ItemQuantityPerPlayer = 23, double RuthlessItemQuantityPerPlayer = 53,
         double CurrencyQuantityPerPlayer = 100, double UniqueChancePerPlayer = 50, double? QuantityPerPlayer = null);
     sealed record StackChoices(bool Enabled = true, string[]? Orbs = null, Dictionary<string, double>? SizeFromLevel = null);
-    sealed record RewardChoices(double Chance = 8, Dictionary<string, double>? Kinds = null, int MaxQuality = 30);
-    sealed record Choices(bool Enabled = true, string Rules = "3.29", double DropChance = 16, RarityChoices? Rarity = null,
+    sealed record RewardChoices(double Chance = 0, Dictionary<string, double>? Kinds = null, int MaxQuality = 30);
+    sealed record Choices(bool Enabled = true, string Rules = "pr1857", double DropChance = 8, RarityChoices? Rarity = null,
         PlayerChoices? Player = null, MonsterChoices? Monsters = null, CutChoices? NonRarity = null, NewRules? Rules330 = null,
         UniqueChoices? Uniques = null, GlobalRareChoices? GlobalRares = null, RogueExileChoices? RogueExiles = null,
         bool DropPenalty = true, string HeistPattern = "E\\d+$", int HeistBasesOutsideHeist = 0, string[]? NeverBases = null,
@@ -42,11 +42,11 @@ public sealed class LootReworkMod : IMod
     /// <summary>Map drops (the server decides when a map drops; this decides which). Lower: weights for 0, 1, 2 ... tiers
     /// below the dropped tier. Up: the chance (%) of one tier higher by the monster's rarity, and of two for a unique
     /// (bosses). Then a share become unique maps, Originator-influenced (tier 16) or Nightmare (tier 17) maps, with
-    /// PoE 3.29 Map Drop Equity and Voidstone Nightmare diminishing returns.</summary>
-    sealed record MapChoices(bool Enabled = true, double DropRate = 28, bool HighTierTaper = true, double[]? Lower = null, double MagicUp = 10, double RareUp = 20, double UniqueUp = 35,
+    /// PR #1857's 0.35 rate, 55/25/11/5/4 geometric spread, Map Drop Equity → Gold conversion, and Voidstone Nightmare DR.</summary>
+    sealed record MapChoices(bool Enabled = true, double DropRate = 35, bool HighTierTaper = false, double[]? Lower = null, double MagicUp = 10, double RareUp = 20, double UniqueUp = 35,
         double UniqueUpTwo = 10, double UniqueMapChance = 1.5, double OriginatorChance = 10, int OriginatorAreaTier = 16,
-        double NightmareChance = 0, bool NoNightmareInNightmare = true, bool MapEquity = true, bool NightmareDiminishingReturns = true,
-        bool ExcludeNonCoreUniqueMaps = true, double ExtraNormal = 0, double ExtraMagic = 0,
+        double NightmareChance = 0, bool NoNightmareInNightmare = true, bool MapEquity = true, bool ElevatedSubT16ToGold = true,
+        bool NightmareDiminishingReturns = true, bool ExcludeNonCoreUniqueMaps = true, double ExtraNormal = 0, double ExtraMagic = 0,
         double ExtraRare = 0, double ExtraUnique = 0, bool LogMaps = true);
 
     // The game's drop pool (3.19 + 3.28 equipment-to-currency shift + 3.25+ Tinctures).
@@ -208,8 +208,13 @@ public sealed class LootReworkMod : IMod
         public double PartyCurrencyRatio { get; init; } = 1;
         public double PartyUniqueMultiplier { get; init; } = 1;
         public double NonInnateQuantityScale { get; init; } = 1;
+        public double NonInnateSoloQuantityScale { get; init; } = 1;
         public double InnateQuantity { get; init; } = 1;
+        public double CurrencyMore { get; init; } = 1;
+        public double CardMore { get; init; } = 1;
+        public double CardIncreased { get; init; } = 1;
         public bool IsRogueExile { get; init; }
+        public bool Pr1857 { get; init; }
     }
 
     /// <summary>The cards an area drops, with their weights on the drop pool's scale.</summary>
@@ -267,7 +272,18 @@ public sealed class LootReworkMod : IMod
     (string Name, double Weight, bool NoRarity)[] _pools = [];
     (string Name, double Weight, bool Rare, int MinDropLevel)[] _currency = [], _quality = [];
     (string Name, double Weight, bool Rare, int MinDropLevel)[] _ruthlessCurrency = [], _ruthlessQuality = [];
+    (string Name, double Weight, int MinDropLevel)[] _pr1857Currency = [], _pr1857RuthlessCurrency = [];
     (string Class, double Weight)[] _weapons = [];
+
+    // PR #1857 ItemDrops.Slots exact equipment slot weights.
+    static readonly (string Class, double Weight)[] Pr1857Slots =
+    [
+        ("Body Armour", 10), ("Helmet", 10), ("Gloves", 10), ("Boots", 10), ("Shield", 6),
+        ("One Hand Sword", 2), ("Thrusting One Hand Sword", 1.5), ("One Hand Axe", 2), ("One Hand Mace", 2), ("Sceptre", 2),
+        ("Dagger", 2), ("Rune Dagger", 1), ("Claw", 2), ("Wand", 2),
+        ("Two Hand Sword", 2), ("Two Hand Axe", 2), ("Two Hand Mace", 2), ("Staff", 2), ("Warstaff", 1), ("Bow", 3), ("Quiver", 2.5),
+        ("Ring", 3), ("Amulet", 1.5), ("Belt", 2.5), ("Jewel", 1.5),
+    ];
     Regex? _heist, _richChest, _generalBox;
     Regex[] _never = [];
     Dictionary<string, double> _cardWeights = new(StringComparer.OrdinalIgnoreCase);
@@ -344,12 +360,16 @@ public sealed class LootReworkMod : IMod
     StackChoices St => _c.Stacks ?? new();
     RewardChoices Rw => _c.Rewards ?? new();
     MapChoices Mp => _c.Maps ?? new();
+    bool Pr1857On => string.IsNullOrWhiteSpace(_c.Rules) || _c.Rules.Trim().Equals("pr1857", StringComparison.OrdinalIgnoreCase);
     bool NewRulesOn => _c.Rules.Trim() is "3.30" or "330";
+    string RulesLabel => Pr1857On ? "PR #1857" : NewRulesOn ? "3.30" : "3.29";
 
     const string PortalGemId = "Metadata/Items/Gems/SkillGemPortal";
     const string UncarvedGemstoneId = "Metadata/Items/Currency/CurrencySkillGemToken";
+    const double ExceptionalGemChance = 0.0015;
     const double RareDropOnlyGemChance = 0.0005;
     const double EquityTargetT16 = 14_348_907.0; // 3^15
+    const double PartyLootProximitySq = 220.0 * 220.0;
 
     public void Load(IModContext mod)
     {
@@ -373,6 +393,21 @@ public sealed class LootReworkMod : IMod
             _ruthlessQuality = [.. _ruthlessCurrencyParity
                 .Where(p => p.Value.Weight > 0 && StockQuality.ContainsKey(p.Key))
                 .Select(p => (p.Key, p.Value.Weight, rare.Contains(p.Key), Math.Max(1, Math.Max(p.Value.DropLevel, MinCurrencyLevel(p.Key)))))];
+            _pr1857RuthlessCurrency = [.. _ruthlessCurrencyParity
+                .Where(p => p.Value.Weight > 0)
+                .Select(p => (p.Key, p.Value.Weight, Math.Max(1, Math.Max(p.Value.DropLevel, MinCurrencyLevel(p.Key)))))];
+        }
+        if (_currency329Parity.Count > 0)
+        {
+            _pr1857Currency = [.. _currency329Parity
+                .Where(p => p.Value.Weight > 0)
+                .Select(p => (p.Key, p.Value.Weight, Math.Max(1, p.Value.DropLevel)))];
+        }
+        else
+        {
+            _pr1857Currency = [.. new (string Name, double Weight, int MinDropLevel)[] { ("Scroll of Wisdom", 950, 1), ("Portal Scroll", 380, 2) }
+                .Concat(_currency.Select(c => (c.Name, c.Weight, c.MinDropLevel)))
+                .Concat(_quality.Select(q => (q.Name, q.Weight, q.MinDropLevel)))];
         }
         _weapons = [.. Filled(_c.WeaponClasses, StockWeapons).Where(p => p.Value > 0).Select(p => (p.Key, p.Value))];
         _heist = Pattern(_c.HeistPattern);
@@ -393,8 +428,8 @@ public sealed class LootReworkMod : IMod
             preparing.Add(id, HeistBasesInHeist);
         else mod.Log("this LocalExile has no GameEvents.GroundItemPreparing: Heist bases can drop anywhere the server drops them");
         GameEvents.Command(id, "loot", "/loot on | off | sim <kills> [normal|magic|rare|unique] [level] | stats | reset | why", Command);
-        mod.Log($"v0.3.0 fused 3.29 parity: {(_c.Enabled ? "on" : "off")}, rules {(NewRulesOn ? "3.30" : "3.29")}, "
-            + $"{_pools.Length} pools, {_currency.Length} orbs, {_cardWeights.Count} cards (-{_retiredCards.Count} retired), "
+        mod.Log($"v0.4.0 (PR #1857 basis): {(_c.Enabled ? "on" : "off")}, rules {RulesLabel}, dropChance {_c.DropChance}%, "
+            + $"{_pr1857Currency.Length} unified orbs, {_cardWeights.Count} cards (-{_retiredCards.Count} retired), "
             + $"{_uniqueParity.Count} unique tiers, {_encounterOnlyUniques.Count} locked uniques, {_globalRares.Length} global rares");
     }
 
@@ -539,23 +574,49 @@ public sealed class LootReworkMod : IMod
         // The server's ordinary roll picks among these four kinds; with none it rolls nothing. Its map scarab
         // extras, boss tables, maps and gold are other code and stay.
         d.Weights.Currency = d.Weights.Gems = d.Weights.Flasks = d.Weights.Equipment = 0;
-        if (Mp.Enabled && d.Player.Layout.Id.StartsWith("Map", StringComparison.Ordinal))
+        var player = d.Player;
+        var monster = Spawned(player, d.Monster.ObjectId);
+        var mapMods = Game.MapModsOf(player);
+        var league = Program.LeagueFor(player);
+        bool inMap = player.Layout.Id.StartsWith("Map", StringComparison.Ordinal);
+        bool pr1857 = Pr1857On;
+        if (Mp.Enabled && inMap)
         {
             double rate = Math.Clamp(Mp.DropRate, 0, 1000) / 100.0;
             if (Mp.HighTierTaper)
             {
-                int areaTier = Math.Clamp(AreaLevelOf(d.Player) - 67, 0, 17);
+                int areaTier = Math.Clamp(AreaLevelOf(player) - 67, 0, 17);
                 rate *= areaTier >= 14 ? 0.68 : areaTier >= 11 ? 0.78 : areaTier >= 6 ? 0.88 : 1.0;
             }
+            if (pr1857)
+            {
+                // PR #1857: Player IIQ NEVER affects map drops (server RollMapDropForKill multiplies by ItemQuantityFactor(player)).
+                // Divide out Player IIQ so only Area IIQ and map/Atlas stats scale maps; Ruthless also applies 0.35x * (1 + 2 * mapModIiq).
+                double playerIiq = PlayerQuantityFactorFor(player, d.Monster.Rarity, monster);
+                if (playerIiq > 0) rate /= playerIiq;
+                if (league.HardMode)
+                {
+                    rate *= 0.35;
+                    if (mapMods is not null)
+                        rate *= Math.Max(0, 100 + 2 * mapMods.Get(Stat.MapItemDropQuantityPlusPct)) / 100.0;
+                }
+            }
             d.MapRelated *= rate;
+        }
+        if (pr1857 && inMap)
+        {
+            // PR #1857 (ac07a84b0 + 58345b82d + MapModApply.CategoryMultipliersFor): scarabs ignore Player IIQ & Party,
+            // scale by NoRarityDropShare (1 / 0.5 / 0.2) and Atlas/T17/Faridun scarab multipliers.
+            double noRarity = NoRarityShareOf(d.Monster.Rarity);
+            double playerIiq = PlayerQuantityFactorFor(player, d.Monster.Rarity, monster);
+            double scarabMore = ScarabMoreFor(d.Monster.Rarity, monster, mapMods);
+            if (playerIiq > 0) d.Weights.Scarabs *= noRarity * scarabMore / playerIiq;
         }
         bool cards = Cd.Enabled && _cardWeights.Count > 0;
         if (cards) d.Weights.Cards *= Hidden;   // this mod drops the cards; what other mods multiply the chance by is kept
         d.AddTransform(drops =>
         {
-            var player = d.Player;
-            var monster = Spawned(player, d.Monster.ObjectId);
-            var kill = Numbers(player, d.Monster.Level, d.Monster.Rarity, monster, Math.Max(0, d.Quantity), Math.Max(0, d.Rarity));
+            var kill = Numbers(player, d.Monster.Level, d.Monster.Rarity, monster, Math.Max(0, d.Quantity), Math.Max(0, d.Rarity), killAt: (d.Monster.X, d.Monster.Y));
             if (IsRogueExileMonster(d.Monster.VarietyId, monster)) kill = kill with { IsRogueExile = true };
             if (cards) kill = kill with { CardFactor = Math.Clamp(d.Weights.Cards / Hidden, 0, 1000) };
             string who = player.Character.Name ?? "";
@@ -576,7 +637,8 @@ public sealed class LootReworkMod : IMod
 
     const string NightmareMap = "Metadata/Items/Maps/MapKeyNightmareBoss";
     static readonly Regex MapTier = new(@"/MapKeyTier(\d+)$", RegexOptions.Compiled);
-    static readonly double[] StockLower = [58, 18, 11, 8, 5];
+    // PR #1857 geometric PoE tier spread: ~55% current tier, ~25% tier-1, ~11% tier-2, ~5% tier-3, ~4% tier-4+.
+    static readonly double[] StockLower = [55, 25, 11, 5, 4];
     HashSet<string>? _noDropUniqueMaps;
 
     static int AreaLevelOf(Player player)
@@ -657,10 +719,24 @@ public sealed class LootReworkMod : IMod
             else if (rng.NextDouble() * 100 < up) tier += 1;
             tier = Math.Clamp(tier, 1, 16);
 
-            // Official 3.29 Map Drop Equity: sub-T16 drops in elevated Voidstone quadrants bank 3^(tier-1) toward a T16.
+            // Official 3.29 / PR #1857 Voidstone quadrant rule: sub-T16 drops in elevated quadrants bank Map Drop Equity
+            // (3^(tier-1) toward T16) and otherwise convert to Gold scaled by Area IIQ/IIR.
             bool elevated = Game.MapModsOf(player)?.ContentFlags.Contains("Atlas.VoidstoneQuadrant") == true;
-            if (tier < 16 && elevated && TryDepositAndPromoteMapEquity(who, tier))
-                tier = 16;
+            if (tier < 16 && elevated)
+            {
+                if (TryDepositAndPromoteMapEquity(who, tier))
+                    tier = 16;
+                else if (mp.ElevatedSubT16ToGold)
+                {
+                    var (areaIiqPct, areaIirPct) = AreaQuantityRarityPct(Game.MapModsOf(player));
+                    double areaQty = Math.Max(0, 100 + areaIiqPct) / 100.0;
+                    var league = Program.LeagueFor(player);
+                    if (Game.DropsFor(player).Gold(Math.Clamp(areaLevel, 1, 100), rarity, rng,
+                        league.Rules.GoldMultiplier * SystemSettings.Default.GoldDropMultiplier,
+                        increasedRarity: areaIirPct, quantityFactor: areaQty) is { } gold)
+                        return gold;
+                }
+            }
 
             if (rng.NextDouble() * 100 < mp.UniqueMapChance && UniqueMap(catalog, tier, rng, mp.ExcludeNonCoreUniqueMaps) is { } unique)
                 return new(unique.Item with { ItemLevel = drop.Item.ItemLevel, Identified = false }, unique.Type);
@@ -731,6 +807,133 @@ public sealed class LootReworkMod : IMod
     double PlayerFactor(int raw, double scale, double power) =>
         raw <= 0 ? Math.Max(0, 1 + raw / 100.0) : Math.Pow(1 + scale * raw / 100.0, power);
 
+    double PlayerQuantityFactorFor(Player player, MonsterRarity rarity, SpawnedMonster? monster)
+    {
+        var stats = Game.PlayerStatValues(player);
+        int Get(uint key) => stats.GetValueOrDefault(key);
+        bool frozen = monster is not null && (monster.Ailments.Shattered || monster.FrozenAtDeath == true);
+        int rawPlayerIiq = Get(Stat.BaseItemFoundQuantityPlusPct) + Get(Stat.ItemFoundQuantityPlusPct)
+            + (rarity == MonsterRarity.Normal ? Get(Stat.NormalMonsterDroppedItemQuantityPlusPct) : 0)
+            + (frozen ? Get(Stat.KilledMonsterDroppedItemQuantityPlusPctWhenFrozen) : 0)
+            + Math.Max(0, monster?.KilledWithItemQuantityPct ?? 0);
+        return PlayerFactor(rawPlayerIiq, P.QuantityScale, P.QuantityPower);
+    }
+
+    /// <summary>PR #1857 Area quantity &amp; rarity rule: map mods, Meticulous Appraiser (converts map IIQ to 3x IIR),
+    /// and Zana influence final IIQ.</summary>
+    static (int Iiq, int Iir) AreaQuantityRarityPct(MapMods? mods)
+    {
+        if (mods is null) return (0, 0);
+        bool appraiser = mods.Get(Stat.MapItemDropQuantityInsteadAppliesToMapItemDropRarityAt3TimesValue) != 0;
+        int areaIiq = appraiser ? 0 : mods.Quantity;
+        int areaIir = mods.Rarity + (appraiser ? 3 * mods.Quantity : 0);
+        int zanaFinalIiq = mods.Get(Stat.MapItemDropQuantityPlusPctFinalFromZanaInfluence);
+        if (zanaFinalIiq != 0)
+            areaIiq = (int)Math.Round(((100.0 + areaIiq) * Math.Max(0, 100 + zanaFinalIiq) / 100.0) - 100.0);
+        return (areaIiq, areaIir);
+    }
+
+    static double ScarabMoreFor(MonsterRarity rarity, SpawnedMonster? monster, MapMods? mods)
+    {
+        if (mods is null) return 1.0;
+        int scarabUber = mods.Get(Stat.MapScarabDropChancePlusPctFinalFromUberMod)
+            + mods.Get(Stat.MapUnscaledScarabDropChancePlusPctFinalFromUberMod);
+        double scarabMonsterInc = 1.0;
+        if (rarity == MonsterRarity.Unique)
+            scarabMonsterInc += Math.Max(0, mods.Get(Stat.MapUniqueMonsterScarabDropsPlusPct)) / 100.0;
+        else if (rarity == MonsterRarity.Rare && monster is not null)
+            scarabMonsterInc += Math.Max(0, mods.Get(Stat.MapRareMonsterScarabDropsPlusPctPerModifier)) * monster.Mods.Affixes.Count() / 100.0;
+        return Math.Max(0, 100 + scarabUber) / 100.0
+            * Math.Max(0, 100 + mods.Get(Stat.MapScarabDropChancePlusPctFinalFromFaridunWish)) / 100.0
+            * scarabMonsterInc;
+    }
+
+    double NoRarityShareOf(MonsterRarity rarity) => rarity switch
+    {
+        MonsterRarity.Magic => 1.0 - Math.Clamp(Cut.MagicMonsters, 0, 100) / 100.0,
+        MonsterRarity.Rare or MonsterRarity.Unique => 1.0 - Math.Clamp(Cut.RareMonsters, 0, 100) / 100.0,
+        _ => 1.0,
+    };
+
+    /// <summary>PR #1857 PartyBonus.IsPartyScaled: Armour, Shield, Quiver, Jewellery, Gems and Unique Items (ClientStrings
+    /// PartyModifierInfoHoverLootNoArgs). Weapons, flasks, jewels, cards, scarabs and IgnoreQuantBonus items stay solo.</summary>
+    static bool IsPartyScaled(ItemDrops.Drop drop) =>
+        drop.Item.Rarity == ItemRarity.Unique
+        || drop.Type.Class is "StackableCurrency" or "Body Armour" or "Helmet" or "Gloves" or "Boots" or "Shield" or "Quiver"
+            or "Ring" or "Amulet" or "Belt" or "Active Skill Gem" or "Support Skill Gem";
+
+    static readonly System.Reflection.FieldInfo? PartyIdField = typeof(Player).GetField("PartyId");
+    static readonly System.Reflection.PropertyInfo? PartyIdProp = typeof(Player).GetProperty("PartyId");
+
+    static uint PartyIdOf(Player player) =>
+        PartyIdField?.GetValue(player) is uint f ? f : PartyIdProp?.GetValue(player) is uint p ? p : 0u;
+
+    /// <summary>PR #1857 PartyBonus.EffectiveExtraPartyPlayers: counts only living party members in the same instance
+    /// within 220 cells (AFK hideout / dead members count for nothing).</summary>
+    static int EffectiveExtraPartyPlayers(Player player, (int X, int Y)? at = null)
+    {
+        int declaredExtra = player.PartySize - 1;
+        if (declaredExtra <= 0) return 0;
+        var inst = player.Instance;
+        if (inst is null) return declaredExtra;
+        uint party = PartyIdOf(player);
+        double now = at is not null ? Game.AreaTime(player) : 0;
+        int nearbyLiving = 0;
+        foreach (var peer in inst.PlayersExcept(player.Id))
+        {
+            if (peer.Closed || peer.LeavingArea || peer.PlayerLife == 0 || !peer.HasClient) continue;
+            if (party != 0 && PartyIdOf(peer) != party) continue;
+            if (at is { } p)
+            {
+                var pos = peer.Walk.Position(now);
+                double dx = pos.X - p.X, dy = pos.Y - p.Y;
+                if (dx * dx + dy * dy > PartyLootProximitySq) continue;
+            }
+            nearbyLiving++;
+        }
+        return Math.Min(declaredExtra, nearbyLiving);
+    }
+
+    static (double Unique, double Rare, double Magic) Pr1857RarityChances(MonsterRarity rarity) => rarity switch
+    {
+        MonsterRarity.Magic => (0.0020, 0.06, 0.32),
+        MonsterRarity.Rare => (0.0080, 0.22, 0.42),
+        MonsterRarity.Unique => (0.0250, 0.45, 0.35),
+        _ => (0.0006, 0.02, 0.18),
+    };
+
+    (double Unique, double Rare, double Magic) EffectiveRarityChances(Kill kill)
+    {
+        if (kill.Pr1857)
+        {
+            var baseC = Pr1857RarityChances(kill.Monster);
+            double uniqueMult = SystemSettings.Default.DropUniqueChanceMultiplier
+                * SystemSettings.Default.DropMultiplier("unique_rarity")
+                * kill.PartyUniqueMultiplier;
+            double u = EffectiveUniqueChance(baseC.Unique * kill.RarityFactor * uniqueMult);
+            return (Math.Min(1.0, u), Math.Min(1.0, baseC.Rare * kill.RarityFactor), Math.Min(1.0, baseC.Magic * kill.RarityFactor));
+        }
+        var r = R;
+        double uClassic = EffectiveUniqueChance(r.Unique / 100.0 * kill.RarityFactor * kill.PartyUniqueMultiplier);
+        return (Math.Min(1.0, uClassic), Math.Min(1.0, r.Rare / 100.0 * kill.RarityFactor), Math.Min(1.0, r.Magic / 100.0 * kill.RarityFactor));
+    }
+
+    static int RollExpectedCount(double expected, Random rng)
+    {
+        if (!double.IsFinite(expected) || expected <= 0) return 0;
+        double jittered = expected * (0.85 + 0.30 * rng.NextDouble());
+        int floor = (int)Math.Min(Math.Floor(jittered), 5000);
+        return floor + (rng.NextDouble() < jittered - Math.Floor(jittered) ? 1 : 0);
+    }
+
+    static int RollExactCount(double expected, Random rng)
+    {
+        if (!double.IsFinite(expected) || expected <= 0) return 0;
+        int whole = (int)Math.Min(Math.Floor(expected), 100);
+        double rem = expected - whole;
+        return whole + (rem > 0 && rng.NextDouble() < rem ? 1 : 0);
+    }
+
     static int BaselineMonsterIiq(MonsterRarity rarity) => rarity switch
     {
         MonsterRarity.Magic => 600,
@@ -754,13 +957,15 @@ public sealed class LootReworkMod : IMod
         return u > 0.15 ? 0.15 + 0.35 * (u - 0.15) / (u + 0.20) : u;
     }
 
-    /// <summary>True 4-bucket modifier isolation (Player DR with kill-skill IIQ/IIR folded before DR, Area linear,
-    /// Monster with Rare per-affix bonus + excess boss scaling, and Party category split +23%/+100%/+50%).</summary>
-    Kill Numbers(Player player, int level, MonsterRarity rarity, SpawnedMonster? monster, double otherQuantity, double otherRarity, bool simulated = false)
+    /// <summary>PR #1857 4-bucket modifier isolation (Player DR with kill-skill IIQ/IIR folded before DR, Area linear
+    /// with Meticulous Appraiser &amp; Zana final IIQ, Monster excess + per-affix Rare bonus, and Party category split
+    /// +23%/+100%/+50% for living members within 220 cells).</summary>
+    Kill Numbers(Player player, int level, MonsterRarity rarity, SpawnedMonster? monster, double otherQuantity, double otherRarity, bool simulated = false, (int X, int Y)? killAt = null)
     {
         var stats = Game.PlayerStatValues(player);
         int Get(uint key) => stats.GetValueOrDefault(key);
-        bool newRules = NewRulesOn;
+        bool pr1857 = Pr1857On;
+        bool newRules = !pr1857 && NewRulesOn;
         var m = M;
         var league = Program.LeagueFor(player);
         bool hardMode = league.HardMode;
@@ -777,16 +982,18 @@ public sealed class LootReworkMod : IMod
         int rawPlayerIir = Get(Stat.BaseItemFoundRarityPlusPct) + Get(Stat.ItemFoundRarityPlusPct)
             + (rarity == MonsterRarity.Magic ? Get(Stat.MagicMonsterDroppedItemRarityPlusPct) : 0)
             + (rarity == MonsterRarity.Unique ? Get(Stat.UniqueMonsterDroppedItemRarityPlusPct) : 0)
+            + (rarity is MonsterRarity.Rare or MonsterRarity.Unique ? Get(Stat.RareOrUniqueMonsterDroppedItemRarityPlusPct) : 0)
             + (shocked ? Get(Stat.KilledMonsterDroppedItemRarityPlusPctWhenShocked) : 0)
             + (frozen ? Get(Stat.KilledMonsterDroppedItemRarityPlusPctWhenFrozen) : 0)
+            + (monster?.Ailments.Shattered == true ? Get(Stat.KilledMonsterDroppedItemRarityPlusPctWhenShattered) : 0)
             + (shocked || frozen ? Get(Stat.KilledMonsterDroppedItemRarityPlusPctWhenFrozenOrShocked) : 0)
             + Math.Max(0, monster?.KilledWithItemRarityPct ?? 0);
         double playerRarity = PlayerFactor(rawPlayerIir, P.RarityScale, P.RarityPower);
 
-        // 2. Area bucket (linear; no diminishing returns).
+        // 2. Area bucket (linear; includes Meticulous Appraiser and Zana Influence final IIQ).
         var mapMods = Game.MapModsOf(player);
-        double areaQuantity = mapMods?.QuantityFactor ?? 1.0;
-        int areaRarity = mapMods?.Rarity ?? 0;
+        var (areaIiqPct, areaRarity) = AreaQuantityRarityPct(mapMods);
+        double areaQuantity = Math.Max(0, 100 + areaIiqPct) / 100.0;
 
         // 3. Monster bucket (innate rarity + excess monster IIQ/IIR + Rare per-affix bonus past 2 affixes).
         int extraAffixes = rarity == MonsterRarity.Rare && monster is not null
@@ -809,13 +1016,15 @@ public sealed class LootReworkMod : IMod
                 monsterExcessIiq = (100.0 + rawMonsterIiq) / (100.0 + baselineIiq);
             else if (rawMonsterIiq < 0)
                 monsterExcessIiq = Math.Max(0, 100.0 + rawMonsterIiq) / 100.0;
-            monsterExcessIiq *= Math.Max(0, 1.0 + monster.Effects[Stat.BaseItemFoundQuantityPlusPct] / 100.0);
+            double extraMonIiq = monster.Effects[Stat.BaseItemFoundQuantityPlusPct]
+                + monster.Effects[MapSulphite.EnragedQuantity] / 100.0;
+            monsterExcessIiq *= Math.Max(0, 1.0 + extraMonIiq / 100.0);
         }
         double rareAffixIiqFactor = 1.0 + extraAffixes * Math.Max(0, m.RareAffixQuantity) / 100.0;
         double monsterQuantity = monsterExcessIiq * rareAffixIiqFactor;
 
         int stockIir = BaselineMonsterIir(rarity);
-        int setIir = rarity switch
+        int setIir = pr1857 ? 0 : rarity switch
         {
             MonsterRarity.Magic => m.MagicRarity,
             MonsterRarity.Rare => m.RareRarity,
@@ -840,8 +1049,8 @@ public sealed class LootReworkMod : IMod
                 monsterRarityFactor = Math.Max(0, 100.0 + ownIir) / 100.0;
                 monsterRarityPct = ownIir;
             }
-            int extraMonIir = monster.Effects[Stat.BaseItemFoundRarityPlusPct]
-                + monster.Effects[Stat.FromLeagueItemRarityPlusPctPermyriad] / 100;
+            double extraMonIir = monster.Effects[Stat.BaseItemFoundRarityPlusPct]
+                + monster.Effects[Stat.FromLeagueItemRarityPlusPctPermyriad] / 100.0;
             if (extraMonIir != 0)
             {
                 monsterRarityFactor *= Math.Max(0, 1.0 + extraMonIir / 100.0);
@@ -854,18 +1063,34 @@ public sealed class LootReworkMod : IMod
             monsterRarityPct = (int)Math.Round((monsterRarityFactor - 1.0) * 100.0);
         }
 
-        // 4. Party bucket (category split: +23% items / +53% Ruthless, +100% currency, +50% unique chance per extra player).
-        int party = Math.Max(0, player.PartySize - 1);
+        // 4. Party bucket (PR #1857: living party members within 220 cells; +23% listed items / +53% Ruthless,
+        // +100% currency, +50% unique chance in total -> partyUnique / partyItemMult on top of count scaling).
+        int party = simulated ? Math.Max(0, player.PartySize - 1) : EffectiveExtraPartyPlayers(player, killAt);
         var pa = Pa;
         double itemPerPlayer = hardMode ? pa.RuthlessItemQuantityPerPlayer
             : pa.QuantityPerPlayer is double legacy && Math.Abs(pa.ItemQuantityPerPlayer - 23) < 1e-6 ? legacy : pa.ItemQuantityPerPlayer;
         double partyItemMult = 1.0 + party * Math.Max(0, itemPerPlayer) / 100.0;
         double partyCurrencyMult = 1.0 + party * Math.Max(0, pa.CurrencyQuantityPerPlayer) / 100.0;
         double partyCurrencyRatio = partyItemMult > 0 ? partyCurrencyMult / partyItemMult : 1.0;
-        double partyUniqueMult = 1.0 + party * Math.Max(0, pa.UniqueChancePerPlayer) / 100.0;
+        double partyUniqueTotal = 1.0 + party * Math.Max(0, pa.UniqueChancePerPlayer) / 100.0;
+        double partyUniqueMult = partyItemMult > 0 ? partyUniqueTotal / partyItemMult : 1.0;
+
+        // Category multipliers (PR #1857 MapModApply.CategoryMultipliersFor: T17 More Currency/Cards, Chisel, Faridun).
+        double currencyMore = 1.0, cardInc = 1.0, cardMore = 1.0;
+        if (mapMods is not null)
+        {
+            int curUber = mapMods.Get(Stat.MapCurrencyDropChancePlusPctFinalFromUberMod)
+                + mapMods.Get(Stat.MapUnscaledCurrencyDropChancePlusPctFinalFromUberMod);
+            currencyMore = Math.Max(0, 100 + curUber) / 100.0
+                * Math.Max(0, 100 + mapMods.Get(Stat.MapCurrencyDropChancePlusPctFinalFromFaridunWish)) / 100.0;
+            cardInc = Math.Max(0, 100 + mapMods.Get(Stat.MapDivinationCardDropChancePlusPct)) / 100.0;
+            cardMore = Math.Max(0, 100 + mapMods.Get(Stat.MapDivinationCardDropChancePlusPctFinalFromQuality)) / 100.0
+                * Math.Max(0, 100 + mapMods.Get(Stat.MapDivinationCardDropChancePlusPctFinalFromFaridunWish)) / 100.0;
+        }
 
         double leagueQuant = league.Rules.ItemDropMultiplier;
-        double nonInnateQuantity = playerQuantity * areaQuantity * monsterQuantity * partyItemMult * otherQuantity * leagueQuant;
+        double nonInnateSoloQuantity = playerQuantity * areaQuantity * monsterQuantity * otherQuantity * leagueQuant;
+        double nonInnateQuantity = nonInnateSoloQuantity * partyItemMult;
         double expected = _c.DropChance / 100.0 * innateQuantity * nonInnateQuantity;
 
         double rarityFactor = monsterRarityFactor * playerRarity * Math.Max(0, 1.0 + areaRarity / 100.0) * otherRarity
@@ -889,7 +1114,12 @@ public sealed class LootReworkMod : IMod
             PartyCurrencyRatio = partyCurrencyRatio,
             PartyUniqueMultiplier = partyUniqueMult,
             NonInnateQuantityScale = nonInnateQuantity,
+            NonInnateSoloQuantityScale = nonInnateSoloQuantity,
             InnateQuantity = innateQuantity,
+            CurrencyMore = currencyMore,
+            CardMore = cardMore,
+            CardIncreased = cardInc,
+            Pr1857 = pr1857,
         };
     }
 
@@ -897,52 +1127,94 @@ public sealed class LootReworkMod : IMod
     {
         tally.Kills++;
         List<ItemDrops.Drop> drops = [];
+        double partyExcludedKeep = kill.PartyItemMultiplier > 1.0 ? 1.0 / kill.PartyItemMultiplier : 1.0;
+        double totalCurrencyScale = kill.CurrencyMore * kill.PartyCurrencyRatio;
         if (kill.Expected > 0)
         {
-            int count = (int)Math.Min(Math.Floor(kill.Expected), 5000);
-            if (rng.NextDouble() < kill.Expected - Math.Floor(kill.Expected)) count++;
-            string? reward = kill.Monster == MonsterRarity.Rare && !kill.Chest && count > 0 && rng.NextDouble() < Rw.Chance / 100.0 ? Reward(rng) : null;
+            int count;
+            if (kill.Pr1857)
+            {
+                double basePerKill = _c.DropChance / 100.0 * kill.InnateQuantity;
+                int baseRolls = kill.Monster == MonsterRarity.Normal
+                    ? (rng.NextDouble() < basePerKill ? 1 : 0)
+                    : RollExpectedCount(basePerKill, rng);
+                double q = Math.Max(0, kill.NonInnateQuantityScale);
+                int whole = (int)Math.Min(Math.Floor(q), 5000);
+                double part = q < 1 ? q : q - Math.Floor(q);
+                count = 0;
+                for (int b = 0; b < baseRolls; b++)
+                    count += whole + ((q < 1 || part > 0) && rng.NextDouble() < part ? 1 : 0);
+            }
+            else
+            {
+                count = (int)Math.Min(Math.Floor(kill.Expected), 5000);
+                if (rng.NextDouble() < kill.Expected - Math.Floor(kill.Expected)) count++;
+            }
+            string? reward = kill.Monster == MonsterRarity.Rare && !kill.Chest && count > 0 && Rw.Chance > 0 && rng.NextDouble() < Rw.Chance / 100.0 ? Reward(rng) : null;
             if (reward is not null) tally.Add("reward: " + reward);
             for (int i = 0; i < count; i++)
             {
-                if (RollItem(player, kill, rng, tally, reward) is not { } drop) continue;
+                ItemDrops.Drop? drop = kill.Pr1857 && reward is null
+                    ? RollPr1857Item(player, kill, rng, tally)
+                    : RollItem(player, kill, rng, tally, reward);
+                if (drop is null) continue;
                 if (reward == "quality" && drop.Type.Components.Contains("Quality") && drop.Type.Class != "StackableCurrency")
                     drop = drop with { Item = drop.Item with { Quality = (byte)Math.Max(drop.Item.Quality, 1 + rng.Next(Math.Clamp(Rw.MaxQuality, 1, 30))) } };
-                drops.Add(drop); tally.Items++;
-                if (reward == "duplicated") { drops.Add(drop with { Item = drop.Item }); tally.Items++; }
 
-                // Party currency split: +100% currency vs +23% items per additional player adds independent extra currency rolls.
-                if (kill.PartyCurrencyRatio > 1.0 && drop.Type.Class == "StackableCurrency" && !kill.Chest)
+                if (drop.Type.Class == "StackableCurrency" && !kill.Chest && totalCurrencyScale != 1.0)
                 {
-                    double extra = kill.PartyCurrencyRatio - 1.0;
-                    int extraRolls = (int)Math.Floor(extra) + (rng.NextDouble() < extra - Math.Floor(extra) ? 1 : 0);
-                    for (int ex = 0; ex < extraRolls; ex++)
+                    if (totalCurrencyScale < 1.0)
                     {
-                        if (ExtraPartyCurrency(player, kill, rng, tally) is { } exDrop)
-                        {
-                            drops.Add(exDrop); tally.Items++;
-                        }
+                        if (rng.NextDouble() < totalCurrencyScale) { drops.Add(drop); tally.Items++; }
                     }
+                    else
+                    {
+                        drops.Add(drop); tally.Items++;
+                        // PR #1857: More-currency extras attenuate IgnoreQuantBonus normally; party currency extras never yield IgnoreQuantBonus types.
+                        double moreExtra = Math.Max(0.0, kill.CurrencyMore - 1.0);
+                        double partyExtra = Math.Max(0.0, totalCurrencyScale - 1.0 - moreExtra);
+                        int moreRolls = (int)Math.Floor(moreExtra) + (rng.NextDouble() < moreExtra - Math.Floor(moreExtra) ? 1 : 0);
+                        for (int ex = 0; ex < moreRolls; ex++)
+                            if (ExtraCurrencyDrop(player, kill, rng, tally, skipIgnoreQuantBonus: false) is { } exDrop)
+                            { drops.Add(exDrop); tally.Items++; }
+                        int partyRolls = partyExtra > 0 ? (int)Math.Floor(partyExtra) + (rng.NextDouble() < partyExtra - Math.Floor(partyExtra) ? 1 : 0) : 0;
+                        for (int ex = 0; ex < partyRolls; ex++)
+                            if (ExtraCurrencyDrop(player, kill, rng, tally, skipIgnoreQuantBonus: true) is { } exDrop)
+                            { drops.Add(exDrop); tally.Items++; }
+                    }
+                }
+                else if (partyExcludedKeep >= 1.0 || IsPartyScaled(drop) || rng.NextDouble() < partyExcludedKeep)
+                {
+                    drops.Add(drop); tally.Items++;
+                    if (reward == "duplicated") { drops.Add(drop with { Item = drop.Item }); tally.Items++; }
                 }
             }
         }
 
-        // 5 active Global Rare per-kill drops (Valdo's Puzzle Box, Voidborn Reliquary Key, Reflecting Mist, Forbidden Tome, Scrying Orb).
-        if (!kill.Chest && Gr.Enabled && _globalRares.Length > 0 && kill.NonInnateQuantityScale > 0)
+        double noRarityCut = kill.New ? 1.0 : NoRarityShareOf(kill.Monster);
+        // PR #1857: cards and global rare drops roll at the solo rate (never party-scaled), scaled by InnateQuantity * NoRarityDropShare.
+        double noRaritySoloScale = kill.InnateQuantity * noRarityCut * kill.NonInnateSoloQuantityScale;
+        if (kill.Pr1857 && !kill.Chest && Cd.Enabled && kill.Cards is { Total: > 0 } && noRaritySoloScale > 0)
         {
-            double cut = kill.New ? 1.0 : kill.Monster switch
-            {
-                MonsterRarity.Magic => 1.0 - Math.Clamp(Cut.MagicMonsters, 0, 100) / 100.0,
-                MonsterRarity.Rare or MonsterRarity.Unique => 1.0 - Math.Clamp(Cut.RareMonsters, 0, 100) / 100.0,
-                _ => 1.0,
-            };
-            double noRarityScale = kill.InnateQuantity * cut * kill.NonInnateQuantityScale;
+            double cardBase = kill.InMap
+                ? Math.Clamp(SystemSettings.Default.Get("drop_card_chance_pct"), 0, 100) / 100.0
+                : SystemSettings.Default.DropCampaignCardChancePct / 100.0;
+            double cardExpected = cardBase * noRaritySoloScale * kill.Penalty * kill.CardIncreased * kill.CardMore * kill.CardFactor;
+            int cardCount = RollExactCount(cardExpected, rng);
+            for (int c = 0; c < cardCount; c++)
+                if (Card(kill, rng, tally) is { } card)
+                { drops.Add(card); tally.Items++; }
+        }
+
+        // 5 active Global Rare per-kill drops (Valdo's Puzzle Box, Voidborn Reliquary Key, Reflecting Mist, Forbidden Tome, Scrying Orb).
+        if (!kill.Chest && Gr.Enabled && _globalRares.Length > 0 && noRaritySoloScale > 0)
+        {
             var catalog = Game.ItemsFor(player);
             for (int i = 0; i < _globalRares.Length; i++)
             {
                 var gr = _globalRares[i];
                 if (kill.Level < gr.DropLevel || gr.Chance <= 0) continue;
-                double chance = Math.Min(1.0, gr.Chance * noRarityScale);
+                double chance = Math.Min(1.0, gr.Chance * noRaritySoloScale);
                 if (chance > 0 && rng.NextDouble() < chance && catalog.Find(gr.Id) is { Supported: true } type)
                 {
                     drops.Add(new(ItemCatalog.Create(type) with { ItemLevel = (byte)Math.Clamp(kill.Level, 1, 100) }, type));
@@ -1023,11 +1295,10 @@ public sealed class LootReworkMod : IMod
 
     ItemDrops.Drop? RollSlotEquipment(Player player, string poolName, Kill kill, int itemLevel, Random rng, Tally tally)
     {
-        var r = R;
-        double uniqueChance = EffectiveUniqueChance(r.Unique / 100.0 * kill.RarityFactor * kill.PartyUniqueMultiplier);
+        var (uniqueChance, rareChance, magicChance) = EffectiveRarityChances(kill);
         var rolled = rng.NextDouble() < uniqueChance ? Roll.Unique
-            : rng.NextDouble() < r.Rare / 100.0 * kill.RarityFactor ? Roll.Rare
-            : rng.NextDouble() < r.Magic / 100.0 * kill.RarityFactor ? Roll.Magic : Roll.Normal;
+            : rng.NextDouble() < rareChance ? Roll.Rare
+            : rng.NextDouble() < magicChance ? Roll.Magic : Roll.Normal;
         if (rolled == Roll.Unique)
         {
             Func<ItemCatalog.BaseType, bool> matchSlot = poolName == "Weapons"
@@ -1091,12 +1362,169 @@ public sealed class LootReworkMod : IMod
         return new(made, outType);
     }
 
-    ItemDrops.Drop? ExtraPartyCurrency(Player player, Kill kill, Random rng, Tally tally)
+    ItemDrops.Drop? ExtraCurrencyDrop(Player player, Kill kill, Random rng, Tally tally, bool skipIgnoreQuantBonus)
     {
         var catalog = Game.ItemsFor(player);
         var bases = _bases.GetOrAdd(catalog.All, _ => new Bases(catalog, _heist, _never));
-        var table = kill.HardMode && _ruthlessCurrency.Length > 0 ? _ruthlessCurrency : _currency;
-        return Stack(Orb(bases, table, kill with { New = false }, Roll.Normal, rng), kill, rng, tally);
+        ItemCatalog.BaseType? picked = kill.Pr1857
+            ? PickPr1857Currency(bases, kill.HardMode && _pr1857RuthlessCurrency.Length > 0 ? _pr1857RuthlessCurrency : _pr1857Currency, kill.Level, rng)
+            : Orb(bases, kill.HardMode && _ruthlessCurrency.Length > 0 ? _ruthlessCurrency : _currency, kill with { New = false }, Roll.Normal, rng);
+        if (picked is null) return null;
+        if (skipIgnoreQuantBonus && IgnoreQuantIds.Value.Contains(picked.Id)) return null;
+        return Stack(picked, kill, rng, tally, mapMods: Game.MapModsOf(player));
+    }
+
+    static ItemCatalog.BaseType? PickPr1857Currency(Bases bases, (string Name, double Weight, int MinDropLevel)[] table, int level, Random rng)
+    {
+        double total = 0;
+        for (int i = 0; i < table.Length; i++)
+            if (bases.Named(table[i].Name, level, table[i].MinDropLevel) is not null) total += table[i].Weight;
+        if (total <= 0) return null;
+        double pick = rng.NextDouble() * total;
+        for (int i = 0; i < table.Length; i++)
+        {
+            if (bases.Named(table[i].Name, level, table[i].MinDropLevel) is not { } type) continue;
+            if (pick < table[i].Weight) return type;
+            pick -= table[i].Weight;
+        }
+        return null;
+    }
+
+    /// <summary>PR #1857 ItemDrops.RollOne: 40% Currency, 4% Gems, 8% Flasks (55/35/10 Recovery/Utility/Tincture),
+    /// 48% Equipment (ItemDrops.Slots), with NoRarityDropShare returning null on cut currency/gems and per-category
+    /// Unique selection.</summary>
+    ItemDrops.Drop? RollPr1857Item(Player player, Kill kill, Random rng, Tally tally)
+    {
+        var settings = SystemSettings.Default;
+        double currencyW = settings.DropWeightCurrency * settings.DropMultiplier("currency");
+        double gemW = settings.DropWeightGems * settings.DropMultiplier("gems");
+        double flaskW = settings.DropWeightFlasks * settings.DropMultiplier("flasks");
+        double equipW = settings.DropWeightEquipment * settings.DropMultiplier("equipment");
+        double totalW = currencyW + gemW + flaskW + equipW;
+        if (totalW <= 0) return null;
+
+        int itemLevel = kill.Chest ? kill.Level : kill.Level + ItemDrops.ItemLevelBonus(kill.Monster);
+        double noRarityShare = kill.Chest ? 1.0 : NoRarityShareOf(kill.Monster);
+        var catalog = Game.ItemsFor(player);
+        var bases = _bases.GetOrAdd(catalog.All, _ => { if (_bases.Count > 6) _bases.Clear(); return new Bases(catalog, _heist, _never); });
+        var mapMods = Game.MapModsOf(player);
+        double kind = rng.NextDouble() * totalW;
+
+        if (kind < currencyW)
+        {
+            double keep = kill.Penalty * noRarityShare;
+            if (keep < 1.0 && rng.NextDouble() >= keep) return null;
+            var table = kill.HardMode && _pr1857RuthlessCurrency.Length > 0 ? _pr1857RuthlessCurrency : _pr1857Currency;
+            var picked = PickPr1857Currency(bases, table, kill.Level, rng);
+            if (Stack(picked, kill with { Penalty = 1 }, rng, tally, mapMods) is { } cur)
+            {
+                tally.Add("kind: Currency");
+                return cur;
+            }
+            return null;
+        }
+        if (kind < currencyW + gemW)
+        {
+            if (noRarityShare < 1.0 && rng.NextDouble() >= noRarityShare) return null;
+            if (DropGem(player, kill.Level, supportsOnly: false, kill.HardMode, rng) is { } gem)
+            {
+                tally.Add("kind: Gems");
+                return gem;
+            }
+            return null;
+        }
+
+        ItemCatalog.BaseType? chosenType = null;
+        string kindTag = "Equipment";
+        if (kind < currencyW + gemW + flaskW)
+        {
+            var rec = bases.Of("LifeFlask", kill.Level, kill.InMap)
+                .Concat(bases.Of("ManaFlask", kill.Level, kill.InMap))
+                .Concat(bases.Of("HybridFlask", kill.Level, kill.InMap)).ToArray();
+            var util = bases.Of("UtilityFlask", kill.Level, kill.InMap)
+                .Concat(bases.Of("UtilityFlaskCritical", kill.Level, kill.InMap)).ToArray();
+            var tinc = bases.Of("Tincture", kill.Level, kill.InMap);
+            double wRec = rec.Length > 0 ? 55.0 : 0;
+            double wUtil = util.Length > 0 ? 35.0 : 0;
+            double wTinc = tinc.Length > 0 ? 10.0 : 0;
+            double fTotal = wRec + wUtil + wTinc;
+            if (fTotal <= 0) return null;
+            double fp = rng.NextDouble() * fTotal;
+            if (fp < wRec) { chosenType = PickBaseWeighted(rec, kill.Level, rng); kindTag = "Flasks"; }
+            else if (fp < wRec + wUtil) { chosenType = util[rng.Next(util.Length)]; kindTag = "UtilityFlasks"; }
+            else { chosenType = tinc[rng.Next(tinc.Length)]; kindTag = "Tinctures"; }
+        }
+        else
+        {
+            double slotTotal = 0;
+            for (int i = 0; i < Pr1857Slots.Length; i++)
+                if (bases.Of(Pr1857Slots[i].Class, kill.Level, kill.InMap).Length > 0) slotTotal += Pr1857Slots[i].Weight;
+            if (slotTotal <= 0) return null;
+            double sp = rng.NextDouble() * slotTotal;
+            for (int i = 0; i < Pr1857Slots.Length; i++)
+            {
+                var list = bases.Of(Pr1857Slots[i].Class, kill.Level, kill.InMap);
+                if (list.Length == 0) continue;
+                if (sp < Pr1857Slots[i].Weight)
+                {
+                    chosenType = PickBaseWeighted(list, kill.Level, rng);
+                    kindTag = Pr1857Slots[i].Class;
+                    break;
+                }
+                sp -= Pr1857Slots[i].Weight;
+            }
+        }
+        if (chosenType is null) return null;
+
+        var (uniqueChance, rareChance, magicChance) = EffectiveRarityChances(kill);
+        bool rolledUnique = rng.NextDouble() < uniqueChance;
+        if (rolledUnique && UniqueForCategory(player, chosenType, kill, itemLevel, rng, tally) is { } uniqueDrop)
+        {
+            tally.Add("rarity: unique");
+            tally.Add("unique: " + uniqueDrop.Type.Name);
+            tally.Add("kind: " + kindTag);
+            return uniqueDrop;
+        }
+        Roll rolled = rolledUnique ? Roll.Rare
+            : rng.NextDouble() < rareChance ? Roll.Rare
+            : rng.NextDouble() < magicChance ? Roll.Magic : Roll.Normal;
+        var made = Made(player, chosenType, rolled, itemLevel, rng, tally, mapMods);
+        tally.Add("kind: " + kindTag);
+        return made;
+    }
+
+    ItemDrops.Drop? UniqueForCategory(Player player, ItemCatalog.BaseType rolledType, Kill kill, int itemLevel, Random rng, Tally tally)
+    {
+        var uniques = Game.UniquesFor(player);
+        var catalog = Game.ItemsFor(player);
+        var drops = Game.DropsFor(player);
+        var pools = _uniquePools.GetOrAdd((uniques, uniques.Revision, kill.HardMode), _ =>
+        {
+            if (_uniquePools.Count > 64) _uniquePools.Clear();
+            return BuildUniquePools(player, uniques, catalog, drops, kill.HardMode);
+        });
+        bool norm = Uq.CategoryDensityNormalize;
+        (UniquePoolEntry[] pool, double density) = IsRecoveryFlask(rolledType) ? (pools.RecoveryFlasks, norm ? 0.12 : 1.0)
+            : IsUtilityFlask(rolledType) ? (pools.UtilityFlasks, norm ? 0.28 : 1.0)
+            : rolledType.Class == "Tincture" ? (pools.Tinctures, norm ? 0.12 : 1.0)
+            : rolledType.Class is "Jewel" or "AbyssJewel" ? (pools.Jewels, 1.0)
+            : (pools.Equipment, 1.0);
+        if (density < 1.0 && rng.NextDouble() >= density) return null;
+        var chosen = PickUniqueFromPool(pool, kill.Level, kill.InMap, rng);
+        if (chosen is null) return null;
+        if (uniques.Create(chosen.Definition with { ItemLevel = (byte)Math.Clamp(itemLevel, 1, 100) }, rng) is not { } made)
+            return null;
+        var outType = catalog.ByHash(made.TypeHash) ?? chosen.BaseType;
+        made = ApplyNaturalDropSockets(made, outType, catalog, itemLevel, rng);
+        byte quality = RollNaturalQuality(outType, rng);
+        made = made with
+        {
+            Identified = false,
+            ItemLevel = (byte)Math.Clamp(itemLevel, 1, 100),
+            Quality = Math.Max(made.Quality, quality),
+        };
+        tally.Add("utier: " + chosen.Tier);
+        return new(made, outType);
     }
 
     string? Reward(Random rng)
@@ -1435,7 +1863,7 @@ public sealed class LootReworkMod : IMod
         bool Allowed(bool rare) => !kill.New || rare == (rolled == Roll.Rare);
     }
 
-    ItemDrops.Drop? Stack(ItemCatalog.BaseType? type, Kill kill, Random rng, Tally tally)
+    ItemDrops.Drop? Stack(ItemCatalog.BaseType? type, Kill kill, Random rng, Tally tally, MapMods? mapMods = null)
     {
         if (type is null) return null;
         // Over-level currency penalty.
@@ -1446,6 +1874,13 @@ public sealed class LootReworkMod : IMod
             return null;
         tally.Add("orb: " + type.Name);
         int stack = 1;
+        if (mapMods is not null && type.MaxStack > 1
+            && mapMods.Get(Stat.MapCurrencyDropsFullStackPermillageChance) is int fullPerm and > 0
+            && rng.Next(1000) < fullPerm)
+        {
+            stack = Math.Min((int)type.MaxStack, ushort.MaxValue);
+            return new(ItemCatalog.Create(type) with { StackSize = (ushort)stack, ItemLevel = (byte)Math.Clamp(kill.Level, 1, 100) }, type);
+        }
         if (tally.Real && St.Enabled && _stacked.Contains(type.Name) && StackSize(kill.Level, type) is > 1 and var size)
         {
             int waiting = tally.Waiting.GetValueOrDefault(type.Name) + 1;
@@ -1467,11 +1902,18 @@ public sealed class LootReworkMod : IMod
     static bool IsUtilityFlask(ItemCatalog.BaseType type) => type.Class is "UtilityFlask" or "UtilityFlaskCritical";
     static bool IsFlask(ItemCatalog.BaseType type) => IsRecoveryFlask(type) || IsUtilityFlask(type);
 
-    ItemDrops.Drop Made(Player player, ItemCatalog.BaseType type, Roll rolled, int itemLevel, Random rng, Tally tally)
+    ItemDrops.Drop Made(Player player, ItemCatalog.BaseType type, Roll rolled, int itemLevel, Random rng, Tally tally, MapMods? mapMods = null)
     {
         var catalog = Game.ItemsFor(player);
         var (sockets, links) = catalog.DropSockets(type, itemLevel, rng);
         byte quality = RollNaturalQuality(type, rng);
+        if (mapMods is not null && quality < 20)
+        {
+            if (IsFlask(type) && mapMods.Get(Stat.MapFlasksDropWithMaxQualityChancePct) is int fPct and > 0 && rng.Next(100) < fPct)
+                quality = 20;
+            else if (type.Components.Contains("Weapon") && mapMods.Get(Stat.MapWeaponsDrop20PctQualityPctChance) is int wPct and > 0 && rng.Next(100) < wPct)
+                quality = 20;
+        }
         var item = ItemCatalog.Create(type, sockets, links, random: rng) with { ItemLevel = (byte)Math.Clamp(itemLevel, 1, 100), Quality = quality };
         // Flasks are magic at most; Tinctures are magic-only; Jewels are magic at least.
         var rarity = IsFlask(type) ? (rolled >= Roll.Magic ? Roll.Magic : Roll.Normal)
@@ -1657,17 +2099,31 @@ public sealed class LootReworkMod : IMod
         foreach (var d in drops) level = Math.Max(level, d.Item.ItemLevel);
         if (level <= 0) level = AreaLevelOf(player) is > 0 and var al ? al : player.Pools.Level;
         int rarity = box ? Ch.StrongboxRarity : _richChest?.IsMatch(id) == true ? Ch.RichRarity : Ch.Rarity;
-        int area = Game.MapModsOf(player)?.Rarity ?? 0;
+        var mapMods = Game.MapModsOf(player);
+        var (_, area) = AreaQuantityRarityPct(mapMods);
         int areaLevel = AreaLevelOf(player) is > 0 and var l ? l : level;
         var run = Game.MapRunOf(player);
         bool hardMode = Program.LeagueFor(player).HardMode;
-        // Containers NEVER use Player IIQ/IIR: only container rarity + Area IIR.
+        bool pr1857 = Pr1857On;
+        bool partyOff = (mapMods?.Get(Stat.MapDisableChestDropScaling) ?? 0) != 0;
+        int party = partyOff ? 0 : EffectiveExtraPartyPlayers(player);
+        var pa = Pa;
+        double itemPerPlayer = hardMode ? pa.RuthlessItemQuantityPerPlayer : pa.ItemQuantityPerPlayer;
+        double partyItemMult = 1.0 + party * Math.Max(0, itemPerPlayer) / 100.0;
+        double partyCurMult = 1.0 + party * Math.Max(0, pa.CurrencyQuantityPerPlayer) / 100.0;
+        double partyUniqueMult = partyItemMult > 0 ? (1.0 + party * Math.Max(0, pa.UniqueChancePerPlayer) / 100.0) / partyItemMult : 1.0;
+        // Containers NEVER use Player IIQ/IIR: only container rarity + Area IIR (incl. Meticulous Appraiser) + Party unique/currency.
         var kill = new Kill(level, rarity >= 1000 ? MonsterRarity.Rare : rarity >= 200 ? MonsterRarity.Magic : MonsterRarity.Normal, 0,
             Math.Max(0, 1 + rarity / 100.0) * Math.Max(0, 1 + area / 100.0), _c.DropPenalty ? ItemDrops.DropPenaltyMultiplier(player.Pools.Level, areaLevel) : 1,
-            NewRulesOn, 1, 1, rarity, area, 1)
+            !pr1857 && NewRulesOn, 1, 1, rarity, area, 1)
         {
             Chest = true,
             HardMode = hardMode,
+            Pr1857 = pr1857,
+            Party = party,
+            PartyItemMultiplier = partyItemMult,
+            PartyCurrencyRatio = partyItemMult > 0 ? partyCurMult / partyItemMult : 1.0,
+            PartyUniqueMultiplier = partyUniqueMult,
             MapTier = run?.Area.Tier ?? 0,
             Cards = general && Cd.Enabled ? CardsOf(player, run?.Area.DivinationCardArea ?? player.Layout.Id, run?.Area.Tier ?? 0, level) : null,
         };
@@ -1687,7 +2143,8 @@ public sealed class LootReworkMod : IMod
                     bool ordinary = orb || d.Item.Rarity != ItemRarity.Unique && (ItemDrops.EquipmentClasses.Contains(d.Type.Class) || IsFlask(d.Type)
                         || d.Type.Class is "Jewel" or "Tincture" || catalog.Gem(d.Type) is not null);
                     if (!ordinary) continue;
-                    if (RollItem(player, kill, Random.Shared, tally) is { } mine) { drops[i] = mine; tally.Items++; }
+                    ItemDrops.Drop? mine = pr1857 ? RollPr1857Item(player, kill, Random.Shared, tally) : RollItem(player, kill, Random.Shared, tally);
+                    if (mine is not null) { drops[i] = mine; tally.Items++; }
                     else drops.RemoveAt(i);
                 }
                 else if (orb && d.Type.Name is not ("Scroll of Wisdom" or "Portal Scroll"))
@@ -1711,7 +2168,7 @@ public sealed class LootReworkMod : IMod
             case "on" or "off":
                 _off = verb == "off";
                 await player.Commands!.Reply(_off ? "Loot Rework: off. The server's own loot rolls again (until the server restarts or /loot on)."
-                    : _c.Enabled ? $"Loot Rework v0.3.0 (Fused 3.29): on, {(NewRulesOn ? "3.30" : "3.29")} rules." : "Loot Rework: the setting \"enabled\" is off; turn it on in the mod's settings.");
+                    : _c.Enabled ? $"Loot Rework v0.4.0 (PR #1857 basis): on, {RulesLabel} rules." : "Loot Rework: the setting \"enabled\" is off; turn it on in the mod's settings.");
                 return;
             case "reset":
                 _stats.TryRemove(who, out _);
@@ -1725,15 +2182,16 @@ public sealed class LootReworkMod : IMod
                 return;
             case "why":
                 if (!_last.TryGetValue(who, out var k)) { await player.Commands!.Reply("Loot Rework: no kill yet."); return; }
-                double rawUq = R.Unique * k.RarityFactor * k.PartyUniqueMultiplier;
-                double effUq = EffectiveUniqueChance(rawUq / 100.0) * 100.0;
+                var (effUqFrac, effRareFrac, effMagicFrac) = EffectiveRarityChances(k);
+                double effUq = effUqFrac * 100.0;
                 double equityPct = _mapEquity.GetValueOrDefault(who) / EquityTargetT16 * 100.0;
-                await player.Commands!.Reply($"Loot Rework v0.3.0, last kill: L{k.Level} {k.Monster}{(k.RareExtraAffixes > 0 ? $" (+{k.RareExtraAffixes} extra affixes)" : "")}, {(k.New ? "3.30" : "3.29")}{(k.HardMode ? " Ruthless" : "")}. "
+                string modeTag = k.Pr1857 ? "PR #1857" : k.New ? "3.30" : "3.29";
+                await player.Commands!.Reply($"Loot Rework v0.4.0, last kill: L{k.Level} {k.Monster}{(k.RareExtraAffixes > 0 ? $" (+{k.RareExtraAffixes} extra affixes)" : "")}, {modeTag}{(k.HardMode ? " Ruthless" : "")}. "
                     + $"Expected {k.Expected:0.###} (player IIQ x{k.PlayerQuantity:0.##}, area x{k.AreaQuantity:0.##}, monster x{k.MonsterQuantity:0.##}, party items x{k.PartyItemMultiplier:0.##} / cur x{k.PartyItemMultiplier * k.PartyCurrencyRatio:0.##}, mods x{k.OtherQuantity:0.##}). "
                     + $"Rarity x{k.RarityFactor:0.##} (monster +{k.MonsterRarityPct}%, player x{k.PlayerRarity:0.##}, area +{k.AreaRarityPct}%): "
-                    + $"unique {effUq:0.###}%{(Math.Abs(effUq - Math.Min(100, rawUq)) > 0.01 ? $" (tapered from {rawUq:0.##}%)" : "")}, rare {Math.Min(100, R.Rare * k.RarityFactor):0.##}%, magic {Math.Min(100, R.Magic * k.RarityFactor):0.##}%. "
+                    + $"unique {effUq:0.###}%, rare {effRareFrac * 100.0:0.##}%, magic {effMagicFrac * 100.0:0.##}%. "
                     + $"Penalty x{k.Penalty:0.##}. Party +{k.Party}. Map equity {equityPct:0.##}%. "
-                    + (k.Cards is { } pool ? $"Cards ({pool.Area}): {pool.Types.Length}, {pool.Total / (7983162 + pool.Total) * 100:0.##}%." : "No area cards."));
+                    + (k.Cards is { } pool ? $"Cards ({pool.Area}): {pool.Types.Length}." : "No area cards."));
                 return;
             case "sim":
             {
@@ -1748,12 +2206,12 @@ public sealed class LootReworkMod : IMod
                 var tally = new Tally();
                 var rng = new Random();
                 await Task.Run(() => { for (int i = 0; i < kills; i++) RollKill(player, kill, rng, tally); });
-                foreach (string line in Report(tally, $"simulated: {kills} {rarity.ToString().ToLowerInvariant()} monsters, level {level}, {(kill.New ? "3.30" : "3.29")} rules, your gear and this area's bonuses"))
+                foreach (string line in Report(tally, $"simulated: {kills} {rarity.ToString().ToLowerInvariant()} monsters, level {level}, {RulesLabel} rules, your gear and this area's bonuses"))
                     await player.Commands!.Reply(line);
                 return;
             }
             default:
-                await player.Commands!.Reply($"Loot Rework v0.3.0 Fused 3.29 ({(_c.Enabled && !_off ? "on" : "off")}, {(NewRulesOn ? "3.30" : "3.29")} rules): /loot on | off, /loot sim <kills> [normal|magic|rare|unique] [level], /loot stats | reset, /loot why.");
+                await player.Commands!.Reply($"Loot Rework v0.4.0 ({(_c.Enabled && !_off ? "on" : "off")}, {RulesLabel} rules): /loot on | off, /loot sim <kills> [normal|magic|rare|unique] [level], /loot stats | reset, /loot why.");
                 return;
         }
     }
@@ -1762,7 +2220,7 @@ public sealed class LootReworkMod : IMod
     {
         string Part(string prefix, int most) => string.Join(", ", t.Counts.Where(c => c.Key.StartsWith(prefix, StringComparison.Ordinal))
             .OrderByDescending(c => c.Value).Take(most).Select(c => $"{c.Key[prefix.Length..]} {c.Value}"));
-        List<string> lines = [$"Loot Rework v0.3.0, {title}: {t.Kills} kills, {t.Items} items ({(t.Kills > 0 ? (double)t.Items / t.Kills : 0):0.###} per kill)."];
+        List<string> lines = [$"Loot Rework v0.4.0, {title}: {t.Kills} kills, {t.Items} items ({(t.Kills > 0 ? (double)t.Items / t.Kills : 0):0.###} per kill)."];
         if (Part("rarity: ", 4) is { Length: > 0 } rarity) lines.Add("Gear by rarity: " + rarity + ".");
         if (Part("utier: ", 8) is { Length: > 0 } utiers) lines.Add("Unique tiers: " + utiers + ".");
         if (Part("kind: ", 22) is { Length: > 0 } kinds) lines.Add("By kind: " + kinds + ".");
