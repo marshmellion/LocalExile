@@ -724,6 +724,7 @@ public static class StatConditions
         BeenFrozen = "been_frozen", BeenIgnited = "been_ignited", BeenShocked = "been_shocked",
         SuppressedSpell = "suppressed_spell", ConsumedCorpse = "consumed_corpse",
         EnergyShieldRechargeStarted = "energy_shield_recharge_started", Culled = "culled",
+        LeechRemovedByFilling = "leech_removed_by_filling",
         BledEnemy = "bled_enemy", PoisonedEnemy = "poisoned_enemy",
         ScorchedEnemy = "scorched_enemy", BrittleEnemy = "brittle_enemy", SappedEnemy = "sapped_enemy",
         UsedFireSkill = "used_fire_skill", UsedColdSkill = "used_cold_skill", UsedWarcry = "used_warcry",

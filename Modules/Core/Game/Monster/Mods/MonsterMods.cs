@@ -364,6 +364,14 @@ public static partial class Game
         // The shrine aura's base_cannot_be_damaged (MonsterAuraEffect, temporary stats by name): the Divine shrine's
         // monsters cannot be damaged while it is unclaimed, as the row's own buff promises.
         if (m.Effects[Stat.BaseCannotBeDamaged] > 0) return 0;
+        if (!double.IsNaN(now) && Program.ActingPlayer.Value is { } actingPlayer && !actingPlayer.Closed)
+        {
+            var actorStats = PlayerStatValues(actingPlayer);
+            int freezePermPct = FreezePermanentDamageTakenPctLocked(m, actorStats);
+            int mineTakenPct = MineAuraNearMonsterLocked(actingPlayer, m, actorStats, now).EnemyTakenPct;
+            if (freezePermPct != 0 || mineTakenPct != 0)
+                additionalTakenPct = ActorScale.Saturate((long)additionalTakenPct + freezePermPct + mineTakenPct);
+        }
         var e = m.Effects;
         double physical = mitigated[DamageType.Physical].Min;
         double physicalTaken = (physicalAfterReduction ?? PhysicalAfterReduction(physical, MonsterPhysicalReduction(m, physical, now),

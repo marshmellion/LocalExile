@@ -3729,7 +3729,7 @@ public static partial class Game
             && Blinded(player, id, now))
             enemyCritAgainstSelf += blindEnemyCrit;
         rolled = MonsterModHitAgainstTarget(m, rolled, player.PlayerLife, player.PlayerMaxLife, player.IncomingHitRandom, out bool monsterCritical,
-            () => SelfCriticalReduction(player),
+            () => SelfCriticalReduction(player) - (m.HasCurses && m.Curses.HasActive(now) ? ExtraCritDamageTakenFromCursedEnemyPct(stats, true) : 0),
             now: now, cannotCrit: MonsterAttackCannotCrit(player, m, a)
                 || m.Effects[Stat.GlobalCannotCrit] != 0
                 || (StatOf(Stat.EnemiesPoisonedByYouCannotDealCriticalStrikes) != 0 && m.Poisons.Stacks(now) > 0)
@@ -3773,6 +3773,9 @@ public static partial class Game
             && StatOf(Stat.NumberOfMeleeAbyssJewels) >= mNeed
             && StatOf(Stat.AbyssalGazeIntimidateYouApplyCausesDamagePlusPctFinalIfEnoughMeleeAbyssJewels) is int gazeIntimidateDmg and not 0)
             lessened *= Math.Max(0, 1 + gazeIntimidateDmg / 100d);
+        // Mine Mastery (Mine2): Each Mine applies 2% reduced Damage dealt to Enemies near it, up to 10%.
+        if (MineAuraNearMonsterLocked(player, m, stats, now).EnemyDealtPct is int mineDealtPct and < 0)
+            lessened *= Math.Max(0, 1 + mineDealtPct / 100d);
         if (lessened < 1) (rolled, baseHit) = (rolled.Scale(lessened), baseHit.Scale(lessened));
         double eleAuraFactor = EnemyAuraElementalDamageFactorLocked(player, m, here, now);
         if (eleAuraFactor < 1)
@@ -3821,6 +3824,11 @@ public static partial class Game
         bool armourRelevant = mitigated.Components.Any(c => !immune.Contains(c.Type)
             && Math.Round(c.Range.Min) > 0 && ArmourPercent(c.Type) > 0);
         var armour = IncomingArmourLocked(player, !blocked && armourRelevant, priorContacts, stats, projectile);
+        bool rangedAttackHit = attackHit && (a.Ranged || projectile || a.Projectile is not null);
+        int? effectiveArmourForHit = armour.EffectiveArmour;
+        if (rangedAttackHit && StatOf(Stat.DefendWithPctArmourAgainstRangedAttacks) > 0)
+            effectiveArmourForHit = (int)Math.Clamp(Math.Round(
+                EffectiveArmourAgainstRangedAttack(stats, effectiveArmourForHit ?? player.Pools.Armour, true)), 0, int.MaxValue);
         int rawDamage = (int)Math.Round(taken[DamageType.Physical].Min);
         int damage = 0, chaosDamage = 0, physicalDamage = 0;
         int unblockedDamage = 0, unblockedPhysical = 0;
@@ -3850,7 +3858,7 @@ public static partial class Game
         {
             int value = immune.Contains(type) ? 0 : (int)Math.Round(range.Min);
             value = PlayerHitMitigation.AfterResistance(player.Pools, type, value,
-                ignorePhysicalReduction ? 0 : reduction.Physical, reduction.Elemental, armour.EffectiveArmour,
+                ignorePhysicalReduction ? 0 : reduction.Physical, reduction.Elemental, effectiveArmourForHit,
                 ArmourPercent(type),
                 imbalancedGuard: StatOf(Stat.KeystoneSacredBastion) != 0);
             // Flat damage taken after resistance and armour, then the multipliers: the increased damage taken adds to the
@@ -4014,7 +4022,10 @@ public static partial class Game
             incomingAilments = incomingAilments with { NoIgnite = true };
         double dotAuraFactor = EnemyAuraDotDamageFactorLocked(player, m, here, now);
         var dotBaseHit = dotAuraFactor < 1 ? baseHit.Scale(dotAuraFactor) : baseHit;
-        if (!BlockedByCursedEnemyAilmentImmunity(m, stats, now))
+        bool suppressedAvoidsEleAilments = suppressed && StatOf(Stat.SuppressedSpellDamageCannotInflictElementalAilments) is int supAil and not 0
+            && (supAil > 0 || GameServer.Core.World.RandomRolls.Chance(Math.Min(100, -supAil), 100, player.IncomingHitRandom));
+        bool linkBeamBlocksEleAilments = LinkBeamBlocksElementalAilment(stats, EnemyInPlayerLinkBeamLocked(player, m, now));
+        if (!BlockedByCursedEnemyAilmentImmunity(m, stats, now) && !suppressedAvoidsEleAilments && !linkBeamBlocksEleAilments)
         {
             var takenForAilments = ailmentTaken.Select((_, r) =>
                 new(FortificationDamageTakenLocked(player, (int)r.Min, now, stats), FortificationDamageTakenLocked(player, (int)r.Max, now, stats)));
@@ -4056,6 +4067,9 @@ public static partial class Game
         if (suppressed && m.Hostile && !m.Dead && m.Life > 0
             && StatOf(Stat.DebilitateEnemiesForXMillisecondsWhenSuppressingTheirSpell) is > 0 and var debilitateMs)
             ApplyDebilitateLocked(player, id, m, now, debilitateMs / 1000d);
+        if (suppressed && m.Hostile && !m.Dead && m.Life > 0
+            && StatOf(Stat.InflictAllExposureOnEnemiesWhenSuppressingTheirSpell) != 0)
+            ApplyAllExposureMasteryLocked(m, stats, now);
         if (suppressed && player.PlayerLife > 0 && StatOf(Stat.EnergyShieldRechargesOnSuppressPct) is int rechargeChance and > 0
             && GameServer.Core.World.RandomRolls.Chance(rechargeChance, 100, player.IncomingHitRandom))
             player.EnergyShield.StartRecharge(now, StatOf);
@@ -4111,6 +4125,15 @@ public static partial class Game
             {
                 RecordWave6PlayerStunnedLocked(player, stats, now);
                 if (player.RecentEvents.Happened(StatConditions.CastSpell, now)) RecordWave7PlayerStunnedWhileCastingLocked(player, now);
+                StunNearbyEnemiesMasteryLocked(player, stats, now);
+                if (StatOf(Stat.GainAdrenalineForXMsPer100MsStunDurationOnYou) is > 0 and int adrMsPer100)
+                {
+                    double adrSec = ComputeStunAdrenalineSeconds(recovery.Seconds * 1000d, adrMsPer100);
+                    int adrMs = (int)Math.Clamp(Math.Round(adrSec * 1000d), 0, int.MaxValue);
+                    if (adrMs > 0 && !player.WardBreak.Adrenaline(now)
+                        && player.WardBreak.GrantAdrenaline(now, adrMs, Stat.GainAdrenalineForXMsPer100MsStunDurationOnYou))
+                        ApplyOnGainAdrenalineEffectsLocked(player, now, stats);
+                }
             }
         }
         else if (WardBreakEffects.StunRecoverySource is var turtle && stats.GetValueOrDefault(turtle) > 0)

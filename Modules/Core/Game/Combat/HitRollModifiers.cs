@@ -36,6 +36,7 @@ public readonly record struct HitRollModifiers(int DamageExtraRolls = 0, int Ene
     public int ExtraChaos50Chance { get; init; }
     public int ExtraChaos100Chance { get; init; }
     public int ElementalExtraRolls { get; init; }
+    public int Elemental300PhysChance { get; init; }
 
     public static HitRollModifiers From(Func<uint, int> get) => From(null, get);
 
@@ -76,6 +77,7 @@ public readonly record struct HitRollModifiers(int DamageExtraRolls = 0, int Ene
             ExtraChaos50Chance = Read(Stat.PctChanceToGain50PctNonChaosDamageToAddAsChaosDamage),
             ExtraChaos100Chance = Read(Stat.PctChanceToGain100PctNonChaosDamageToAddAsChaosDamage),
             ElementalExtraRolls = Read(Stat.ElementalDamageAdditionalRollsLuckyShocked) != 0 && Read(Stat.IsShocked) != 0 ? 1 : 0,
+            Elemental300PhysChance = Read(Stat.Deal300PctOfPhysicalDamageAsRandomAilmentPctChance),
         };
     }
 
@@ -278,6 +280,13 @@ public readonly record struct HitRollModifiers(int DamageExtraRolls = 0, int Ene
     // damage roll. PlayerHitDamage.Resolve put the modified chaos of a 100% gain on the packet (zero when prohibited).
     DamagePacket WithRolledChaosGain(DamagePacket hit, Random random)
     {
+        // Elemental6 Mastery: "Hits have 3% chance to deal 300% of Physical Damage as Extra Damage of a random Element".
+        if (Elemental300PhysChance > 0 && !hit[DamageType.Physical].IsZero
+            && RandomRolls.Chance(Elemental300PhysChance, 100, random))
+        {
+            var elem = random.Next(3) switch { 0 => DamageType.Fire, 1 => DamageType.Cold, _ => DamageType.Lightning };
+            hit = hit.Add(elem, hit[DamageType.Physical].Scale(3.0));
+        }
         if (ExtraChaos25Chance <= 0 && ExtraChaos50Chance <= 0 && ExtraChaos100Chance <= 0 || hit.PendingChaosGain.IsZero)
             return hit;
         int extraPct = 0;

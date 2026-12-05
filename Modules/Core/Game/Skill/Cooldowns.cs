@@ -153,6 +153,9 @@ public static partial class Game
             addedMilliseconds = ActorScale.Saturate((long)addedMilliseconds
                 + playerStats.GetValueOrDefault(Stat.WarcryCooldownModifierMs)
                 + own.GetValueOrDefault(Stat.WarcryCooldownModifierMs));
+        if (StanceCatalog.IsSource(skills.EffectId(effect)))
+            addedMilliseconds = ActorScale.Saturate((long)addedMilliseconds
+                + StanceSwapMasteryParams(playerStats).CooldownBonusMs);
         long dischargeCooldown = IsDischarge(skills.EffectId(effect))
             ? (long)playerStats.GetValueOrDefault(Stat.DischargeCooldownOverrideMs)
                 + own.GetValueOrDefault(Stat.DischargeCooldownOverrideMs) : 0;
@@ -458,7 +461,16 @@ public static partial class Game
             {
                 if (!retainRetaliationUse) SpendRetaliationWindow(player, spent);
                 if (payer is null || paid is not null)
-                    player.RecentEvents.Record(StatConditions.UsedRetaliation, AreaTime(player));
+                {
+                    double retNow = AreaTime(player);
+                    player.RecentEvents.Record(StatConditions.UsedRetaliation, retNow);
+                    NoteRetaliationUsedLocked(player, retNow);
+                    MarkPlayerStats(player, PlayerStatStep.Sources);
+                    RecomputePoolsAndSpeed(player);
+                    int chainChance = PlayerStatValues(player).GetValueOrDefault(Stat.GainRandomRetaliationRequirementOnRetaliationUsedChancePct);
+                    if (chainChance > 0 && RandomRolls.Chance(chainChance, 100, AreaRng(player)))
+                        OpenDifferentRetaliationWindowLocked(player, effectId, retNow);
+                }
             }
             // Snapshot the charges still held after paying any cooldown bypass. A later charge gain or expiry
             // must not change the attack already admitted by this ticket.

@@ -28,6 +28,13 @@ public sealed class FortificationState
     double lastTime = double.NegativeInfinity, nextHitGain = double.NegativeInfinity;
     int activeMaximum = BaseMaximum;
     public double StackSeconds { get; private set; }
+    int expiredStacks;
+    public int TakeExpiredStacks()
+    {
+        int taken = expiredStacks;
+        expiredStacks = 0;
+        return taken;
+    }
     readonly record struct Grant(int Count, double ExpiresAt);
     public readonly record struct Carried(int Count, double Remaining);
     public sealed record Transfer(IReadOnlyList<Carried> Grants, double HitDelay);
@@ -188,6 +195,15 @@ public sealed class FortificationState
             }
         }
         lastTime = now;
-        grants.RemoveAll(g => g.ExpiresAt <= now);
+        int expiredNow = 0;
+        for (int i = grants.Count - 1; i >= 0; i--)
+        {
+            if (grants[i].ExpiresAt <= now)
+            {
+                expiredNow += grants[i].Count;
+                grants.RemoveAt(i);
+            }
+        }
+        if (expiredNow > 0) expiredStacks += expiredNow;
     }
 }

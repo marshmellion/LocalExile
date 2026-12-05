@@ -1767,8 +1767,14 @@ public static partial class Game
                         ? player.Pools.EnergyShield * (double)itemAuras.LifePerMinutePct / 6000
                             * EnergyShield.RegenerationMultiplier(RecoveryStat) * seconds
                         : piousEsActive ? itemLifeRegen * piousScaledFactor : 0;
+                    bool wave12EsAllowed = RecoveryStat(Stat.CannotRecoverEnergyShield) == 0 && RecoveryStat(Stat.NoEnergyShieldRecovery) == 0;
+                    double wave12EsRecovery = wave12EsAllowed ? TakeWave12EsRecoveryLocked(player, recoveryFrom, now) : 0;
+                    double wave12ArmEvaLife = StepArmourEvasionLifeRegenOver1sLocked(player, recoveryStats,
+                        player.Pools.Armour, PlayerEvasion(player, recoveryStats), recoveryFrom, now);
+                    if (convertLifeRegen && wave12EsAllowed && wave12ArmEvaLife > 0)
+                        player.EnergyShield.Gain(wave12ArmEvaLife * EnergyShield.RegenerationMultiplier(RecoveryStat), esCeiling);
                     player.EnergyShield.Gain(leeched.EnergyShield + esFromLifeRate * seconds + periodicEs + periodicShield
-                        + divineShieldEs + itemEsRegen, esCeiling);
+                        + divineShieldEs + itemEsRegen + wave12EsRecovery, esCeiling);
                     double fortificationLife = FortificationOf(player).TakeRecovery(AreaTime(player));
                     if (convertLifeRegen) player.EnergyShield.Gain(fortificationLife, esCeiling);
                     double wardBreakLife = player.WardBreak.TakeRecovery(now) * (noRegeneration ? 0 : mapRecovery);
@@ -1792,9 +1798,17 @@ public static partial class Game
                     // Flask recovery alone may pass Low Life under Petrified Blood. Every other source, leech included,
                     // stops at the boundary; leech instances stay alive, but their recovery above Low Life is ignored.
                     bool suppressLifeRegen = IsLifeRegenRecoverySuppressed(RecoveryStat);
-                    double nonFlaskLife = (suppressLifeRegen ? 0 : lifeRate * seconds + periodicLife + itemLifeRegen
+                    double wave12LifePulse = !LifeRecovery.NonLeechBlocked(RecoveryStat)
+                        ? StepLifeRegenPulseEvery4SecondsLocked(player, recoveryStats, (int)Math.Round(lifeRate * 60), now) : 0;
+                    int expiredFortStacks = FortificationOf(player).State.TakeExpiredStacks();
+                    if (expiredFortStacks > 0 && !LifeRecovery.NonLeechBlocked(RecoveryStat))
+                        wave12LifePulse += FortificationExpireLifeRecovery(recoveryStats, expiredFortStacks);
+                    StepCorpseRecoveryMasteryTickLocked(player, recoveryStats, now);
+                    StepChannelingPowerChargeTickLocked(player, recoveryStats, now);
+                    double wave12RegenLifeShare = convertLifeRegen || noRegeneration ? 0 : wave12ArmEvaLife * lifeRegenFactor;
+                    double nonFlaskLife = (suppressLifeRegen ? 0 : lifeRate * seconds + periodicLife + itemLifeRegen + wave12RegenLifeShare
                         + (fortificationLife + wardBreakLife + preventedLife + unhingedHitLife) * lifeRegenFactor)
-                        + leeched.Life + recoupLife + lifeRecharge;
+                        + leeched.Life + recoupLife + lifeRecharge + wave12LifePulse;
                     // Vaal Pact: "Cannot Recover Life other than from Leech" — only leech recovers life here; the
                     // regeneration, flask, recoup and other non-leech shares are blocked. Their Energy Shield
                     // conversions under Zealot's Oath above still apply (the stats are not removed).
@@ -1815,9 +1829,11 @@ public static partial class Game
                     chaosHealingCarry -= wholeChaosHealing;
                     nonFlaskLife += wholeChaosHealing;
                     // Only the base regeneration rate is known to the client; every other source reaches it by the update.
-                    lifeUnpredicted |= instantLifeChanged || wholeHealing > 0 || wholeChaosHealing > 0 || life > 0 || leeched.Life > 0 || recoupLife > 0 || lifeRecharge > 0
-                        || (!suppressLifeRegen && (periodicLife > 0 || itemLifeRegen > 0 || fortificationLife > 0 || wardBreakLife > 0
+                    lifeUnpredicted |= instantLifeChanged || wholeHealing > 0 || wholeChaosHealing > 0 || life > 0 || leeched.Life > 0 || recoupLife > 0 || lifeRecharge > 0 || wave12LifePulse > 0
+                        || (!suppressLifeRegen && (periodicLife > 0 || itemLifeRegen > 0 || wave12RegenLifeShare > 0 || fortificationLife > 0 || wardBreakLife > 0
                             || unhingedHitLife > 0 || preventedLife > 0));
+                    double wave12ManaRecovery = TakeWave12ManaRecoveryLocked(player, recoveryFrom, now);
+                    if (wave12ManaRecovery > 0) manaRecovery += wave12ManaRecovery;
                     if (manaRestrictions.TracksManaRecoveryRestrictions)
                     {
                         double allowed = manaRestrictions.ManaRecoverySeconds(recoveryFrom, now);
@@ -2330,8 +2346,9 @@ public static partial class Game
         var stats = SelfCurseConditionInputs(player, conditionTime: now);
         int fullShield = player.PlayerLife > 0 && player.EnergyShield.Full
             ? stats.GetValueOrDefault(Stat.SpellDamagePctSuppressedWhileOnFullEnergyShield) : 0;
-        return (SpellDefences(player, stats, now).Suppression,
-            (int)Math.Clamp((long)player.Pools.SpellSuppressionEffect + fullShield, 0, 100),
+        var (recentChanceDelta, recentPreventedDelta) = RecentSuppressedHitMasteryDeltas(player, stats, now);
+        return ((int)Math.Clamp((long)SpellDefences(player, stats, now).Suppression + recentChanceDelta, 0, 100),
+            (int)Math.Clamp((long)player.Pools.SpellSuppressionEffect + fullShield + recentPreventedDelta, 0, 100),
             player.Pools.SpellSuppressionLucky, player.Pools.SpellSuppressionUnlucky);
     }
 

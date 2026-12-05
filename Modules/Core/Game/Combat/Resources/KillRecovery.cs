@@ -170,6 +170,10 @@ public static partial class Game
         static double Amount(int flat, int pct, uint maximum) => Math.Floor(flat + maximum * (double)pct / 100);
         uint life = player.PlayerLife, mana = player.PlayerMana;
         int medallionPct = session.RecoversLife && !session.LifeGainOnHitBlocked ? BloodsoakedRecoveryPct(player, attackHit: false) : 0;
+        // Recovery1 Mastery: "3% chance to Recover all Life on Kill".
+        if (session.RecoversLife && !session.LifeGainOnHitBlocked
+            && RollRecoverFullLifeOnKill(PlayerStatValues(player), AreaRng(player)))
+            k = k with { LifePct = Math.Max(k.LifePct, 100) };
         double lifeChange = conditions.LifePermyriadPerPoison == 0 || poisonStacks == 0
             ? Amount(k.Life, k.LifePct + medallionPct, player.PlayerMaxLife)
             : (double)decimal.Floor(k.Life + player.PlayerMaxLife

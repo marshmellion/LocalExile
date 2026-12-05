@@ -5718,6 +5718,14 @@ public static partial class Game
                     if (SkillsFor(player).EffectId(gem.Effect) == "HeavyStrike")
                         damageRoll = damageRoll with { DoubleDamageChance = ActorScale.Saturate((long)damageRoll.DoubleDamageChance
                             + playerStats.GetValueOrDefault(global::Stat.HeavyStrikeChanceToDealDoubleDamagePct)) };
+                    // Mace4 Mastery: "12% chance to deal Double Damage with Attacks if Attack Time is longer than 1 second".
+                    if (attack && playerStats.GetValueOrDefault(global::Stat.ChanceToDealDoubleAttackDamagePctIfAttackTimeLongerThan1Second) > 0)
+                    {
+                        double atkSec = SupportedAttackSeconds(player, skillId);
+                        int slowDouble = DoubleAttackDamageChanceSlowWeaponPct(playerStats, atkSec);
+                        if (slowDouble > 0)
+                            damageRoll = damageRoll with { DoubleDamageChance = ActorScale.Saturate((long)damageRoll.DoubleDamageChance + slowDouble) };
+                    }
                     damageRoll = WithAilmentDoubleDamage(damageRoll, player.Id, m, hitAt, playerStats);
                     if (!spell && ownerContact && SkillsFor(player).IsMelee(gem.Effect))
                     {
@@ -5925,6 +5933,9 @@ public static partial class Game
                         onAccepted: hallowingFlame is null ? null : () => ConsumeHallowingFlameLocked(player, m, hallowingFlame, at));
                     if (applied is not null)
                     {
+                        if (ownerContact && SkillsFor(player).IsRetaliation(gem.Effect)
+                            && RetaliationDebilitateSeconds(playerStats) is > 0 and double retDebilSec)
+                            ApplyDebilitateLocked(player, id, m, at, retDebilSec);
                         if (bloodDebuff is not null) ApplyBloodSpellLocked(player.Area, id, m, bloodDebuff, at);
                         if (elementalHitStruck is not null && victim < elementalHitContacts)
                         {
@@ -6702,6 +6713,12 @@ public static partial class Game
         }
         // The hit reaction: one of the rig's TakeHit clips and its SoundEvent (0x1b2), as in Attack.
         await SendFlinch(player, id, m, stun ?? new(damage), log);
+        if (life > 0 && m.Life == 0)
+        {
+            life = 0;
+            SetStats(player, id, [(Stat.HideMiniLifeBar, 1)]);
+            EndDot(player, id, ref m.Poisons.Buff, m.Poisons.BuffSource);
+        }
         Note(!log && life > 0 ? null : $"0x01b1 monster 0x{id:x} hit by {by} for {damage}, life {life}/{m.MaxLife}{(life == 0 ? " (dies)" : "")}");
         // One sweep's deaths (loot, experience, quests) wait until every monster of the sweep has its hit (AreaSkillHit).
         if (life == 0) { if (deaths is not null) deaths.Add((id, m)); else await MonsterKilled(player, id, m, skillStats: skillStats); }

@@ -6,6 +6,7 @@ public static partial class Game
     sealed class Wave12PlayerState
     {
         public double NextArmourEvasionRegenAt = double.NegativeInfinity;
+        public double? ArmourEvasionRegenStart;
         public double NextLifeRegenPulseAt = double.NegativeInfinity;
         public double ChannelStartAt = double.NegativeInfinity;
         public int ChannelChargesGranted;
@@ -13,7 +14,17 @@ public static partial class Game
         public readonly List<double> RetaliationUsesAt = [];
         public readonly List<double> SuppressedHitsAt = [];
         public double LastEsRechargeStartAt = double.NegativeInfinity;
+        public readonly List<(double RatePerSec, double From, double Until)> TimedEsRecovery = [];
+        public readonly List<(double RatePerSec, double From, double Until)> TimedManaRecovery = [];
     }
+
+    sealed class Wave12MonsterState
+    {
+        public double FrozenSecondsAccumulated;
+        public double LastFreezeSampleAt = double.NegativeInfinity;
+    }
+
+    static readonly RuleTable<SpawnedMonster, Wave12MonsterState> Wave12Monsters = new();
 
     static readonly Store<Player, Wave12PlayerState> Wave12Players = new();
     static Wave12PlayerState Wave12Of(Player player) => Wave12Players.GetValue(player, static _ => new());
@@ -156,6 +167,213 @@ public static partial class Game
     public static double EnergyShieldRecoveryFromPhysicalHit(IReadOnlyDictionary<uint, int> stats, double physicalTaken) =>
         stats.GetValueOrDefault(Stat.RecoverPctEnergyShieldOver1SecondWhenYouTakePhysicalDamageFromEnemyHits) is > 0 and int pct
             ? ComputePhysHitEsRecovery(physicalTaken, pct) : 0;
+
+    public static void QueuePhysHitEsRecoveryLocked(Player player, IReadOnlyDictionary<uint, int> stats, double physicalTaken, double now)
+    {
+        double total = EnergyShieldRecoveryFromPhysicalHit(stats, physicalTaken);
+        if (total <= 0) return;
+        var list = Wave12Of(player).TimedEsRecovery;
+        list.RemoveAll(e => e.Until <= now);
+        list.Add((total, now, now + 1.0));
+    }
+
+    public static double TakeWave12EsRecoveryLocked(Player player, double from, double now)
+    {
+        if (!Wave12Players.TryGetValue(player, out var st) || st.TimedEsRecovery.Count == 0) return 0;
+        double total = 0;
+        for (int i = st.TimedEsRecovery.Count - 1; i >= 0; i--)
+        {
+            var e = st.TimedEsRecovery[i];
+            double lo = Math.Max(from, e.From), hi = Math.Min(now, e.Until);
+            if (hi > lo) total += e.RatePerSec * (hi - lo);
+            if (e.Until <= now) st.TimedEsRecovery.RemoveAt(i);
+        }
+        return total;
+    }
+
+    public static void QueueGuardManaRecoveryLocked(Player player, IReadOnlyDictionary<uint, int> stats, double now)
+    {
+        double total = GuardSkillManaRecoveryOver1Sec(stats, player.Pools.Mana);
+        if (total <= 0) return;
+        var list = Wave12Of(player).TimedManaRecovery;
+        list.RemoveAll(e => e.Until <= now);
+        list.Add((total, now, now + 1.0));
+    }
+
+    public static double TakeWave12ManaRecoveryLocked(Player player, double from, double now)
+    {
+        if (!Wave12Players.TryGetValue(player, out var st) || st.TimedManaRecovery.Count == 0) return 0;
+        double total = 0;
+        for (int i = st.TimedManaRecovery.Count - 1; i >= 0; i--)
+        {
+            var e = st.TimedManaRecovery[i];
+            double lo = Math.Max(from, e.From), hi = Math.Min(now, e.Until);
+            if (hi > lo) total += e.RatePerSec * (hi - lo);
+            if (e.Until <= now) st.TimedManaRecovery.RemoveAt(i);
+        }
+        return total;
+    }
+
+    public static double StepArmourEvasionLifeRegenOver1sLocked(Player player, IReadOnlyDictionary<uint, int> stats,
+        double armour, double evasion, double from, double now)
+    {
+        int pct = stats.GetValueOrDefault(Stat.Every4SecondsRegeneratePctOfArmourAndEvasionAsLifeOver1Second);
+        var st = Wave12Of(player);
+        if (pct <= 0 || player.PlayerLife == 0) { st.ArmourEvasionRegenStart = null; return 0; }
+        double start = st.ArmourEvasionRegenStart ??= now;
+        double window = PeriodicRegenSeconds(now - start) - PeriodicRegenSeconds(from - start);
+        return window > 0 ? ComputeArmourEvasionRegenLife(armour, evasion, pct) * window : 0;
+    }
+
+    public static int StepCorpseRecoveryMasteryTickLocked(Player player, IReadOnlyDictionary<uint, int> stats, double now)
+    {
+        int pct = stats.GetValueOrDefault(Stat.ConsumeNearbyCorpseEvery3SecondsToRecoverPctMaximumLife);
+        if (pct <= 0 || player.PlayerLife == 0 || LifeRecovery.NonLeechBlocked(stats.GetValueOrDefault)) return 0;
+        var st10 = Wave10Of(player);
+        if (now < st10.NextCorpseRecoveryAt) return 0;
+        var here = player.Walk.Position(now);
+        SpawnedMonster? best = null;
+        double bestDist = double.PositiveInfinity;
+        foreach (var m in player.Area.Monsters.Values)
+        {
+            if (!IsCorpse(m)) continue;
+            double d = Dist(m.Walk.Position(now), here);
+            if (d <= MasteryNearbyRadius && d < bestDist) { bestDist = d; best = m; }
+        }
+        if (best is null) return 0;
+        best.CorpseConsumed = true;
+        player.RecentEvents.Record(StatConditions.ConsumedCorpse, now);
+        return StepCorpseRecoveryMasteryLocked(player, stats, now, corpseNearby: true);
+    }
+
+    public static void StepChannelingPowerChargeTickLocked(Player player, IReadOnlyDictionary<uint, int> stats, double now)
+    {
+        bool channellingSpell = player.PlayerLife > 0
+            && player.PaidChannel is { } paid
+            && ChannelPaymentActionCurrent(player, paid, now)
+            && CastingSpell(player, paid.Effect);
+        int gained = StepChannelingPowerChargeMasteryLocked(player, stats, channellingSpell, now);
+        if (gained > 0)
+            ChargesOf(player).Enqueue(new ChargeEvent.Grant(ChargeType.Power, gained,
+                Stats.Name(Stat.GainPowerChargeForEachSecondChannelingSpell)));
+    }
+
+    public static void ApplyAllExposureMasteryLocked(SpawnedMonster target, IReadOnlyDictionary<uint, int> stats, double now)
+    {
+        if (!target.Hostile || target.Dead || target.Life == 0 || target.Effects[Stat.ImmuneToExposure] > 0) return;
+        int Get(uint k) => stats.GetValueOrDefault(k);
+        for (int i = 0; i < ExposureTypes.Length; i++)
+            if (InflictedExposure(Get, ExposureTypes[i], DefaultExposure) is < 0 and var mag)
+                Expose(target, i, mag, now);
+    }
+
+    public static void StunNearbyEnemiesMasteryLocked(Player player, IReadOnlyDictionary<uint, int> stats, double now)
+    {
+        if (!RollStunNearbyWhenStunned(stats, AreaRng(player))) return;
+        var here = player.Walk.Position(now);
+        var rng = AreaRng(player);
+        foreach (var (_, enemy) in player.Area.MonstersNear(here, MasteryNearbyRadius))
+        {
+            if (!enemy.Hostile || enemy.Dead || enemy.Life == 0 || enemy.OwnerId is not null) continue;
+            HitReaction.TryFlinch(enemy, new StunHit(0, Guaranteed: true) { Owner = player }, now, rng);
+        }
+    }
+
+    public static void TrackMonsterFreezeSecondsLocked(SpawnedMonster m, double seconds, double now)
+    {
+        if (!m.Hostile || m.Dead || m.Life == 0 || seconds <= 0) return;
+        if (!m.Ailments.FrozenAtDeath(now)) return;
+        var ms = Wave12Monsters.GetOrCreateValue(m);
+        ms.FrozenSecondsAccumulated += seconds;
+        ms.LastFreezeSampleAt = now;
+    }
+
+    public static int FreezePermanentDamageTakenPctLocked(SpawnedMonster m, IReadOnlyDictionary<uint, int> stats)
+    {
+        int perSec = stats.GetValueOrDefault(Stat.PermanentDamagePlusPctPerSecondOfFreeze);
+        if (perSec <= 0 || !Wave12Monsters.TryGetValue(m, out var ms) || ms.FrozenSecondsAccumulated < 1.0) return 0;
+        return ComputeFreezePermanentDamagePct(perSec, (int)Math.Floor(ms.FrozenSecondsAccumulated));
+    }
+
+    public static (int EnemyTakenPct, int EnemyDealtPct) MineAuraNearMonsterLocked(Player player, SpawnedMonster m,
+        IReadOnlyDictionary<uint, int> stats, double now)
+    {
+        int takenStat = stats.GetValueOrDefault(Stat.SabotuerMinesApplyDamageTakenPlusPctToNearbyEnemiesUpTo10Pct);
+        int dealtStat = stats.GetValueOrDefault(Stat.SabotuerMinesApplyDamagePlusPctToNearbyEnemiesUpToMinus10Pct);
+        if (takenStat == 0 && dealtStat == 0 || player.Placed.All.Count == 0) return (0, 0);
+        var mPos = m.Walk.Position(now);
+        int active = 0;
+        foreach (var placed in player.Placed.All.Values)
+        {
+            if (!placed.Mine || placed.Until <= now) continue;
+            if (Dist(placed.At, mPos) <= MasteryNearbyRadius) active++;
+        }
+        if (active == 0) return (0, 0);
+        var (taken, dealt, _) = MineMasteryAuraEffects(stats, active);
+        return (taken, dealt);
+    }
+
+    public static bool EnemyInPlayerLinkBeamLocked(Player player, SpawnedMonster enemy, double now)
+    {
+        if (player.Links.Count == 0) return false;
+        var a = player.Walk.Position(now);
+        var p = enemy.Walk.Position(now);
+        const double beamHalfWidthSq = 12.0 * 12.0;
+        foreach (var link in player.Links.All)
+        {
+            if (now >= LinkEndAt(link) || LinkTargetPosition(player, link, now) is not { } b) continue;
+            double vx = b.X - a.X, vy = b.Y - a.Y;
+            double lenSq = vx * vx + vy * vy;
+            double t = lenSq > 0 ? Math.Clamp(((p.X - a.X) * vx + (p.Y - a.Y) * vy) / lenSq, 0.0, 1.0) : 0.0;
+            double dx = p.X - (a.X + t * vx), dy = p.Y - (a.Y + t * vy);
+            if (dx * dx + dy * dy <= beamHalfWidthSq) return true;
+        }
+        return false;
+    }
+
+    public static void ApplyLinkMasteryTickLocked(Player player, IReadOnlyDictionary<uint, int> stats, double now)
+    {
+        if (player.Links.Count == 0 || player.PlayerLife == 0) return;
+        var (nearExposure, shareCharges, _) = LinkMasteryFlags(stats);
+        if (!nearExposure && !shareCharges) return;
+        var casterCharges = shareCharges ? ChargesOf(player) : null;
+        foreach (var link in player.Links.All)
+        {
+            if (now >= LinkEndAt(link)) continue;
+            if (nearExposure && LinkTargetPosition(player, link, now) is { } targetPos)
+            {
+                foreach (var (_, enemy) in player.Area.MonstersNear(targetPos, MasteryNearbyRadius))
+                {
+                    if (!enemy.Hostile || enemy.Dead || enemy.Life == 0) continue;
+                    ApplyAllExposureMasteryLocked(enemy, stats, now);
+                }
+            }
+            if (shareCharges && casterCharges is not null)
+            {
+                if (link.PlayerTarget is { } peer && peer.PlayerLife > 0 && LinkPeerPresent(player, peer))
+                {
+                    var peerCharges = ChargesOf(peer);
+                    foreach (var ct in Charges.Types)
+                    {
+                        int missing = peerCharges.Effective(ct) - casterCharges.Effective(ct);
+                        if (missing > 0)
+                            casterCharges.Enqueue(new ChargeEvent.Grant(ct, missing,
+                                Stats.Name(Stat.LinkedTargetsShareEnduranceFrenzyPowerChargesWithYou)));
+                    }
+                }
+                else if (OwnedFighter(player, link.Target) is { CombatCharges: { } minionCharges })
+                {
+                    foreach (var ct in Charges.Types)
+                    {
+                        int missing = minionCharges.Held(ct) - casterCharges.Effective(ct);
+                        if (missing > 0)
+                            casterCharges.Enqueue(new ChargeEvent.Grant(ct, missing,
+                                Stats.Name(Stat.LinkedTargetsShareEnduranceFrenzyPowerChargesWithYou)));
+                    }
+                }
+            }
+        }
+    }
 
     public static int EvasionWhileHavingEnergyShieldPct(IReadOnlyDictionary<uint, int> stats, uint currentEs) =>
         currentEs > 0 ? stats.GetValueOrDefault(Stat.EvasionRatingPlusPctWhileYouHaveEnergyShield) : 0;

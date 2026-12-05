@@ -411,6 +411,10 @@ public static partial class Game
         if (unnerve) { m.UnnervedUntil = Math.Max(m.UnnervedUntil, now + HitDebuffSeconds); m.PresentationChanged?.Invoke(); }
         if (!Ruled(Stat.ChanceToCrushOnHitPct) && RandomRolls.Chance(get(Stat.ChanceToCrushOnHitPct), 100, random))
             { m.CrushedUntil = Math.Max(m.CrushedUntil, now + CrushSeconds); m.PresentationChanged?.Invoke(); }
+        // Mace3 Mastery: "All Damage with Maces and Sceptres Crushes Enemies".
+        if (!spell && get(Stat.HitsFromMacesAndSceptresCrushEnemies) != 0
+            && Program.ActingPlayer.Value is { } crushActor && WeaponProfileFor(crushActor).Mace)
+            { m.CrushedUntil = Math.Max(m.CrushedUntil, now + CrushSeconds); m.PresentationChanged?.Invoke(); }
         // A weapon's own "Maim on hit" lines are local and not a rule's stat; maim_on_hit_% is left to a live rule.
         int maim = !spell && (get(Stat.LocalMaimOnHit) != 0 || critical && get(Stat.CauseMaimOnCriticalStrikeAttack) != 0) ? 100
             : ActorScale.Saturate((long)(Ruled(Stat.MaimOnHitPct) ? 0 : get(Stat.MaimOnHitPct))
