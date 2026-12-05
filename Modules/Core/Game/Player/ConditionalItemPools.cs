@@ -123,8 +123,8 @@ public static partial class Game
         flags["_while_wielding_wand"] = weapons.Wand;
         flags["_while_wielding_mace_sceptre_staff"] = weapons.Mace || weapons.Staff;
         bool flask = player.FlaskEffects.Any || player.UtilityFlaskEffects.ActiveAt(now)
-            || MagebloodCount(player, activeItems) is { Count: > 0 } always
-                && MagebloodFlasks(ItemsOf(player).Items(PlayerInventories.Flask), always).Count > 0;
+            || MagebloodBounds(player, activeItems) is var (mbLeft, mbRight) && (mbLeft > 0 || mbRight > 0)
+                && MagebloodFlasks(ItemsOf(player).Items(PlayerInventories.Flask), mbLeft, mbRight).Count > 0;
         flags["_while_using_flask"] = flags["_during_flask_effect"] = flags[StatConditions.DuringAnyFlaskEffect] = flask;
         flags["_if_affected_by_no_flasks"] = !flask;
         flags["_while_affected_by_a_mana_flask"] = alive && player.FlaskEffects.AnyMana;
