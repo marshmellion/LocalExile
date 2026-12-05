@@ -66,4 +66,22 @@ public class BladefallTrarthusTests
         var withEfficiency = new Dictionary<uint, int>(own) { [ItemChargeCosts.ManaEfficiency] = 100 };
         Assert.Equal(395_000, Game.BladefallCostPerMinute(player, effect, own, withEfficiency, paysLife: false));
     }
+
+    [Fact]
+    public void Bladefall_cosmetic_variations_resolve_blades_impacts_and_landed_updates()
+    {
+        Assert.Equal([0], GroundBladeObject.Landed());
+        Assert.Equal([0x03, 0x98, 0x0f, 0x00, 0x00], GroundBladeObject.Landed(3992));
+
+        Assert.Equal([7776], Game.Art.MiscAnimatedRows("bladefall_ground_blade_audio", 1));
+        Assert.Equal([7775], Game.Art.MiscAnimatedRows("bladefall_ground_blade_audio", 2));
+        Assert.Equal([7777, 7778, 7779, 7780], Game.Art.MiscAnimatedRows("bladefall_ground_blade_audio", 5));
+        Assert.Equal([7782], Game.Art.MiscAnimatedRows("bladefall_ground_blade_audio", 6));
+        Assert.Equal([7783], Game.Art.MiscAnimatedRows("bladefall_ground_blade_audio", 7));
+
+        Assert.Equal([3992], Game.Art.MiscAnimatedRows("bladefall_ground_blade", 1));
+        Assert.Equal([3993, 3994, 3995, 3996], Game.Art.MiscAnimatedRows("bladefall_ground_blade", 5));
+        Assert.Contains("rain_of_blades/trarthan_impact.ao", Game.Art.Animated("bladefall_aoe", 1));
+        Assert.Contains("bladefall_saw/bladefall.ao", Game.Art.Animated("bladefall", 5));
+    }
 }
