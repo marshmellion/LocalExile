@@ -24,6 +24,8 @@ The all-in-one Quality of Life suite for mapping, looting, inventory/stash manag
 | Vendor every item in the open stash tab *(press twice)* | — | **Vendor Tab** | `/qol vendor` |
 | 3-to-1 upgrade maps in the open Map Tab | — | **Upgrade Maps** | `/qol maps` |
 | Toggle automatic ground gold collection into stash | — | — | `/qol autogold [on\|off]` |
+| Toggle automatic removal of filter-hidden ground items (except gold) | — | — | `/qol autohide [on\|off]` |
+| Toggle automatic pickup & stashing of dropped currency/fragments/scarabs | — | — | `/qol autostash [on\|off]` |
 | Open a portal using your PoE Portal keybind without a scroll | *(PoE Portal key)* | — | `/qol portal` |
 | Unlock all Crafting Bench recipes for your current league *(aliases: `/qol crafts`, `/qol unlockrecipes`)* | — | — | `/qol recipes` |
 | Show QoL mod status and active toggles | — | — | `/qol status` |
@@ -36,7 +38,7 @@ The all-in-one Quality of Life suite for mapping, looting, inventory/stash manag
 - **Unique Copies Auto-Refill:** Duplicate uniques automatically go into a `Unique Copies` quad tab; pulling the displayed copy out of your Unique Tab moves the next copy right in.
 - **One-Click Mass Identify:** Identify all unidentified items in your inventory (**Identify** button above Sort / `/qol id`), in the open stash tab (**Identify Tab** / `/qol idtab`), or all filter-shown unidentified items on the ground across the current map/area (**ID loot** button / `F4` / `/qol idground`).
 - **Filter-Aware Loot Vacuum:** Reads your active PoE loot filter from `Documents\My Games\Path of Exile` and only pulls items your filter shows (plus gold).
-- **Auto-Collect Gold & Free Portal Keybind:** Optional hands-free gold collection with native popup, plus free portals using PoE's own Use Portal Scroll keybind.
+- **Auto-Collect Gold, Auto-Remove Hidden Loot, & Auto-Stash Currency (all off by default):** Optional hands-free gold collection (`loot.autoCollectGold`), automatic removal of ground items hidden by your active loot filter except gold (`loot.autoRemoveHidden` / `/qol autohide`), and automatic pickup & stashing of dropped currency, fragments, scarabs, essences, fossils, resonators, oils, catalysts, splinters, breachstones, delirium orbs, divination cards, incubators, and vault keys into matching stash tabs (`loot.autoStashCurrency` / `/qol autostash`). Plus free portals using PoE's own Use Portal Scroll keybind.
 - **Unlock All Crafting Recipes:** Run `/qol recipes` to permanently unlock every Crafting Bench recipe for your current league and sync it live to the client (no relog required).
 - **Live Economy Price Popups:** Displays Chaos/Divine value popups when picking up currency (powered by Live Economy / Faustus rates).
 - **65,000 Stack Sizes:** Raises stackable currencies to 65,000 (preserving shard/splinter/divination card stack sizes). Applied on next server start via ContentPatch.
