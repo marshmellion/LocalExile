@@ -20,7 +20,7 @@ The all-in-one Quality of Life suite for mapping, looting, inventory/stash manag
 | Toggle currency pickup price popups | `F8` | **Prices** | `/qol prices [on\|off]` |
 | Hide / show fallback overlay | `F9` | — | — |
 | Sort the currently open stash tab | — | **Sort Tab** | `/qol sorttab` |
-| Identify all unidentified items in the open stash tab | — | **Identify Tab** | `/qol idtab` |
+| Identify all unidentified items in the open stash tab | — | **ID stash** | `/qol idtab` |
 | Vendor every item in the open stash tab *(press twice)* | — | **Vendor Tab** | `/qol vendor` |
 | 3-to-1 upgrade maps in the open Map Tab | — | **Upgrade Maps** | `/qol maps` |
 | Toggle automatic ground gold collection into stash | — | — | `/qol autogold [on\|off]` |

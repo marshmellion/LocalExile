@@ -164,7 +164,7 @@ public sealed class QolOverlay : Form
         _stash.Controls.Add(_maps);
         _sortTab = MakeButton("Sort tab", "sorttab", "Sort the normal, premium or quad tab shown");
         _stash.Controls.Add(_sortTab);
-        _idTab = MakeButton("Identify tab", "identifytab", "Identify all unidentified items in the tab shown");
+        _idTab = MakeButton("ID stash", "identifytab", "Identify all unidentified items in the tab shown");
         _stash.Controls.Add(_idTab);
         _stash.Controls.Add(MakeButton("Sort inventory", "sort", "Sort the inventory"));
         _stash.Controls.Add(MakeButton("Identify inventory", "identify", "Identify all unidentified items in your inventory"));
