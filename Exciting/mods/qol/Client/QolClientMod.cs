@@ -117,7 +117,7 @@ public sealed class QolClientMod : IClientMod
         _deposit = Button("deposit", "Deposit all", "deposit", bs.Deposit,
             "Put the inventory into the stash: special tabs, affinity tabs, tabs named after the item's kind, then this tab", GamePanel.Stash);
         _sortTab = Button("sorttab", "Sort tab", "sorttab", bs.SortTab, "Sort the normal, premium or quad tab shown", GamePanel.Stash);
-        _idTab = Button("idtab", "Identify tab", "identifytab", bs.IdentifyTab, "Identify all unidentified items in the tab shown", GamePanel.Stash);
+        _idTab = Button("idtab", "ID stash", "identifytab", bs.IdentifyTab, "Identify all unidentified items in the tab shown", GamePanel.Stash);
         _vendor = Button("vendor", "Vendor tab", "vendor", bs.Vendor, "Sell everything in the tab shown (press twice)", GamePanel.Stash);
         _maps = Button("maps", "Upgrade maps", "maps", bs.Maps, "Three maps of a tier make one of the next tier", GamePanel.Stash);
 
@@ -658,18 +658,38 @@ public sealed class QolClientMod : IClientMod
         Show(_prices, show, sw, hud, stashPanel, stashRect, invPanel, invRect, 0, st.Prices ? "Prices: on" : "Prices: off");
         Show(_invSort, inventory, sw, hud, stashPanel, stashRect, invPanel, invRect);
         Show(_invIdentify, inventory, sw, hud, stashPanel, stashRect, invPanel, invRect);
-        // The stash row: the buttons that fit the tab shown, one after the other from the first one's place.
-        float dx = 0, gap = _s.Buttons.StashGap;
-        void Row(Btn? b, bool on, string? text = null)
+        // The stash row: the buttons that fit the tab shown, spaced cleanly and centered across the stash panel.
+        float gap = _s.Buttons.StashGap;
+        var stashRow = new (Btn? Button, bool On, string? Text)[]
         {
-            Show(b, on, sw, hud, stashPanel, stashRect, invPanel, invRect, b is not null && b.Place.InRow ? dx : 0, text);
+            (_deposit, stash, null),
+            (_sortTab, stash && gridTab, null),
+            (_idTab, stash && idTabEligible, null),
+            (_vendor, stash && gridTab, st.VendorArmed ? "Sell all?" : "Vendor tab"),
+            (_maps, stash && mapTab, null),
+        };
+        float panelW = stashRect.Width > 100f ? stashRect.Width : 986f;
+        float totalRowW = 0;
+        int visibleInRow = 0;
+        foreach (var (b, on, _) in stashRow)
+            if (on && b is { Failed: false } && b.Place.InRow)
+            {
+                if (visibleInRow > 0) totalRowW += gap;
+                totalRowW += b.Place.Width;
+                visibleInRow++;
+            }
+        float rowStart = _s.Buttons.CenterStashRow && visibleInRow > 0
+            ? Math.Max(16f, (panelW - totalRowW) / 2f)
+            : float.NaN;
+        float dx = 0;
+        foreach (var (b, on, text) in stashRow)
+        {
+            float offset = 0;
+            if (b is not null && b.Place.InRow)
+                offset = float.IsNaN(rowStart) ? dx : (rowStart + dx - b.Place.X);
+            Show(b, on, sw, hud, stashPanel, stashRect, invPanel, invRect, offset, text);
             if (on && b is { Failed: false } && b.Place.InRow) dx += b.Place.Width + gap;
         }
-        Row(_deposit, stash);
-        Row(_sortTab, stash && gridTab);
-        Row(_idTab, stash && idTabEligible);
-        Row(_vendor, stash && gridTab, st.VendorArmed ? "Sell all?" : "Vendor tab");
-        Row(_maps, stash && mapTab);
 
         // Collapse the top-right stash tab list drawer(s) automatically when opening the stash (toggleable in QoL settings).
         bool stashVisiblyOpen = stash && stashPanel is { Visible: true } && stashRect.Width > 100f;
@@ -1024,20 +1044,21 @@ public sealed class QolClientMod : IClientMod
     sealed class Buttons
     {
         // Beside the clock, above the flasks.
-        public Place Loot { get; set; } = new() { X = 645, Y = 1393, Width = 88, Height = 30 };
-        public Place IdentifyGround { get; set; } = new() { X = 739, Y = 1393, Width = 88, Height = 30 };
+        public Place Loot { get; set; } = new() { X = 630, Y = 1393, Width = 92, Height = 30 };
+        public Place IdentifyGround { get; set; } = new() { X = 732, Y = 1393, Width = 118, Height = 30 };
         // Above the top right cell of the backpack (Identify stacked directly above Sort).
-        public Place InventorySort { get; set; } = new() { X = -197, Y = 812, Width = 120, Height = 36 };
-        public Place InventoryIdentify { get; set; } = new() { X = -197, Y = 772, Width = 120, Height = 36 };
+        public Place InventorySort { get; set; } = new() { X = -205, Y = 810, Width = 140, Height = 36 };
+        public Place InventoryIdentify { get; set; } = new() { X = -205, Y = 768, Width = 140, Height = 36 };
         public bool InventorySortAlways { get; set; }
         public Place Prices { get; set; } = new() { Show = false, X = 695, Y = 1393, Width = 150, Height = 30 };
-        // The stash row, under the grid and above Highlight Items.
-        public Place Deposit { get; set; } = new() { X = 281, Y = 1236, Width = 170, Height = 36, InRow = true };
-        public Place SortTab { get; set; } = new() { X = 281, Y = 1236, Width = 130, Height = 36, InRow = true };
-        public Place IdentifyTab { get; set; } = new() { X = 281, Y = 1236, Width = 140, Height = 36, InRow = true };
-        public Place Vendor { get; set; } = new() { X = 281, Y = 1236, Width = 150, Height = 36, InRow = true };
-        public Place Maps { get; set; } = new() { X = 281, Y = 1236, Width = 200, Height = 36, InRow = true };
-        public float StashGap { get; set; } = 6;
+        // The stash row, centered under the grid and above Highlight Items.
+        public Place Deposit { get; set; } = new() { X = 150, Y = 1236, Width = 180, Height = 36, InRow = true };
+        public Place SortTab { get; set; } = new() { X = 150, Y = 1236, Width = 146, Height = 36, InRow = true };
+        public Place IdentifyTab { get; set; } = new() { X = 150, Y = 1236, Width = 146, Height = 36, InRow = true };
+        public Place Vendor { get; set; } = new() { X = 150, Y = 1236, Width = 172, Height = 36, InRow = true };
+        public Place Maps { get; set; } = new() { X = 150, Y = 1236, Width = 206, Height = 36, InRow = true };
+        public float StashGap { get; set; } = 14;
+        public bool CenterStashRow { get; set; } = true;
         public string Origin { get; set; } = "centre";
         public float ScreenAspect { get; set; }
         public bool LogPlaces { get; set; } = false;
