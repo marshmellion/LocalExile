@@ -271,6 +271,13 @@ public sealed partial class QolMod : IMod, IDisposable
             case "maps": await UpgradeMaps(player); break;
             case "loot": await BringLoot(player); break;
             case "portal": await OpenFreePortal(player, state); break;
+            case "open":
+            case "openmap":
+                if (AppDomain.CurrentDomain.GetData("localexile.portals.openMap") is Func<Player, Task> openMapAction)
+                    await openMapAction(player);
+                else
+                    Tell(player, "open map requires a server with /open support (update and restart the server)");
+                break;
             case "recipes":
             case "unlockrecipes":
             case "crafts":
@@ -467,6 +474,9 @@ public sealed partial class QolMod : IMod, IDisposable
             gems = AppDomain.CurrentDomain.GetData("localexile.altgems") is Func<Player, string[]> altGems
                 ? (altGems(player) is { Length: > 0 } lines ? string.Join("\n", lines) : "No alternate quality gems in your backpack or sockets.")
                 : "Exciting Items (with its legacy part) is not loaded: no alternate quality gems.";
+        // Non-Atlas Map Device item ready to open via /open (e.g. invitation, Black Barya, Reliquary Key in scarab slots).
+        string openMap = AppDomain.CurrentDomain.GetData("localexile.portals.openMapReady") is Func<Player, string?> openReady
+            ? openReady(player) ?? "" : "";
         return JsonSerializer.Serialize(new
         {
             connected = true,
@@ -502,6 +512,7 @@ public sealed partial class QolMod : IMod, IDisposable
             gems,
             harvest = station,
             crafts,
+            openMap,
         });
     }
 }

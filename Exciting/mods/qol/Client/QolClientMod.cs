@@ -75,7 +75,7 @@ public sealed class QolClientMod : IClientMod
         if (semi < 0) return ui;
         return ui[..semi] + "_p" + seqStr + ui[semi..];
     }
-    Btn? _loot, _idGround, _invSort, _invIdentify, _prices, _deposit, _vendor, _sortTab, _idTab, _maps;
+    Btn? _loot, _idGround, _invSort, _invIdentify, _prices, _deposit, _vendor, _sortTab, _idTab, _maps, _openMap;
     int? _activeTabIndex;
     bool _wasStashOpen;
     int _collapseTabListTicks;
@@ -120,6 +120,7 @@ public sealed class QolClientMod : IClientMod
         _idTab = Button("idtab", "ID stash", "identifytab", bs.IdentifyTab, "Identify all unidentified items in the tab shown", GamePanel.Stash);
         _vendor = Button("vendor", "Vendor tab", "vendor", bs.Vendor, "Sell everything in the tab shown (press twice)", GamePanel.Stash);
         _maps = Button("maps", "Upgrade maps", "maps", bs.Maps, "Three maps of a tier make one of the next tier", GamePanel.Stash);
+        _openMap = Button("openmap", "Open Map (/open)", "openmap", bs.OpenMap, "Activate the non-Atlas invitation, boss key, or fragment set in the Map Device (/open)", GamePanel.Hud);
 
         foreach (var (action, label) in new[] { ("identifyground", "QoL: identify filter-shown ground loot"), ("loot", "QoL: bring loot"),
                      ("sort", "QoL: sort inventory"), ("identify", "QoL: identify inventory"), ("deposit", "QoL: deposit all"),
@@ -658,6 +659,9 @@ public sealed class QolClientMod : IClientMod
         Show(_prices, show, sw, hud, stashPanel, stashRect, invPanel, invRect, 0, st.Prices ? "Prices: on" : "Prices: off");
         Show(_invSort, inventory, sw, hud, stashPanel, stashRect, invPanel, invRect);
         Show(_invIdentify, inventory, sw, hud, stashPanel, stashRect, invPanel, invRect);
+        bool canOpenMap = show && st.OpenMap.Length > 0;
+        float openMapDx = _openMap is not null && Math.Abs(_openMap.Place.X) < 0.5f ? (sw - _openMap.Place.Width) / 2f : 0f;
+        Show(_openMap, canOpenMap, sw, hud, stashPanel, stashRect, invPanel, invRect, openMapDx, st.OpenMap);
         // The stash row: the buttons that fit the tab shown, spaced cleanly and centered across the stash panel.
         float gap = _s.Buttons.StashGap;
         var stashRow = new (Btn? Button, bool On, string? Text)[]
@@ -1005,9 +1009,9 @@ public sealed class QolClientMod : IClientMod
     // ---- the server mod's /state answer ----
 
     sealed record State(bool Connected, bool Prices, bool FreePortalKey, bool CollapseTabList, string TabType, bool VendorArmed, string Message, string Pickups,
-        string Toast, string ToastSound, int ToastId, string Gems, bool Harvest, string Crafts, bool OverlayFloats, string PickupStyle)
+        string Toast, string ToastSound, int ToastId, string Gems, bool Harvest, string Crafts, bool OverlayFloats, string PickupStyle, string OpenMap)
     {
-        public static readonly State None = new(false, false, false, true, "", false, "", "", "", "", -1, "", false, "", false, "float");
+        public static readonly State None = new(false, false, false, true, "", false, "", "", "", "", -1, "", false, "", false, "float", "");
 
         public static State Parse(string json)
         {
@@ -1022,7 +1026,7 @@ public sealed class QolClientMod : IClientMod
                     : def;
                 int I(string n) => r.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int x) ? x : -1;
                 return new(B("connected"), B("prices"), B("freePortalKey"), B("collapseTabList", true), S("tabType"), B("vendorArmed"), S("message"), S("pickups"), S("toast"),
-                    S("toastSound"), I("toastId"), S("gems"), B("harvest"), S("crafts"), B("overlayFloats"), S("pickupStyle"));
+                    S("toastSound"), I("toastId"), S("gems"), B("harvest"), S("crafts"), B("overlayFloats"), S("pickupStyle"), S("openMap"));
             }
             catch (JsonException) { return None; }
         }
@@ -1057,6 +1061,8 @@ public sealed class QolClientMod : IClientMod
         public Place IdentifyTab { get; set; } = new() { X = 150, Y = 1236, Width = 146, Height = 36, InRow = true };
         public Place Vendor { get; set; } = new() { X = 150, Y = 1236, Width = 172, Height = 36, InRow = true };
         public Place Maps { get; set; } = new() { X = 150, Y = 1236, Width = 206, Height = 36, InRow = true };
+        // Conditional Map Device popup button (X = 0 auto-centers horizontally on any aspect ratio).
+        public Place OpenMap { get; set; } = new() { X = 0, Y = 1230, Width = 380, Height = 44 };
         public float StashGap { get; set; } = 14;
         public bool CenterStashRow { get; set; } = true;
         public string Origin { get; set; } = "centre";
