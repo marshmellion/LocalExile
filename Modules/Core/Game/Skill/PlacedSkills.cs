@@ -663,6 +663,7 @@ public static partial class Game
                         Source = admission.Source,
                         TrapRepeatChance = admission.Mine ? 0 : Get(Stat.TrapPctChanceToTriggerTwice),
                         EffectDurationSeconds = GolemStat(payload, Stat.SkillEffectDuration) / 1000d,
+                        Invulnerable = admission.Mine ? Get(Stat.MinesInvulnerable) != 0 : Get(Stat.TrapsInvulnerable) != 0,
                     };
                     player.Placed.All.Add(id, placement);
                     if (CastingMasterDistiller(player, admission.Skill) is { } distiller) PlacedDistillers.Add(placement, distiller);

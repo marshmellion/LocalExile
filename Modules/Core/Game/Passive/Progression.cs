@@ -375,6 +375,10 @@ public static partial class Game
         if (player.Frames.Area is { } statArea) statArea.AddStatBuffs(new EntityId(player.Id), sources);
         AddAugyreResoluteTechniqueDamage(sources);
         AddWarcryStats(player, sources);
+        // Retaliation3 Mastery: "20% increased Armour for each Retaliation Skill you have used in the past 10 seconds".
+        if (ArmourPerRetaliationPast10sPct(player, sources, AreaTime(player)) is int retArmour and not 0)
+            sources[Stat.PhysicalDamageReductionRatingPlusPct] = ActorScale.Saturate(
+                (long)sources.GetValueOrDefault(Stat.PhysicalDamageReductionRatingPlusPct) + retArmour);
         sources = WithSummonBuffs(player, sources);
         sources = WithRighteousFireBonuses(player, sources);
         sources = WithSpreadPoisonRegeneration(player, sources);

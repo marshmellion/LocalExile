@@ -88,6 +88,7 @@ public static partial class Game
             ["_while_blinded"] = alive && player.ResourceEffectsState is ResourceEffectsState blindOwner
                 && ResourceEffectsCurrent(player, blindOwner) && blindOwner.PlayerBlind.Read(now).Less > 0,
             ["_while_fortified"] = fortification.Current > 0,
+            ["_while_you_have_at_least_20_fortification"] = fortification.Current >= 20,
             [StatConditions.MaximumFortification] = fortification.Maximum > 0 && fortification.Current == fortification.Maximum,
             ["_while_life_leeching"] = alive && leech.Life,
             ["_while_mana_leeching"] = alive && leech.Mana,
@@ -313,7 +314,7 @@ public static partial class Game
         StatConditions.HitWithClaw, StatConditions.HitWithMainHandWeapon, StatConditions.HitWithOffHandWeapon,
         StatConditions.CritWithTwoHandedMeleeWeapon, StatConditions.StunnedWithTwoHandedMeleeWeapon,
         StatConditions.BeenIgnited, StatConditions.BeenShocked,
-        StatConditions.EnergyShieldRechargeStarted, StatConditions.Culled,
+        StatConditions.EnergyShieldRechargeStarted, StatConditions.Culled, StatConditions.LeechRemovedByFilling,
         StatConditions.BledEnemy, StatConditions.PoisonedEnemy,
         StatConditions.ScorchedEnemy, StatConditions.BrittleEnemy, StatConditions.SappedEnemy,
     };

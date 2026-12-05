@@ -678,7 +678,7 @@ public static partial class Game
     }
 
     [Flags]
-    enum SkillCostScope { None = 0, Spell = 1, Curse = 2, Spectre = 4, Minion = 8, Trap = 16, Mark = 32, Lightning = 64, Mine = 128, Attack = 256 }
+    enum SkillCostScope { None = 0, Spell = 1, Curse = 2, Spectre = 4, Minion = 8, Trap = 16, Mark = 32, Lightning = 64, Mine = 128, Attack = 256, Retaliation = 512 }
 
     static SkillCostScope SkillCostScopeFor(SkillCatalog skills, SupportedGem skill)
     {
@@ -691,7 +691,8 @@ public static partial class Game
             | (skills.HasType(skill.Effect, "Minion") ? SkillCostScope.Minion : SkillCostScope.None)
             | (placed.Trap ? SkillCostScope.Trap : SkillCostScope.None)
             | (placed.Mine ? SkillCostScope.Mine : SkillCostScope.None)
-            | (skills.HasType(skill.Effect, "Lightning") ? SkillCostScope.Lightning : SkillCostScope.None);
+            | (skills.HasType(skill.Effect, "Lightning") ? SkillCostScope.Lightning : SkillCostScope.None)
+            | (skills.IsRetaliation(skill.Effect) ? SkillCostScope.Retaliation : SkillCostScope.None);
     }
 
     static double SkillCostMore(Player player, IReadOnlyDictionary<uint, int> own)
@@ -777,7 +778,8 @@ public static partial class Game
         if (conditionalEfficiency != 0)
             write(ItemChargeCosts.ManaEfficiency, ActorScale.Saturate(read(ItemChargeCosts.ManaEfficiency) + conditionalEfficiency));
         long conditionalSkillEfficiency = ((scope & SkillCostScope.Attack) != 0 ? (long)read(Stat.BaseAttackSkillCostEfficiencyPlusPct) : 0)
-            + ((scope & SkillCostScope.Spell) != 0 ? read(Stat.BaseSpellSkillCostEfficiencyPlusPct) : 0);
+            + ((scope & SkillCostScope.Spell) != 0 ? read(Stat.BaseSpellSkillCostEfficiencyPlusPct) : 0)
+            + ((scope & SkillCostScope.Retaliation) != 0 ? read(Stat.BaseCostEfficiencyPlusPctOfRetaliationSkills) : 0);
         if (conditionalSkillEfficiency != 0)
             write(Stat.BaseSkillCostEfficiencyPlusPct,
                 ActorScale.Saturate(read(Stat.BaseSkillCostEfficiencyPlusPct) + conditionalSkillEfficiency));
@@ -801,6 +803,15 @@ public static partial class Game
             nativeLife += (long)Math.Max(0, own.GetValueOrDefault(Stat.ManaCost)) * additiveLife / 100;
         if (nativeLife != 0 || own.ContainsKey(Stat.LifeCost))
             write(Stat.LifeCost, ManaRecoveryRules.LifeCost(nativeLife, read));
+        // Physical5 Mastery: "40% increased Physical Damage with Skills that Cost Life".
+        if (read(Stat.PhysicalDamagePlusPctIfSkillCostsLife) is int lifeCostPhys and not 0)
+        {
+            bool costsLife = read(Stat.LifeCost) > 0 || read(Stat.BaseLifeCost) > 0 || read(Stat.BaseLifeCostPct) > 0
+                || ManaRecoveryRules.ConvertsManaToLife(read)
+                || ManaRecoveryRules.LifeCostSplitPct(read, (scope & SkillCostScope.Attack) != 0) > 0;
+            if (costsLife)
+                write(Stat.PhysicalDamagePlusPct, ActorScale.Saturate((long)read(Stat.PhysicalDamagePlusPct) + lifeCostPhys));
+        }
         // An Energy Shield cost: the skill's own (CostTypes 2) plus "Skills gain a Base Energy Shield Cost equal to X% of
         // Base Mana Cost" (Replica Covenant), taken from the supported base mana cost, then the increased cost of skills.
         if (Stat.EsCost is var esKey)

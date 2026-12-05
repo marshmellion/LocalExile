@@ -15,6 +15,7 @@ public static partial class Game
     static void OnLifeLeechRemovedAtFullLocked(Player player, double now)
     {
         if (player.Closed || player.LeavingArea || player.PlayerLife == 0) return;
+        player.RecentEvents.Record(StatConditions.LeechRemovedByFilling, now);
         var stats = StatSourceValues(player);
         int adrChance = stats.GetValueOrDefault(Stat.ChanceToGainAdrenalineFor2SecondsOnLeechRemovedByFillingUnreservedLifePct);
         if (adrChance > 0 && !player.WardBreak.Adrenaline(now) && RandomRolls.Chance(adrChance, 100, AreaRng(player))

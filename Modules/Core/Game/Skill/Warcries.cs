@@ -273,6 +273,13 @@ public static partial class Game
         OnWave6WarcryLocked(player, power, playerStats, now);
         OnWave7WarcryLocked(player, power, duration, playerStats, now);
         OnWave8WarcryLocked(player, radius, playerStats, now);
+        // Rage4 Mastery: "Warcries grant 1 Rage per 5 Power".
+        if (WarcryRageGainedFromPower(playerStats, power) is int warcryRage and > 0)
+        {
+            int GetRageStat(uint k) => RageStat(playerStats, k);
+            player.Rage.Gain(warcryRage, ProjectileWorldTime(player),
+                RageStats.Inputs(player, GetRageStat), GetRageStat(Stat.HasSoulGainPrevention) != 0);
+        }
         bool givesSelf = playerStats.GetValueOrDefault(Stat.KeystoneCallToArms) == 0;
         if (row == EnduringCryBuffRow)
         {

@@ -109,6 +109,17 @@ public static class HitReaction
             if (hit.LifeGainedOnStun > 0) Game.GainLifeOnStunLocked(owner, hit.LifeGainedOnStun);
             if (m.Effects[Stat.EnemyGrantXRageOnStun] is > 0 and var rage)
                 Game.RageOnMarkedStunLocked(owner, rage, now);
+            // Mace6 Mastery: "Hits that Stun Enemies have Culling Strike".
+            if (!m.Dead && m.Life > 0 && m.MaxLife > 0 && Game.StunsHaveCullingStrike(Game.PlayerStatValues(owner))
+                && (long)m.Life * 10 <= m.MaxLife)
+            {
+                m.Life = 0;
+                m.Aggro = false;
+                m.Dead = true;
+                owner.RecentEvents.Record(StatConditions.Culled, now);
+                Game.CleanupDeadMonsterLocked(owner.Area, m.ObjectId, m, null);
+                Game.CollectVaalSoulAtDeathLocked(owner, m);
+            }
         }
         // Bleeding Mastery ("X% chance to Aggravate Bleeding on targets you Stun with Attack Hits"):
         // settle elapsed bleed damage before aggravating, and only aggravate bleeds that existed before this hit.

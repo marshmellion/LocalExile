@@ -216,7 +216,31 @@ public static partial class Game
             if (skills.IsSpell(effect) && !skills.IsAttack(effect)) player.RecentEvents.Record(StatConditions.CastSpell, now);
         }
         var raw = StatSourceValues(player);
-        if (activated && effect >= 0) BlindOnElementalSkillUseLocked(player, effect, now, raw);
+        if (activated && effect >= 0)
+        {
+            var skills = SkillsFor(player);
+            BlindOnElementalSkillUseLocked(player, effect, now, raw);
+            // Caster6 Mastery: "25% chance to open nearby Chests when you Cast a Spell".
+            if (skills.IsSpell(effect) && !skills.IsAttack(effect) && RollOpenNearbyChestsOnCast(raw, AreaRng(player)))
+                _ = OpenChestsInRadius(player, player.Walk.Position(now), MasteryNearbyRadius);
+            // Mana2 Mastery: "Recover 10% of Mana over 1 second when you use a Guard Skill".
+            if (skills.IsGuard(effect))
+                QueueGuardManaRecoveryLocked(player, raw, now);
+            // Chaos2 Mastery: "Lose 10% of Life and Energy Shield when you use a Chaos Skill".
+            if (skills.HasType(effect, "Chaos"))
+            {
+                var (lifeLoss, esLoss) = ChaosSkillSelfResourceLoss(raw, true, player.PlayerMaxLife, player.EnergyShield.Maximum);
+                if (esLoss > 0 && player.EnergyShield.Current > 0)
+                {
+                    double carry = 0;
+                    player.EnergyShield.Lose(esLoss, ref carry);
+                }
+                if (lifeLoss > 0 && player.PlayerLife > 1)
+                    player.PlayerLife -= (uint)Math.Min(player.PlayerLife - 1, lifeLoss);
+                if (lifeLoss > 0 || esLoss > 0)
+                    player.Frames.Area?.Life.Resend(player);
+            }
+        }
         OnWave6SkillUseLocked(player, effect, activated, raw, now);
         OnWave7SkillUseLocked(player, effect, activated, raw, now);
         ApplySiphoningSkillUseLocked(player, now, raw);

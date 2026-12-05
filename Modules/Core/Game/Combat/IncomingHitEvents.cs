@@ -161,6 +161,8 @@ public static partial class Game
                 if (projectile) player.RecentEvents.Record(TakenProjectileDamage, now);
             }
             if (lifeDamage > 0) GainDefianceOnLifeLossLocked(player, now, stats);
+            if (physicalTaken > 0 && player.PlayerLife > 0)
+                QueuePhysHitEsRecoveryLocked(player, stats ?? PlayerStatValues(player), physicalTaken, now);
         }
         bool losesKintsugiProtection = !player.RecentEvents.Happened(StatConditions.BeenHit, now)
             && PlayerStatValues(player).GetValueOrDefault(Stat.DamageTakenPlusPctIfNotHitRecentlyFinal) != 0;
@@ -180,8 +182,14 @@ public static partial class Game
             if (enemy) TryQueueManaStaffWave(player, now);
             if (ItemEffectRules.Enabled) CastSocketedSpellOnBlock(player, now, attacker);
             ApplyOnBlockEffectsLocked(player, PlayerStatValues(player), attacker, now);
+            if (RollDualWieldBlockElusive(stats ?? PlayerStatValues(player), WeaponProfileFor(player).DualWield, AreaRng(player)))
+                GrantLowLifeElusiveLocked(player, now);
         }
-        if (suppressed) player.RecentEvents.Record(StatConditions.SuppressedSpell, now);
+        if (suppressed)
+        {
+            player.RecentEvents.Record(StatConditions.SuppressedSpell, now);
+            NoteSuppressedHitLocked(player, now);
+        }
         if (lifeDamage > 0 && lifeDamage * 100 >= (long)player.PlayerMaxLife * 15)
         {
             player.RecentEvents.Record(StatConditions.TakenSavageHit, now);
