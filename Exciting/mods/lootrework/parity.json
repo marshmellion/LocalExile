@@ -8420,6 +8420,84 @@
       "dl": 35
     },
     {
+      "id": "Metadata/Items/MapFragments/ClassicVaultKey",
+      "name": "Ancient Reliquary Key",
+      "w": 8e-06,
+      "dl": 35
+    },
+    {
+      "id": "Metadata/Items/MapFragments/340VaultKey",
+      "name": "Timeworn Reliquary Key",
+      "w": 8e-06,
+      "dl": 35
+    },
+    {
+      "id": "Metadata/Items/MapFragments/VaalVaultKey",
+      "name": "Vaal Reliquary Key",
+      "w": 8e-06,
+      "dl": 35
+    },
+    {
+      "id": "Metadata/Items/MapFragments/UberVenariusVaultKey",
+      "name": "Forgotten Reliquary Key",
+      "w": 8e-06,
+      "dl": 68
+    },
+    {
+      "id": "Metadata/Items/MapFragments/UberEaterOfWorldsVaultKey",
+      "name": "Visceral Reliquary Key",
+      "w": 8e-06,
+      "dl": 68
+    },
+    {
+      "id": "Metadata/Items/MapFragments/UberMavenVaultKey",
+      "name": "Shiny Reliquary Key",
+      "w": 8e-06,
+      "dl": 68
+    },
+    {
+      "id": "Metadata/Items/MapFragments/UberSearingExarchVaultKey",
+      "name": "Archive Reliquary Key",
+      "w": 8e-06,
+      "dl": 68
+    },
+    {
+      "id": "Metadata/Items/MapFragments/UberSirusVaultKey",
+      "name": "Oubliette Reliquary Key",
+      "w": 8e-06,
+      "dl": 68
+    },
+    {
+      "id": "Metadata/Items/MapFragments/UberShaperVaultKey",
+      "name": "Cosmic Reliquary Key",
+      "w": 8e-06,
+      "dl": 68
+    },
+    {
+      "id": "Metadata/Items/MapFragments/UberUberElderVaultKey",
+      "name": "Decaying Reliquary Key",
+      "w": 8e-06,
+      "dl": 68
+    },
+    {
+      "id": "Metadata/Items/MapFragments/UberNeglectVaultKey",
+      "name": "Lonely Reliquary Key",
+      "w": 8e-06,
+      "dl": 68
+    },
+    {
+      "id": "Metadata/Items/MapFragments/UberBenevolenceVaultKey",
+      "name": "Reverent Reliquary Key",
+      "w": 8e-06,
+      "dl": 68
+    },
+    {
+      "id": "Metadata/Items/MapFragments/UberIgnoranceVaultKey",
+      "name": "Traumatic Reliquary Key",
+      "w": 8e-06,
+      "dl": 68
+    },
+    {
       "id": "Metadata/Items/Currency/ReflectiveMist",
       "name": "Reflecting Mist",
       "w": 1.5e-05,

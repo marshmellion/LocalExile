@@ -250,7 +250,7 @@
     "globalRares": {
       "type": "group",
       "label": "Global rare per-kill drops",
-      "description": "Independent ultra-rare per-kill rolls from parity.json: Valdo's Puzzle Box (L83), Voidborn Reliquary Key (L35), Reflecting Mist (L68), Forbidden Tome (L68), and Scrying Orb (L78).",
+      "description": "Independent ultra-rare per-kill rolls from parity.json: Valdo's Puzzle Box (L83), all 14 Reliquary Keys (Voidborn/Ancient/Timeworn/Vaal L35 + 10 Uber Boss Reliquary Keys L68, each at Voidborn's 8e-6 rate), Reflecting Mist (L68), Forbidden Tome (L68), and Scrying Orb (L78).",
       "settings": {
         "enabled": {
           "type": "bool",
