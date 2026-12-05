@@ -1044,8 +1044,8 @@ public sealed class QolClientMod : IClientMod
     sealed class Buttons
     {
         // Beside the clock, above the flasks.
-        public Place Loot { get; set; } = new() { X = 630, Y = 1393, Width = 92, Height = 30 };
-        public Place IdentifyGround { get; set; } = new() { X = 732, Y = 1393, Width = 118, Height = 30 };
+        public Place Loot { get; set; } = new() { X = 612, Y = 1393, Width = 86, Height = 30 };
+        public Place IdentifyGround { get; set; } = new() { X = 704, Y = 1393, Width = 116, Height = 30 };
         // Above the top right cell of the backpack (Identify stacked directly above Sort).
         public Place InventorySort { get; set; } = new() { X = -205, Y = 810, Width = 140, Height = 36 };
         public Place InventoryIdentify { get; set; } = new() { X = -205, Y = 768, Width = 140, Height = 36 };
