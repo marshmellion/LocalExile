@@ -110,7 +110,7 @@ public sealed class QolOverlay : Form
     volatile bool _showGems;
     readonly FlowLayoutPanel _bar = new FlowLayoutPanel();
     readonly FlowLayoutPanel _stash = new FlowLayoutPanel();
-    readonly Button _prices, _vendor, _maps, _sortTab, _idTab;
+    readonly Button _prices, _vendor, _maps, _sortTab, _idTab, _openMap;
     volatile string _state = "";
     string _lastParsedState = "";
     bool _cachedConnected, _cachedPanels, _cachedFloating;
@@ -170,6 +170,15 @@ public sealed class QolOverlay : Form
         _stash.Controls.Add(MakeButton("Identify inventory", "identify", "Identify all unidentified items in your inventory"));
         _stash.Visible = false;
         Controls.Add(_stash);
+
+        _openMap = MakeButton("Open Map (/open)", "openmap", "Activate the non-Atlas invitation, boss key, or fragment set in the Map Device (/open)");
+        _openMap.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+        _openMap.Padding = new Padding(10, 4, 10, 4);
+        _openMap.BackColor = Color.FromArgb(46, 32, 16);
+        _openMap.ForeColor = Color.FromArgb(255, 224, 140);
+        _openMap.FlatAppearance.BorderColor = Color.FromArgb(200, 155, 70);
+        _openMap.Visible = false;
+        Controls.Add(_openMap);
 
         _message.AutoSize = true;
         _message.BackColor = Color.FromArgb(20, 16, 12);
@@ -482,6 +491,13 @@ public sealed class QolOverlay : Form
             string text = "Alternate quality gems (" + KeyOf("gems") + " closes)\n\n" + Field(state, "gems").Replace("\n", "\n\n");
             if (_gems.Text != text) _gems.Text = text;
             _gems.Location = new Point(w / 2 - _gems.Width / 2, (int)(h * 0.22));
+        }
+        string openMap = Field(state, "openMap");
+        _openMap.Visible = openMap.Length > 0;
+        if (_openMap.Visible)
+        {
+            if (_openMap.Text != openMap) _openMap.Text = openMap;
+            _openMap.Location = new Point(w / 2 - _openMap.Width / 2, (int)(h * 0.77));
         }
         if (!Visible) Show();
     }
