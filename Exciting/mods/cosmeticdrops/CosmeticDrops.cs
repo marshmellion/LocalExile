@@ -22,8 +22,8 @@ public sealed class CosmeticDropsMod : IMod
     sealed record BoxChoices(int Bosses = 20, int Rare = 800, int Magic = 5000, int Normal = 20000, int Strongbox = 10, bool OnlyNew = true,
         bool Hideouts = true, bool PriceWeights = true, double PriceStrength = 1.0);
     sealed record OwnershipChoices(bool BoughtHideouts = true, bool FoundHideouts = true, bool Decorations = true, bool MysteryBoxes = false,
-        bool UpgradeScrolls = false, bool ExpiredPets = false, bool KeepShopGrants = false, int PetCopies = 2, int WeaponEffectCopies = 2, int InvisibleCopies = 100, string[]? AlwaysOwned = null,
-        string[]? AlwaysOwnedKinds = null, int DecorationsMin = 5, int DecorationsMax = 20);
+        bool UpgradeScrolls = false, bool ExpiredPets = false, bool KeepShopGrants = false, int Copies = 100, int PetCopies = 100, int WeaponEffectCopies = 100, int InvisibleCopies = 100, string[]? AlwaysOwned = null,
+        string[]? AlwaysOwnedKinds = null, int DecorationsMin = 100, int DecorationsMax = 100);
     sealed record NoticeChoices(bool Chat = true, bool Overlay = true, bool Sound = true, bool InGame = true, bool AnnounceDrops = true,
         bool Banner = true, bool RewardToast = true);
 
@@ -282,11 +282,15 @@ public sealed class CosmeticDropsMod : IMod
     string? Resolve(string? source) =>
         source is not null && T.FallbackUnbuilt && SourceById(source) is { Fallback: { } fb } ? fb : source;
 
-    int CopiesOf(Cosmetic c, Save? save = null) => c.Kind == "Hideout Item" && save is not null && save.Counts.TryGetValue(c.Hash, out int n) ? Math.Clamp(n, 1, 127)
+    int CopiesOf(Cosmetic c, Save? save = null) => c.Kind == "Account" ? 1
+        : c.Kind == "Hideout Item"
+            ? (save is not null && save.Cosmetics.Contains(c.Hash)
+                ? Math.Clamp(Math.Max(save.Counts.GetValueOrDefault(c.Hash), O.DecorationsMin), 1, 127)
+                : 1)
         : c.Always ? Math.Clamp(O.InvisibleCopies, 1, 127)
         : c.Kind == "Pet" ? Math.Clamp(O.PetCopies, 1, 127)
         : c.Kind is "Weapon Effect" or "Weapon Added Effect" ? Math.Clamp(O.WeaponEffectCopies, 1, 127)
-        : Math.Clamp(c.Copies, 1, 127);
+        : Math.Clamp(Math.Max(O.Copies, c.Copies), 1, 127);
 
     /// <summary>Whether the account owns this cosmetic whatever it unlocked: the invisible ones, the always-owned names and kinds,
     /// decorations when they are not locked, mystery boxes when they do not drop.</summary>
@@ -502,9 +506,10 @@ public sealed class CosmeticDropsMod : IMod
         var pool = new List<(int Code, int Weight)>();
         lock (save)
         {
+            int decorationCap = Math.Min(127, O.DecorationsMin >= 100 ? O.DecorationsMin : 127);
             foreach (var c in _cosmetics)
                 if (Droppable(c) && (source is null || SourceOf(c) == source) && !(onlyNew && save.Cosmetics.Contains(c.Hash)
-                    && (c.Kind != "Hideout Item" || save.Counts.GetValueOrDefault(c.Hash) >= 127)))
+                    && (c.Kind != "Hideout Item" || Math.Max(save.Counts.GetValueOrDefault(c.Hash), O.DecorationsMin) >= decorationCap)))
                     pool.Add((c.Index + 1, Weigh(c.Weight, c.Value, priced)));
             if (hideouts)
                 foreach (var h in _hideouts)

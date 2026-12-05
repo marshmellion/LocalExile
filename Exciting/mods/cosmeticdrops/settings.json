@@ -343,20 +343,28 @@
           "default": false,
           "label": "Keep what the offline shop granted (and its mystery boxes gave)"
         },
+        "copies": {
+          "type": "integer",
+          "default": 100,
+          "min": 1,
+          "max": 127,
+          "label": "Copies of each unlocked cosmetic",
+          "description": "How many copies you receive when unlocking any cosmetic (up to 127), so you can wear the same effect across multiple skills, slots, or characters."
+        },
         "petCopies": {
           "type": "integer",
-          "default": 2,
+          "default": 100,
           "min": 1,
           "max": 127,
           "label": "Copies of each pet"
         },
         "weaponEffectCopies": {
           "type": "integer",
-          "default": 2,
+          "default": 100,
           "min": 1,
           "max": 127,
           "label": "Copies of each weapon effect",
-          "description": "Two, so both weapons can wear it."
+          "description": "Copies granted for each weapon effect (up to 127)."
         },
         "invisibleCopies": {
           "type": "integer",
@@ -389,18 +397,18 @@
         },
         "decorationsMin": {
           "type": "integer",
-          "default": 5,
+          "default": 100,
           "min": 1,
           "max": 127,
           "label": "Hideout decorations per drop: at least"
         },
         "decorationsMax": {
           "type": "integer",
-          "default": 20,
+          "default": 100,
           "min": 1,
           "max": 127,
           "label": "Hideout decorations per drop: at most",
-          "description": "More of one you have add up, to 127. Decorations keep dropping until then."
+          "description": "Defaults to 100 per unlock (stacks up to 127 if lowered)."
         }
       }
     },
