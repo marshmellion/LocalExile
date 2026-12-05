@@ -12,6 +12,14 @@ sealed record MirageChoices(bool Enabled = true, bool MapsOnly = true, int Barya
 public sealed partial class ExcitingItemsMod
 {
     const string Barya = "The Black Barya";
+    const string BaryaId = "Metadata/Items/MapFragments/CurrencyFaridunBossKey";
+
+    static ItemCatalog.BaseType? FindBaryaType(Player player)
+    {
+        var items = Game.ItemsFor(player);
+        return items.ById(BaryaId) is { Supported: true } byId ? byId
+            : items.All.FirstOrDefault(t => t.Name == Barya && t.Supported);
+    }
     static readonly string[] MirageUniques = ["Khatal's Geyser", "Khatal's Weeping", "Saresh's Darkness", "Screams of the Desiccated",
         "Solerai's Radiance", "Fleshrender", "Skysunder", "The Bane of Hope", "The Flame of Hope", "The Desecrated Chalice", "The Sacred Chalice",
         "The Sands of Time", "The Broken Elegy"];
@@ -66,10 +74,13 @@ public sealed partial class ExcitingItemsMod
         if (c.MapsOnly && Game.MapRunOf(player) is not { Atlas: true }) return;
         int chance = d.Monster.VarietyId.Contains("Faridun", StringComparison.Ordinal) && !saresh ? c.BaryaFaridunExiles
             : d.Monster.Rarity switch { MonsterRarity.Unique => c.BaryaBosses, MonsterRarity.Rare => c.BaryaRare, _ => 0 };
-        if (chance > 0 && Random.Shared.NextDouble() * chance < Math.Max(0, d.Quantity))
+        if (chance > 0 && Random.Shared.NextDouble() * chance < Math.Max(0, d.Quantity)
+            && FindBaryaType(player) is { } baryaType)
         {
-            d.Stacks.Add((Barya, 1));
-            if (c.Announce) Tell(player, "* The Black Barya dropped. Put it in the map device to face Saresh, of the Weeping Black.");
+            // The Black Barya has StackSize 1 (Stackable == false), so d.Stacks (ModStacks) would reject it;
+            // emit the created item directly via d.Made so every announced drop actually spawns on the ground.
+            d.Made.Add(ItemCatalog.Create(baryaType) with { StackSize = 1 });
+            if (c.Announce) Tell(player, "* The Black Barya dropped. Put it in the map device (or use /open) to face Saresh, of the Weeping Black.");
         }
     }
 
@@ -93,7 +104,7 @@ public sealed partial class ExcitingItemsMod
     {
         var c = _choices.Mirage ?? new();
         if (!c.Enabled || c.BaryaStrongboxes <= 0 || !kind.EndsWith("strongbox", StringComparison.Ordinal) || Random.Shared.Next(c.BaryaStrongboxes) != 0) return;
-        if (Game.ItemsFor(player).All.FirstOrDefault(t => t.Name == Barya && t.Supported) is not { } type) return;
+        if (FindBaryaType(player) is not { } type) return;
         drops.Add(new ItemDrops.Drop(ItemCatalog.Create(type) with { StackSize = 1 }, type));
         if (c.Announce) Tell(player, "* The Black Barya came from the strongbox.");
     }

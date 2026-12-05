@@ -22,6 +22,7 @@ public sealed class ExpandedCurrenciesMod : IMod, IDisposable
     const string RegisterKey = "localexile.expandedcurrencies.register";
     const string UnregisterKey = "localexile.expandedcurrencies.unregister";
     const string TryDepositKey = "localexile.expandedcurrencies.tryDeposit";
+    const string TryDepositItemKey = "localexile.expandedcurrencies.tryDepositItem";
 
     const string LegacyModsMapKey = "localexile.qol.expandedcurrency.mods";
     const string LegacyRegisterKey = "localexile.qol.expandedcurrency.register";
@@ -64,6 +65,7 @@ public sealed class ExpandedCurrenciesMod : IMod, IDisposable
     Action<string, string, string?, string?, string?, int>? _registerDelegate;
     Action<string>? _unregisterDelegate;
     Func<Player, InventoryItem, Task<bool>>? _tryDepositDelegate;
+    Func<Player, Item, Task<bool>>? _tryDepositItemDelegate;
 
     public void Load(IModContext mod)
     {
@@ -101,10 +103,12 @@ public sealed class ExpandedCurrenciesMod : IMod, IDisposable
         };
 
         _tryDepositDelegate = TryDepositExternalAsync;
+        _tryDepositItemDelegate = TryDepositItemExternalAsync;
 
         AppDomain.CurrentDomain.SetData(RegisterKey, _registerDelegate);
         AppDomain.CurrentDomain.SetData(UnregisterKey, _unregisterDelegate);
         AppDomain.CurrentDomain.SetData(TryDepositKey, _tryDepositDelegate);
+        AppDomain.CurrentDomain.SetData(TryDepositItemKey, _tryDepositItemDelegate);
         AppDomain.CurrentDomain.SetData(LegacyRegisterKey, _registerDelegate);
         AppDomain.CurrentDomain.SetData(LegacyUnregisterKey, _unregisterDelegate);
 
@@ -137,11 +141,13 @@ public sealed class ExpandedCurrenciesMod : IMod, IDisposable
         ClearDomainDelegate(RegisterKey, _registerDelegate);
         ClearDomainDelegate(UnregisterKey, _unregisterDelegate);
         ClearDomainDelegate(TryDepositKey, _tryDepositDelegate);
+        ClearDomainDelegate(TryDepositItemKey, _tryDepositItemDelegate);
         ClearDomainDelegate(LegacyRegisterKey, _registerDelegate);
         ClearDomainDelegate(LegacyUnregisterKey, _unregisterDelegate);
         _registerDelegate = null;
         _unregisterDelegate = null;
         _tryDepositDelegate = null;
+        _tryDepositItemDelegate = null;
     }
 
     static void ClearDomainDelegate(string key, object? ours)
@@ -199,6 +205,7 @@ public sealed class ExpandedCurrenciesMod : IMod, IDisposable
         "Metadata/Items/Currency/CurrencyHeistArmourEnchant",
         "Metadata/Items/Currency/CurrencyImprintOrb",
         "Metadata/Items/Currency/CurrencyLabyrinthEnchantCorrupt",
+        "Metadata/Items/MapFragments/CurrencyFaridunBossKey",
     };
 
     static HashSet<int> LoadVanillaSlottedBaseRows()
@@ -276,6 +283,10 @@ public sealed class ExpandedCurrenciesMod : IMod, IDisposable
     {
         if (id.StartsWith("Metadata/Items/Deepwater/", StringComparison.OrdinalIgnoreCase))
             return ("Ducats", 1100);
+        if (id.Equals("Metadata/Items/MapFragments/CurrencyFaridunBossKey", StringComparison.OrdinalIgnoreCase))
+            return ("Special", 1215);
+        if (id.EndsWith("VaultKey", StringComparison.OrdinalIgnoreCase))
+            return ("Special", 1220);
         if (id.StartsWith("Metadata/Items/Currency/ScoutingReports/", StringComparison.OrdinalIgnoreCase))
             return ("Reports", 1300);
         if (id.StartsWith("Metadata/Items/Currency/KalguuranRune", StringComparison.OrdinalIgnoreCase))
@@ -317,6 +328,7 @@ public sealed class ExpandedCurrenciesMod : IMod, IDisposable
             || id.Contains("Crucible", StringComparison.OrdinalIgnoreCase)
             || id.Contains("AzmeriDust", StringComparison.OrdinalIgnoreCase)
             || id.Contains("Classic/", StringComparison.OrdinalIgnoreCase)
+            || id.Contains("Tencent", StringComparison.OrdinalIgnoreCase)
             || id.EndsWith("AfflictionOrbGeneric", StringComparison.OrdinalIgnoreCase))
             return true;
         return false;
@@ -394,7 +406,7 @@ public sealed class ExpandedCurrenciesMod : IMod, IDisposable
                 if (!forced)
                 {
                     if (slotted.Contains(bt.Row)) continue;
-                    if (bt.Class is not ("StackableCurrency" or "Currency" or "CursedDucat")) continue;
+                    if (bt.Class is not ("StackableCurrency" or "Currency" or "CursedDucat" or "VaultKey")) continue;
                     if (IsExcludedVanillaId(bt.Id, bt.Name)) continue;
                     if (curMeta.TryGetValue(bt.Row, out var cm) && cm.IsGold) continue;
                 }
@@ -543,6 +555,16 @@ public sealed class ExpandedCurrenciesMod : IMod, IDisposable
         await Program.Send(player,
             InstanceItems.InventoryChange(PlayerInventories.InventoryId(row), items.NextRevision(row), [removed.Id], []),
             $"expandedcurrencies: deposited {amount}x {slot.Name}").ConfigureAwait(false);
+        await PushCountsIfReadyAsync(player).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Direct item deposit hook (called by QoL auto-stash when picking up a ground drop directly).</summary>
+    async Task<bool> TryDepositItemExternalAsync(Player player, Item item)
+    {
+        if (!TryGetSlot(player, item, out var slot)) return false;
+        long amount = Math.Max(1, (int)item.StackSize);
+        AdjustCount(Game.PersonalStashOf(player), slot.Id, amount);
         await PushCountsIfReadyAsync(player).ConfigureAwait(false);
         return true;
     }
@@ -752,7 +774,9 @@ public sealed class ExpandedCurrenciesMod : IMod, IDisposable
             int rem = (int)(toTake - placedTotal);
             if (items.FreeCell(MainRow, baseType.Width, baseType.Height, Game.ShapeOf) is var (fx, fy))
             {
-                var created = ItemCatalog.Create(baseType) with { StackSize = (ushort)rem };
+                var created = ItemCatalog.Create(baseType);
+                if (baseType.Components.Contains("Stack"))
+                    created = created with { StackSize = (ushort)rem };
                 var added = items.Add(MainRow, fx, fy, created);
                 addedList.Add(added);
                 placedTotal += rem;

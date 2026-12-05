@@ -212,6 +212,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
             (PendulumId, "Cartographer's Pendulum", "Shifts map tier and modifiers on Atlas maps."),
             (BlueprintId, "Blueprint of the Forged", "Forges a Twisted Replica unique item."),
             (InkId, "Ink of the Ancestors", "Tattoos an Atlas/Passive node with an ancestral bonus."),
+            (BaryaId, "The Black Barya", "Opens Saresh, of the Weeping Black's arena in the Map Device (use /open if placed in a fragment/scarab slot)."),
         ];
 
         var register = AppDomain.CurrentDomain.GetData(ExpandedRegisterKey) as Action<string, string, string?, string?, string?, int>;
