@@ -8,7 +8,7 @@
       "settings": {
         "chance": {
           "type": "integer",
-          "default": 3000,
+          "default": 4000,
           "min": 1,
           "max": 100000000,
           "label": "One implicit: 1 in",
@@ -82,11 +82,11 @@
     "empowered": {
       "type": "group",
       "label": "Empowered modifier",
-      "description": "One of the drop's modifiers, implicit or explicit (a unique implicit included), rolls higher than it can: its value times 1.1 to 2.",
+      "description": "One of the drop's modifiers, implicit or explicit (a unique implicit included), rolls higher than it can: its value times 1.2 to 2.",
       "settings": {
         "chance": {
           "type": "integer",
-          "default": 500,
+          "default": 2500,
           "min": 1,
           "max": 100000000,
           "label": "Chance: 1 in"
@@ -95,7 +95,7 @@
           "type": "range",
           "of": "integer",
           "default": [
-            10,
+            20,
             100
           ],
           "min": 1,
@@ -171,7 +171,7 @@
       "settings": {
         "chance": {
           "type": "integer",
-          "default": 500,
+          "default": 4500,
           "min": 1,
           "max": 100000000,
           "label": "Chance: 1 in"
@@ -301,7 +301,7 @@
         },
         "dropChance": {
           "type": "integer",
-          "default": 9000,
+          "default": 9500,
           "min": 1,
           "max": 100000000,
           "label": "Drop chance: 1 in",

@@ -22,7 +22,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
     sealed record ExtraChoices(int Chance, string[] Rarities, bool InfluencedMods = true);
     // What a Radiant Orb gives, each a weight (0: never): one, two or three unique implicits, an empowered modifier, an
     // extra fractured modifier. AnyItem: also on corrupted, mirrored, fractured, synthesised and influenced items.
-    sealed record OrbChoices(bool Enabled = true, int DropChance = 9000, bool AnyItem = true, int OneImplicit = 300,
+    sealed record OrbChoices(bool Enabled = true, int DropChance = 9500, bool AnyItem = true, int OneImplicit = 300,
         int TwoImplicits = 30, int ThreeImplicits = 1, int Empowered = 300, int Extra = 300, int Custom = 200);
     sealed record Choices(ImplicitChoices Implicits, EmpoweredChoices Empowered, ExtraChoices ExtraModifier, string[] Blacklist,
         bool Mark, bool ShowInFilters, bool Announce, string FilterFolder, OrbChoices? RadiantOrb = null,
@@ -154,8 +154,8 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
 
     readonly ConditionalWeakTable<ItemCatalog, List<Source>> _pools = new();
     readonly ConditionalWeakTable<InstanceGround, Watch> _watches = new();
-    Choices _choices = new(new(3000, 25000, 75000, "sanity", true, ["magic", "rare", "unique"]), new(500, [10, 100], ["magic", "rare", "unique"]),
-        new(500, ["magic", "rare", "unique"]), [], true, true, true, "");
+    Choices _choices = new(new(4000, 25000, 75000, "sanity", true, ["magic", "rare", "unique"]), new(2500, [20, 100], ["magic", "rare", "unique"]),
+        new(4500, ["magic", "rare", "unique"]), [], true, true, true, "");
     Forced? _forced;
     LegacyRestoredMod? _legacy;
     LegacyCurrencies? _legacyCurrencies = null;
