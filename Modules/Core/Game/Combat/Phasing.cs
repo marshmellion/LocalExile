@@ -66,8 +66,8 @@ public static partial class Game
         if (!player.Phasing) return PhasingVisualRow;
         var items = ItemsFor(player);
         var bar = ItemsOf(player).Items(PlayerInventories.Flask).OrderBy(f => f.X).ToList();
-        var always = MagebloodCount(player);
-        IReadOnlyList<InventoryItem> permanent = always.Count > 0 ? MagebloodFlasks(bar, always, items) : [];
+        var (left, right) = MagebloodBounds(player);
+        IReadOnlyList<InventoryItem> permanent = left > 0 || right > 0 ? MagebloodFlasks(bar, left, right, items) : [];
         foreach (var flask in bar)
             if ((player.UtilityFlaskEffects.Of(flask.Id) is not null || permanent.Contains(flask))
                 && items.ByHash(flask.Item.TypeHash) is { } type

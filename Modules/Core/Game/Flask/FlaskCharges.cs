@@ -350,8 +350,9 @@ public static partial class Game
         bool lowLife = FlaskRecovery.LowLife(player.PlayerLife, player.PlayerMaxLife);
         int inactiveGain = Math.Max(0, Get(Stat.FlasksGainXChargesWhileInactiveEvery3Seconds));
         var catalog = ItemsFor(player);
-        IReadOnlyList<InventoryItem> permanent = inactiveGain > 0 && MagebloodBelt(player) is { } belt
-            ? MagebloodFlasks(ItemsOf(player).Items(PlayerInventories.Flask), MagebloodFlaskCount(belt, catalog), catalog) : [];
+        var (mbLeft, mbRight) = MagebloodBounds(player);
+        IReadOnlyList<InventoryItem> permanent = inactiveGain > 0 && (mbLeft > 0 || mbRight > 0)
+            ? MagebloodFlasks(ItemsOf(player).Items(PlayerInventories.Flask), mbLeft, mbRight, catalog) : [];
         double now = AreaTime(player);
         return GainFlaskCharges(player, (f, _) =>
         {
