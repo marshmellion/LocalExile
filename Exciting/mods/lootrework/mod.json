@@ -1,9 +1,9 @@
 {
   "id": "lootrework",
   "name": "Loot Rework",
-  "description": "Fused PoE 3.29 parity loot rework: real pool shares, 4-bucket IIQ/IIR isolation, T0-T5 unique parity, 104 restored endgame bases, Map Drop Equity, Rogue Exile full gear drops, and /loot inspection & simulation tools.",
+  "description": "PoE 3.29 parity loot rework built on LocalExile PR #1857: 8% drop chance, 40/4/8/48 kind split, 4-bucket IIQ/IIR isolation, strict party/scarab/map scaling, T0-T5 unique parity, 104 restored endgame bases, Map Drop Equity -> Gold, 22 calibrated chase cards, Rogue Exile full gear drops, and /loot tools.",
   "author": "marshmellion",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "compatibleClientVersions": [
     "0.6.1-beta",
     "0.7.0-beta",

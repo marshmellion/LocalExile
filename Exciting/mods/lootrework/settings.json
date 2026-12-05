@@ -10,11 +10,15 @@
     },
     "rules": {
       "type": "choice",
-      "default": "3.29",
+      "default": "pr1857",
       "options": [
         {
+          "value": "pr1857",
+          "label": "PR #1857 (3.29 parity basis): 8% drop chance, 40/4/8/48 kind split, per-rarity chances, strict party/scarab/map isolation"
+        },
+        {
           "value": "3.29",
-          "label": "3.29: magic, rare and unique monsters drop less currency, scrolls and gems per item"
+          "label": "3.29 (classic Loot Rework): real pool shares with reweighted non-rarity cuts"
         },
         {
           "value": "3.30",
@@ -22,15 +26,15 @@
         }
       ],
       "label": "Which version's rules",
-      "description": "3.29 matches your client. 3.30: scrolls only on a normal roll, common orbs on a magic roll, valuable orbs (Alchemy, Chaos, Divine, Mirror...) on a rare roll, so rare monsters and bosses drop the good currency; rare monsters also drop more items. Item tiers from 3.30 are not included.",
+      "description": "pr1857: LocalExile PR #1857's full 3.29 parity engine (default). 3.29: classic Loot Rework real-pool shares. 3.30: scrolls on normal, common orbs on magic, valuable orbs on rare.",
       "applies": "now"
     },
     "dropChance": {
       "type": "number",
-      "default": 16,
+      "default": 8,
       "min": 0,
       "label": "Chance a normal monster drops an item",
-      "description": "Per kill, before any bonus. 16 is the developers' own figure.",
+      "description": "Per kill, before any bonus. PR #1857 uses 8% (poewiki Kalandra/Sanctum estimate; magic 7x, rare 15x, unique 29.5x).",
       "applies": "now",
       "max": 100,
       "unit": "%"
@@ -685,10 +689,10 @@
       "settings": {
         "chance": {
           "type": "number",
-          "default": 8,
+          "default": 0,
           "min": 0,
           "label": "Chance a rare monster has one",
-          "description": "",
+          "description": "0 by default in PR #1857 mode (raise e.g. to 8 to enable classic Loot Rework rare reward conversions).",
           "applies": "now",
           "max": 100,
           "unit": "%"
@@ -741,19 +745,19 @@
         },
         "dropRate": {
           "type": "number",
-          "default": 28,
+          "default": 35,
           "min": 0,
           "max": 1000,
           "unit": "%",
           "label": "Server map drop rate in maps",
-          "description": "Scales the server's own map drop chance inside maps (28% = balanced ~3-4 T16s per unjuiced T16 map with high-tier taper; 100% = untouched).",
+          "description": "Matches PR #1857's drop_multiplier_maps = 0.35 (35%), with Player IIQ isolated out so only Area IIQ and Atlas/map stats scale maps (100% = untouched).",
           "applies": "now"
         },
         "highTierTaper": {
           "type": "bool",
-          "default": true,
+          "default": false,
           "label": "Higher-tier map drop taper",
-          "description": "Gently tapers base map drop rate in yellow/red/T16 maps (T6-10: 0.88x, T11-13: 0.78x, T14+: 0.68x) so unjuiced T16 maps average ~3-4 T16 drops while keeping white-map sustain comfortable and full Atlas/Scarab scaling intact.",
+          "description": "Optional extra taper in yellow/red/T16 maps (T6-10: 0.88x, T11-13: 0.78x, T14+: 0.68x). Off by default to match PR #1857's exact 0.35 rate.",
           "applies": "now"
         },
         "lower": {
@@ -763,14 +767,14 @@
             "min": 0
           },
           "default": [
-            58,
-            18,
+            55,
+            25,
             11,
-            8,
-            5
+            5,
+            4
           ],
           "label": "Lower tiers (weights)",
-          "description": "Weights for 0, 1, 2, 3, 4 ... tiers below the dropped tier (never below tier 1).",
+          "description": "PR #1857 geometric spread for 0, 1, 2, 3, 4 ... tiers below the dropped tier (never below tier 1).",
           "applies": "now"
         },
         "magicUp": {
@@ -835,6 +839,13 @@
           "default": true,
           "label": "Map Drop Equity (3^(tier-1) toward T16)",
           "description": "Sub-T16 map drops in elevated Voidstone quadrants bank 3^(tier-1) equity per character and promote to T16 at 3^15.",
+          "applies": "now"
+        },
+        "elevatedSubT16ToGold": {
+          "type": "bool",
+          "default": true,
+          "label": "Convert unpromoted sub-T16 maps in elevated quadrants to Gold",
+          "description": "PR #1857 / PoE 3.29 Voidstone rule: when a sub-T16 map drops in an elevated quadrant and equity has not yet reached T16, convert it into a Gold pile scaled by Area IIQ/IIR.",
           "applies": "now"
         },
         "nightmareDiminishingReturns": {
