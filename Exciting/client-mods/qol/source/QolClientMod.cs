@@ -75,7 +75,7 @@ public sealed class QolClientMod : IClientMod
         if (semi < 0) return ui;
         return ui[..semi] + "_p" + seqStr + ui[semi..];
     }
-    Btn? _loot, _invSort, _prices, _deposit, _vendor, _sortTab, _maps;
+    Btn? _loot, _idGround, _invSort, _invIdentify, _prices, _deposit, _vendor, _sortTab, _idTab, _maps;
     int? _activeTabIndex;
     bool _wasStashOpen;
     int _collapseTabListTicks;
@@ -110,17 +110,21 @@ public sealed class QolClientMod : IClientMod
 
         Buttons bs = _s.Buttons;
         _loot = Button("loot", "Loot", "loot", bs.Loot, "Bring the loot your filter shows to your feet", GamePanel.Hud);
+        _idGround = Button("idground", "ID loot", "identifyground", bs.IdentifyGround, "Identify all filter-shown unidentified items on the ground in this area", GamePanel.Hud);
         _invSort = Button("invsort", "Sort", "sort", bs.InventorySort, "Sort the inventory", GamePanel.Inventory);
+        _invIdentify = Button("invid", "Identify", "identify", bs.InventoryIdentify, "Identify all unidentified items in your inventory", GamePanel.Inventory);
         _prices = Button("prices", "Prices: on", "prices", bs.Prices, "Price lines on picking up currency: on or off", GamePanel.Hud);
         _deposit = Button("deposit", "Deposit all", "deposit", bs.Deposit,
             "Put the inventory into the stash: special tabs, affinity tabs, tabs named after the item's kind, then this tab", GamePanel.Stash);
         _sortTab = Button("sorttab", "Sort tab", "sorttab", bs.SortTab, "Sort the normal, premium or quad tab shown", GamePanel.Stash);
+        _idTab = Button("idtab", "Identify tab", "identifytab", bs.IdentifyTab, "Identify all unidentified items in the tab shown", GamePanel.Stash);
         _vendor = Button("vendor", "Vendor tab", "vendor", bs.Vendor, "Sell everything in the tab shown (press twice)", GamePanel.Stash);
         _maps = Button("maps", "Upgrade maps", "maps", bs.Maps, "Three maps of a tier make one of the next tier", GamePanel.Stash);
 
-        foreach (var (action, label) in new[] { ("loot", "QoL: bring loot"), ("sort", "QoL: sort inventory"), ("deposit", "QoL: deposit all"),
+        foreach (var (action, label) in new[] { ("identifyground", "QoL: identify filter-shown ground loot"), ("loot", "QoL: bring loot"),
+                     ("sort", "QoL: sort inventory"), ("identify", "QoL: identify inventory"), ("deposit", "QoL: deposit all"),
                      ("prices", "QoL: price lines on/off"), ("hide", "QoL: hide/show the QoL buttons"), ("gems", "QoL: alternate quality gems"),
-                     ("maps", "QoL: upgrade maps"), ("vendor", "QoL: vendor tab"), ("sorttab", "QoL: sort tab") })
+                     ("maps", "QoL: upgrade maps"), ("vendor", "QoL: vendor tab"), ("sorttab", "QoL: sort tab"), ("identifytab", "QoL: identify stash tab") })
         {
             if (!_s.Keys.TryGetValue(action, out string? key) || string.IsNullOrWhiteSpace(key)) continue;
             if (!KeyChord.TryParse(key, out KeyChord chord)) { context.Logger.Warn($"qol: key '{key}' for {action} is not a key"); continue; }
@@ -482,7 +486,7 @@ public sealed class QolClientMod : IClientMod
     void Do(string action)
     {
         int port = _s.Port;
-        string suffix = _activeTabIndex is int tab && action is "deposit" or "sorttab" or "vendor" or "maps"
+        string suffix = _activeTabIndex is int tab && action is "deposit" or "sorttab" or "identifytab" or "vendor" or "maps"
             ? $"?tab={tab}" : "";
         _ = Task.Run(async () =>
         {
@@ -619,13 +623,16 @@ public sealed class QolClientMod : IClientMod
         bool mapTab = activeTab is not null
             ? activeTab.Type == StashTabType.Map
             : st.TabType == "MapStash";
+        bool idTabEligible = gridTab || mapTab || (activeTab is not null
+            ? activeTab.Type is StashTabType.Flask or StashTabType.Unique
+            : st.TabType is "FlaskStash" or "UniqueStash");
         bool inventory = show && (stash || ctx.Game.Screens.IsPanelOpen(GamePanel.Inventory) || _s.Buttons.InventorySortAlways);
 
         // Fetch Stash / Inventory panels ONCE per Apply (instead of per-button).
         IUiControl? stashPanel = null;
         UiRect stashRect = default;
         if (stash || _deposit?.Window is { IsOpen: true } || _sortTab?.Window is { IsOpen: true }
-            || _vendor?.Window is { IsOpen: true } || _maps?.Window is { IsOpen: true })
+            || _idTab?.Window is { IsOpen: true } || _vendor?.Window is { IsOpen: true } || _maps?.Window is { IsOpen: true })
         {
             try
             {
@@ -636,7 +643,7 @@ public sealed class QolClientMod : IClientMod
         }
         IUiControl? invPanel = null;
         UiRect invRect = default;
-        if (inventory || _invSort?.Window is { IsOpen: true })
+        if (inventory || _invSort?.Window is { IsOpen: true } || _invIdentify?.Window is { IsOpen: true })
         {
             try
             {
@@ -647,8 +654,10 @@ public sealed class QolClientMod : IClientMod
         }
 
         Show(_loot, show, sw, hud, stashPanel, stashRect, invPanel, invRect);
+        Show(_idGround, show, sw, hud, stashPanel, stashRect, invPanel, invRect);
         Show(_prices, show, sw, hud, stashPanel, stashRect, invPanel, invRect, 0, st.Prices ? "Prices: on" : "Prices: off");
         Show(_invSort, inventory, sw, hud, stashPanel, stashRect, invPanel, invRect);
+        Show(_invIdentify, inventory, sw, hud, stashPanel, stashRect, invPanel, invRect);
         // The stash row: the buttons that fit the tab shown, one after the other from the first one's place.
         float dx = 0, gap = _s.Buttons.StashGap;
         void Row(Btn? b, bool on, string? text = null)
@@ -658,6 +667,7 @@ public sealed class QolClientMod : IClientMod
         }
         Row(_deposit, stash);
         Row(_sortTab, stash && gridTab);
+        Row(_idTab, stash && idTabEligible);
         Row(_vendor, stash && gridTab, st.VendorArmed ? "Sell all?" : "Vendor tab");
         Row(_maps, stash && mapTab);
 
@@ -1015,13 +1025,16 @@ public sealed class QolClientMod : IClientMod
     {
         // Beside the clock, above the flasks.
         public Place Loot { get; set; } = new() { X = 645, Y = 1393, Width = 88, Height = 30 };
-        // Above the top right cell of the backpack.
+        public Place IdentifyGround { get; set; } = new() { X = 739, Y = 1393, Width = 88, Height = 30 };
+        // Above the top right cell of the backpack (Identify stacked directly above Sort).
         public Place InventorySort { get; set; } = new() { X = -197, Y = 812, Width = 120, Height = 36 };
+        public Place InventoryIdentify { get; set; } = new() { X = -197, Y = 772, Width = 120, Height = 36 };
         public bool InventorySortAlways { get; set; }
         public Place Prices { get; set; } = new() { Show = false, X = 695, Y = 1393, Width = 150, Height = 30 };
         // The stash row, under the grid and above Highlight Items.
         public Place Deposit { get; set; } = new() { X = 281, Y = 1236, Width = 170, Height = 36, InRow = true };
         public Place SortTab { get; set; } = new() { X = 281, Y = 1236, Width = 130, Height = 36, InRow = true };
+        public Place IdentifyTab { get; set; } = new() { X = 281, Y = 1236, Width = 140, Height = 36, InRow = true };
         public Place Vendor { get; set; } = new() { X = 281, Y = 1236, Width = 150, Height = 36, InRow = true };
         public Place Maps { get; set; } = new() { X = 281, Y = 1236, Width = 200, Height = 36, InRow = true };
         public float StashGap { get; set; } = 6;
@@ -1036,7 +1049,7 @@ public sealed class QolClientMod : IClientMod
         public int PollMilliseconds { get; set; } = 250;
         public Dictionary<string, string> Keys { get; set; } = new()
         {
-            ["loot"] = "F5", ["sort"] = "F6", ["deposit"] = "F7", ["prices"] = "F8", ["hide"] = "F9", ["gems"] = "F10",
+            ["identifyground"] = "F4", ["loot"] = "F5", ["sort"] = "F6", ["deposit"] = "F7", ["prices"] = "F8", ["hide"] = "F9", ["gems"] = "F10",
         };
         public bool KeysBlockTheGame { get; set; }
         public Buttons Buttons { get; set; } = new();
