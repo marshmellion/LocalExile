@@ -43,11 +43,11 @@ public sealed class LootReworkMod : IMod
     /// below the dropped tier. Up: the chance (%) of one tier higher by the monster's rarity, and of two for a unique
     /// (bosses). Then a share become unique maps, Originator-influenced (tier 16) or Nightmare (tier 17) maps, with
     /// PoE 3.29 Map Drop Equity and Voidstone Nightmare diminishing returns.</summary>
-    sealed record MapChoices(bool Enabled = true, double DropRate = 50, double[]? Lower = null, double MagicUp = 10, double RareUp = 20, double UniqueUp = 35,
+    sealed record MapChoices(bool Enabled = true, double DropRate = 28, bool HighTierTaper = true, double[]? Lower = null, double MagicUp = 10, double RareUp = 20, double UniqueUp = 35,
         double UniqueUpTwo = 10, double UniqueMapChance = 1.5, double OriginatorChance = 10, int OriginatorAreaTier = 16,
         double NightmareChance = 0, bool NoNightmareInNightmare = true, bool MapEquity = true, bool NightmareDiminishingReturns = true,
-        bool ExcludeNonCoreUniqueMaps = true, double ExtraNormal = 0.25, double ExtraMagic = 0.75,
-        double ExtraRare = 2.5, double ExtraUnique = 25, bool LogMaps = true);
+        bool ExcludeNonCoreUniqueMaps = true, double ExtraNormal = 0, double ExtraMagic = 0,
+        double ExtraRare = 0, double ExtraUnique = 0, bool LogMaps = true);
 
     // The game's drop pool (3.19 + 3.28 equipment-to-currency shift + 3.25+ Tinctures).
     static readonly Dictionary<string, double> StockPools = new(StringComparer.OrdinalIgnoreCase)
@@ -104,7 +104,7 @@ public sealed class LootReworkMod : IMod
     // A rare monster's hidden reward modifier: what all its ordinary drops become.
     static readonly Dictionary<string, double> StockRewards = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["currency"] = 30, ["cards"] = 8, ["maps"] = 4, ["scarabs"] = 8, ["gems"] = 6, ["jewels"] = 6, ["rings"] = 8,
+        ["currency"] = 30, ["cards"] = 8, ["maps"] = 2, ["scarabs"] = 8, ["gems"] = 6, ["jewels"] = 6, ["rings"] = 8,
         ["amulets"] = 6, ["utilityFlasks"] = 5, ["rarityUp"] = 8, ["duplicated"] = 3, ["quality"] = 6,
     };
 
@@ -540,7 +540,15 @@ public sealed class LootReworkMod : IMod
         // extras, boss tables, maps and gold are other code and stay.
         d.Weights.Currency = d.Weights.Gems = d.Weights.Flasks = d.Weights.Equipment = 0;
         if (Mp.Enabled && d.Player.Layout.Id.StartsWith("Map", StringComparison.Ordinal))
-            d.MapRelated *= Math.Clamp(Mp.DropRate, 0, 1000) / 100.0;
+        {
+            double rate = Math.Clamp(Mp.DropRate, 0, 1000) / 100.0;
+            if (Mp.HighTierTaper)
+            {
+                int areaTier = Math.Clamp(AreaLevelOf(d.Player) - 67, 0, 17);
+                rate *= areaTier >= 14 ? 0.68 : areaTier >= 11 ? 0.78 : areaTier >= 6 ? 0.88 : 1.0;
+            }
+            d.MapRelated *= rate;
+        }
         bool cards = Cd.Enabled && _cardWeights.Count > 0;
         if (cards) d.Weights.Cards *= Hidden;   // this mod drops the cards; what other mods multiply the chance by is kept
         d.AddTransform(drops =>
@@ -568,7 +576,7 @@ public sealed class LootReworkMod : IMod
 
     const string NightmareMap = "Metadata/Items/Maps/MapKeyNightmareBoss";
     static readonly Regex MapTier = new(@"/MapKeyTier(\d+)$", RegexOptions.Compiled);
-    static readonly double[] StockLower = [70, 15, 8, 4, 3];
+    static readonly double[] StockLower = [58, 18, 11, 8, 5];
     HashSet<string>? _noDropUniqueMaps;
 
     static int AreaLevelOf(Player player)

@@ -698,7 +698,7 @@
           "default": {
             "currency": 30,
             "cards": 8,
-            "maps": 4,
+            "maps": 2,
             "scarabs": 8,
             "gems": 6,
             "jewels": 6,
@@ -741,12 +741,19 @@
         },
         "dropRate": {
           "type": "number",
-          "default": 50,
+          "default": 28,
           "min": 0,
           "max": 1000,
           "unit": "%",
           "label": "Server map drop rate in maps",
-          "description": "Scales the server's own map drop chance inside maps (50% = half; 100% = untouched).",
+          "description": "Scales the server's own map drop chance inside maps (28% = balanced ~3-4 T16s per unjuiced T16 map with high-tier taper; 100% = untouched).",
+          "applies": "now"
+        },
+        "highTierTaper": {
+          "type": "bool",
+          "default": true,
+          "label": "Higher-tier map drop taper",
+          "description": "Gently tapers base map drop rate in yellow/red/T16 maps (T6-10: 0.88x, T11-13: 0.78x, T14+: 0.68x) so unjuiced T16 maps average ~3-4 T16 drops while keeping white-map sustain comfortable and full Atlas/Scarab scaling intact.",
           "applies": "now"
         },
         "lower": {
@@ -756,11 +763,11 @@
             "min": 0
           },
           "default": [
-            70,
-            15,
+            58,
+            18,
+            11,
             8,
-            4,
-            3
+            5
           ],
           "label": "Lower tiers (weights)",
           "description": "Weights for 0, 1, 2, 3, 4 ... tiers below the dropped tier (never below tier 1).",
@@ -875,7 +882,7 @@
         },
         "extraNormal": {
           "type": "number",
-          "default": 0.25,
+          "default": 0,
           "min": 0,
           "max": 100,
           "unit": "%",
@@ -885,7 +892,7 @@
         },
         "extraMagic": {
           "type": "number",
-          "default": 0.75,
+          "default": 0,
           "min": 0,
           "max": 100,
           "unit": "%",
@@ -895,7 +902,7 @@
         },
         "extraRare": {
           "type": "number",
-          "default": 2.5,
+          "default": 0,
           "min": 0,
           "max": 100,
           "unit": "%",
@@ -905,7 +912,7 @@
         },
         "extraUnique": {
           "type": "number",
-          "default": 25,
+          "default": 0,
           "min": 0,
           "max": 100,
           "unit": "%",

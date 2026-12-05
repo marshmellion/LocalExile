@@ -10,7 +10,7 @@ using GameServer.Core.Protocol.Instance;
 sealed record CustomImplicitChoices(bool Enabled = true, int Chance = 15000, string[]? Rarities = null, string[]? Triggers = null,
     string[]? Categories = null, string[]? Slots = null, int Tier1 = 100, int Tier2 = 40, int Tier3 = 10, bool IgnoreItemLevel = false,
     int ValueScale = 100, int Most = 1, bool InJackpots = true, bool AnySlot = false, string[]? Blacklist = null,
-    int FlaskChance = 300, bool RarityWeights = true);
+    int FlaskChance = 300, bool RarityWeights = true, int RareNoLowestTierAbove = 80);
 
 public sealed partial class ExcitingItemsMod
 {
@@ -151,8 +151,15 @@ public sealed partial class ExcitingItemsMod
             double at0 = rng.NextDouble() * open.Sum(WeightOf);
             var pick = open.First(x => (at0 -= WeightOf(x)) <= 0 || ReferenceEquals(x, open[^1]));
             open.Remove(pick);
-            var tiers = pick.Tiers.Select((t, i) => (Tier: t, Mod: catalog.Mods.ById(t.Mod), Weight: i < weights.Length ? weights[i] : 0))
-                .Where(t => t.Mod is not null && t.Weight > 0 && (c.IgnoreItemLevel || item.ItemLevel >= t.Tier.Level)).ToList();
+            var tiers = pick.Tiers.Select((t, i) => (Index: i, Tier: t, Mod: catalog.Mods.ById(t.Mod), Weight: i < weights.Length ? weights[i] : 0))
+                .Where(t => t.Mod is not null && t.Weight > 0
+                    && (c.IgnoreItemLevel || (item.ItemLevel >= t.Tier.Level && item.ItemLevel >= t.Mod.Level))).ToList();
+            if (c.RareNoLowestTierAbove > 0 && item.Rarity == ItemRarity.Rare && item.ItemLevel > c.RareNoLowestTierAbove && tiers.Count > 1)
+            {
+                int lowest = tiers.Min(t => t.Index);
+                var higher = tiers.Where(t => t.Index > lowest).ToList();
+                if (higher.Count > 0) tiers = higher;
+            }
             if (tiers.Count == 0) continue;
             int at = rng.Next(tiers.Sum(t => t.Weight));
             var chosen = tiers.First(t => (at -= t.Weight) < 0);
