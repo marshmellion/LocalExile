@@ -6,7 +6,7 @@ using GameServer.Core.Protocol.Instance;
 // local build that hands over an Atlas map's tree stats before the map takes them.
 //   Cartographer's Compass of Heresy: turns the downside of one allocated Atlas keystone into an upside for the next
 //   maps (10 a compass; compasses on the same keystone add up, one on another keystone starts over).
-//   Cartographer's Pendulum: on a rare map; its modifiers grow, and Atlas Notables have more effect in that map.
+//   Cartographer's Pendulum: on a rare or unique map; its modifiers grow, and Atlas Notables have more effect in that map.
 public sealed partial class ExcitingItemsMod
 {
     const string CompassId = "Metadata/Items/Currency/LocalExileHeresyCompass";
@@ -230,7 +230,10 @@ public sealed partial class ExcitingItemsMod
         const string name = "Cartographer's Pendulum";
         if (!_atlasHooked) { Tell(player, $"{name}: this server has no Atlas hook yet (update the server, then start again); nothing was spent."); return target; }
         var catalog = Game.ItemsFor(player);
-        if (catalog.ByHash(target.TypeHash) is not { Class: "Map" } || target.Rarity != ItemRarity.Rare) { Tell(player, $"{name}: use it on a rare map."); return target; }
+        if (catalog.ByHash(target.TypeHash) is not { } targetType
+            || !(targetType.Class is "Map" or "MapKey" || targetType.Components.Contains("Map") || targetType.Components.Contains("MapKey"))
+            || target.Rarity is not (ItemRarity.Rare or ItemRarity.Unique))
+        { Tell(player, $"{name}: use it on a rare or unique map."); return target; }
         if (catalog.Mods.ById(PendulumMod) is not { } carrier) { Tell(player, $"{name}: its modifier is not in the game data yet (it comes with the next start); nothing was spent."); return target; }
         if (target.Mods.Any(m => m.Hash == carrier.Hash)) { Tell(player, $"{name}: that map has swung already."); return target; }
         int more = random.Next(Math.Min(c.PendulumMin, c.PendulumMax), Math.Max(c.PendulumMin, c.PendulumMax) + 1);
