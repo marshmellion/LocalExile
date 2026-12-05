@@ -6,7 +6,7 @@ using GameServer.Core.Protocol.Instance;
 /// strongboxes instead. A unique the server later drops normally (not encounter-only, on a base that drops) leaves the
 /// list by itself. Groups: heist (Replicas and Curio Display items), sanctum (Lycia and the relics), ultimatum, race
 /// (race and event rewards), idol (the Idols part drops these already), other.</summary>
-sealed record UnobtainableChoices(bool Enabled = true, int InPlaceOf = 25, int MapBosses = 40, int Pinnacles = 5, int RogueExiles = 30,
+sealed record UnobtainableChoices(bool Enabled = true, int InPlaceOf = 200, int MapBosses = 40, int Pinnacles = 5, int RogueExiles = 30,
     int Strongboxes = 60, bool MapsOnly = false, bool Heist = true, bool Sanctum = true, bool Ultimatum = true, bool Race = true,
     bool Idols = false, bool Other = true, string[]? Blacklist = null, string[]? Extra = null, bool RarityWeights = true,
     double DefaultWeight = 0.1, bool Announce = true);

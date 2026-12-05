@@ -17,13 +17,13 @@ using GameServer.Modding;
 public sealed partial class ExcitingItemsMod : IMod, IDisposable
 {
     sealed record ImplicitChoices(int Chance, int ChanceTwo, int ChanceThree, string Mode, bool RarityWeights, string[] Rarities);
-    sealed record EmpoweredChoices(int Chance, int[] Percent, string[] Rarities, bool OtherItems = true, int OtherChance = 1000,
-        int GemChance = 20000, int GemLevels = 1, int GemQualityMax = 30);
+    sealed record EmpoweredChoices(int Chance, int[] Percent, string[] Rarities, bool OtherItems = true, int OtherChance = 500,
+        int GemChance = 1000, int GemLevels = 3, int GemQualityMax = 40);
     sealed record ExtraChoices(int Chance, string[] Rarities, bool InfluencedMods = true);
     // What a Radiant Orb gives, each a weight (0: never): one, two or three unique implicits, an empowered modifier, an
     // extra fractured modifier. AnyItem: also on corrupted, mirrored, fractured, synthesised and influenced items.
-    sealed record OrbChoices(bool Enabled = true, int DropChance = 400, bool AnyItem = true, int OneImplicit = 300,
-        int TwoImplicits = 15, int ThreeImplicits = 1, int Empowered = 300, int Extra = 300, int Custom = 200);
+    sealed record OrbChoices(bool Enabled = true, int DropChance = 9000, bool AnyItem = true, int OneImplicit = 300,
+        int TwoImplicits = 30, int ThreeImplicits = 1, int Empowered = 300, int Extra = 300, int Custom = 200);
     sealed record Choices(ImplicitChoices Implicits, EmpoweredChoices Empowered, ExtraChoices ExtraModifier, string[] Blacklist,
         bool Mark, bool ShowInFilters, bool Announce, string FilterFolder, OrbChoices? RadiantOrb = null,
         LimitBreakChoices? LimitBreakOrb = null, KrangleChoices? KrangleOrb = null, LegacyModChoices? LegacyMods = null,
@@ -60,6 +60,55 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         "    PlayAlertSound 6 300",
         "    PlayEffect Yellow",
         "    MinimapIcon 0 Yellow Star",
+    ];
+
+    static string[] EmpoweredGemFilterRules() =>
+    [
+        "Show",
+        "    Class == \"Skill Gems\" \"Support Gems\"",
+        "    Quality >= 21",
+        "    SetFontSize 45",
+        "    SetTextColor 30 230 220 255",
+        "    SetBorderColor 255 215 0 255",
+        "    SetBackgroundColor 20 55 85 255",
+        "    PlayAlertSound 6 300",
+        "    PlayEffect Cyan",
+        "    MinimapIcon 0 Cyan Star",
+        "",
+        "Show",
+        "    Class == \"Skill Gems\" \"Support Gems\"",
+        "    GemLevel >= 21",
+        "    SetFontSize 45",
+        "    SetTextColor 30 230 220 255",
+        "    SetBorderColor 255 215 0 255",
+        "    SetBackgroundColor 20 55 85 255",
+        "    PlayAlertSound 6 300",
+        "    PlayEffect Cyan",
+        "    MinimapIcon 0 Cyan Star",
+        "",
+        "Show",
+        "    Class == \"Support Gems\"",
+        "    BaseType == \"Empower Support\" \"Enlighten Support\" \"Enhance Support\"",
+        "    GemLevel >= 4",
+        "    SetFontSize 45",
+        "    SetTextColor 30 230 220 255",
+        "    SetBorderColor 255 215 0 255",
+        "    SetBackgroundColor 20 55 85 255",
+        "    PlayAlertSound 6 300",
+        "    PlayEffect Cyan",
+        "    MinimapIcon 0 Cyan Star",
+        "",
+        "Show",
+        "    Class == \"Skill Gems\"",
+        "    BaseType == \"Portal\"",
+        "    GemLevel >= 2",
+        "    SetFontSize 45",
+        "    SetTextColor 30 230 220 255",
+        "    SetBorderColor 255 215 0 255",
+        "    SetBackgroundColor 20 55 85 255",
+        "    PlayAlertSound 6 300",
+        "    PlayEffect Cyan",
+        "    MinimapIcon 0 Cyan Star",
     ];
 
     // The mark: the marker enchantment when the data has it, else the synthesised flag.
@@ -105,8 +154,8 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
 
     readonly ConditionalWeakTable<ItemCatalog, List<Source>> _pools = new();
     readonly ConditionalWeakTable<InstanceGround, Watch> _watches = new();
-    Choices _choices = new(new(1000, 100000, 1000000, "wild", true, ["magic", "rare", "unique"]), new(500, [10, 100], ["magic", "rare", "unique"]),
-        new(1000, ["magic", "rare", "unique"]), [], true, true, true, "");
+    Choices _choices = new(new(3000, 25000, 75000, "sanity", true, ["magic", "rare", "unique"]), new(500, [10, 100], ["magic", "rare", "unique"]),
+        new(500, ["magic", "rare", "unique"]), [], true, true, true, "");
     Forced? _forced;
     LegacyRestoredMod? _legacy;
     LegacyCurrencies? _legacyCurrencies = null;
@@ -200,9 +249,11 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
     }
     Action<string> _log = _ => { };
     string _folder = "";
+    IModContext? _mod;
 
     public void Load(IModContext mod)
     {
+        _mod = mod;
         _legacy?.Dispose();
         _legacy = new LegacyRestoredMod();
         _legacy.Load(new SubContext(mod, "legacy"));
@@ -314,10 +365,21 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
             currencyUse.Add(id, OrbUse);
         else mod.Log("the server has no hand-over for a currency used on an item (GameEvents.CurrencyOnItem / CurrencyUse): the Radiant Orb cannot be used");
         GameEvents.Command(id, "exciting",
-            "/exciting (Exciting Items: the chances) | /exciting twisted [unique] [rare1|rare2] (forge a Twisted Replica at your feet) | /exciting socket <1-6> [slot] | unsocket <1-6> [slot] (a gem to or from a socket the game cannot click) | /exciting next implicit [1-3] | empowered | extra | custom | all | legacy | jackpot [2-4] (the next magic, rare or unique drop gets it) | /exciting orb [limit|krangle|defiled|mist|armour|weapon|jewellery] [n] (this mod's currencies at your feet) | /exciting idol [n] [scarab] | /exciting barya [n] | /exciting mirageunique [name] | /exciting unobtainable [name|list] | /exciting ascendant [node|ascendancy|list [filter]] [1-3] | /exciting legacyunique [name] [version] | legacyuniques <name> | /exciting legacy | gems | imprints | restore <n> | forget <n> | use <currency> | give ... (the legacy part)",
+            "/exciting (Exciting Items: the chances) | /exciting resetsettings (reset all Exciting Items settings to the current defaults) | /exciting twisted [unique] [rare1|rare2] (forge a Twisted Replica at your feet) | /exciting socket <1-6> [slot] | unsocket <1-6> [slot] (a gem to or from a socket the game cannot click) | /exciting next implicit [1-3] | empowered | extra | custom | all | legacy | jackpot [2-4] (the next magic, rare or unique drop gets it) | /exciting orb [limit|krangle|defiled|mist|armour|weapon|jewellery] [n] (this mod's currencies at your feet) | /exciting idol [n] [scarab] | /exciting barya [n] | /exciting mirageunique [name] | /exciting unobtainable [name|list] | /exciting ascendant [node|ascendancy|list [filter]] [1-3] | /exciting legacyunique [name] [version] | legacyuniques <name> | /exciting legacy | gems | imprints | restore <n> | forget <n> | use <currency> | give ... (the legacy part)",
             async (player, args) =>
             {
                 var who = Program.PlayerOf(player);
+                if (args.Length > 0 && args[0].ToLowerInvariant() is "resetsettings" or "reset" or "defaults" or "defaultsettings" or "resetdefaults")
+                {
+                    if (_mod is null) { await who.Tell("Exciting Items: mod context is not ready."); return; }
+                    _mod.SaveSettings(new System.Text.Json.Nodes.JsonObject());
+                    _choices = _mod.Settings<Choices>();
+                    _legacy?.ReloadSettings(new SubContext(_mod, "legacy"));
+                    try { _log(Filters(_choices)); }
+                    catch (Exception e) { _log($"loot filters not updated: {e.Message}"); }
+                    await who.Tell("Exciting Items: all settings have been reset to the current defaults and reloaded immediately.");
+                    return;
+                }
                 if (args.Length > 0 && args[0].ToLowerInvariant() is "twisted" or "twist")
                 {
                     await TwistedCommand(player, args);
@@ -501,7 +563,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                     int count = args.Length > 1 && int.TryParse(args[1], out int wanted) ? Math.Clamp(wanted, 1, orb.MaxStack) : 1;
                     var (x, y) = who.Position;
                     // The ground no longer shows a new item by itself (LocalExile 0.6): it is sent as a drop is.
-                    var lying = new WorldItemObject(x, y, ItemCatalog.Create(orb) with { StackSize = (ushort)count });
+                    var lying = new WorldItemObject(x, y, MakeOrbItem(orb, (ushort)count));
                     uint orbId = player.Instance.Ground.Add(lying, player);
                     await Game.SendGroundItem(player, orbId, lying, $"excitingitems: 0x02bb create world item 0x{orbId:x} ({count} {orb.Name})", justDropped: true);
                     await who.Tell($"Exciting Items: {count} {orb.Name}{(count == 1 ? "" : " ×" + count)} at your feet.");
@@ -540,7 +602,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                 int known = Pool(Game.ItemsFor(player), Game.UniquesFor(player), Game.DropsFor(player)).Count;
                 await who.Tell($"Exciting Items: unique implicits 1 in {c.Implicits.Chance} / {c.Implicits.ChanceTwo} / {c.Implicits.ChanceThree} " +
                     $"({c.Implicits.Mode}, {known} modifiers known); empowered 1 in {c.Empowered.Chance} (+{Low(c)}-{High(c)}%); " +
-                    $"extra fractured modifier 1 in {c.ExtraModifier.Chance}. /exciting next implicit|empowered|extra|all forces one.");
+                    $"extra fractured modifier 1 in {c.ExtraModifier.Chance}. /exciting next implicit|empowered|extra|all forces one; /exciting resetsettings resets settings to defaults.");
             });
     }
 
@@ -844,13 +906,16 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
 
     /// <summary>One modifier more than the item could have, and its side fractured: a rare (or magic item) is first
     /// filled to its most prefixes and suffixes, then gets one more of a side; a unique gets one rare-style prefix or
-    /// suffix. The fractured modifiers go to the front of the explicits, where the client reads them.</summary>
-    Item? WithExtraModifier(Player player, Item item, ItemCatalog.BaseType type, Random rng, List<string> log, bool anyItem = false)
+    /// suffix. On natural drops (not orbs), every modifier on the fractured side is rolled within 3 tiers of the highest
+    /// tier available for the item's item level. The fractured modifiers go to the front of the explicits, where the
+    /// client reads them.</summary>
+    Item? WithExtraModifier(Player player, Item item, ItemCatalog.BaseType type, Random rng, List<string> log, bool anyItem = false, bool fromDrop = true)
     {
         // An item already fractured keeps its fractured modifiers as they are: the orb (anyItem) adds the extra modifier
         // unfractured, a drop is left alone.
         if (item.FracturedCount > 0 && !anyItem) return null;
         bool keepFractures = item.FracturedCount > 0;
+        bool boostFracturedTiers = fromDrop && !keepFractures;
         var catalog = Game.ItemsFor(player);
         var rolls = Game.RollsFor(player);
         var pool = rolls.Pool(type, item).Where(p => p.Weight > 0 && !Blacklisted(p.Mod)).ToList();
@@ -875,11 +940,29 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         var mods = item.Mods.ToList();
         int SideOf(ItemMod m) => catalog.Mods.ByHash(m.Hash)?.GenerationType ?? 0;
         var families = new HashSet<int>(mods.SelectMany(m => catalog.Mods.ByHash(m.Hash)?.Families ?? []));
+        List<ModCatalog.Mod> Top3Tiers(ModCatalog.Mod def)
+        {
+            var all = TiersOf(catalog.Mods, def);
+            if (all.Count == 0) return [];
+            var forBase = all.Where(t => t.Level <= item.ItemLevel && t.WeightFor(type.Tags) > 0).ToList();
+            if (forBase.Count == 0) forBase = all.Where(t => t.Level <= item.ItemLevel).ToList();
+            return forBase.Take(3).ToList();
+        }
+        bool IsTop3Tier(ModCatalog.Mod def)
+        {
+            var top = Top3Tiers(def);
+            return top.Count == 0 || top.Any(t => t.Hash == def.Hash);
+        }
         var added = new List<ItemMod>();
-        ItemMod? Add(int side)
+        ItemMod? Add(int side, bool topTiers = false)
         {
             var open = pool.Where(p => p.Mod.GenerationType == side && !p.Mod.Families.Any(families.Contains) && mods.All(m => m.Hash != p.Mod.Hash)).ToList();
             if (open.Count == 0) return null;
+            if (topTiers)
+            {
+                var best = open.Where(p => IsTop3Tier(p.Mod)).ToList();
+                if (best.Count > 0) open = best;
+            }
             int at = rng.Next(open.Sum(p => p.Weight));
             var mod = open.First(p => (at -= p.Weight) < 0).Mod;
             foreach (int f in mod.Families) families.Add(f);
@@ -893,15 +976,35 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         if (item.Rarity is ItemRarity.Rare or ItemRarity.Magic && !keepFractures)
         {
             var (most, mostSuffixes) = item.Rarity == ItemRarity.Rare ? rolls.RareMaxAffixes(item) : (1, 1);
-            while (mods.Count(m => m.Section == ModSection.Explicit && SideOf(m) == Prefix) < most && Add(Prefix) is not null) { }
-            while (mods.Count(m => m.Section == ModSection.Explicit && SideOf(m) == Suffix) < mostSuffixes && Add(Suffix) is not null) { }
+            while (mods.Count(m => m.Section == ModSection.Explicit && SideOf(m) == Prefix) < most && Add(Prefix, boostFracturedTiers && chosenSide == Prefix) is not null) { }
+            while (mods.Count(m => m.Section == ModSection.Explicit && SideOf(m) == Suffix) < mostSuffixes && Add(Suffix, boostFracturedTiers && chosenSide == Suffix) is not null) { }
         }
-        if (Add(chosenSide) is null && Add(chosenSide == Prefix ? Suffix : Prefix) is null) return null;
+        if (Add(chosenSide, boostFracturedTiers) is null && Add(chosenSide == Prefix ? Suffix : Prefix, boostFracturedTiers) is null) return null;
         chosenSide = SideOf(added[^1]);
         if (keepFractures)
         {
             log.Add($"extra {(chosenSide == Prefix ? "prefix" : "suffix")} \"{catalog.Mods.Describe(added[^1])}\" (the item was already fractured)");
             return item with { Mods = mods, RequiredLevel = null };
+        }
+        // On loot drops (not orbs), ensure every modifier on the fractured side is within 3 tiers of the highest tier
+        // available for this item's item level (including existing modifiers or if the extra roll fell back to the other side).
+        int upgradedCount = 0;
+        if (boostFracturedTiers)
+        {
+            var extraMod = added[^1];
+            for (int i = 0; i < mods.Count; i++)
+            {
+                bool onFracturedSide = mods[i].Section == ModSection.Explicit
+                    && (item.Rarity == ItemRarity.Unique ? ReferenceEquals(mods[i], extraMod) : SideOf(mods[i]) == chosenSide);
+                if (!onFracturedSide) continue;
+                if (catalog.Mods.ByHash(mods[i].Hash) is not { } def || IsTop3Tier(def)) continue;
+                var top = Top3Tiers(def);
+                if (top.Count == 0) continue;
+                var upgraded = top[rng.Next(top.Count)].Roll(ModSection.Explicit, rng);
+                if (ReferenceEquals(mods[i], extraMod)) added[^1] = extraMod = upgraded;
+                mods[i] = upgraded;
+                upgradedCount++;
+            }
         }
         // A unique's own modifiers have no side: only the one added is fractured there.
         bool Fractured(ItemMod m) => m.Section == ModSection.Explicit && (item.Rarity == ItemRarity.Unique ? ReferenceEquals(m, added[^1]) : SideOf(m) == chosenSide);
@@ -909,7 +1012,8 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
             .Concat(mods.Where(Fractured)).Concat(mods.Where(m => m.Section == ModSection.Explicit && !Fractured(m))).ToList();
         log.Add($"extra {(chosenSide == Prefix ? "prefix" : "suffix")} \"{catalog.Mods.Describe(added[^1])}\"" +
             (influencedBy is null ? "" : $" ({influencedBy} modifiers in the pool)") +
-            (added.Count > 1 ? $" after {added.Count - 1} to fill the item" : "") + $", {ordered.Count(Fractured)} fractured");
+            (added.Count > 1 ? $" after {added.Count - 1} to fill the item" : "") +
+            (upgradedCount > 0 ? $", {upgradedCount} upgraded to top-3 tier" : "") + $", {ordered.Count(Fractured)} fractured");
         return item with { Mods = ordered, FracturedCount = (byte)ordered.Count(Fractured), RequiredLevel = null };
     }
 
@@ -933,9 +1037,14 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
     static readonly Regex OnEnemies = new(@"enem(y|ies).*damage_taken|ailment_types|chilling_areas", RegexOptions.CultureInvariant);
 
     /// <summary>The drop with whatever effects come up (or were forced), or null with none.</summary>
-    Item? Excite(Player player, Item item, Random rng, Forced? forced, out string effects, List<string> log, bool anyItem = false)
+    Item? Excite(Player player, Item item, Random rng, Forced? forced, out string effects, List<string> log, bool anyItem = false) =>
+        Excite(player, item, rng, forced, out effects, log, out _, out _, anyItem, fromDrop: true);
+
+    Item? Excite(Player player, Item item, Random rng, Forced? forced, out string effects, List<string> log, out bool isJackpot, out int effectCount, bool anyItem = false, bool fromDrop = true)
     {
         effects = "";
+        isJackpot = false;
+        effectCount = 0;
         var c = _choices;
         if ((!anyItem && (item.Mirrored || item.Corrupted)) || Game.ItemsFor(player).ByHash(item.TypeHash) is not { } type) return null;
         // Flasks, Heist trinkets and Idols: their own rolls (a flask's custom implicit, an empowered modifier), none of gear's.
@@ -974,7 +1083,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         if (legacy && WithLegacyAffix(player, now, type, rng, (c.LegacyMods ?? new()) with { Rarities = ["magic", "rare"] }) is { } withLegacy)
         { now = withLegacy; gotLegacy = true; log.Add("a legacy affix"); }
         bool gotExtra = false, gotEmpowered = false; int gotImplicits = 0;
-        if (extra && WithExtraModifier(player, now, type, rng, log, anyItem) is { } withExtra) { now = withExtra; gotExtra = true; }
+        if (extra && WithExtraModifier(player, now, type, rng, log, anyItem, fromDrop) is { } withExtra) { now = withExtra; gotExtra = true; }
         if (implicits > 0 && WithUniqueImplicits(player, now, type, implicits, rng, log) is { } withImplicits)
         {
             gotImplicits = withImplicits.Mods.Count(m => m.Section == ModSection.Implicit) - now.Mods.Count(m => m.Section == ModSection.Implicit);
@@ -985,8 +1094,9 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         // Last, so it can land on any of them, a unique implicit just added included.
         if (empowered && WithEmpowered(player, now, rng, log) is { } withEmpowered) { now = withEmpowered; gotEmpowered = true; }
         if (ReferenceEquals(now, item)) return null;
-        effects = string.Join(", ", new[] { Effects(gotImplicits, gotEmpowered, gotExtra), gotCustom ? "a custom implicit" : "", gotLegacy ? "a legacy affix" : "" }.Where(e => e.Length > 0))
-            + (jackpot > 0 ? $" (JACKPOT x{jackpot})" : "");
+        effectCount = (gotImplicits > 0 ? 1 : 0) + (gotEmpowered ? 1 : 0) + (gotExtra ? 1 : 0) + (gotCustom ? 1 : 0) + (gotLegacy ? 1 : 0);
+        isJackpot = jackpot > 0 || (fromDrop && effectCount >= 2);
+        effects = string.Join(", ", new[] { Effects(gotImplicits, gotEmpowered, gotExtra), gotCustom ? "a custom implicit" : "", gotLegacy ? "a legacy affix" : "" }.Where(e => e.Length > 0));
         return c.Mark ? Marked(Game.ItemsFor(player), now) : now;
     }
 
@@ -996,7 +1106,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         var ground = player.Instance.Ground;
         var watch = _watches.GetValue(ground, _ => new Watch());
         if (watch.Started && Interlocked.Exchange(ref watch.Dirty, 0) == 0) return;
-        var replaced = new List<(uint OldId, uint NewId, WorldItemObject Item, string Label)>();
+        var replaced = new List<(uint OldId, uint NewId, WorldItemObject Item, string Label, bool IsJackpot, int EffectCount)>();
         lock (watch)
         {
             var all = ground.All();
@@ -1013,9 +1123,11 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                 var forced = Volatile.Read(ref _forced);
                 var log = new List<string>();
                 string effects;
+                bool isJackpot = false;
+                int effectCount = 0;
                 // A Symbiotic pair's halves come finished.
                 if (PairOf(lying.Item) is not null) continue;
-                if ((MakeVolatile(player, lying.Item, Random.Shared, out effects) ?? Excite(player, lying.Item, Random.Shared, forced, out effects, log)) is not { } changed) continue;
+                if ((MakeVolatile(player, lying.Item, Random.Shared, out effects) ?? Excite(player, lying.Item, Random.Shared, forced, out effects, log, out isJackpot, out effectCount, fromDrop: true)) is not { } changed) continue;
                 // Only one caller gets the item, so a pickup in the same moment cannot duplicate it.
                 if (ground.Take(id, lying) is null) continue;
                 // Put down by no one and shared, so it is sent to every client in the area, the killer's too.
@@ -1025,19 +1137,20 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                 last = Math.Max(last, newId);
                 if (forced is not null) Interlocked.CompareExchange(ref _forced, null, forced);
                 string name = Game.ItemsFor(player).ByHash(changed.TypeHash)?.Name ?? "item";
-                replaced.Add((id, newId, replacement, $"{changed.Rarity} {name} with {effects}"));
+                replaced.Add((id, newId, replacement, $"{changed.Rarity} {name} with {effects}", isJackpot, effectCount));
                 _log($"{changed.Rarity} {name} at ({lying.GridX}, {lying.GridY}), world item 0x{id:x} -> 0x{newId:x}: {string.Join("; ", log)}");
             }
             watch.Next = last + 1;
         }
         // Since LocalExile 0.6 the ground is not synced to the clients by itself: the old object is removed and the
         // changed item is sent, as the game does when it moves an item.
-        foreach (var (oldId, newId, replacement, label) in replaced)
+        foreach (var (oldId, newId, replacement, label, isJackpot, effectCount) in replaced)
         {
             // The changed item first, so nothing the removal of the old object waits for can keep it back.
             await Game.SendGroundItem(player, newId, replacement, $"excitingitems: 0x02bb create world item 0x{newId:x} ({label})", justDropped: true);
             _log($"world item 0x{newId:x} sent ({label})");
-            if (_choices.Announce) await Program.PlayerOf(player).Tell("* Exciting item dropped: " + label);
+            if (isJackpot) await Program.PlayerOf(player).Tell($"* JACKPOT ({effectCount} effects)! {label}");
+            else if (_choices.Announce) await Program.PlayerOf(player).Tell("* Exciting item dropped: " + label);
             await Game.SendWorldRemoval(player, oldId, $"excitingitems: replace world item 0x{oldId:x}");
         }
     }
@@ -1091,7 +1204,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
             int pick = left.FindIndex(c => (at -= c.Weight) < 0);
             var (forced, _) = left[pick];
             left.RemoveAt(pick);
-            if (Excite(player, target, random, forced, out string effects, log, o.AnyItem) is { } result)
+            if (Excite(player, target, random, forced, out string effects, log, out _, out _, o.AnyItem, fromDrop: false) is { } result)
             {
                 foreach (string line in log) _log("Radiant Orb: " + line);
                 Tell(player, $"Radiant Orb: the item gains {effects}.");
@@ -1127,7 +1240,8 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
             && !f.EndsWith(OnlineCopySuffix, StringComparison.OrdinalIgnoreCase)).ToList();
         int changed = 0;
         string[] legacy = (choices.LegacyMods ?? new()).Mark && LegacyMarker(Program.Items) is not null ? ["", .. LegacyFilterRule()] : [];
-        string[] block = [FilterStart, .. FilterRule(Marker(Program.Items) is not null), .. legacy, FilterEnd];
+        string[] empoweredGems = ["", .. EmpoweredGemFilterRules()];
+        string[] block = [FilterStart, .. FilterRule(Marker(Program.Items) is not null), .. legacy, .. empoweredGems, FilterEnd];
         int copies = OnlineCopies(folder, wanted || choices.DropSounds != "game" ? (wanted ? block : [FilterStart, FilterEnd]) : null,
             choices.DropSounds, ref changed);
         static bool Cut(List<string> lines, string start, string end)

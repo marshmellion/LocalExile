@@ -5,9 +5,9 @@ using GameServer.Core.Protocol.Instance;
 /// 3.29 1.5x to 2.1x), and each modifier is positive on one half and reflected (negative, or its Inverted modifier) on the
 /// other, nearly always split evenly. The first half takes the item's place, the second goes in the inventory (or at the
 /// player's feet). Its drops are a chance of its own, from Delirium monsters, any monster or bosses only.</summary>
-sealed record MistChoices(bool Enabled = true, int DropChance = 300000, string DropsFrom = "delirium", int MinPercent = 130,
-    int MaxPercent = 160, int StepPercent = 1, bool Corrupted = false, bool Mirrored = false, bool Influenced = false,
-    bool Veiled = false, bool Synthesised = false, string[]? Classes = null, int Balanced = 90, string Items = "jewellery");
+sealed record MistChoices(bool Enabled = true, int DropChance = 150000, string DropsFrom = "any", int MinPercent = 140,
+    int MaxPercent = 250, int StepPercent = 1, bool Corrupted = true, bool Mirrored = false, bool Influenced = true,
+    bool Veiled = true, bool Synthesised = true, string[]? Classes = null, int Balanced = 80, string Items = "any");
 
 public sealed partial class ExcitingItemsMod
 {

@@ -9,10 +9,16 @@ using GameServer.Core.Protocol.Instance;
 public sealed partial class ExcitingItemsMod
 {
     const string ChiselId = "Metadata/Items/Currency/LocalExileScribesChisel";
+    const string ChiselDefaultNote = "Choose tag: /exciting chisel <tag> (e.g. fire, life, cold, attack, caster, speed), then right-click this chisel and left-click a normal, magic or rare item.";
     const string DivineId = "Metadata/Items/Currency/CurrencyModValues";
 
-    sealed record VolatileChoices(bool Enabled = true, int Chance = 2000, int Seconds = 180, int MinModifiers = 7, int MaxModifiers = 8,
-        int BestTiersAtLevel = 83, int WorstTier = 5, bool StabilisedIsCorrupted = true, bool Warnings = true);
+    static Item MakeOrbItem(ItemCatalog.BaseType type, ushort stack = 1) =>
+        type.Id == ChiselId
+            ? ItemCatalog.Create(type) with { StackSize = stack, Note = ChiselDefaultNote }
+            : ItemCatalog.Create(type) with { StackSize = stack };
+
+    sealed record VolatileChoices(bool Enabled = true, int Chance = 3000, int Seconds = 360, int MinModifiers = 7, int MaxModifiers = 8,
+        int BestTiersAtLevel = 83, int WorstTier = 4, bool StabilisedIsCorrupted = true, bool Warnings = true);
 
     static readonly System.Text.RegularExpressions.Regex LockNote = new(@"Scribe's lock: ([A-Za-z_]+)[^\n]*");
     static readonly System.Text.RegularExpressions.Regex VolatileNote = new(@"Volatile until (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) UTC[^\n]*");

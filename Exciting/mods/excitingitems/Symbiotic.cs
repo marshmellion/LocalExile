@@ -7,7 +7,7 @@ using GameServer.Core.Protocol.Instance;
 // them off again when either comes off.
 public sealed partial class ExcitingItemsMod
 {
-    sealed record SymbioticChoices(bool Enabled = true, int BossChance = 60, int StrongboxChance = 150, int Fractured = 4,
+    sealed record SymbioticChoices(bool Enabled = true, int BossChance = 150, int StrongboxChance = 150, int Fractured = 3,
         int Modifiers = 6, string[]? Classes = null, string[]? Resonances = null, bool Announce = true);
 
     // A Resonance: its name, then the stats (Stats.dat Ids) and values it gives.

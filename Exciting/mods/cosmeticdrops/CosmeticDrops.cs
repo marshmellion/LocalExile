@@ -58,6 +58,9 @@ public sealed class CosmeticDropsMod : IMod
     readonly List<Source> _sources = [];
     readonly List<Cosmetic> _cosmetics = [];
     readonly Dictionary<uint, Cosmetic> _byHash = [];
+    // Non-DNT, non-wearable MtxTypes not in cosmetics.json (vanilla free hideout props, NPCs, benches, stash tabs)
+    // that should stay owned by default; all other uncatalogued / [DNT] / [UNUSED] MTX stay locked.
+    readonly HashSet<uint> _freeUncatalogued = [];
     readonly List<Hideout> _hideouts = [];
     readonly Dictionary<int, Hideout> _hideoutByRow = [];
     readonly Dictionary<string, string> _areaNames = new(StringComparer.Ordinal);
@@ -82,6 +85,7 @@ public sealed class CosmeticDropsMod : IMod
         Directory.CreateDirectory(_savesFolder);
         MoveOldSaves(Path.Combine(mod.Folder, "saves"));
         LoadCatalog(Path.Combine(mod.Folder, "cosmetics.json"));
+        LoadFreeUncatalogued();
         LoadOtherMods(mod.Folder);
         WriteChime(Path.Combine(_folder, "unlock.wav"));
         if (ClientTables.TableOrNull("WorldAreas") is { } areas)
@@ -244,6 +248,27 @@ public sealed class CosmeticDropsMod : IMod
         }
     }
 
+    void LoadFreeUncatalogued()
+    {
+        _freeUncatalogued.Clear();
+        if (ClientTables.TableOrNull("MtxTypes") is not { } table) return;
+        foreach (var row in table)
+        {
+            uint hash = row.UInt("HASH32");
+            if (hash == 0 || _byHash.ContainsKey(hash)) continue;
+            string name = row.TextOrNull("Name") ?? "";
+            if (name.StartsWith("[DNT", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("[UNUSED", StringComparison.OrdinalIgnoreCase)) continue;
+            string mid = row.TextOrNull("Id") ?? "";
+            if (mid.StartsWith("Metadata/Items/Hideout/", StringComparison.OrdinalIgnoreCase)
+                || mid.StartsWith("Metadata/Items/HideoutNPCs/", StringComparison.OrdinalIgnoreCase)
+                || mid.StartsWith("Metadata/Items/HideoutInteractables/", StringComparison.OrdinalIgnoreCase)
+                || mid.StartsWith("Metadata/Items/MicrotransactionCurrency/", StringComparison.OrdinalIgnoreCase)
+                || mid.Equals("Metadata/Items/Account/HideoutMusicPlayer", StringComparison.OrdinalIgnoreCase))
+                _freeUncatalogued.Add(hash);
+        }
+    }
+
     Source? SourceById(string id) => _sources.FirstOrDefault(s => s.Id == id);
 
     /// <summary>Where a cosmetic drops now: a move from the settings, else its own source, else (content the server does not
@@ -327,7 +352,11 @@ public sealed class CosmeticDropsMod : IMod
             {
                 // The offline shop's grants (and what its mystery boxes gave).
                 if (r.Id >= LocalShopIds && r.Id < GameEvents.ModCosmeticIds) { if (O.KeepShopGrants) owned.Add(r); continue; }
-                if (!_byHash.TryGetValue(r.MtxTypeHash, out var c)) { owned.Add(r); continue; }
+                if (!_byHash.TryGetValue(r.MtxTypeHash, out var c))
+                {
+                    if (_freeUncatalogued.Contains(r.MtxTypeHash)) owned.Add(r);
+                    continue;
+                }
                 if (!Free(c) && !save.Cosmetics.Contains(c.Hash)) continue;
                 owned.Add(r);
                 int copies = CopiesOf(c, save);

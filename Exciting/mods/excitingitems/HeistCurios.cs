@@ -152,7 +152,7 @@ public sealed partial class ExcitingItemsMod
                     foreach (var (otype, w) in orbPool)
                         if ((draw -= w) < 0) { chosenOrb = otype; break; }
 
-                    var orbItem = ItemCatalog.Create(chosenOrb) with { StackSize = 1 };
+                    var orbItem = MakeOrbItem(chosenOrb, 1);
                     et.GetProperty("Item")?.SetValue(entry, orbItem);
                     et.GetProperty("Type")?.SetValue(entry, chosenOrb);
                     et.GetProperty("Category")?.SetValue(entry, "Exciting Rare Orb");

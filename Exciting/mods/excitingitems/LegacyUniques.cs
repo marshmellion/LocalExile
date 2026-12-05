@@ -6,7 +6,7 @@ using GameServer.Core.Protocol.Instance;
 /// the game removed, from Path of Building's export (legacyuniques.json, tools/make_legacy_uniques.py). Bosses (unique
 /// monsters) drop one at 1 in BossChance; the version is the oldest by default, one named in Overrides, or a random old
 /// one. They can carry the Legacy mark, so loot filters show them.</summary>
-sealed record LegacyUniqueChoices(bool Enabled = true, int BossChance = 25, int RareChance = 0, string Version = "oldest",
+sealed record LegacyUniqueChoices(bool Enabled = true, int BossChance = 50, int RareChance = 20000, string Version = "random",
     Dictionary<string, string>? Overrides = null, bool OldVersions = true, bool Removed = true, string[]? Kinds = null,
     bool Mark = true, string[]? Blacklist = null, bool Announce = true, bool PatchNote = true);
 
