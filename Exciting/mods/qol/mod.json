@@ -3,7 +3,7 @@
   "name": "Quality of Life (private)",
   "description": "All-in-one Quality of Life suite with optional LECE in-game panels & fallback overlay: Identify Filter-Shown Ground Loot (F4), Filter Loot Vacuum (F5), Inventory/Tab Sort (F6), Identify All Inventory & Stash Tab, Smart Deposit All (F7), Price Popups (F8), Auto-Collect Gold, Free Portal Keybind, Unlock All Crafting Recipes (/qol recipes), 65,000 Stacks, Vendor Tab, and Map Upgrade.",
   "author": "marshmellion",
-  "version": "0.7.16",
+  "version": "0.7.17",
   "compatibleClientVersions": [
     "0.6.0-beta",
     "0.6.1-beta",
