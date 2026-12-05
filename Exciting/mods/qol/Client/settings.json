@@ -2,12 +2,15 @@
   "port": 6170,
   "pollMilliseconds": 250,
   "keys": {
+    "identifyground": "F4",
     "loot": "F5",
     "sort": "F6",
     "deposit": "F7",
     "prices": "F8",
     "hide": "F9",
     "gems": "F10",
+    "identify": "",
+    "identifytab": "",
     "maps": "",
     "vendor": "",
     "sorttab": ""
@@ -22,10 +25,24 @@
       "width": 88,
       "height": 30
     },
+    "identifyGround": {
+      "show": true,
+      "x": 739,
+      "y": 1393,
+      "width": 88,
+      "height": 30
+    },
     "inventorySort": {
       "show": true,
       "x": -197,
       "y": 812,
+      "width": 120,
+      "height": 36
+    },
+    "inventoryIdentify": {
+      "show": true,
+      "x": -197,
+      "y": 772,
       "width": 120,
       "height": 36
     },
@@ -50,6 +67,14 @@
       "x": 281,
       "y": 1236,
       "width": 130,
+      "height": 36,
+      "inRow": true
+    },
+    "identifyTab": {
+      "show": true,
+      "x": 281,
+      "y": 1236,
+      "width": 140,
       "height": 36,
       "inRow": true
     },

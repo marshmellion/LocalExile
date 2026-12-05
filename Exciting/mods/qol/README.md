@@ -12,12 +12,15 @@ The all-in-one Quality of Life suite for mapping, looting, inventory/stash manag
 
 | Action | Default Key | UI Button | Chat Command |
 | --- | --- | --- | --- |
+| Identify all filter-shown ground items in this map/area | `F4` | **ID loot** | `/qol idground` |
 | Vacuum filter-shown loot & gold to your feet | `F5` | **Loot** | `/qol loot` |
 | Sort your character inventory | `F6` | **Sort** | `/qol sort` |
+| Identify all unidentified items in your inventory | — | **Identify** *(above Sort)* | `/qol id` |
 | Smart Deposit All into stash *(stash open)* | `F7` | **Deposit All** | `/qol deposit` |
 | Toggle currency pickup price popups | `F8` | **Prices** | `/qol prices [on\|off]` |
 | Hide / show fallback overlay | `F9` | — | — |
 | Sort the currently open stash tab | — | **Sort Tab** | `/qol sorttab` |
+| Identify all unidentified items in the open stash tab | — | **Identify Tab** | `/qol idtab` |
 | Vendor every item in the open stash tab *(press twice)* | — | **Vendor Tab** | `/qol vendor` |
 | 3-to-1 upgrade maps in the open Map Tab | — | **Upgrade Maps** | `/qol maps` |
 | Toggle automatic ground gold collection into stash | — | — | `/qol autogold [on\|off]` |
@@ -31,6 +34,7 @@ The all-in-one Quality of Life suite for mapping, looting, inventory/stash manag
 
 - **Smart Deposit All:** Routes items in priority order: **Special Tabs** (Currency, Expanded Currencies, Fragments, Essences, Maps, Uniques, Chart Locker...) → **Stash Affinity Tabs** → **Category-Named Tabs** (`Boots`, `Gloves`, `Weapons`, `Armour`, `Jewellery`, `Jewels`, `Flasks`, `Gems`, `Allflame`, or combined like `Boots / Gloves`) → **Current Open Tab**. Keeps Portal & Wisdom Scrolls (`deposit.keep`).
 - **Unique Copies Auto-Refill:** Duplicate uniques automatically go into a `Unique Copies` quad tab; pulling the displayed copy out of your Unique Tab moves the next copy right in.
+- **One-Click Mass Identify:** Identify all unidentified items in your inventory (**Identify** button above Sort / `/qol id`), in the open stash tab (**Identify Tab** / `/qol idtab`), or all filter-shown unidentified items on the ground across the current map/area (**ID loot** button / `F4` / `/qol idground`).
 - **Filter-Aware Loot Vacuum:** Reads your active PoE loot filter from `Documents\My Games\Path of Exile` and only pulls items your filter shows (plus gold).
 - **Auto-Collect Gold & Free Portal Keybind:** Optional hands-free gold collection with native popup, plus free portals using PoE's own Use Portal Scroll keybind.
 - **Unlock All Crafting Recipes:** Run `/qol recipes` to permanently unlock every Crafting Bench recipe for your current league and sync it live to the client (no relog required).

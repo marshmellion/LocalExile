@@ -482,7 +482,7 @@ public sealed class LootReworkMod : IMod
             var bases = _bases.GetOrAdd(catalog.All, _ => new Bases(catalog, _heist, _never));
             var others = bases.Of(type.Class, Math.Max(1, (int)item.ItemLevel), inMap: inMap);
             if (others.Length == 0) return item;
-            var fresh = ItemCatalog.Create(ItemDrops.PickLevelWeighted(others, item.ItemLevel, Random.Shared));
+            var fresh = ItemCatalog.Create(PickBaseWeighted(others, item.ItemLevel, Random.Shared));
             return item with
             {
                 TypeHash = fresh.TypeHash,
@@ -1347,7 +1347,7 @@ public sealed class LootReworkMod : IMod
                 {
                     var list = bases.Of(cls, kill.Level, inMap: kill.InMap);
                     if (list.Length == 0) continue;
-                    if (pick < weight) return Made(player, ItemDrops.PickLevelWeighted(list, kill.Level, rng), rolled, itemLevel, rng, tally);
+                    if (pick < weight) return Made(player, PickBaseWeighted(list, kill.Level, rng), rolled, itemLevel, rng, tally);
                     pick -= weight;
                 }
                 return null;
@@ -1366,10 +1366,47 @@ public sealed class LootReworkMod : IMod
                 if (list.Length == 0) return null;
                 var picked = pool is "UtilityFlasks" or "Tinctures"
                     ? list[rng.Next(list.Length)]
-                    : ItemDrops.PickLevelWeighted(list, kill.Level, rng);
+                    : PickBaseWeighted(list, kill.Level, rng);
                 return Made(player, picked, rolled, itemLevel, rng, tally);
             }
         }
+    }
+
+    // Per-base drop weight overrides applied on top of level-weighted base tiering.
+    // Crystal Belt (DropLevel 73) previously dominated map belt drops (~48.5% of all belts at lv 73+);
+    // 0.013 brings its map belt share down to ~1.21% (~40x rarer).
+    static double BaseWeightMultiplier(ItemCatalog.BaseType t) =>
+        t.Id == "Metadata/Items/Belts/BeltAtlas2" ? 0.013 : 1.0;
+
+    static double BaseLevelWeight(int baseDropLevel, int monsterLevel, int maxDropLevel)
+    {
+        int effectiveCap = Math.Min(monsterLevel, maxDropLevel);
+        int gap = Math.Max(0, effectiveCap - baseDropLevel);
+        if (gap <= 8) return 1.0;
+        if (gap <= 16) return 0.55;
+        if (gap <= 24) return 0.20;
+        if (gap <= 35) return 0.05;
+        return 0.01;
+    }
+
+    static ItemCatalog.BaseType PickBaseWeighted(IReadOnlyList<ItemCatalog.BaseType> bases, int monsterLevel, Random rng)
+    {
+        if (bases.Count == 1) return bases[0];
+        int maxDropLevel = 0;
+        for (int i = 0; i < bases.Count; i++)
+            if (bases[i].DropLevel > maxDropLevel) maxDropLevel = bases[i].DropLevel;
+        double total = 0;
+        for (int i = 0; i < bases.Count; i++)
+            total += BaseLevelWeight(bases[i].DropLevel, monsterLevel, maxDropLevel) * BaseWeightMultiplier(bases[i]);
+        if (total <= 0) return bases[rng.Next(bases.Count)];
+        double pick = rng.NextDouble() * total;
+        for (int i = 0; i < bases.Count; i++)
+        {
+            double w = BaseLevelWeight(bases[i].DropLevel, monsterLevel, maxDropLevel) * BaseWeightMultiplier(bases[i]);
+            if (pick < w) return bases[i];
+            pick -= w;
+        }
+        return bases[^1];
     }
 
     ItemCatalog.BaseType? Orb(Bases bases, (string Name, double Weight, bool Rare, int MinDropLevel)[] table, Kill kill, Roll rolled, Random rng)
