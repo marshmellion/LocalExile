@@ -842,7 +842,8 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
     {
         var catalog = Game.ItemsFor(player);
         var have = item.Mods.Select(m => m.Hash).ToHashSet();
-        var pool = Pool(catalog, Game.UniquesFor(player), Game.DropsFor(player)).Where(s => !have.Contains(s.Mod.Hash) && Fits(s, type)).ToList();
+        var pool = Pool(catalog, Game.UniquesFor(player), Game.DropsFor(player))
+            .Where(s => !have.Contains(s.Mod.Hash) && s.Mod.Level <= item.ItemLevel && Fits(s, type)).ToList();
         var mods = item.Mods.ToList();
         var families = new HashSet<int>(item.Mods.SelectMany(m => catalog.Mods.ByHash(m.Hash)?.Families ?? []));
         int added = 0;

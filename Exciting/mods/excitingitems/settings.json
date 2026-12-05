@@ -2400,6 +2400,14 @@
           "default": false,
           "label": "Any tier at any item level"
         },
+        "rareNoLowestTierAbove": {
+          "type": "integer",
+          "default": 80,
+          "min": 0,
+          "max": 100,
+          "label": "Exclude lowest tier on rares above item level",
+          "description": "Rare items above this item level skip the lowest custom implicit tier (Tier 1) whenever higher tiers can roll. 0: allow all tiers."
+        },
         "valueScale": {
           "type": "integer",
           "default": 100,

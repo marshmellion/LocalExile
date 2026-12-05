@@ -65,7 +65,7 @@ public sealed partial class QolMod
         var catalog = Game.ItemsFor(player);
         var stash = Game.StashOf(player);
         var me = Program.PlayerOf(player).Position;
-        int areaLevel = ServerLevels.AreaLevel(player.Layout.Id);
+        int areaLevel = Game.MapRunOf(player)?.Area.Tier is int runTier and > 0 ? 67 + Math.Min(runTier, 17) : ServerLevels.AreaLevel(player.Layout.Id);
         var rng = Game.AreaRng(player);
         var moved = new List<(uint Old, uint New, WorldItemObject Item)>();
         int hidden = 0;
@@ -80,7 +80,7 @@ public sealed partial class QolMod
             if (gold && !_choices.Loot.Gold) continue;
             double dx = lying.GridX - me.X, dy = lying.GridY - me.Y;
             if (dx * dx + dy * dy <= _choices.Loot.LeaveWithin * _choices.Loot.LeaveWithin) continue;
-            if (!gold && filter is not null && !filter.Shows(FactsOf(player, type, lying.Item, areaLevel, MapTier(stash, type.Hash) ?? 0)))
+            if (filter is not null && !filter.Shows(FactsOf(player, type, lying.Item, areaLevel, MapTier(stash, type.Hash) ?? 0)))
             {
                 hidden++;
                 continue;
@@ -110,7 +110,7 @@ public sealed partial class QolMod
         var ground = player.Instance.Ground;
         var catalog = Game.ItemsFor(player);
         var stash = Game.StashOf(player);
-        int areaLevel = ServerLevels.AreaLevel(player.Layout.Id);
+        int areaLevel = Game.MapRunOf(player)?.Area.Tier is int runTier and > 0 ? 67 + Math.Min(runTier, 17) : ServerLevels.AreaLevel(player.Layout.Id);
         bool partyArea = Program.InGame.Keys.Count(p => !p.Closed && ReferenceEquals(p.Instance, player.Instance)) > 1;
         var replaced = new List<(uint Old, uint New, WorldItemObject Item)>();
         int hidden = 0;

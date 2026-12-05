@@ -3,7 +3,7 @@
   "name": "Loot Rework",
   "description": "Fused PoE 3.29 parity loot rework: real pool shares, 4-bucket IIQ/IIR isolation, T0-T5 unique parity, 104 restored endgame bases, Map Drop Equity, Rogue Exile full gear drops, and /loot inspection & simulation tools.",
   "author": "marshmellion",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "compatibleClientVersions": [
     "0.6.1-beta",
     "0.7.0-beta",
