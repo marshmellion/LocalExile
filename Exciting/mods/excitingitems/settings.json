@@ -8,7 +8,7 @@
       "settings": {
         "chance": {
           "type": "integer",
-          "default": 1000,
+          "default": 3000,
           "min": 1,
           "max": 100000000,
           "label": "One implicit: 1 in",
@@ -16,21 +16,21 @@
         },
         "chanceTwo": {
           "type": "integer",
-          "default": 100000,
+          "default": 25000,
           "min": 1,
           "max": 100000000,
           "label": "Two implicits: 1 in"
         },
         "chanceThree": {
           "type": "integer",
-          "default": 1000000,
+          "default": 75000,
           "min": 1,
           "max": 100000000,
           "label": "Three implicits: 1 in"
         },
         "mode": {
           "type": "choice",
-          "default": "wild",
+          "default": "sanity",
           "options": [
             {
               "value": "wild",
@@ -134,14 +134,14 @@
         },
         "otherChance": {
           "type": "integer",
-          "default": 1000,
+          "default": 500,
           "min": 0,
           "max": 1000000000,
           "label": "Flasks, trinkets and Idols: 1 in"
         },
         "gemChance": {
           "type": "integer",
-          "default": 20000,
+          "default": 1000,
           "min": 0,
           "max": 1000000000,
           "label": "Gems: empowered, 1 in",
@@ -149,7 +149,7 @@
         },
         "gemLevels": {
           "type": "integer",
-          "default": 1,
+          "default": 3,
           "min": 0,
           "max": 10,
           "label": "Gems: levels over the cap",
@@ -157,7 +157,7 @@
         },
         "gemQualityMax": {
           "type": "integer",
-          "default": 30,
+          "default": 40,
           "min": 21,
           "max": 100,
           "label": "Gems: highest quality (%)"
@@ -171,7 +171,7 @@
       "settings": {
         "chance": {
           "type": "integer",
-          "default": 1000,
+          "default": 500,
           "min": 1,
           "max": 100000000,
           "label": "Chance: 1 in"
@@ -301,7 +301,7 @@
         },
         "dropChance": {
           "type": "integer",
-          "default": 400,
+          "default": 9000,
           "min": 1,
           "max": 100000000,
           "label": "Drop chance: 1 in",
@@ -323,7 +323,7 @@
         },
         "twoImplicits": {
           "type": "integer",
-          "default": 15,
+          "default": 30,
           "min": 0,
           "max": 1000000,
           "label": "Weight: two unique implicits",
@@ -453,7 +453,7 @@
             },
             "weight": {
               "type": "number",
-              "default": 20,
+              "default": 2,
               "min": 0,
               "max": 1000,
               "step": 0.5,
@@ -501,7 +501,7 @@
             },
             "labyrinthOnly": {
               "type": "bool",
-              "default": false,
+              "default": true,
               "label": "Only in the Labyrinth",
               "description": "Enchants drop only in the Labyrinth: from its monsters, and from its chests (below)."
             },
@@ -513,7 +513,8 @@
               "label": "Labyrinth chests: 1 in",
               "description": "How many of the Labyrinth's chests hold one Enchant, as 1 in this many."
             }
-          }
+          },
+          "description": "Labyrinth Enchantment Orbs (drop only after Act 6 / Cruel Labyrinth and above) that add helmet, glove, boot, or belt enchantments."
         },
         "altGems": {
           "type": "group",
@@ -536,7 +537,7 @@
             },
             "dropRate": {
               "type": "number",
-              "default": 0.1,
+              "default": 0.01,
               "min": 0,
               "max": 1,
               "step": 0.01,
@@ -550,7 +551,7 @@
             },
             "uniqueChance": {
               "type": "number",
-              "default": 0.1,
+              "default": 0.01,
               "min": 0,
               "max": 1,
               "step": 0.01,
@@ -597,7 +598,8 @@
                 "enabled": true
               }
             }
-          }
+          },
+          "description": "Anomalous, Divergent, and Phantasmal alternate-quality gems (3.22 pools) and Regrading Lenses. Each gem shows its quality type and effect directly in its item note (and in /exciting gems)."
         },
         "announce": {
           "type": "bool",
@@ -631,7 +633,7 @@
         },
         "prismDrop": {
           "type": "integer",
-          "default": 450000,
+          "default": 50000,
           "min": 0,
           "max": 1000000000,
           "label": "Flawless Prism drop chance: 1 in",
@@ -646,7 +648,7 @@
         },
         "prismMax": {
           "type": "integer",
-          "default": 40,
+          "default": 60,
           "min": 0,
           "max": 255,
           "label": "Flawless Prism: highest quality"
@@ -715,14 +717,14 @@
         },
         "enshrinementMostImplicits": {
           "type": "integer",
-          "default": 4,
+          "default": 3,
           "min": 1,
           "max": 12,
           "label": "Orb of Enshrinement: most implicits an item may end with"
         },
         "transpositionDrop": {
           "type": "integer",
-          "default": 750000,
+          "default": 250000,
           "min": 0,
           "max": 1000000000,
           "label": "Orb of Transposition drop chance: 1 in",
@@ -730,7 +732,7 @@
         },
         "crystallizationDrop": {
           "type": "integer",
-          "default": 6750000,
+          "default": 550000,
           "min": 0,
           "max": 1000000000,
           "label": "Orb of Crystallization drop chance: 1 in",
@@ -801,7 +803,7 @@
         },
         "overclockDrop": {
           "type": "integer",
-          "default": 4500000,
+          "default": 600000,
           "min": 0,
           "max": 1000000000,
           "label": "Eldritch Overclock drop chance: 1 in",
@@ -905,7 +907,7 @@
         },
         "moteDrop": {
           "type": "integer",
-          "default": 3000000,
+          "default": 700000,
           "min": 0,
           "max": 1000000000,
           "label": "Mote of Convergence drop chance: 1 in",
@@ -937,7 +939,7 @@
         },
         "twinSoulDrop": {
           "type": "integer",
-          "default": 30000000,
+          "default": 5000000,
           "min": 0,
           "max": 1000000000,
           "label": "Orb of the Twin-Soul drop chance: 1 in",
@@ -945,7 +947,7 @@
         },
         "twinSoulBoss": {
           "type": "integer",
-          "default": 1000,
+          "default": 800,
           "min": 0,
           "max": 1000000000,
           "label": "Orb of the Twin-Soul: 1 in this many endgame bosses"
@@ -996,7 +998,7 @@
         },
         "chiselDrop": {
           "type": "integer",
-          "default": 9000000,
+          "default": 400000,
           "min": 0,
           "max": 1000000000,
           "label": "Scribe's Chisel drop chance: 1 in",
@@ -1004,7 +1006,7 @@
         },
         "compassDrop": {
           "type": "integer",
-          "default": 1650000,
+          "default": 55000,
           "min": 0,
           "max": 1000000000,
           "label": "Compass of Heresy drop chance: 1 in",
@@ -1020,7 +1022,7 @@
         },
         "heresyPossessedMore": {
           "type": "integer",
-          "default": 100,
+          "default": 85,
           "min": 0,
           "max": 1000,
           "label": "Compass of Heresy: rare monsters more likely Possessed (%)",
@@ -1028,7 +1030,7 @@
         },
         "heresyPossessedBase": {
           "type": "integer",
-          "default": 20,
+          "default": 85,
           "min": 0,
           "max": 100,
           "label": "Compass of Heresy: Possessed chance in a map that has none (%)"
@@ -1063,7 +1065,7 @@
         },
         "pendulumDrop": {
           "type": "integer",
-          "default": 450000,
+          "default": 10000,
           "min": 0,
           "max": 1000000000,
           "label": "Cartographer's Pendulum drop chance: 1 in",
@@ -1193,7 +1195,7 @@
         },
         "blueprintBorrowChance": {
           "type": "integer",
-          "default": 0,
+          "default": 2,
           "min": 0,
           "max": 100,
           "label": "Blueprint of the Forged: random uncurated borrow chance (%)",
@@ -1207,7 +1209,7 @@
         },
         "blueprintBorrowPool": {
           "type": "integer",
-          "default": 12,
+          "default": 8,
           "min": 1,
           "max": 200,
           "label": "Blueprint of the Forged: how many best-fitting modifiers it borrows from",
@@ -1231,7 +1233,7 @@
         },
         "blueprintCurioRareOrbChance": {
           "type": "integer",
-          "default": 20,
+          "default": 2,
           "min": 0,
           "max": 100,
           "label": "Grand Heist Curios: rare Exciting Items orb chance in currency cases (%)",
@@ -1239,7 +1241,7 @@
         },
         "inkDrop": {
           "type": "integer",
-          "default": 3000000,
+          "default": 500000,
           "min": 0,
           "max": 1000000000,
           "label": "Ink of the Ancestors drop chance: 1 in",
@@ -1336,7 +1338,7 @@
         },
         "bossChance": {
           "type": "integer",
-          "default": 60,
+          "default": 150,
           "min": 0,
           "max": 100000000,
           "label": "1 in this many unique monsters",
@@ -1359,7 +1361,7 @@
         },
         "fractured": {
           "type": "integer",
-          "default": 4,
+          "default": 3,
           "min": 0,
           "max": 6,
           "label": "Of them fractured"
@@ -1425,7 +1427,7 @@
         },
         "chance": {
           "type": "integer",
-          "default": 2000,
+          "default": 3000,
           "min": 0,
           "max": 100000000,
           "label": "1 in this many rare drops in a corrupted map",
@@ -1433,7 +1435,7 @@
         },
         "seconds": {
           "type": "integer",
-          "default": 180,
+          "default": 360,
           "min": 10,
           "max": 86400,
           "label": "Seconds before it vanishes"
@@ -1462,7 +1464,7 @@
         },
         "worstTier": {
           "type": "integer",
-          "default": 5,
+          "default": 4,
           "min": 1,
           "max": 20,
           "label": "Worst tier at that level",
@@ -1508,12 +1510,12 @@
         },
         "anyItem": {
           "type": "bool",
-          "default": false,
+          "default": true,
           "label": "Also corrupted and mirrored items"
         },
         "linkNew": {
           "type": "bool",
-          "default": false,
+          "default": true,
           "label": "The new socket is linked",
           "description": "On: it joins the item's last link group. Off: it comes unlinked, for a Fusing to link."
         }
@@ -1531,7 +1533,7 @@
         },
         "dropChance": {
           "type": "integer",
-          "default": 450000,
+          "default": 9000,
           "min": 1,
           "max": 100000000,
           "label": "Drop chance: 1 in",
@@ -1566,6 +1568,7 @@
             }
           ],
           "default": [
+            "magic",
             "rare",
             "unique"
           ],
@@ -1591,7 +1594,7 @@
         },
         "chance": {
           "type": "integer",
-          "default": 150,
+          "default": 800,
           "min": 1,
           "max": 100000000,
           "label": "Chance per item: 1 in",
@@ -1648,7 +1651,7 @@
         },
         "armourDrop": {
           "type": "integer",
-          "default": 900000,
+          "default": 100000,
           "min": 0,
           "max": 100000000,
           "label": "Armour Recombinator drop chance: 1 in",
@@ -1656,14 +1659,14 @@
         },
         "weaponDrop": {
           "type": "integer",
-          "default": 900000,
+          "default": 200000,
           "min": 0,
           "max": 100000000,
           "label": "Weapon Recombinator drop chance: 1 in"
         },
         "jewelleryDrop": {
           "type": "integer",
-          "default": 1500000,
+          "default": 300000,
           "min": 0,
           "max": 100000000,
           "label": "Jewellery Recombinator drop chance: 1 in"
@@ -1759,7 +1762,7 @@
         },
         "modGroups": {
           "type": "bool",
-          "default": true,
+          "default": false,
           "label": "Two modifiers of one group cannot both be kept",
           "description": "Off: as 3.18's bug, which 3.19 fixed, sometimes allowed."
         },
@@ -1801,7 +1804,7 @@
         },
         "sideAreaMonsters": {
           "type": "integer",
-          "default": 40000,
+          "default": 4000,
           "min": 0,
           "max": 100000000,
           "label": "Vaal side area monsters: 1 in",
@@ -1816,7 +1819,7 @@
         },
         "corruptedMapMonsters": {
           "type": "integer",
-          "default": 750000,
+          "default": 12000,
           "min": 0,
           "max": 100000000,
           "label": "Monsters in corrupted maps: 1 in",
@@ -1831,12 +1834,12 @@
         },
         "anyItem": {
           "type": "bool",
-          "default": false,
+          "default": true,
           "label": "Also mirrored items"
         },
         "levelsOver": {
           "type": "integer",
-          "default": 2,
+          "default": 3,
           "min": 0,
           "max": 10,
           "label": "Gem levels over the cap it can reach",
@@ -1844,7 +1847,7 @@
         },
         "qualityCap": {
           "type": "integer",
-          "default": 23,
+          "default": 30,
           "min": 0,
           "max": 100,
           "label": "Gem quality cap (%)"
@@ -1900,7 +1903,7 @@
         },
         "mostCorruptedImplicits": {
           "type": "integer",
-          "default": 2,
+          "default": 3,
           "min": 1,
           "max": 10,
           "label": "Most corrupted implicits on one item"
@@ -1919,7 +1922,7 @@
         },
         "dropChance": {
           "type": "integer",
-          "default": 300000,
+          "default": 150000,
           "min": 0,
           "max": 100000000,
           "label": "Drop chance: 1 in",
@@ -1941,7 +1944,7 @@
               "label": "Bosses (unique monsters) only"
             }
           ],
-          "default": "delirium",
+          "default": "any",
           "label": "It drops from"
         },
         "items": {
@@ -1960,12 +1963,12 @@
               "label": "Any item, uniques too"
             }
           ],
-          "default": "jewellery",
+          "default": "any",
           "label": "Items it reflects"
         },
         "minPercent": {
           "type": "integer",
-          "default": 130,
+          "default": 140,
           "min": 1,
           "max": 10000,
           "label": "Smallest modifier effect (%)",
@@ -1973,7 +1976,7 @@
         },
         "maxPercent": {
           "type": "integer",
-          "default": 160,
+          "default": 250,
           "min": 1,
           "max": 10000,
           "label": "Largest modifier effect (%)",
@@ -1988,7 +1991,7 @@
         },
         "balanced": {
           "type": "integer",
-          "default": 90,
+          "default": 80,
           "min": 0,
           "max": 100,
           "label": "Chance the halves split evenly (%)",
@@ -1996,7 +1999,7 @@
         },
         "corrupted": {
           "type": "bool",
-          "default": false,
+          "default": true,
           "label": "Also corrupted items (twice corrupted too)"
         },
         "mirrored": {
@@ -2006,17 +2009,17 @@
         },
         "influenced": {
           "type": "bool",
-          "default": false,
+          "default": true,
           "label": "Also influenced items"
         },
         "veiled": {
           "type": "bool",
-          "default": false,
+          "default": true,
           "label": "Also veiled items"
         },
         "synthesised": {
           "type": "bool",
-          "default": false,
+          "default": true,
           "label": "Also synthesised items"
         }
       }
@@ -2069,7 +2072,7 @@
         },
         "chance": {
           "type": "integer",
-          "default": 1500,
+          "default": 15000,
           "min": 1,
           "max": 1000000000,
           "label": "Chance per drop: 1 in",
@@ -2448,7 +2451,7 @@
         },
         "bossChance": {
           "type": "integer",
-          "default": 25,
+          "default": 50,
           "min": 0,
           "max": 100000000,
           "label": "Bosses (unique monsters): 1 in",
@@ -2456,7 +2459,7 @@
         },
         "rareChance": {
           "type": "integer",
-          "default": 0,
+          "default": 20000,
           "min": 0,
           "max": 100000000,
           "label": "Rare monsters: 1 in",
@@ -2478,7 +2481,7 @@
               "label": "A random old version"
             }
           ],
-          "default": "oldest",
+          "default": "random",
           "label": "Which version drops"
         },
         "overrides": {
@@ -2658,8 +2661,8 @@
             "Ancient Orb": 15000,
             "Orb of Horizons": 4000,
             "Harbinger's Orb": 8000,
-            "Exalted Shard": 8000,
-            "Annulment Shard": 8000,
+            "Exalted Shard": 1000000000,
+            "Annulment Shard": 1000000000,
             "Mirror Shard": 400000,
             "Tainted Chaos Orb": 300000,
             "Tainted Exalted Orb": 600000,
@@ -2712,14 +2715,14 @@
         },
         "harbingerMaxTier": {
           "type": "integer",
-          "default": 16,
+          "default": 17,
           "min": 1,
           "max": 17,
           "label": "Harbinger's Orb: highest map tier"
         },
         "horizonsKeepsMods": {
           "type": "bool",
-          "default": true,
+          "default": false,
           "label": "Orb of Horizons keeps the map's modifiers"
         },
         "teardropDowngrade": {
@@ -2737,7 +2740,7 @@
         },
         "dominanceRemoves": {
           "type": "bool",
-          "default": true,
+          "default": false,
           "label": "Orb of Dominance removes another influenced modifier",
           "description": "As the game did. Off: it only elevates."
         },
@@ -2972,7 +2975,7 @@
         },
         "inPlaceOf": {
           "type": "integer",
-          "default": 25,
+          "default": 200,
           "min": 0,
           "max": 1000000000,
           "label": "A unique that drops is one of these instead: 1 in",
@@ -3093,7 +3096,7 @@
       "settings": {
         "dropChance": {
           "type": "number",
-          "default": 1.0,
+          "default": 4,
           "min": 0,
           "max": 1000,
           "label": "Card drop chance",
@@ -3139,7 +3142,7 @@
     "ascendantJewels": {
       "type": "group",
       "label": "Ascendant jewels",
-      "description": "Jewels that drop with \"Allocates <ascendancy passive>\" implicits: the node works while the jewel sits in an allocated tree socket, on any class (needs the server's jewel-allocates part). A node that asks you to pick rolls as one of its options, named on the jewel.",
+      "description": "Jewels can roll \"Allocates <ascendancy passive>\" implicits that grant that Ascendancy node while socketed in the passive tree, on any class. Multi-choice nodes roll one of their options directly on the jewel.",
       "settings": {
         "enabled": {
           "type": "bool",
@@ -3148,40 +3151,42 @@
         },
         "jewelChance": {
           "type": "number",
-          "default": 0.02,
+          "default": 0.002,
           "min": 0,
           "max": 1,
-          "label": "Chance a jewel that drops anyway gets nodes (0.02 = 2%)"
+          "label": "Normal Jewel chance (0.002 = 0.2%)",
+          "description": "Chance for a dropped normal Jewel to roll Ascendancy node implicit(s)."
         },
         "abyssChance": {
           "type": "number",
-          "default": 0.01,
+          "default": 0.001,
           "min": 0,
           "max": 1,
-          "label": "Chance an abyss jewel that drops anyway gets nodes"
+          "label": "Abyss Jewel chance (0.001 = 0.1%)",
+          "description": "Chance for a dropped Abyss Jewel to roll Ascendancy node implicit(s)."
         },
         "clusterChance": {
           "type": "number",
           "default": 0,
           "min": 0,
           "max": 1,
-          "label": "Chance a cluster jewel that drops anyway gets nodes",
-          "description": "A cluster jewel in an open cluster socket counts too."
+          "label": "Cluster Jewel chance",
+          "description": "Chance for a dropped Cluster Jewel to roll Ascendancy node implicit(s). Works in open cluster sockets too."
         },
         "secondChance": {
           "type": "number",
           "default": 0.15,
           "min": 0,
           "max": 1,
-          "label": "Jewels that drop anyway: chance of two nodes"
+          "label": "Chance for 2 Ascendancy nodes"
         },
         "thirdChance": {
           "type": "number",
-          "default": 0.03,
+          "default": 0.001,
           "min": 0,
           "max": 1,
-          "label": "Jewels that drop anyway: chance of three nodes",
-          "description": "Part of the chance for two: 0.15 and 0.03 make 12% two and 3% three."
+          "label": "Chance for 3 Ascendancy nodes",
+          "description": "Subset of the 2-node roll: e.g. 0.15 and 0.001 give 14.9% two nodes and 0.1% three nodes."
         },
         "normal": {
           "type": "bool",
@@ -3201,7 +3206,7 @@
         },
         "unused": {
           "type": "bool",
-          "default": false,
+          "default": true,
           "label": "Nodes the game no longer uses ([UNUSED])",
           "description": "Old nodes still in the game data. Some may do little or nothing."
         },
@@ -3213,18 +3218,18 @@
         },
         "uniques": {
           "type": "bool",
-          "default": false,
+          "default": true,
           "label": "Unique jewels can get them too"
         },
         "mapsOnly": {
           "type": "bool",
           "default": false,
-          "label": "Jewels that drop anyway: only in maps"
+          "label": "Only roll in Maps"
         },
         "chests": {
           "type": "bool",
           "default": true,
-          "label": "Jewels that drop anyway: from chests and strongboxes too"
+          "label": "Also roll on Jewels from chests and strongboxes"
         },
         "announce": {
           "type": "bool",
@@ -3282,8 +3287,8 @@
         },
         "sources": {
           "type": "group",
-          "label": "Ascendant jewels: where they drop of their own",
-          "description": "New jewels from each source, each with its own chance for one, two and three nodes. Three is tried first, then two, then one: at most one jewel per kill or chest.",
+          "label": "Dedicated bonus drop sources (monsters, bosses & chests)",
+          "description": "Optional extra Ascendant Jewel drops from specific monster rarities, bosses, or chests. 3 nodes is rolled first, then 2, then 1 (at most one bonus jewel per kill or chest).",
           "settings": {
             "normalMonsters": {
               "type": "group",

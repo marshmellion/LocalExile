@@ -18,9 +18,9 @@ sealed record AscendantSources(AscendantSource? NormalMonsters = null, Ascendant
     AscendantSource? LabChests = null, AscendantSource? Strongboxes = null, AscendantSource? CampaignBosses = null,
     bool Quantity = true, bool LabChestsAtIzaro = true, int LabChestCount = 2, string[]? Bases = null);
 
-sealed record AscendantJewelChoices(bool Enabled = true, double JewelChance = 0.02, double AbyssChance = 0.01,
-    double ClusterChance = 0, double SecondChance = 0.15, double ThirdChance = 0.03, bool Normal = true, bool Phrecia = true,
-    bool Special = true, bool Unused = false, bool NotablesOnly = true, bool Uniques = false, bool MapsOnly = false,
+sealed record AscendantJewelChoices(bool Enabled = true, double JewelChance = 0.002, double AbyssChance = 0.001,
+    double ClusterChance = 0, double SecondChance = 0.15, double ThirdChance = 0.001, bool Normal = true, bool Phrecia = true,
+    bool Special = true, bool Unused = true, bool NotablesOnly = true, bool Uniques = true, bool MapsOnly = false,
     bool Chests = true, bool Announce = true, string[]? Blacklist = null, Dictionary<string, double>? Weights = null,
     double NormalWeight = 1, double PhreciaWeight = 1, double SpecialWeight = 1, double UnusedWeight = 0.5,
     AscendantSources? Sources = null, bool Mark = true, string Influence = "all");

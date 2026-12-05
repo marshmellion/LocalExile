@@ -27,32 +27,32 @@ public sealed partial class ExcitingItemsMod
     //   Crucible's Ash: the item's base becomes the next one up in its class.
     //   Eldritch Overclock: Eldritch implicits go up tiers; a curse implicit and one negative modifier are the price.
     sealed record CraftOrbChoices(bool Enabled = true, bool AnyItem = false,
-        int PrismDrop = 450000, int PrismMin = 20, int PrismMax = 40, bool PrismNeverLowers = true,
+        int PrismDrop = 50000, int PrismMin = 20, int PrismMax = 60, bool PrismNeverLowers = true,
         int PrefixTuningDrop = 600000, int SuffixTuningDrop = 600000, bool TuningItemLevel = true, bool TuningByWeight = false,
         int EntropyDrop = 1500000, bool EntropyCorrupts = true,
         int CullingDrop = 4500000,
-        int EnshrinementDrop = 15000000, int EnshrinementMostImplicits = 4,
-        int TranspositionDrop = 750000,
-        int CrystallizationDrop = 6750000, int CrystallizationMinMods = 4, bool CrystallizationDestroys = true,
+        int EnshrinementDrop = 15000000, int EnshrinementMostImplicits = 3,
+        int TranspositionDrop = 250000,
+        int CrystallizationDrop = 550000, int CrystallizationMinMods = 4, bool CrystallizationDestroys = true,
         int SculptorDrop = 3000000, int SculptorPassives = 3, int SculptorNotablesLarge = 4, int SculptorNotablesMedium = 3, int SculptorNotablesSmall = 2,
         int AshDrop = 7500000, bool AshSpecialItems = false,
-        int OverclockDrop = 4500000, int OverclockTiers = 2, int OverclockBeyondPercent = 25, int OverclockFlipPercent = 200, bool OverclockCurse = true,
+        int OverclockDrop = 600000, int OverclockTiers = 2, int OverclockBeyondPercent = 25, int OverclockFlipPercent = 200, bool OverclockCurse = true,
         int OverclockBoss = 300, string[]? EldritchBosses = null, string[]? EndgameBosses = null,
         int UsurpationDrop = 1800000, int UsurpationBoss = 100, int UsurpationElevatedPercent = 20,
-        int MoteDrop = 3000000, bool MoteAnyModifier = false, string[]? MoteBlocked = null,
+        int MoteDrop = 700000, bool MoteAnyModifier = false, string[]? MoteBlocked = null,
         int TinctureDrop = 2250000,
-        int TwinSoulDrop = 30000000, int TwinSoulBoss = 1000, int TwinSoulPercent = 200,
+        int TwinSoulDrop = 5000000, int TwinSoulBoss = 800, int TwinSoulPercent = 200,
         int VialDrop = 1500000, int VialPercent = 100,
         int VaalResonatorDrop = 2250000, int VaalResonatorFossils = 2, int VaalResonatorDestroy = 50,
-        int ChiselDrop = 9000000,
-        int CompassDrop = 1650000, int HeresyMaps = 10, int HeresyPossessedMore = 100, int HeresyPossessedBase = 20, string[]? Heresies = null,
-        int PendulumDrop = 450000, int PendulumLevel = 83, int PendulumBoss = 60, int PendulumSpecialBoss = 25, string[]? PendulumAreas = null,
+        int ChiselDrop = 400000,
+        int CompassDrop = 55000, int HeresyMaps = 10, int HeresyPossessedMore = 85, int HeresyPossessedBase = 85, string[]? Heresies = null,
+        int PendulumDrop = 10000, int PendulumLevel = 83, int PendulumBoss = 60, int PendulumSpecialBoss = 25, string[]? PendulumAreas = null,
         int PendulumNightmareBoss = 2, string[]? PendulumNightmareAreas = null,
         int PendulumMin = 75, int PendulumMax = 150, int PendulumModPercent = 200,
         int BlueprintDrop = 300000, string BlueprintLook = "twisted", string BlueprintChances = "100,30,10,1", int BlueprintWiderPercent = 25,
-        int BlueprintBorrowChance = 0, int BlueprintBorrowPool = 12, bool BlueprintUntested = true,
-        int BlueprintRareTwistChance = 20, int BlueprintCurioTwistedChance = 25, int BlueprintCurioRareOrbChance = 20,
-        int InkDrop = 3000000, string[]? InkBonuses = null,
+        int BlueprintBorrowChance = 2, int BlueprintBorrowPool = 8, bool BlueprintUntested = true,
+        int BlueprintRareTwistChance = 20, int BlueprintCurioTwistedChance = 25, int BlueprintCurioRareOrbChance = 2,
+        int InkDrop = 500000, string[]? InkBonuses = null,
         int ParableDrop = 3750000, int ParableLevel = 20, int ParableCostPercent = 130, bool ParableKeepsQuality = false, string[]? ParableTags = null);
 
     static readonly (string Id, string Name, string[] Words)[] CraftOrbNames =
@@ -92,8 +92,9 @@ public sealed partial class ExcitingItemsMod
         void Roll(string id, int chance, string name)
         {
             if (chance <= 0 || Random.Shared.NextDouble() * chance >= weight) return;
-            if (Game.ItemsFor(d.Player).Find(id) is not { Supported: true }) return;
-            d.Stacks.Add((id, 1));
+            if (Game.ItemsFor(d.Player).Find(id) is not { Supported: true } type) return;
+            if (id == ChiselId) d.Made.Add(MakeOrbItem(type, 1));
+            else d.Stacks.Add((id, 1));
             if (_choices.Announce) Tell(d.Player, $"* A {name} dropped.");
         }
         Roll(PrismId, c.PrismDrop, "Flawless Prism");
@@ -165,7 +166,8 @@ public sealed partial class ExcitingItemsMod
         if (c.PrismNeverLowers && target.Quality >= high) { Tell(player, $"Flawless Prism: that already has {target.Quality}% quality."); return target; }
         if (c.PrismNeverLowers && rolled <= target.Quality) rolled = random.Next(target.Quality + 1, high + 1);
         Tell(player, $"Flawless Prism: quality is now {rolled}%.");
-        return target with { Quality = (byte)rolled };
+        var changed = target with { Quality = (byte)rolled };
+        return _legacy is not null ? _legacy.RefreshAltGemNote(Game.ItemsFor(player), changed) : changed;
     }
 
     /// <summary>Every tier of a modifier, itself included, the best first; empty for one that has no tiers (essence,
@@ -297,7 +299,7 @@ public sealed partial class ExcitingItemsMod
             // At most ten stacks of a kind: one that does not stack (the Reflecting Mist) comes as ten, not as a hundred.
             int stacks = 0;
             for (int left = each; left > 0 && stacks < 10; left -= Math.Max(1, (int)type.MaxStack), stacks++)
-                await GiveItem(player, ItemCatalog.Create(type) with { StackSize = (ushort)Math.Min(left, Math.Max(1, (int)type.MaxStack)) }, type.Name);
+                await GiveItem(player, MakeOrbItem(type, (ushort)Math.Min(left, Math.Max(1, (int)type.MaxStack))), type.Name);
         }
         Tell(player, $"Exciting Items: {each} each of {kinds} orbs{(missing > 0 ? $"; {missing} are not in the game data yet (they come with the next start)" : "")}.");
     }

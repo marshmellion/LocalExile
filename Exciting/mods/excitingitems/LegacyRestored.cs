@@ -29,7 +29,7 @@ public sealed class LegacyRestoredMod : IDisposable
     sealed record EternalChoices(bool Enabled, double Rarity);
     // LabyrinthOnly: Enchants drop only in the Labyrinth (its monsters and chests); LabyrinthChest: 1 in this many of the
     // Labyrinth's chests holds one.
-    sealed record EnchantChoices(bool Enabled, double Weight, string Tier, bool SkillEffects, bool LabyrinthOnly = false, int LabyrinthChest = 4);
+    sealed record EnchantChoices(bool Enabled, double Weight, string Tier, bool SkillEffects, bool LabyrinthOnly = true, int LabyrinthChest = 4);
     sealed record GemChoices(bool Enabled, bool Anywhere, double DropRate, double UniqueChance, int[] Quality, double LensWeight, bool InfluenceLook);
     sealed record Choices(UnnerfChoices Unnerfs, EternalChoices EternalOrbs, EnchantChoices Enchants, GemChoices AltGems, bool Announce, bool TestCommands);
 
@@ -59,9 +59,14 @@ public sealed class LegacyRestoredMod : IDisposable
     readonly ConditionalWeakTable<Player, ConcurrentQueue<Item>> _gifts = new();
     Lazy<Dictionary<string, (uint In, uint Out)[]>> _conversions = new(() => new());
     Dictionary<string, AltGem> _alt = new();
-    Choices _choices = new(new(true, true, 6, 1), new(true, 10), new(true, 20, "eternal", true), new(true, true, 0.1, 0.1, [8, 20], 3, true), true, true);
+    Choices _choices = new(new(true, true, 6, 1), new(true, 10), new(true, 2, "eternal", true, true), new(true, true, 0.01, 0.01, [8, 20], 3, true), true, true);
     Action<string> _log = _ => { };
     string _hooks = "";
+
+    public void ReloadSettings(IModContext mod) => _choices = mod.Settings<Choices>();
+
+    public Item RefreshAltGemNote(ItemCatalog items, Item gem) =>
+        AltOf(items, gem) is { } set ? gem with { Note = WithAltGemNote(gem.Note, set, gem.Quality) } : gem;
 
     public void Load(IModContext mod)
     {
@@ -193,6 +198,19 @@ public sealed class LegacyRestoredMod : IDisposable
             && For(items).Gems.TryGetValue(gem.TypeHash, out var alt) ? SetOf(alt, gem.Intangibility) : null;
 
     static readonly Regex Negative = new(@"-(\d+(?:\.\d+)?)% (more|increased)", RegexOptions.Compiled);
+    static readonly Regex AltGemNoteLine = new(@"^(?:Anomalous|Divergent|Phantasmal) Quality \([^\n]*$", RegexOptions.Compiled | RegexOptions.Multiline);
+
+    static string AltGemNote(AltSet set, int quality) => quality > 0
+        ? $"{SetNames[set.S]} Quality ({quality}%): {Render(set, quality)}"
+        : $"{SetNames[set.S]} Quality (0%; per 1%): {Render(set, 1)}";
+
+    static string WithAltGemNote(string? note, AltSet set, int quality)
+    {
+        string line = AltGemNote(set, quality);
+        if (string.IsNullOrEmpty(note)) return line;
+        string cleaned = AltGemNoteLine.Replace(note, "").Replace("\n\n", "\n").Trim('\n');
+        return string.IsNullOrEmpty(cleaned) ? line : cleaned + "\n" + line;
+    }
 
     /// <summary>The set's 3.22 text at a quality. The text is the one for a positive value: a negative one reads as
     /// "less" or "reduced".</summary>
@@ -227,12 +245,35 @@ public sealed class LegacyRestoredMod : IDisposable
         return whole + (random.NextDouble() < chance - Math.Floor(chance) ? 1 : 0);
     }
 
+    static readonly Lazy<Dictionary<string, (int Act, int Level)>> _areaMeta = new(() =>
+    {
+        var map = new Dictionary<string, (int Act, int Level)>(StringComparer.OrdinalIgnoreCase);
+        if (GameServer.Core.ClientTables.TableOrNull("WorldAreas") is { } table)
+            foreach (var row in table)
+                if (row.TextOrNull("Id") is { Length: > 0 } id)
+                    map[id] = (row.Int("Act"), row.Int("AreaLevel"));
+        return map;
+    });
+
     static bool InLabyrinth(Player player) => player.Layout.Id.Contains("Labyrinth", StringComparison.OrdinalIgnoreCase);
+
+    static bool AfterAct6(Player player, int monsterLevel = 0)
+    {
+        if (_areaMeta.Value.TryGetValue(player.Layout.Id, out var area))
+        {
+            if (area.Act >= 7) return true;
+            // Cruel (lv 55) & Merciless (lv 68) Labyrinth have Act=3 in WorldAreas while Normal Lab is lv 33;
+            // side/endgame areas with Act=0 also use AreaLevel (Act 6 ends at lv 50, Act 7 starts at lv 51).
+            if (InLabyrinth(player) || area.Act == 0) return Math.Max(area.Level, monsterLevel) >= 51;
+            return false;
+        }
+        return monsterLevel >= 51;
+    }
 
     void ChestDrops(Player player, string kind, string id, List<ItemDrops.Drop> drops)
     {
         var c = _choices.Enchants;
-        if (!c.Enabled || kind != "chest" || !InLabyrinth(player) || Random.Shared.Next(Math.Max(1, c.LabyrinthChest)) != 0) return;
+        if (!c.Enabled || kind != "chest" || !InLabyrinth(player) || !AfterAct6(player) || Random.Shared.Next(Math.Max(1, c.LabyrinthChest)) != 0) return;
         if (Game.ItemsFor(player).Find(EnchantId) is { Supported: true } type)
         {
             drops.Add(new(ItemCatalog.Create(type), type));
@@ -262,7 +303,7 @@ public sealed class LegacyRestoredMod : IDisposable
             Say(player, $"{items.ByHash(hash)?.Name ?? id} dropped.");
         }
         if (c.EternalOrbs.Enabled) Currency(known.Eternal, EternalId, 1 / Math.Max(0.1, c.EternalOrbs.Rarity), known.EternalLevel);
-        if (c.Enchants.Enabled && (!c.Enchants.LabyrinthOnly || InLabyrinth(player))) Currency(known.Enchant, EnchantId, c.Enchants.Weight, 1);
+        if (c.Enchants.Enabled && AfterAct6(player, monster.Level) && (!c.Enchants.LabyrinthOnly || InLabyrinth(player))) Currency(known.Enchant, EnchantId, c.Enchants.Weight, 1);
         if (c.AltGems.Enabled)
         {
             Currency(known.PrimeLens, PrimeLensId, c.AltGems.LensWeight, 1);
@@ -296,10 +337,12 @@ public sealed class LegacyRestoredMod : IDisposable
         var set = kind > 0 ? SetOf(gem, kind) : Weighted(gem.Sets, s => s.W, random);
         if (set is null) return null;
         int low = Math.Clamp(_choices.AltGems.Quality.ElementAtOrDefault(0), 1, 20), high = Math.Clamp(_choices.AltGems.Quality.ElementAtOrDefault(1), low, 20);
+        byte q = (byte)(quality > 0 ? Math.Clamp(quality, 1, 23) : random.Next(low, high + 1));
         return ItemCatalog.Create(type) with
         {
-            Quality = (byte)(quality > 0 ? Math.Clamp(quality, 1, 23) : random.Next(low, high + 1)), Intangibility = (byte)set.S,
+            Quality = q, Intangibility = (byte)set.S,
             Influences = Look(set.S),
+            Note = AltGemNote(set, q),
             GemExperience = gemLevel > 1 && items.Gem(type) is { } info ? info.ExperienceFor(gemLevel) : 0,
         };
     }
@@ -491,7 +534,7 @@ public sealed class LegacyRestoredMod : IDisposable
         var set = Weighted(alt.Sets.Where(s => s.S != current).ToList(), s => s.W, random);
         if (set is null) { why = "this gem has no other quality type."; return null; }
         why = null;
-        var changed = target with { Intangibility = (byte)set.S, Influences = Look(set.S) };
+        var changed = target with { Intangibility = (byte)set.S, Influences = Look(set.S), Note = WithAltGemNote(target.Note, set, target.Quality) };
         Say(player, "Regraded: " + Describe(items, changed, set));
         return changed;
     }
@@ -634,18 +677,37 @@ public sealed class LegacyRestoredMod : IDisposable
             {
                 var items = Game.ItemsOf(player);
                 var lines = new List<string>();
-                // A gem from before the look was added, or after the setting changed, gets its look here.
+                // A gem from before the look/note was added, or after quality/settings changed, gets updated here.
                 var relooked = new List<InventoryItem>();
                 foreach (var held in items.Items(PlayerInventories.MainInventory).ToList())
                     if (AltOf(catalog, held.Item) is { } set)
                     {
                         lines.Add("backpack: " + Describe(catalog, held.Item, set));
-                        if (held.Item.Influences != Look(set.S)
-                            && items.Change(PlayerInventories.MainInventory, held.Id, gem => gem with { Influences = Look(set.S) }) is { } now) relooked.Add(now);
+                        string wantedNote = WithAltGemNote(held.Item.Note, set, held.Item.Quality);
+                        if ((held.Item.Influences != Look(set.S) || held.Item.Note != wantedNote)
+                            && items.Change(PlayerInventories.MainInventory, held.Id, gem => gem with { Influences = Look(set.S), Note = wantedNote }) is { } now) relooked.Add(now);
                     }
                 if (relooked.Count > 0)
                     await who.Send(InstanceItems.InventoryChange(PlayerInventories.InventoryId(PlayerInventories.MainInventory), items.NextRevision(PlayerInventories.MainInventory),
-                        new List<uint>(relooked.Select(i => i.Id)), relooked), "0x00bf inventory: alternate quality gems shown by influence");
+                        new List<uint>(relooked.Select(i => i.Id)), relooked), "0x00bf inventory: alternate quality gems updated");
+                foreach (var (equipRow, equipItem) in items.EquipmentSnapshot())
+                {
+                    bool changedHost = false;
+                    var sockets = equipItem.Item.Sockets.ToList();
+                    for (int si = 0; si < sockets.Count; si++)
+                        if (sockets[si].Gem is { } sgem && AltOf(catalog, sgem) is { } set)
+                        {
+                            string wantedNote = WithAltGemNote(sgem.Note, set, sgem.Quality);
+                            if (sgem.Influences != Look(set.S) || sgem.Note != wantedNote)
+                            {
+                                sockets[si] = sockets[si] with { Gem = sgem with { Influences = Look(set.S), Note = wantedNote } };
+                                changedHost = true;
+                            }
+                        }
+                    if (changedHost && items.Change(equipRow, equipItem.Id, host => host with { Sockets = sockets }) is { } updated)
+                        await who.Send(InstanceItems.InventoryChange(PlayerInventories.InventoryId(equipRow), items.NextRevision(equipRow),
+                            new List<uint> { updated.Id }, new List<InventoryItem> { updated }), "0x00bf equipment: socketed alternate quality gems updated");
+                }
                 foreach (var (_, _, _, gem) in items.SocketedGemPlaces())
                     if (AltOf(catalog, gem) is { } set) lines.Add("socketed: " + Describe(catalog, gem, set));
                 await who.Tell(lines.Count == 0 ? "Exciting Items: no alternate quality gems in your backpack or sockets." : $"Exciting Items: {lines.Count} alternate quality gem(s):");

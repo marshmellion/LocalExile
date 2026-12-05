@@ -5,7 +5,7 @@ using GameServer.Core.Protocol.Instance;
 /// <summary>Legacy affixes: modifiers that could roll in an older patch and no longer do (legacymods.json, from old
 /// patch data). A magic or rare drop sometimes gets one, on the item tags it rolled on then, and the Legacy mark (an
 /// enchantment of no stats that loot filters show), which is not the Exciting mark.</summary>
-sealed record LegacyModChoices(bool Enabled = true, int Chance = 150, string[]? Rarities = null, bool Mark = true,
+sealed record LegacyModChoices(bool Enabled = true, int Chance = 800, string[]? Rarities = null, bool Mark = true,
     bool Replace = true, int Most = 1);
 
 public sealed partial class ExcitingItemsMod

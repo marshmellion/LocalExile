@@ -4,7 +4,7 @@
 /// half the time a third). Chests and strongboxes roll their cards before the mod sees them, so only the copies apply
 /// there.</summary>
 sealed record CardRateChoices(double Multiplier = 1.0, Dictionary<string, double>? PerCard = null, bool MapsOnly = false,
-    double DropChance = 1.0, Dictionary<string, double>? PerCardChance = null);
+    double DropChance = 4.0, Dictionary<string, double>? PerCardChance = null);
 
 public sealed partial class ExcitingItemsMod
 {

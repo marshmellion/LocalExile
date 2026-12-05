@@ -7,7 +7,7 @@ using GameServer.Core.Protocol.Instance;
 /// content/customimplicits.json gives the client each one's stat, text and three tiers of modifier, customimplicits.json
 /// gives this mod their rules, which it adds to the effect rules engine at start (EffectRules.Add). A drop or a Radiant
 /// Orb picks one at random among those the settings allow, its tier weighted and gated by item level.</summary>
-sealed record CustomImplicitChoices(bool Enabled = true, int Chance = 1500, string[]? Rarities = null, string[]? Triggers = null,
+sealed record CustomImplicitChoices(bool Enabled = true, int Chance = 15000, string[]? Rarities = null, string[]? Triggers = null,
     string[]? Categories = null, string[]? Slots = null, int Tier1 = 100, int Tier2 = 40, int Tier3 = 10, bool IgnoreItemLevel = false,
     int ValueScale = 100, int Most = 1, bool InJackpots = true, bool AnySlot = false, string[]? Blacklist = null,
     int FlaskChance = 300, bool RarityWeights = true);

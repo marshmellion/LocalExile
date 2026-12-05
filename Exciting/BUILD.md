@@ -22,6 +22,6 @@ Written by the publish step: what `EXile-Testing-Grounds` / `EXile-Release` was 
 | `feat/heist-full` | `a56d3cddb` |
 | `fix/shield-skills-and-combat-stutter` | `1561d79ec` |
 | `fix/cost-over-time-mana-reduction` | `2c3cd862b` |
-| `exciting-kit` | `4d351770a` |
+| `exciting-kit` | `df4771534` |
 
 Published 2026-12-04.

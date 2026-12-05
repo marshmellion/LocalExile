@@ -6,8 +6,8 @@ using GameServer.Core.Protocol.Instance;
 /// build: they come through the CurrencyOnItem hand-over). The server's own uses stay for the rest (Orb of Binding,
 /// Ancient Orb, the Tainted orbs of sockets, quality and rerolls).</summary>
 sealed record LegacyCurrencyChoices(bool Enabled = true, Dictionary<string, int>? Monsters = null, Dictionary<string, int>? Strongboxes = null,
-    bool Uses = true, int HarbingerMaxTier = 16, bool HorizonsKeepsMods = true, int TeardropDowngrade = 25, bool MythicSameClass = true,
-    bool DominanceRemoves = true, bool Announce = false);
+    bool Uses = true, int HarbingerMaxTier = 17, bool HorizonsKeepsMods = false, int TeardropDowngrade = 25, bool MythicSameClass = true,
+    bool DominanceRemoves = false, bool Announce = false);
 
 sealed class LegacyCurrencies(Func<LegacyCurrencyChoices> choices, Action<Player, string> tell)
 {
@@ -19,7 +19,7 @@ sealed class LegacyCurrencies(Func<LegacyCurrencyChoices> choices, Action<Player
     public static readonly Dictionary<string, int> DefaultMonsters = new()
     {
         ["Orb of Binding"] = 4000, ["Ancient Orb"] = 15000, ["Orb of Horizons"] = 4000, ["Harbinger's Orb"] = 8000,
-        ["Exalted Shard"] = 8000, ["Annulment Shard"] = 8000, ["Mirror Shard"] = 400000,
+        ["Exalted Shard"] = 1000000000, ["Annulment Shard"] = 1000000000, ["Mirror Shard"] = 400000,
         ["Tainted Chaos Orb"] = 300000, ["Tainted Exalted Orb"] = 600000, ["Tainted Mythic Orb"] = 900000, ["Tainted Divine Teardrop"] = 750000,
         ["Tainted Jeweller's Orb"] = 300000, ["Tainted Orb of Fusing"] = 450000, ["Tainted Chromatic Orb"] = 300000,
         ["Tainted Armourer's Scrap"] = 300000, ["Tainted Blacksmith's Whetstone"] = 300000, ["Orb of Dominance"] = 1500000,

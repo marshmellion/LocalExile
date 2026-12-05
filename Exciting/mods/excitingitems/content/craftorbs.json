@@ -111,7 +111,7 @@
     "BaseItemTypesKey": {
      "row": {
       "table": "BaseItemTypes",
-      "Id": "Metadata/Items/Currency/CurrencyModValues"
+      "Id": "Metadata/Items/Currency/CurrencyRemoveMod"
      }
     }
    },
@@ -185,7 +185,7 @@
     "BaseItemTypesKey": {
      "row": {
       "table": "BaseItemTypes",
-      "Id": "Metadata/Items/Currency/CurrencyModValues"
+      "Id": "Metadata/Items/Currency/CurrencyRemoveMod"
      }
     }
    },
@@ -259,7 +259,7 @@
     "BaseItemTypesKey": {
      "row": {
       "table": "BaseItemTypes",
-      "Id": "Metadata/Items/Currency/CurrencyModValues"
+      "Id": "Metadata/Items/Currency/CurrencyRemoveMod"
      }
     }
    },
@@ -407,7 +407,7 @@
     "BaseItemTypesKey": {
      "row": {
       "table": "BaseItemTypes",
-      "Id": "Metadata/Items/Currency/CurrencyModValues"
+      "Id": "Metadata/Items/Currency/CurrencyRerollRare"
      }
     }
    },
@@ -481,7 +481,7 @@
     "BaseItemTypesKey": {
      "row": {
       "table": "BaseItemTypes",
-      "Id": "Metadata/Items/Currency/CurrencyModValues"
+      "Id": "Metadata/Items/Currency/CurrencyRerollRare"
      }
     }
    },
@@ -555,7 +555,7 @@
     "BaseItemTypesKey": {
      "row": {
       "table": "BaseItemTypes",
-      "Id": "Metadata/Items/Currency/CurrencyRemoveMod"
+      "Id": "Metadata/Items/Currency/CurrencyRerollRare"
      }
     }
    },
@@ -629,7 +629,7 @@
     "BaseItemTypesKey": {
      "row": {
       "table": "BaseItemTypes",
-      "Id": "Metadata/Items/Currency/CurrencyModValues"
+      "Id": "Metadata/Items/Currency/CurrencyAfflictionRerollClusterEnchant"
      }
     }
    },
@@ -851,7 +851,7 @@
     "BaseItemTypesKey": {
      "row": {
       "table": "BaseItemTypes",
-      "Id": "Metadata/Items/Currency/CurrencyModValues"
+      "Id": "Metadata/Items/Currency/CurrencyRerollRare"
      }
     }
    },
@@ -999,7 +999,7 @@
     "BaseItemTypesKey": {
      "row": {
       "table": "BaseItemTypes",
-      "Id": "Metadata/Items/Currency/CurrencyModValues"
+      "Id": "Metadata/Items/Currency/CurrencyRerollRare"
      }
     }
    },
@@ -1073,7 +1073,7 @@
     "BaseItemTypesKey": {
      "row": {
       "table": "BaseItemTypes",
-      "Id": "Metadata/Items/Currency/CurrencyModValues"
+      "Id": "Metadata/Items/Currency/CurrencyRerollRare"
      }
     }
    },
@@ -1295,7 +1295,7 @@
     "BaseItemTypesKey": {
      "row": {
       "table": "BaseItemTypes",
-      "Id": "Metadata/Items/Currency/CurrencyCorrupt"
+      "Id": "Metadata/Items/Currency/CurrencyRerollGem"
      }
     }
    },
@@ -1369,7 +1369,7 @@
     "BaseItemTypesKey": {
      "row": {
       "table": "BaseItemTypes",
-      "Id": "Metadata/Items/Currency/CurrencyModValues"
+      "Id": "Metadata/Items/Currency/CurrencyCorrupt"
      }
     }
    },
@@ -1383,7 +1383,7 @@
     "StackSize": 20,
     "CurrencyTab_StackSize": 5000,
     "Description": "Locks an item to one modifier tag. The next currency used on the item is guaranteed to add, remove or reroll a modifier with that tag",
-    "Directions": "Right click this item then left click a magic or rare item to apply it. Type /exciting chisel fire first to choose the tag.",
+    "Directions": "Type /exciting chisel <tag> (e.g. fire, life, attack, caster, speed) to choose a tag, then right click this item and left click a normal, magic or rare item to lock it.",
     "Usage_AchievementItemsKeys": [],
     "Possession_AchievementItemsKey": null
    }
@@ -1443,7 +1443,7 @@
     "BaseItemTypesKey": {
      "row": {
       "table": "BaseItemTypes",
-      "Id": "Metadata/Items/Currency/CurrencyRerollMapType"
+      "Id": "Metadata/Items/DivinationCards/DivinationCardDeck"
      }
     }
    },
@@ -1457,7 +1457,7 @@
     "StackSize": 20,
     "CurrencyTab_StackSize": 5000,
     "Description": "Inverts the downside of one of your allocated Atlas Keystones for your next 10 maps. Rare monsters in those maps are more often Possessed",
-    "Directions": "Type /exciting heresy to choose the Keystone, then right click this item and left click any map to use it. More of them on the same Keystone add their maps together; one on another Keystone replaces it.",
+    "Directions": "Right click this item to invert one of your allocated Atlas Keystones for your next 10 maps. Type /exciting heresy <keystone> first if you have more than one.",
     "Usage_AchievementItemsKeys": [],
     "Possession_AchievementItemsKey": null
    }
@@ -1517,7 +1517,7 @@
     "BaseItemTypesKey": {
      "row": {
       "table": "BaseItemTypes",
-      "Id": "Metadata/Items/Currency/CurrencyRerollMapType"
+      "Id": "Metadata/Items/Currency/CurrencyCorrupt"
      }
     }
    },
@@ -1591,7 +1591,7 @@
     "BaseItemTypesKey": {
      "row": {
       "table": "BaseItemTypes",
-      "Id": "Metadata/Items/Currency/CurrencyModValues"
+      "Id": "Metadata/Items/Currency/CurrencyRerollUnique"
      }
     }
    },
@@ -1665,7 +1665,7 @@
     "BaseItemTypesKey": {
      "row": {
       "table": "BaseItemTypes",
-      "Id": "Metadata/Items/Currency/CurrencyPortal"
+      "Id": "Metadata/Items/DivinationCards/DivinationCardDeck"
      }
     }
    },

@@ -7,7 +7,7 @@ public sealed partial class ExcitingItemsMod
     // The Limit Break Orb (content/limitbreakorb.json): one more socket than the item may have, up to Max. The server's
     // own socket limits stay the game's, so this orb is the only way past them. AnyItem: also corrupted and mirrored
     // items. LinkNew: the new socket joins the last link group.
-    sealed record LimitBreakChoices(bool Enabled = true, int DropChance = 1200000, int Max = 6, bool AnyItem = false, bool LinkNew = false);
+    sealed record LimitBreakChoices(bool Enabled = true, int DropChance = 1200000, int Max = 6, bool AnyItem = true, bool LinkNew = true);
 
     /// <summary>Every currency of this mod used on an item: the result, the target itself to refuse, or null when it is
     /// none of this mod's (GameEvents.CurrencyOnItem).</summary>
