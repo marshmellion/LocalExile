@@ -3,7 +3,7 @@
   "name": "Cosmetic Drops",
   "description": "Turns microtransactions and hideouts into target-farmable drops (Sealed Cosmetics & Cosmetic Caches) across bosses, league content, and map tilesets. Track unlocks and drop sources with /cosmetics.",
   "author": "marshmellion",
-  "version": "1.4.7",
+  "version": "1.4.8",
   "compatibleClientVersions": [
     "0.6.1-beta",
     "0.7.0-beta",
