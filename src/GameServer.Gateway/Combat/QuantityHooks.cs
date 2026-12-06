@@ -151,7 +151,7 @@ public static class QuantityHooks
         PenTotalInputs = ["blocked", "general", "attack_only", "with_weapon", "local_pen", "extra"],
         PoisonDpsMinInputs = ["per_minute", "faster"],
         PoisonEffSecInputs = ["base_sec", "faster", "dur_mult"],
-        // Wave 12 input arrays (47 Gateway/Core hooks + 6 Wave10 + 3 AilmentPanel = 56 new formulas -> 308 total!).
+        // Wave 12 input arrays (47 Gateway/Core hooks + 6 MasteryEldritchBonuses + 3 AilmentPanel = 56 new formulas -> 308 total!).
         TargetAccInputs = ["accuracy", "more_unique", "more_close", "is_unique", "in_close", "more_marked"],
         ProgMonXpInputs = ["base_xp", "mult_pct", "rarity_mult", "penalty", "party_mult", "xp_mult"],
         ProgPassivesInputs = ["level", "max_level", "points_per_level"],
@@ -196,7 +196,7 @@ public static class QuantityHooks
         LifeAddFireInputs = ["max_life", "percent"],
         WardAddChaosInputs = ["ward", "percent"],
         WardAbsorbInputs = ["maximum", "amount", "bypass"],
-        // Wave 13 input arrays (39 Gateway hooks + 8 Wave11 + 4 LeechLimits + 5 LeechRecoveryState = 56 new formulas -> 364 total!).
+        // Wave 13 input arrays (39 Gateway hooks + 8 ItemModPoolBonuses + 4 LeechLimits + 5 LeechRecoveryState = 56 new formulas -> 364 total!).
         TincEffInputs = ["raw_pct"],
         TincDebuffInputs = ["base_sec", "inc_pct", "warden_more", "virt_more"],
         TincCdInputs = ["base_sec", "local_cd", "char_cd"],
@@ -673,7 +673,7 @@ public static class QuantityHooks
         PetrifiedBlood.RecoveryCeilingLifeFormula = pbCeil is null ? null
             : (ml, cp, code) => (uint)Math.Clamp(Quantities.Run(pbCeil, code, [ml, cp]), 0, uint.MaxValue);
 
-        // Wave 11 formulas (43 Gateway hooks + 3 ManaRecovery + 4 Wave9 = 50 new table-driven formulas -> 252 total!).
+        // Wave 11 formulas (43 Gateway hooks + 3 ManaRecovery + 4 NotableBonuses = 50 new table-driven formulas -> 252 total!).
         var attrFin = Quantities.For("attribute_final_value", AttrFinalInputs);
         AttributeModifiers.FinalFormula = attrFin is null ? null
             : (fl, inc, code) => Whole(Quantities.Run(attrFin, code, [fl, inc]));
@@ -808,7 +808,7 @@ public static class QuantityHooks
         MonsterPoisons.EffectiveSecondsFormula = psSec is null ? null
             : (bs, fs, dm, code) => Quantities.RunDouble(psSec, code, [bs, fs, dm]);
 
-        // Wave 12 formulas (47 Gateway/Core hooks + 6 Wave10 + 3 AilmentPanel = 56 new table-driven formulas -> 308 total!).
+        // Wave 12 formulas (47 Gateway/Core hooks + 6 MasteryEldritchBonuses + 3 AilmentPanel = 56 new table-driven formulas -> 308 total!).
         var tgtAcc = Quantities.For("target_accuracy_against_target", TargetAccInputs);
         TargetAccuracy.AgainstTargetFormula = tgtAcc is null ? null
             : (ac, mu, mc, iu, ic, mm, code) => Whole(Quantities.Run(tgtAcc, code, [ac, mu, mc, iu ? 1 : 0, ic ? 1 : 0, mm]));
@@ -955,7 +955,7 @@ public static class QuantityHooks
         WardState.AbsorbedFormula = wdAb is null ? null
             : (mx, am, by, code) => Whole(Quantities.Run(wdAb, code, [mx, am, by]));
 
-        // Wave 13 formulas (39 Gateway hooks + 8 Wave11 + 4 LeechLimits + 5 LeechRecoveryState = 56 new table-driven formulas -> 364 total!).
+        // Wave 13 formulas (39 Gateway hooks + 8 ItemModPoolBonuses + 4 LeechLimits + 5 LeechRecoveryState = 56 new table-driven formulas -> 364 total!).
         var tcEff = Quantities.For("tincture_effect_multiplier", TincEffInputs, inDoubles: true);
         Tinctures.EffectMultiplierFormula = tcEff is null ? null
             : (rp, code) => Quantities.RunDouble(tcEff, code, [rp]);
@@ -1086,7 +1086,7 @@ public static class QuantityHooks
         PlayerHitDamage.SpellScaleFactorFormula = htSp is null ? null
             : (ic, sm, cg, code) => Quantities.RunDouble(htSp, code, [ic, sm, cg]);
 
-        // Wave 14 formulas (36 Gateway hooks + 10 Wave12 + 3 SpellCastTiming + 5 ManaRecovery + 2 SkillArea = 56 new table-driven formulas -> 420 total!).
+        // Wave 14 formulas (36 Gateway hooks + 10 MasteryPassiveBonuses + 3 SpellCastTiming + 5 ManaRecovery + 2 SkillArea = 56 new table-driven formulas -> 420 total!).
         var inSec = Quantities.For("ice_nova_ring_seconds", IceNovaSecInputs, inDoubles: true);
         IceNovaRing.SecondsFormula = inSec is null ? null
             : (av, code) => Quantities.RunDouble(inSec, code, [av]);

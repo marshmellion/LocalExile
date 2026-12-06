@@ -183,8 +183,8 @@ public sealed class GoalWave12And14Tests
         Assert.Equal(0, Game.StepLifeRegenPulseEvery4SecondsLocked(player, stats, 600, 42.0));
 
         Assert.Equal(3.5, Game.ApplyStunAdrenalineLocked(player, stats, 350, 50.0), 9);
-        Assert.True(Game.HasWave12StunAdrenaline(player, 52.0));
-        Assert.False(Game.HasWave12StunAdrenaline(player, 54.0));
+        Assert.True(Game.HasMasteryStunAdrenaline(player, 52.0));
+        Assert.False(Game.HasMasteryStunAdrenaline(player, 54.0));
 
         Game.NoteSuppressedHitLocked(player, 60.0);
         Game.NoteSuppressedHitLocked(player, 61.0);

@@ -1,5 +1,5 @@
 /// <summary>Wave 15 table-driven compiled combat, ailment, conversion, leech, proxy, minion, warcry, aura, and charge formulas.</summary>
-public static class Wave15QuantityFormulas
+public static class QuantityFormulaBridge
 {
     static int _version = -1;
     static Formula?[] _cache = new Formula?[44];

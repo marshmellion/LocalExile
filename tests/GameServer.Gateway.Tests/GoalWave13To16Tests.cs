@@ -57,7 +57,7 @@ public sealed class GoalWave13To16Tests
         Assert.Equal(2, farrul.RandomModsPerArea);
         Assert.True(farrul.FarricPresence);
 
-        var granted = Game.Wave13AlternateAscendancyGrantedSkills(stats);
+        var granted = Game.ResolveAlternateAscendancyGrantedSkills(stats);
         Assert.Equal(3, granted.Count);
 
         // 2. Atlas Keystones, Uber Bosses, Sulphite Veins & League Blocks
@@ -149,22 +149,22 @@ public sealed class GoalWave13To16Tests
         for (int i = 0; i < 8; i++)
         {
             _ = Game.ComputeLinkSkillManaCost(100, 25);
-            _ = Wave15QuantityFormulas.ComputeBleedBaseDps(500, 1, 0);
-            _ = Wave15QuantityFormulas.ComputeScorchEffect(400, 1000, 30);
-            _ = Wave15QuantityFormulas.ComputeAuraEffectiveRadius(40, 60);
-            _ = Wave16LeagueFormulas.ComputeMapEffectiveIiq(85, 30, 12);
-            _ = Wave16LeagueFormulas.ComputeDelveDarknessDps(5000, 12, 60);
+            _ = QuantityFormulaBridge.ComputeBleedBaseDps(500, 1, 0);
+            _ = QuantityFormulaBridge.ComputeScorchEffect(400, 1000, 30);
+            _ = QuantityFormulaBridge.ComputeAuraEffectiveRadius(40, 60);
+            _ = LeagueFormulaBridge.ComputeMapEffectiveIiq(85, 30, 12);
+            _ = LeagueFormulaBridge.ComputeDelveDarknessDps(5000, 12, 60);
         }
         long a0 = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 500; i++) _ = Game.ComputeLinkSkillManaCost(100, 25);
         long a1 = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 500; i++) _ = Wave15QuantityFormulas.ComputeBleedBaseDps(500, 1, 0);
+        for (int i = 0; i < 500; i++) _ = QuantityFormulaBridge.ComputeBleedBaseDps(500, 1, 0);
         long a2 = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 500; i++) _ = Wave15QuantityFormulas.ComputeScorchEffect(400, 1000, 30);
+        for (int i = 0; i < 500; i++) _ = QuantityFormulaBridge.ComputeScorchEffect(400, 1000, 30);
         long a3 = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 500; i++) _ = Wave16LeagueFormulas.ComputeMapEffectiveIiq(85, 30, 12);
+        for (int i = 0; i < 500; i++) _ = LeagueFormulaBridge.ComputeMapEffectiveIiq(85, 30, 12);
         long a4 = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 500; i++) _ = Wave16LeagueFormulas.ComputeDelveDarknessDps(5000, 12, 60);
+        for (int i = 0; i < 500; i++) _ = LeagueFormulaBridge.ComputeDelveDarknessDps(5000, 12, 60);
         long a5 = GC.GetAllocatedBytesForCurrentThread();
 
         Assert.Equal((0L, 0L, 0L, 0L, 0L), (a1 - a0, a2 - a1, a3 - a2, a4 - a3, a5 - a4));
@@ -217,43 +217,43 @@ public sealed class GoalWave13To16Tests
                 CheckDouble(() => Game.ComputeUltimatumRoundRadius(d1, i2, rndIdx), "w13_ult_rad");
 
                 // Wave 15
-                CheckDouble(() => Wave15QuantityFormulas.ComputeConversionPortion(d1, i2), "w15_conv");
-                CheckDouble(() => Wave15QuantityFormulas.ComputeAddedAsExtraDamage(d1, i2), "w15_extra");
-                CheckInt(() => Wave15QuantityFormulas.ComputePenetratedResistance(i1, i2, i3), "w15_pen");
-                CheckInt(() => Wave15QuantityFormulas.ComputeInvertedResistance(i1, b1), "w15_inv");
-                CheckInt(() => Wave15QuantityFormulas.ComputeScorchEffect(d1, d2, i2), "w15_scorch");
-                CheckInt(() => Wave15QuantityFormulas.ComputeBrittleEffect(d1, d2, i2), "w15_brittle");
-                CheckInt(() => Wave15QuantityFormulas.ComputeSapEffect(d1, d2, i2), "w15_sap");
-                CheckDouble(() => Wave15QuantityFormulas.ComputeBleedBaseDps(d1, b1, b2), "w15_bleed");
-                CheckDouble(() => Wave15QuantityFormulas.ComputeBleedDurationSeconds(i1, i2), "w15_bleed_dur");
-                CheckDouble(() => Wave15QuantityFormulas.ComputeIgniteBaseDps(d1, i1, i2), "w15_ignite");
-                CheckDouble(() => Wave15QuantityFormulas.ComputePoisonBaseDps(d1, i1, i2), "w15_poison");
-                CheckDouble(() => Wave15QuantityFormulas.ComputeLeechInstanceRate(d1, i1, i2), "w15_leech_r");
-                CheckDouble(() => Wave15QuantityFormulas.ComputeLeechTotalCap(d1, i1, i2), "w15_leech_c");
-                CheckDouble(() => Wave15QuantityFormulas.ComputeLeechInstanceDuration(d1, i1, d2), "w15_leech_d");
-                CheckInt(() => Wave15QuantityFormulas.ComputeMaxTotems(i1, i2, b1), "w15_totem");
-                CheckInt(() => Wave15QuantityFormulas.ComputeMinionEffectiveLife(i1, i2, i3), "w15_min_life");
-                CheckDouble(() => Wave15QuantityFormulas.ComputeAuraEffectiveRadius(d1, i2), "w15_aura_rad");
-                CheckInt(() => Wave15QuantityFormulas.ComputeCurseScaledStat(i1, i2, i3), "w15_curse");
-                CheckInt(() => Wave15QuantityFormulas.ComputeSkillManaCost(i1, i2, i3, i4), "w15_mana");
-                CheckInt(() => Wave15QuantityFormulas.ComputeElusiveEffectAtAge(i1, d1 / 100.0, i2), "w15_elusive");
+                CheckDouble(() => QuantityFormulaBridge.ComputeConversionPortion(d1, i2), "w15_conv");
+                CheckDouble(() => QuantityFormulaBridge.ComputeAddedAsExtraDamage(d1, i2), "w15_extra");
+                CheckInt(() => QuantityFormulaBridge.ComputePenetratedResistance(i1, i2, i3), "w15_pen");
+                CheckInt(() => QuantityFormulaBridge.ComputeInvertedResistance(i1, b1), "w15_inv");
+                CheckInt(() => QuantityFormulaBridge.ComputeScorchEffect(d1, d2, i2), "w15_scorch");
+                CheckInt(() => QuantityFormulaBridge.ComputeBrittleEffect(d1, d2, i2), "w15_brittle");
+                CheckInt(() => QuantityFormulaBridge.ComputeSapEffect(d1, d2, i2), "w15_sap");
+                CheckDouble(() => QuantityFormulaBridge.ComputeBleedBaseDps(d1, b1, b2), "w15_bleed");
+                CheckDouble(() => QuantityFormulaBridge.ComputeBleedDurationSeconds(i1, i2), "w15_bleed_dur");
+                CheckDouble(() => QuantityFormulaBridge.ComputeIgniteBaseDps(d1, i1, i2), "w15_ignite");
+                CheckDouble(() => QuantityFormulaBridge.ComputePoisonBaseDps(d1, i1, i2), "w15_poison");
+                CheckDouble(() => QuantityFormulaBridge.ComputeLeechInstanceRate(d1, i1, i2), "w15_leech_r");
+                CheckDouble(() => QuantityFormulaBridge.ComputeLeechTotalCap(d1, i1, i2), "w15_leech_c");
+                CheckDouble(() => QuantityFormulaBridge.ComputeLeechInstanceDuration(d1, i1, d2), "w15_leech_d");
+                CheckInt(() => QuantityFormulaBridge.ComputeMaxTotems(i1, i2, b1), "w15_totem");
+                CheckInt(() => QuantityFormulaBridge.ComputeMinionEffectiveLife(i1, i2, i3), "w15_min_life");
+                CheckDouble(() => QuantityFormulaBridge.ComputeAuraEffectiveRadius(d1, i2), "w15_aura_rad");
+                CheckInt(() => QuantityFormulaBridge.ComputeCurseScaledStat(i1, i2, i3), "w15_curse");
+                CheckInt(() => QuantityFormulaBridge.ComputeSkillManaCost(i1, i2, i3, i4), "w15_mana");
+                CheckInt(() => QuantityFormulaBridge.ComputeElusiveEffectAtAge(i1, d1 / 100.0, i2), "w15_elusive");
 
                 // Wave 16
-                CheckInt(() => Wave16LeagueFormulas.ComputeMapEffectiveIiq(i1, i2, i3), "w16_iiq");
-                CheckInt(() => Wave16LeagueFormulas.ComputeMapEffectiveIir(i1, i2, i3), "w16_iir");
-                CheckInt(() => Wave16LeagueFormulas.ComputeMapEffectivePackSize(i1, i2, i3), "w16_pack");
-                CheckInt(() => Wave16LeagueFormulas.ComputeDeliriumDamageReduction(i1), "w16_deli_dr");
-                CheckInt(() => Wave16LeagueFormulas.ComputeSanctumResolveHitLoss(i1, i2, b1), "w16_sanc_loss");
-                CheckInt(() => Wave16LeagueFormulas.ComputeSanctumMerchantPrice(i1, i2), "w16_sanc_price");
-                CheckDouble(() => Wave16LeagueFormulas.ComputeHeistAlertGain(d1, i2), "w16_heist_alert");
-                CheckDouble(() => Wave16LeagueFormulas.ComputeDelveDarknessDps(d1, i1, i2), "w16_delve_dark");
-                CheckInt(() => Wave16LeagueFormulas.ComputeExpeditionArtifactStack(i1, areaLvl, i2), "w16_exp_art");
-                CheckDouble(() => Wave16LeagueFormulas.ComputeBlightTowerDamage(d1, i1, i2), "w16_blight_dmg");
-                CheckInt(() => Wave16LeagueFormulas.ComputeRitualTributeGain(i1, i2, altarIdx), "w16_ritual");
-                CheckInt(() => Wave16LeagueFormulas.ComputeUltimatumMaxRounds(i1, b1), "w16_ult_rnd");
-                CheckInt(() => Wave16LeagueFormulas.ComputeHarvestLifeforceQty(i1, i2, i3), "w16_harvest");
-                CheckInt(() => Wave16LeagueFormulas.ComputeSettlersGoldDrop(i1, i2, i3), "w16_gold");
-                CheckDouble(() => Wave16LeagueFormulas.ComputeSimulacrumWaveLifeMult(wave), "w16_simu_life");
+                CheckInt(() => LeagueFormulaBridge.ComputeMapEffectiveIiq(i1, i2, i3), "w16_iiq");
+                CheckInt(() => LeagueFormulaBridge.ComputeMapEffectiveIir(i1, i2, i3), "w16_iir");
+                CheckInt(() => LeagueFormulaBridge.ComputeMapEffectivePackSize(i1, i2, i3), "w16_pack");
+                CheckInt(() => LeagueFormulaBridge.ComputeDeliriumDamageReduction(i1), "w16_deli_dr");
+                CheckInt(() => LeagueFormulaBridge.ComputeSanctumResolveHitLoss(i1, i2, b1), "w16_sanc_loss");
+                CheckInt(() => LeagueFormulaBridge.ComputeSanctumMerchantPrice(i1, i2), "w16_sanc_price");
+                CheckDouble(() => LeagueFormulaBridge.ComputeHeistAlertGain(d1, i2), "w16_heist_alert");
+                CheckDouble(() => LeagueFormulaBridge.ComputeDelveDarknessDps(d1, i1, i2), "w16_delve_dark");
+                CheckInt(() => LeagueFormulaBridge.ComputeExpeditionArtifactStack(i1, areaLvl, i2), "w16_exp_art");
+                CheckDouble(() => LeagueFormulaBridge.ComputeBlightTowerDamage(d1, i1, i2), "w16_blight_dmg");
+                CheckInt(() => LeagueFormulaBridge.ComputeRitualTributeGain(i1, i2, altarIdx), "w16_ritual");
+                CheckInt(() => LeagueFormulaBridge.ComputeUltimatumMaxRounds(i1, b1), "w16_ult_rnd");
+                CheckInt(() => LeagueFormulaBridge.ComputeHarvestLifeforceQty(i1, i2, i3), "w16_harvest");
+                CheckInt(() => LeagueFormulaBridge.ComputeSettlersGoldDrop(i1, i2, i3), "w16_gold");
+                CheckDouble(() => LeagueFormulaBridge.ComputeSimulacrumWaveLifeMult(wave), "w16_simu_life");
             }
         }
         finally

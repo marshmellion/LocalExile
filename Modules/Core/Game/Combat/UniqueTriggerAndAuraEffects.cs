@@ -6,7 +6,7 @@ public static partial class Game
     const string KilledShockedEnemyEvent = "killed_shocked_enemy";
     const string FireHitDamageTakenEvent = "fire_hit_damage_taken";
 
-    sealed class Wave6PlayerState
+    sealed class UniqueTriggerPlayerState
     {
         public int TrapMoveBonusPct;
         public double TrapMoveBonusUntil = double.NegativeInfinity;
@@ -27,14 +27,14 @@ public static partial class Game
         public double LastLifeFlaskHitChargeAt = double.NegativeInfinity;
     }
 
-    static readonly Store<Player, Wave6PlayerState> Wave6States = new();
+    static readonly Store<Player, UniqueTriggerPlayerState> UniqueTriggerStates = new();
 
-    static Wave6PlayerState Wave6Of(Player player) => Wave6States.GetValue(player, static _ => new());
+    static UniqueTriggerPlayerState UniqueTriggerStateOf(Player player) => UniqueTriggerStates.GetValue(player, static _ => new());
 
     /// <summary>Deerstalker: records timed movement speed bonus on throwing a trap.</summary>
     internal static void RecordTrapThrowMoveBonus(Player player, int movePct, double until)
     {
-        var st = Wave6Of(player);
+        var st = UniqueTriggerStateOf(player);
         st.TrapMoveBonusPct = movePct;
         st.TrapMoveBonusUntil = Math.Max(st.TrapMoveBonusUntil, until);
         MarkPlayerStats(player, PlayerStatStep.Sources);
@@ -47,7 +47,7 @@ public static partial class Game
         int critBonus = stats.GetValueOrDefault(Stat.GainCriticalStrikeChancePctFor2SecondsWhenYouSpend800Mana);
         int aoeBonus = stats.GetValueOrDefault(Stat.GainAreaOfEffectPlusPctFor2SecondsWhenYouSpend800Mana);
         if (critBonus == 0 && aoeBonus == 0) return;
-        var st = Wave6Of(player);
+        var st = UniqueTriggerStateOf(player);
         st.KalisaManaSpent += amount;
         if (st.KalisaManaSpent >= 800)
         {
@@ -59,7 +59,7 @@ public static partial class Game
     }
 
     /// <summary>The Devouring Diadem, Manastorm, and Tawhanuku's Timing hooks on skill activation.</summary>
-    internal static void OnWave6SkillUseLocked(Player player, int effect, bool activated,
+    internal static void OnUniqueTriggerSkillUseLocked(Player player, int effect, bool activated,
         IReadOnlyDictionary<uint, int> raw, double now)
     {
         if (!activated || player.PlayerLife == 0) return;
@@ -78,7 +78,7 @@ public static partial class Game
         {
             uint sacrificed = player.PlayerMana;
             player.PlayerMana = 0;
-            var st = Wave6Of(player);
+            var st = UniqueTriggerStateOf(player);
             st.ManastormMaxLightning = ActorScale.Saturate((long)sacrificed * manastormPct / 100);
             st.ManastormUntil = now + 4.0;
             MarkPlayerStats(player, PlayerStatStep.Sources);
@@ -88,7 +88,7 @@ public static partial class Game
         // Tawhanuku's Timing: Every fifth time you Cast a Spell, Gain Energy Shield equal to the Skill's Cost.
         if (raw.GetValueOrDefault(Stat.GainSpellCostAsEnergyShieldEveryFifthCast) != 0)
         {
-            var st = Wave6Of(player);
+            var st = UniqueTriggerStateOf(player);
             st.SpellCastCount++;
             if (st.SpellCastCount % 5 == 0
                 && raw.GetValueOrDefault(Stat.CannotRecoverEnergyShield) == 0
@@ -104,7 +104,7 @@ public static partial class Game
     }
 
     /// <summary>The Burden of Shadows degen + Regenerate % ES over 1s when Stunned notable.</summary>
-    internal static void AdvanceWave6DegenAndRegenLocked(Player player, double from, double now,
+    internal static void AdvanceUniqueTriggerDegenAndRegenLocked(Player player, double from, double now,
         IReadOnlyDictionary<uint, int> stats)
     {
         double dt = now - from;
@@ -114,7 +114,7 @@ public static partial class Game
         if (!InGracePeriod(player)
             && stats.GetValueOrDefault(Stat.LifeDegenerationPerMinuteNotInGrace) is int lifeDegenPerMin and > 0)
         {
-            var st = Wave6Of(player);
+            var st = UniqueTriggerStateOf(player);
             double loss = lifeDegenPerMin / 60.0 * dt + st.BurdenLifeCarry;
             int whole = (int)Math.Floor(loss);
             st.BurdenLifeCarry = loss - whole;
@@ -126,7 +126,7 @@ public static partial class Game
         }
 
         // Notable: Regenerate #% of Energy Shield over 1 second when Stunned.
-        if (Wave6States.TryGetValue(player, out var state) && state.StunEsRegenPerSecond > 0
+        if (UniqueTriggerStates.TryGetValue(player, out var state) && state.StunEsRegenPerSecond > 0
             && state.StunEsRegenUntil > from)
         {
             double activeDt = Math.Max(0, Math.Min(now, state.StunEsRegenUntil) - from);
@@ -148,33 +148,33 @@ public static partial class Game
     }
 
     /// <summary>Notable: Regenerate #% of Energy Shield over 1 second when Stunned.</summary>
-    internal static void RecordWave6PlayerStunnedLocked(Player player, IReadOnlyDictionary<uint, int> stats, double now)
+    internal static void RecordUniqueTriggerStunnedLocked(Player player, IReadOnlyDictionary<uint, int> stats, double now)
     {
         int pct = stats.GetValueOrDefault(Stat.RegeneratePctEnergyShieldOver1SecondWhenStunned);
         if (pct <= 0 || player.EnergyShield.Maximum == 0) return;
-        var st = Wave6Of(player);
+        var st = UniqueTriggerStateOf(player);
         st.StunEsRegenPerSecond = player.EnergyShield.Maximum * (pct / 100.0);
         st.StunEsRegenUntil = now + 1.0;
     }
 
     /// <summary>Lash of Retribution: Your next non-Channelling Attack within X ms after being Crit is a guaranteed Critical Strike.</summary>
-    internal static void RecordWave6PlayerCritHitLocked(Player player, IReadOnlyDictionary<uint, int> stats, double now)
+    internal static void RecordUniqueTriggerCritHitLocked(Player player, IReadOnlyDictionary<uint, int> stats, double now)
     {
         int ms = stats.GetValueOrDefault(Stat.AlwaysCritOnNextNonChannellingAttackWithinXMsAfterBeingCrit);
         if (ms <= 0) return;
-        Wave6Of(player).GuaranteedAttackCritUntil = now + ms / 1000.0;
+        UniqueTriggerStateOf(player).GuaranteedAttackCritUntil = now + ms / 1000.0;
     }
 
     internal static bool ConsumeLashOfRetributionCritLocked(Player player, bool attack, bool channelled, double now)
     {
-        if (!attack || channelled || !Wave6States.TryGetValue(player, out var st)) return false;
+        if (!attack || channelled || !UniqueTriggerStates.TryGetValue(player, out var st)) return false;
         if (st.GuaranteedAttackCritUntil <= now) return false;
         st.GuaranteedAttackCritUntil = double.NegativeInfinity;
         return true;
     }
 
     /// <summary>Dawnbreaker: records fire hit damage taken recently (reduces attack block per 200 fire hit damage).</summary>
-    internal static void RecordWave6FireHitTakenLocked(Player player, int fireDamage, double now)
+    internal static void RecordUniqueTriggerFireHitTakenLocked(Player player, int fireDamage, double now)
     {
         if (fireDamage <= 0) return;
         player.RecentEvents.RecordAmount(FireHitDamageTakenEvent, now, fireDamage);
@@ -200,22 +200,22 @@ public static partial class Game
     }
 
     /// <summary>Brinerot Flag: Warcry grants Arcane Surge to you and nearby allies with up to +50% effect per 5 power.</summary>
-    internal static void OnWave6WarcryLocked(Player player, int power, IReadOnlyDictionary<uint, int> stats, double now)
+    internal static void OnUniqueTriggerWarcryLocked(Player player, int power, IReadOnlyDictionary<uint, int> stats, double now)
     {
         int per5 = stats.GetValueOrDefault(Stat.ArcaneSurgeToYouAndAlliesOnWarcryWithEffectPlusPctPer5PowerUpTo50Pct);
         if (per5 <= 0) return;
         int bonusEffect = Math.Min(50, Math.Max(0, power / 5) * per5);
-        var st = Wave6Of(player);
+        var st = UniqueTriggerStateOf(player);
         st.BrinerotArcaneSurgeEffectPct = bonusEffect;
         st.BrinerotArcaneSurgeUntil = now + ArcaneSurgeSeconds;
         GainArcaneSurgeLocked(player, now);
     }
 
     internal static int BrinerotArcaneSurgeBonusEffect(Player player, double now) =>
-        Wave6States.TryGetValue(player, out var st) && st.BrinerotArcaneSurgeUntil > now ? st.BrinerotArcaneSurgeEffectPct : 0;
+        UniqueTriggerStates.TryGetValue(player, out var st) && st.BrinerotArcaneSurgeUntil > now ? st.BrinerotArcaneSurgeEffectPct : 0;
 
     /// <summary>Esh's Mirror, Solstice Vigil, and Goblinedge kill hooks.</summary>
-    internal static void OnWave6KillLocked(Player player, SpawnedMonster slain, double now, bool culled = false)
+    internal static void OnUniqueTriggerKillLocked(Player player, SpawnedMonster slain, double now, bool culled = false)
     {
         if (!slain.Hostile) return;
         if (slain.Ailments.Magnitude(MonsterElementalAilments.Kind.Shock, now) > 0)
@@ -230,7 +230,7 @@ public static partial class Game
         if (slain.Rarity is MonsterRarity.Rare or MonsterRarity.Unique
             && StatSourceValues(player).GetValueOrDefault(Stat.GainShapersPresenceFor10SecondsOnKillingRareOrUniqueMonster) != 0)
         {
-            Wave6Of(player).ShapersPresenceUntil = now + 10.0;
+            UniqueTriggerStateOf(player).ShapersPresenceUntil = now + 10.0;
             MarkPlayerStats(player, PlayerStatStep.Sources);
         }
 
@@ -244,18 +244,18 @@ public static partial class Game
     }
 
     /// <summary>Notables: Life Flask charges on suppressing spell / on hit once per second.</summary>
-    internal static Task GrantWave6LifeFlaskChargesOnSuppress(Player player)
+    internal static Task GrantUniqueLifeFlaskChargesOnSuppress(Player player)
     {
         int charges = StatSourceValues(player).GetValueOrDefault(Stat.LifeFlasksGainXChargesOnSuppressingSpell);
         if (charges <= 0) return Task.CompletedTask;
         return GainLifeFlaskOnlyCharges(player, charges, "spell suppression");
     }
 
-    internal static Task GrantWave6LifeFlaskChargeOnHit(Player player, double now)
+    internal static Task GrantUniqueLifeFlaskChargeOnHit(Player player, double now)
     {
         int charges = StatSourceValues(player).GetValueOrDefault(Stat.LifeFlasksGainAChargeOnHitOncePerSecond);
         if (charges <= 0) return Task.CompletedTask;
-        var st = Wave6Of(player);
+        var st = UniqueTriggerStateOf(player);
         if (now - st.LastLifeFlaskHitChargeAt < 1.0) return Task.CompletedTask;
         st.LastLifeFlaskHitChargeAt = now;
         return GainLifeFlaskOnlyCharges(player, charges, "hit once per second");
@@ -319,7 +319,7 @@ public static partial class Game
             ? StatSourceValues(player).GetValueOrDefault(Stat.TauntedEnemiesByWarcryDamageTakenPlusPct) : 0;
 
     /// <summary>Applies all Wave 6 derived/timed player stats in PlayerStatStep.Sources.</summary>
-    internal static void ApplyWave6PlayerStats(Player player, StatMap stats, double now)
+    internal static void ApplyUniqueTriggerPlayerStats(Player player, StatMap stats, double now)
     {
         static int Get(StatMap s, uint k) => s.GetValueOrDefault(k);
 
@@ -400,7 +400,7 @@ public static partial class Game
             if (penalty > 0) AddTo(stats, Stat.BaseMovementVelocityPlusPct, penalty);
         }
 
-        if (!Wave6States.TryGetValue(player, out var st)) return;
+        if (!UniqueTriggerStates.TryGetValue(player, out var st)) return;
 
         // Deerstalker: Movement speed after throwing a trap.
         if (st.TrapMoveBonusUntil > now && st.TrapMoveBonusPct != 0)

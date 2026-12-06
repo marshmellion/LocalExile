@@ -94,11 +94,11 @@ public sealed class GoalWave8And10Tests
             [Stat.ArrowsFromFourthFiringPointAdditionalChains] = 2,
             [Stat.FirstAndFinalBarrageProjectilesReturn] = 1,
         };
-        Assert.Equal((true, false, true, 0), Game.Wave8ArrowFiringPointModifiers(reachStats, 0, totalBarrageProjectiles: 5));
-        Assert.Equal((false, true, false, 0), Game.Wave8ArrowFiringPointModifiers(reachStats, 1, totalBarrageProjectiles: 5));
-        Assert.Equal((false, false, true, 0), Game.Wave8ArrowFiringPointModifiers(reachStats, 2, totalBarrageProjectiles: 5));
-        Assert.Equal((false, false, false, 2), Game.Wave8ArrowFiringPointModifiers(reachStats, 3, totalBarrageProjectiles: 5));
-        Assert.Equal((false, false, true, 0), Game.Wave8ArrowFiringPointModifiers(reachStats, 4, totalBarrageProjectiles: 5));
+        Assert.Equal((true, false, true, 0), Game.KeystoneArrowFiringPointModifiers(reachStats, 0, totalBarrageProjectiles: 5));
+        Assert.Equal((false, true, false, 0), Game.KeystoneArrowFiringPointModifiers(reachStats, 1, totalBarrageProjectiles: 5));
+        Assert.Equal((false, false, true, 0), Game.KeystoneArrowFiringPointModifiers(reachStats, 2, totalBarrageProjectiles: 5));
+        Assert.Equal((false, false, false, 2), Game.KeystoneArrowFiringPointModifiers(reachStats, 3, totalBarrageProjectiles: 5));
+        Assert.Equal((false, false, true, 0), Game.KeystoneArrowFiringPointModifiers(reachStats, 4, totalBarrageProjectiles: 5));
 
         // Xoph's Inception: always pierce burning enemies + added fire damage per pierce.
         var enemy = new SpawnedMonster("burning", new(105, 100, 0), 0, 0, 1000) { Hostile = true };
@@ -126,7 +126,7 @@ public sealed class GoalWave8And10Tests
         Assert.Equal((true, true, false), Game.CombatFocusBlockedElements(miscStats));
         Assert.Equal((true, true, 65), Game.ArkhonsToolsSkitterbotState(miscStats));
         Assert.True(Game.RedirectAllyElementalAilmentToOwner(miscStats));
-        Assert.Equal((2, true), Game.Wave8LinkProtection(miscStats));
+        Assert.Equal((2, true), Game.KeystoneLinkProtection(miscStats));
     }
 
     [Fact]
@@ -148,8 +148,8 @@ public sealed class GoalWave8And10Tests
             [Stat.CurrentRage] = 0,
         };
         Assert.False(Game.ChainsOfEmancipationCurseImmune(chainsStats));
-        Game.OnWave8PlayerHitLocked(player, enemy, 200, isCrit: false, chainsStats, 10.0);
-        Game.AdvanceWave8EffectsLocked(player, 10.0, 15.5, chainsStats);
+        Game.OnUniqueKeystonePlayerHitLocked(player, enemy, 200, isCrit: false, chainsStats, 10.0);
+        Game.AdvanceUniqueKeystoneEffectsLocked(player, 10.0, 15.5, chainsStats);
         int rageAfter = player.Rage.Read(15.5, new()).Current;
         Assert.True(rageAfter >= 30);
         chainsStats[Stat.CurrentRage] = rageAfter;
@@ -189,9 +189,9 @@ public sealed class GoalWave8And10Tests
             [Stat.CreateSandMirageOnContactForDamagingNonChannelSpells] = 1,
             [Stat.FireExposureOnHitMagnitudeVsMaxStacksResentmentDebuff] = -25,
         };
-        Game.OnWave8PlayerHitMonsterLocked(player, enemy, hitStats, isAttack: true, isSpell: true, isChannelled: false, isVaalSkill: false, inflictedIgnite: false, 20.0);
+        Game.OnUniqueKeystonePlayerHitMonsterLocked(player, enemy, hitStats, isAttack: true, isSpell: true, isChannelled: false, isVaalSkill: false, inflictedIgnite: false, 20.0);
         Assert.False(Game.HasDivinity(player, 20.0));
-        Game.OnWave8PlayerHitMonsterLocked(player, enemy, hitStats, isAttack: true, isSpell: false, isChannelled: false, isVaalSkill: false, inflictedIgnite: true, 20.5);
+        Game.OnUniqueKeystonePlayerHitMonsterLocked(player, enemy, hitStats, isAttack: true, isSpell: false, isChannelled: false, isVaalSkill: false, inflictedIgnite: true, 20.5);
         Assert.True(Game.HasDivinity(player, 21.0));
         Assert.True(Game.HasHerBlessing(player, 21.0));
 
@@ -206,7 +206,7 @@ public sealed class GoalWave8And10Tests
             [Stat.DesecrateOnBlockDurationMs] = 4000,
             [Stat.DesecrateOnBlockBaseChaosDamageToDealPerMinute] = 6000,
         };
-        Game.OnWave8PlayerBlockLocked(player, blockStats, 30.0);
+        Game.OnUniqueKeystonePlayerBlockLocked(player, blockStats, 30.0);
         Assert.True(Game.MonsterOnDesecratedGround(player, enemy, 31.0));
 
         // Tidebreaker (Brine Charge) + Replica Fragile Bloom (max Fragile Regrowth on hit).
@@ -273,11 +273,11 @@ public sealed class GoalWave8And10Tests
             [Stat.DefencesFromAnimatedGuardiansItemsApplyToAnimatedWeapon] = 1,
             [Stat.GuardianNearbyAlliesShareCharges] = 1,
         };
-        Assert.Equal((3, true, 35), Game.Wave8MirageArcherRules(passiveStats));
-        Assert.Equal((3, 8.0, 0.6), Game.Wave8GhostTotemRules(passiveStats));
-        Assert.Equal(50, Game.Wave8HallowingFlameBonusMagnitudePct(player, passiveStats));
-        Assert.Equal(2, Game.Wave8MaxHallowingFlames(passiveStats));
-        Assert.Equal(1.4, Game.Wave8SentinelCooldownFactor(passiveStats), 10);
+        Assert.Equal((3, true, 35), Game.KeystoneMirageArcherRules(passiveStats));
+        Assert.Equal((3, 8.0, 0.6), Game.KeystoneGhostTotemRules(passiveStats));
+        Assert.Equal(50, Game.KeystoneHallowingFlameBonusMagnitudePct(player, passiveStats));
+        Assert.Equal(2, Game.KeystoneMaxHallowingFlames(passiveStats));
+        Assert.Equal(1.4, Game.KeystoneSentinelCooldownFactor(passiveStats), 10);
         Assert.True(Game.AnimatedGuardianDefencesApplyToAnimatedWeapon(passiveStats));
         Assert.True(Game.GuardianSharesChargesWithAllies(passiveStats));
     }

@@ -74,13 +74,13 @@ public sealed class GoalWave9And11Tests
             [Stat.RetaliationSkillsFortifyOnMeleeHit] = 1,
             [Stat.RetaliationSkillsGainXRagePerEnemyHit] = 5,
         };
-        Assert.Equal((false, true), Game.OnWave9RetaliationUsedLocked(player, retalStats, 10.0));
+        Assert.Equal((false, true), Game.OnCombatNotableRetaliationUsedLocked(player, retalStats, 10.0));
         Assert.True(Game.HasPreparedRetaliationWindow(player, 11.0));
-        Assert.Equal((false, true), Game.OnWave9RetaliationUsedLocked(player, retalStats, 10.5));
-        Assert.Equal((false, true), Game.OnWave9RetaliationUsedLocked(player, retalStats, 11.0));
-        Assert.Equal((true, true), Game.OnWave9RetaliationUsedLocked(player, retalStats, 11.5));
+        Assert.Equal((false, true), Game.OnCombatNotableRetaliationUsedLocked(player, retalStats, 10.5));
+        Assert.Equal((false, true), Game.OnCombatNotableRetaliationUsedLocked(player, retalStats, 11.0));
+        Assert.Equal((true, true), Game.OnCombatNotableRetaliationUsedLocked(player, retalStats, 11.5));
 
-        Game.OnWave9PlayerHitMonsterLocked(player, enemy, retalStats, isRetaliation: true, isMelee: true, 12.0);
+        Game.OnCombatNotablePlayerHitMonsterLocked(player, enemy, retalStats, isRetaliation: true, isMelee: true, 12.0);
         Assert.True(player.Rage.Read(12.0, new()).Current >= 5);
 
         // Bound Flesh: spend life on spell -> store Blood Phylactery -> Savage Hit recovers it!
@@ -94,7 +94,7 @@ public sealed class GoalWave9And11Tests
         };
         Assert.Equal(200, Game.RecordBloodPhylacterySpellLifeSpent(player, 200, phylStats));
         Assert.Equal(200, Game.ActiveBloodPhylactery(player));
-        Game.OnWave9PlayerHitLocked(player, 400, wardBroken: true, phylStats, 15.0);
+        Game.OnCombatNotablePlayerHitLocked(player, 400, wardBroken: true, phylStats, 15.0);
         Assert.Equal(0, Game.ActiveBloodPhylactery(player));
         Assert.Equal(1200u, player.PlayerLife);
         Assert.True(Game.WardBrokenInPast2Seconds(player, 16.5));
@@ -109,7 +109,7 @@ public sealed class GoalWave9And11Tests
             [Stat.PenanceMarkPhantasmsGrantPctIncreasedFlaskCharges] = 100,
             [Stat.PenanceMarkPhantasmsChanceToGrantVaalSoulOnDeathPct] = 100,
         };
-        var (flaskBonus, grantedSoul) = Game.OnWave9KillLocked(player, enemy, 19.0, killStats, isPenancePhantasm: true);
+        var (flaskBonus, grantedSoul) = Game.OnCombatNotableKillLocked(player, enemy, 19.0, killStats, isPenancePhantasm: true);
         Assert.Equal((100, true), (flaskBonus, grantedSoul));
         Assert.True(Game.HasThrillOfTheKill(player, 21.0));
         Assert.False(Game.HasThrillOfTheKill(player, 23.5));
@@ -127,9 +127,9 @@ public sealed class GoalWave9And11Tests
             [Stat.AllAddedDamageTreatedAsAddedColdDamageIfDexHigherThanIntAndStrength] = 1,
             [Stat.DisplayAddedDamageTypeReplacementNoElementalHit] = 1,
         };
-        Assert.Equal(DamageType.Lightning, Game.Wave9CryogenesisAddedDamageType(cryoStats, 100, 150, 300));
-        Assert.Equal(DamageType.Cold, Game.Wave9CryogenesisAddedDamageType(cryoStats, 100, 350, 200));
-        Assert.Null(Game.Wave9CryogenesisAddedDamageType(cryoStats, 100, 350, 200, isElementalHit: true));
+        Assert.Equal(DamageType.Lightning, Game.NotableCryogenesisAddedDamageType(cryoStats, 100, 150, 300));
+        Assert.Equal(DamageType.Cold, Game.NotableCryogenesisAddedDamageType(cryoStats, 100, 350, 200));
+        Assert.Null(Game.NotableCryogenesisAddedDamageType(cryoStats, 100, 350, 200, isElementalHit: true));
 
         // Afarud Ritual, Prolonged Servitude, Bitter Heresy, Machinist's Guarantee, Death Offering, Bitter Lash, Pride of the Arena, Primal Owl, Radiant Crusade, Insanity.
         var notableStats = new Dictionary<uint, int>
@@ -151,17 +151,17 @@ public sealed class GoalWave9And11Tests
             [Stat.UniqueInsanityDoWeirdThings] = 1,
             [Stat.LocalDisplayGrantsLevelXMistyReflection] = 20,
         };
-        Assert.Equal((70, 35), Game.Wave9AfarudRitualMinionScaling(notableStats, 7.6));
-        Assert.Equal((4, 30), Game.Wave9ProlongedServitudeRules(notableStats, minionOnLowLife: true));
-        Assert.Equal((true, true), Game.Wave9BitterHeresyProfaneGround(notableStats));
-        Assert.Equal(2.0, Game.Wave9TrapInvulnerableSeconds(notableStats), 12);
-        Assert.True(Game.Wave9DeathOfferingKillsOnExpire(notableStats));
-        Assert.True(Game.Wave9MainHandSupportedByCruelty(notableStats));
-        Assert.Equal(0.25, Game.Wave9BerserkerRageCooldownSeconds(notableStats), 12);
-        Assert.Equal(1.36, Game.Wave9PrimalOwlRapidFireMoreFactor(notableStats, 3), 12);
-        Assert.Equal((10, false), Game.Wave9RadiantCrusadeBonuses(notableStats, nearbyAllies: 2));
-        Assert.Equal((10, true), Game.Wave9RadiantCrusadeBonuses(notableStats, nearbyAllies: 5));
-        Assert.Equal((true, true, 20), Game.Wave9InsanityBloodlineRules(notableStats));
+        Assert.Equal((70, 35), Game.NotableAfarudRitualMinionScaling(notableStats, 7.6));
+        Assert.Equal((4, 30), Game.NotableProlongedServitudeRules(notableStats, minionOnLowLife: true));
+        Assert.Equal((true, true), Game.NotableBitterHeresyProfaneGround(notableStats));
+        Assert.Equal(2.0, Game.NotableTrapInvulnerableSeconds(notableStats), 12);
+        Assert.True(Game.NotableDeathOfferingKillsOnExpire(notableStats));
+        Assert.True(Game.NotableMainHandSupportedByCruelty(notableStats));
+        Assert.Equal(0.25, Game.NotableBerserkerRageCooldownSeconds(notableStats), 12);
+        Assert.Equal(1.36, Game.NotablePrimalOwlRapidFireMoreFactor(notableStats, 3), 12);
+        Assert.Equal((10, false), Game.NotableRadiantCrusadeBonuses(notableStats, nearbyAllies: 2));
+        Assert.Equal((10, true), Game.NotableRadiantCrusadeBonuses(notableStats, nearbyAllies: 5));
+        Assert.Equal((true, true, 20), Game.NotableInsanityBloodlineRules(notableStats));
 
         // Acquired Tolerance: base_physical_damage_over_time_taken_+% scales incoming bleed damage.
         var ailments = new IncomingDamagingAilments();

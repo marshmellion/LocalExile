@@ -950,12 +950,12 @@ public static partial class Game
                 player.RecentEvents.RecordHit(m.PlayerHitAt, critical, attack: true);
                 ClawStealChargeOnHitLocked(player, weapon, playerStats, m);
                 if (weapon.Melee) ApplyOverlordFortifyOnMeleeHitLocked(player, weapon, playerStats, at);
-                OnWave7PlayerHitMonsterLocked(player, m, playerStats, isAttack: true, isChaosSkill: false,
+                OnUniqueHitPlayerHitMonsterLocked(player, m, playerStats, isAttack: true, isChaosSkill: false,
                     isCrit: critical, isShieldAttackFirstTarget: false, inflictedElementalAilment: false, at);
-                OnWave8PlayerHitMonsterLocked(player, m, playerStats, isAttack: true, isSpell: false,
+                OnUniqueKeystonePlayerHitMonsterLocked(player, m, playerStats, isAttack: true, isSpell: false,
                     isChannelled: false, isVaalSkill: false, inflictedIgnite: false, at);
-                OnWave9PlayerHitMonsterLocked(player, m, playerStats, isRetaliation: false, isMelee: weapon.Melee, at);
-                _ = GrantWave6LifeFlaskChargeOnHit(player, at);
+                OnCombatNotablePlayerHitMonsterLocked(player, m, playerStats, isRetaliation: false, isMelee: weapon.Melee, at);
+                _ = GrantUniqueLifeFlaskChargeOnHit(player, at);
                 if (m.Hostile)
                 {
                     player.RecentEvents.Record(OwnedEnemyHitRecently, m.PlayerHitAt);

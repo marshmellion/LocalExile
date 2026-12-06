@@ -3,7 +3,7 @@ using GameServer.Core.World;
 
 public static partial class Game
 {
-    sealed class Wave12PlayerState
+    sealed class MasteryPassivePlayerState
     {
         public double NextArmourEvasionRegenAt = double.NegativeInfinity;
         public double? ArmourEvasionRegenStart;
@@ -18,27 +18,27 @@ public static partial class Game
         public readonly List<(double RatePerSec, double From, double Until)> TimedManaRecovery = [];
     }
 
-    sealed class Wave12MonsterState
+    sealed class MasteryPassiveMonsterState
     {
         public double FrozenSecondsAccumulated;
         public double LastFreezeSampleAt = double.NegativeInfinity;
     }
 
-    static readonly RuleTable<SpawnedMonster, Wave12MonsterState> Wave12Monsters = new();
+    static readonly RuleTable<SpawnedMonster, MasteryPassiveMonsterState> MasteryPassiveMonsters = new();
 
-    static readonly Store<Player, Wave12PlayerState> Wave12Players = new();
-    static Wave12PlayerState Wave12Of(Player player) => Wave12Players.GetValue(player, static _ => new());
+    static readonly Store<Player, MasteryPassivePlayerState> MasteryPassivePlayers = new();
+    static MasteryPassivePlayerState MasteryPassiveStateOf(Player player) => MasteryPassivePlayers.GetValue(player, static _ => new());
 
-    static readonly string[] Wave12RangedArmourInputs = ["armour", "defend_pct"],
-        Wave12ArmEvaRegenInputs = ["armour", "evasion", "pct"],
-        Wave12PhysHitEsInputs = ["phys_taken", "pct"],
-        Wave12ChaosSelfLossInputs = ["pool", "pct"],
-        Wave12FreezePermDmgInputs = ["per_sec", "seconds_frozen"],
-        Wave12FortifyExpLifeInputs = ["per_stack", "stacks_lost"],
-        Wave12MineTakenInputs = ["per_mine", "active_mines"],
-        Wave12MineDealtInputs = ["per_mine", "active_mines"],
-        Wave12StunAdrenInputs = ["stun_ms", "ms_per_100"],
-        Wave12WarcryRageInputs = ["power", "per_5"];
+    static readonly string[] MasteryPassiveRangedArmourInputs = ["armour", "defend_pct"],
+        MasteryPassiveArmEvaRegenInputs = ["armour", "evasion", "pct"],
+        MasteryPassivePhysHitEsInputs = ["phys_taken", "pct"],
+        MasteryPassiveChaosSelfLossInputs = ["pool", "pct"],
+        MasteryPassiveFreezePermDmgInputs = ["per_sec", "seconds_frozen"],
+        MasteryPassiveFortifyExpLifeInputs = ["per_stack", "stacks_lost"],
+        MasteryPassiveMineTakenInputs = ["per_mine", "active_mines"],
+        MasteryPassiveMineDealtInputs = ["per_mine", "active_mines"],
+        MasteryPassiveStunAdrenInputs = ["stun_ms", "ms_per_100"],
+        MasteryPassiveWarcryRageInputs = ["power", "per_5"];
 
     static (int Version, Formula? RangedArmour, Formula? ArmEvaRegen, Formula? PhysHitEs, Formula? ChaosSelfLoss,
         Formula? FreezePermDmg, Formula? FortifyExpLife, Formula? MineTaken, Formula? MineDealt,
@@ -47,22 +47,22 @@ public static partial class Game
 
     static (int Version, Formula? RangedArmour, Formula? ArmEvaRegen, Formula? PhysHitEs, Formula? ChaosSelfLoss,
         Formula? FreezePermDmg, Formula? FortifyExpLife, Formula? MineTaken, Formula? MineDealt,
-        Formula? StunAdren, Formula? WarcryRage) Wave12Formulas()
+        Formula? StunAdren, Formula? WarcryRage) MasteryPassiveFormulas()
     {
         var cached = _wave12Formulas;
         int v = Quantities.Version;
         if (cached.Version == v) return cached;
         cached = (v,
-            Quantities.For("wave12_ranged_armour_effective", Wave12RangedArmourInputs, inDoubles: true),
-            Quantities.For("wave12_armour_evasion_regen_life", Wave12ArmEvaRegenInputs, inDoubles: true),
-            Quantities.For("wave12_phys_hit_es_recovery", Wave12PhysHitEsInputs, inDoubles: true),
-            Quantities.For("wave12_chaos_skill_self_loss", Wave12ChaosSelfLossInputs),
-            Quantities.For("wave12_freeze_permanent_damage_pct", Wave12FreezePermDmgInputs),
-            Quantities.For("wave12_fortify_expire_life_recovery", Wave12FortifyExpLifeInputs),
-            Quantities.For("wave12_mine_aura_damage_taken_pct", Wave12MineTakenInputs),
-            Quantities.For("wave12_mine_aura_enemy_damage_pct", Wave12MineDealtInputs),
-            Quantities.For("wave12_stun_adrenaline_seconds", Wave12StunAdrenInputs, inDoubles: true),
-            Quantities.For("wave12_warcry_rage_from_power", Wave12WarcryRageInputs));
+            Quantities.For("wave12_ranged_armour_effective", MasteryPassiveRangedArmourInputs, inDoubles: true),
+            Quantities.For("wave12_armour_evasion_regen_life", MasteryPassiveArmEvaRegenInputs, inDoubles: true),
+            Quantities.For("wave12_phys_hit_es_recovery", MasteryPassivePhysHitEsInputs, inDoubles: true),
+            Quantities.For("wave12_chaos_skill_self_loss", MasteryPassiveChaosSelfLossInputs),
+            Quantities.For("wave12_freeze_permanent_damage_pct", MasteryPassiveFreezePermDmgInputs),
+            Quantities.For("wave12_fortify_expire_life_recovery", MasteryPassiveFortifyExpLifeInputs),
+            Quantities.For("wave12_mine_aura_damage_taken_pct", MasteryPassiveMineTakenInputs),
+            Quantities.For("wave12_mine_aura_enemy_damage_pct", MasteryPassiveMineDealtInputs),
+            Quantities.For("wave12_stun_adrenaline_seconds", MasteryPassiveStunAdrenInputs, inDoubles: true),
+            Quantities.For("wave12_warcry_rage_from_power", MasteryPassiveWarcryRageInputs));
         _wave12Formulas = cached;
         return cached;
     }
@@ -72,70 +72,70 @@ public static partial class Game
     public static double ComputeRangedArmourEffective(double armour, int defendPct)
     {
         double code = Math.Max(0d, armour) * Math.Max(0, defendPct) / 100d;
-        return Wave12Formulas().RangedArmour is { } f
+        return MasteryPassiveFormulas().RangedArmour is { } f
             ? Math.Max(0d, Quantities.RunDouble(f, code, [armour, defendPct])) : code;
     }
 
     public static double ComputeArmourEvasionRegenLife(double armour, double evasion, int pct)
     {
         double code = Math.Max(0d, armour + evasion) * Math.Max(0, pct) / 100d;
-        return Wave12Formulas().ArmEvaRegen is { } f
+        return MasteryPassiveFormulas().ArmEvaRegen is { } f
             ? Math.Max(0d, Quantities.RunDouble(f, code, [armour, evasion, pct])) : code;
     }
 
     public static double ComputePhysHitEsRecovery(double physTaken, int pct)
     {
         double code = Math.Max(0d, physTaken) * Math.Max(0, pct) / 100d;
-        return Wave12Formulas().PhysHitEs is { } f
+        return MasteryPassiveFormulas().PhysHitEs is { } f
             ? Math.Max(0d, Quantities.RunDouble(f, code, [physTaken, pct])) : code;
     }
 
     public static int ComputeChaosSkillSelfLoss(uint pool, int pct)
     {
         int code = (int)((long)pool * Math.Clamp(pct, 0, 100) / 100L);
-        return Wave12Formulas().ChaosSelfLoss is { } f
+        return MasteryPassiveFormulas().ChaosSelfLoss is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [pool, pct])), 0, int.MaxValue) : code;
     }
 
     public static int ComputeFreezePermanentDamagePct(int perSec, int secondsFrozen)
     {
         int code = (int)Math.Clamp((long)Math.Max(0, perSec) * Math.Max(0, secondsFrozen), 0, int.MaxValue);
-        return Wave12Formulas().FreezePermDmg is { } f
+        return MasteryPassiveFormulas().FreezePermDmg is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [perSec, secondsFrozen])), 0, int.MaxValue) : code;
     }
 
     public static int ComputeFortifyExpireLifeRecovery(int perStack, int stacksLost)
     {
         int code = (int)Math.Clamp((long)Math.Max(0, perStack) * Math.Max(0, stacksLost), 0, int.MaxValue);
-        return Wave12Formulas().FortifyExpLife is { } f
+        return MasteryPassiveFormulas().FortifyExpLife is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [perStack, stacksLost])), 0, int.MaxValue) : code;
     }
 
     public static int ComputeMineAuraDamageTakenPct(int perMine, int activeMines)
     {
         int code = (int)Math.Clamp((long)Math.Max(0, perMine) * Math.Max(0, activeMines), 0, 10);
-        return Wave12Formulas().MineTaken is { } f
+        return MasteryPassiveFormulas().MineTaken is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [perMine, activeMines])), 0, 10) : code;
     }
 
     public static int ComputeMineAuraEnemyDamagePct(int perMine, int activeMines)
     {
         int code = (int)Math.Clamp((long)Math.Min(0, perMine) * Math.Max(0, activeMines), -10, 0);
-        return Wave12Formulas().MineDealt is { } f
+        return MasteryPassiveFormulas().MineDealt is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [perMine, activeMines])), -10, 0) : code;
     }
 
     public static double ComputeStunAdrenalineSeconds(double stunMs, int msPer100)
     {
         double code = Math.Max(0d, stunMs) / 100d * Math.Max(0, msPer100) / 1000d;
-        return Wave12Formulas().StunAdren is { } f
+        return MasteryPassiveFormulas().StunAdren is { } f
             ? Math.Max(0d, Quantities.RunDouble(f, code, [stunMs, msPer100])) : code;
     }
 
     public static int ComputeWarcryRageFromPower(int power, int per5)
     {
         int code = (Math.Max(0, power) / 5) * Math.Max(0, per5);
-        return Wave12Formulas().WarcryRage is { } f
+        return MasteryPassiveFormulas().WarcryRage is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [power, per5])), 0, int.MaxValue) : code;
     }
 
@@ -150,7 +150,7 @@ public static partial class Game
     {
         int pct = stats.GetValueOrDefault(Stat.Every4SecondsRegeneratePctOfArmourAndEvasionAsLifeOver1Second);
         if (pct <= 0) return 0;
-        var st = Wave12Of(player);
+        var st = MasteryPassiveStateOf(player);
         if (now < st.NextArmourEvasionRegenAt) return 0;
         st.NextArmourEvasionRegenAt = now + 4.0;
         return ComputeArmourEvasionRegenLife(armour, evasion, pct);
@@ -172,14 +172,14 @@ public static partial class Game
     {
         double total = EnergyShieldRecoveryFromPhysicalHit(stats, physicalTaken);
         if (total <= 0) return;
-        var list = Wave12Of(player).TimedEsRecovery;
+        var list = MasteryPassiveStateOf(player).TimedEsRecovery;
         list.RemoveAll(e => e.Until <= now);
         list.Add((total, now, now + 1.0));
     }
 
-    public static double TakeWave12EsRecoveryLocked(Player player, double from, double now)
+    public static double TakeMasteryEsRecoveryLocked(Player player, double from, double now)
     {
-        if (!Wave12Players.TryGetValue(player, out var st) || st.TimedEsRecovery.Count == 0) return 0;
+        if (!MasteryPassivePlayers.TryGetValue(player, out var st) || st.TimedEsRecovery.Count == 0) return 0;
         double total = 0;
         for (int i = st.TimedEsRecovery.Count - 1; i >= 0; i--)
         {
@@ -195,14 +195,14 @@ public static partial class Game
     {
         double total = GuardSkillManaRecoveryOver1Sec(stats, player.Pools.Mana);
         if (total <= 0) return;
-        var list = Wave12Of(player).TimedManaRecovery;
+        var list = MasteryPassiveStateOf(player).TimedManaRecovery;
         list.RemoveAll(e => e.Until <= now);
         list.Add((total, now, now + 1.0));
     }
 
-    public static double TakeWave12ManaRecoveryLocked(Player player, double from, double now)
+    public static double TakeMasteryManaRecoveryLocked(Player player, double from, double now)
     {
-        if (!Wave12Players.TryGetValue(player, out var st) || st.TimedManaRecovery.Count == 0) return 0;
+        if (!MasteryPassivePlayers.TryGetValue(player, out var st) || st.TimedManaRecovery.Count == 0) return 0;
         double total = 0;
         for (int i = st.TimedManaRecovery.Count - 1; i >= 0; i--)
         {
@@ -218,7 +218,7 @@ public static partial class Game
         double armour, double evasion, double from, double now)
     {
         int pct = stats.GetValueOrDefault(Stat.Every4SecondsRegeneratePctOfArmourAndEvasionAsLifeOver1Second);
-        var st = Wave12Of(player);
+        var st = MasteryPassiveStateOf(player);
         if (pct <= 0 || player.PlayerLife == 0) { st.ArmourEvasionRegenStart = null; return 0; }
         double start = st.ArmourEvasionRegenStart ??= now;
         double window = PeriodicRegenSeconds(now - start) - PeriodicRegenSeconds(from - start);
@@ -229,7 +229,7 @@ public static partial class Game
     {
         int pct = stats.GetValueOrDefault(Stat.ConsumeNearbyCorpseEvery3SecondsToRecoverPctMaximumLife);
         if (pct <= 0 || player.PlayerLife == 0 || LifeRecovery.NonLeechBlocked(stats.GetValueOrDefault)) return 0;
-        var st10 = Wave10Of(player);
+        var st10 = MasteryEldritchStateOf(player);
         if (now < st10.NextCorpseRecoveryAt) return 0;
         var here = player.Walk.Position(now);
         SpawnedMonster? best = null;
@@ -283,7 +283,7 @@ public static partial class Game
     {
         if (!m.Hostile || m.Dead || m.Life == 0 || seconds <= 0) return;
         if (!m.Ailments.FrozenAtDeath(now)) return;
-        var ms = Wave12Monsters.GetOrCreateValue(m);
+        var ms = MasteryPassiveMonsters.GetOrCreateValue(m);
         ms.FrozenSecondsAccumulated += seconds;
         ms.LastFreezeSampleAt = now;
     }
@@ -291,7 +291,7 @@ public static partial class Game
     public static int FreezePermanentDamageTakenPctLocked(SpawnedMonster m, IReadOnlyDictionary<uint, int> stats)
     {
         int perSec = stats.GetValueOrDefault(Stat.PermanentDamagePlusPctPerSecondOfFreeze);
-        if (perSec <= 0 || !Wave12Monsters.TryGetValue(m, out var ms) || ms.FrozenSecondsAccumulated < 1.0) return 0;
+        if (perSec <= 0 || !MasteryPassiveMonsters.TryGetValue(m, out var ms) || ms.FrozenSecondsAccumulated < 1.0) return 0;
         return ComputeFreezePermanentDamagePct(perSec, (int)Math.Floor(ms.FrozenSecondsAccumulated));
     }
 
@@ -387,10 +387,10 @@ public static partial class Game
          amuletHasEvasion ? stats.GetValueOrDefault(Stat.EnergyShieldRechargePlusPctIfAmuletHasEvasionMod) : 0);
 
     public static void NoteEsRechargeStartedLocked(Player player, double now) =>
-        Wave12Of(player).LastEsRechargeStartAt = now;
+        MasteryPassiveStateOf(player).LastEsRechargeStartAt = now;
 
     public static int EvasionIfEsRechargeStartedRecentlyPct(Player player, IReadOnlyDictionary<uint, int> stats, double now) =>
-        Wave12Players.TryGetValue(player, out var st) && now - st.LastEsRechargeStartAt <= 2.0
+        MasteryPassivePlayers.TryGetValue(player, out var st) && now - st.LastEsRechargeStartAt <= 2.0
             ? stats.GetValueOrDefault(Stat.EvasionRatingPlusPctIfEnergyShieldRechargeStartedInPast2Seconds) : 0;
 
     public static int MaximumLifeIfNoLifeTagsOnBodyArmourPct(IReadOnlyDictionary<uint, int> stats, bool bodyArmourHasLifeMod) =>
@@ -459,7 +459,7 @@ public static partial class Game
         bool channellingSpell, double now)
     {
         int perSec = stats.GetValueOrDefault(Stat.GainPowerChargeForEachSecondChannelingSpell);
-        var st = Wave12Of(player);
+        var st = MasteryPassiveStateOf(player);
         if (perSec <= 0 || !channellingSpell)
         {
             st.ChannelStartAt = double.NegativeInfinity;
@@ -569,7 +569,7 @@ public static partial class Game
     {
         int divisor = stats.GetValueOrDefault(Stat.Recover1LifePerXLifeRegenerationPerMinuteEvery4Seconds);
         if (divisor <= 0 || lifeRegenPerMinute <= 0) return 0;
-        var st = Wave12Of(player);
+        var st = MasteryPassiveStateOf(player);
         if (now < st.NextLifeRegenPulseAt) return 0;
         st.NextLifeRegenPulseAt = now + 4.0;
         return lifeRegenPerMinute / divisor;
@@ -587,13 +587,13 @@ public static partial class Game
         int msPer100 = stats.GetValueOrDefault(Stat.GainAdrenalineForXMsPer100MsStunDurationOnYou);
         if (msPer100 <= 0 || stunMs <= 0) return 0;
         double seconds = ComputeStunAdrenalineSeconds(stunMs, msPer100);
-        var st = Wave12Of(player);
+        var st = MasteryPassiveStateOf(player);
         st.AdrenalineUntil = Math.Max(st.AdrenalineUntil, now + seconds);
         return seconds;
     }
 
-    public static bool HasWave12StunAdrenaline(Player player, double now) =>
-        Wave12Players.TryGetValue(player, out var st) && st.AdrenalineUntil > now;
+    public static bool HasMasteryStunAdrenaline(Player player, double now) =>
+        MasteryPassivePlayers.TryGetValue(player, out var st) && st.AdrenalineUntil > now;
 
     public static (bool InflictAllExposure, bool BlockElementalAilments) SuppressionOnSuppressMasteries(IReadOnlyDictionary<uint, int> stats) =>
         (stats.GetValueOrDefault(Stat.InflictAllExposureOnEnemiesWhenSuppressingTheirSpell) != 0,
@@ -601,7 +601,7 @@ public static partial class Game
 
     public static void NoteSuppressedHitLocked(Player player, double now)
     {
-        var list = Wave12Of(player).SuppressedHitsAt;
+        var list = MasteryPassiveStateOf(player).SuppressedHitsAt;
         list.RemoveAll(t => now - t > 4.0);
         list.Add(now);
     }
@@ -609,7 +609,7 @@ public static partial class Game
     public static (int ChanceDeltaPct, int PreventedDeltaPct) RecentSuppressedHitMasteryDeltas(
         Player player, IReadOnlyDictionary<uint, int> stats, double now)
     {
-        if (!Wave12Players.TryGetValue(player, out var st)) return (0, 0);
+        if (!MasteryPassivePlayers.TryGetValue(player, out var st)) return (0, 0);
         int recent = 0;
         for (int i = 0; i < st.SuppressedHitsAt.Count; i++)
             if (now - st.SuppressedHitsAt[i] <= 4.0) recent++;
@@ -625,14 +625,14 @@ public static partial class Game
 
     public static void NoteRetaliationUsedLocked(Player player, double now)
     {
-        var list = Wave12Of(player).RetaliationUsesAt;
+        var list = MasteryPassiveStateOf(player).RetaliationUsesAt;
         list.RemoveAll(t => now - t > 10.0);
         list.Add(now);
     }
 
     public static int ArmourPerRetaliationPast10sPct(Player player, IReadOnlyDictionary<uint, int> stats, double now)
     {
-        if (!Wave12Players.TryGetValue(player, out var st)) return 0;
+        if (!MasteryPassivePlayers.TryGetValue(player, out var st)) return 0;
         int count = 0;
         for (int i = 0; i < st.RetaliationUsesAt.Count; i++)
             if (now - st.RetaliationUsesAt[i] <= 10.0) count++;

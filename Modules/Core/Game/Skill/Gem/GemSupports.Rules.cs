@@ -984,7 +984,7 @@ public static partial class Game
         double seconds = durationMs > 0 ? durationMs / 1000.0 : 6.0;
         long magnitude = (skill?.GetValueOrDefault(Stat.HallowingFlameMagnitudePlusPct) ?? 0)
             + (!ReferenceEquals(skill, playerStats) ? playerStats.GetValueOrDefault(Stat.HallowingFlameMagnitudePlusPct) : 0)
-            + Wave8HallowingFlameBonusMagnitudePct(player, playerStats);
+            + KeystoneHallowingFlameBonusMagnitudePct(player, playerStats);
         double pct = ComputeHallowingFlameAddedFirePct(magnitude);
         double until = now + seconds;
         int cap = 1 + Math.Max(0, playerStats.GetValueOrDefault(Stat.NumberOfAdditionalHallowingFlameAllowed));

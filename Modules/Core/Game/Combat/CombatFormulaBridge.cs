@@ -1,5 +1,5 @@
 /// <summary>Wave 17 live-wired compiled combat, mitigation, crit, ailment, defence, pool, and skill formulas.</summary>
-public static class Wave17LiveCombatFormulas
+public static class CombatFormulaBridge
 {
     static int _version = -1;
     static Formula?[] _cache = new Formula?[80];

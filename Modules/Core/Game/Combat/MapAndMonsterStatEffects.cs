@@ -23,12 +23,12 @@ public static partial class Game
         BehaviourFlag,
     }
 
-    public readonly record struct Wave19AtlasKeystones(
+    public readonly record struct AtlasKeystoneProfile(
         bool DisfavouredMaps,
         bool FortuneFavoursTheBraveDoubled,
         bool UnendingNightmareHardMode);
 
-    public sealed record Wave19MonsterProfile(
+    public sealed record MonsterStatProfile(
         int ShaperDropChancePct,
         int ElderDropChancePct,
         int CrusaderDropChancePct,
@@ -47,7 +47,7 @@ public static partial class Game
         IReadOnlyDictionary<MonsterStatDomain, int> DomainTotals,
         IReadOnlyDictionary<uint, int> ActiveStats);
 
-    public sealed record Wave19MapProfile(
+    public sealed record MapStatProfile(
         bool PlayersCannotGainEnduranceCharges,
         bool PlayersCannotGainFrenzyCharges,
         bool PlayersCannotGainPowerCharges,
@@ -68,7 +68,7 @@ public static partial class Game
         IReadOnlyDictionary<MapStatDomain, int> DomainTotals,
         IReadOnlyDictionary<uint, int> ActiveStats);
 
-    public static readonly (uint Key, MonsterStatDomain Domain)[] Wave19MonsterStatEntries =
+    public static readonly (uint Key, MonsterStatDomain Domain)[] MonsterStatEntries =
     [
         (Stat.MonsterAdditionalAdjudicatorItemDropChancePct, MonsterStatDomain.DropBonus),
         (Stat.MonsterAdditionalBasiliskItemDropChancePct, MonsterStatDomain.DropBonus),
@@ -151,7 +151,7 @@ public static partial class Game
         (Stat.MonsterVoidspawn, MonsterStatDomain.BehaviourFlag),
     ];
 
-    public static readonly (uint Key, MapStatDomain Domain)[] Wave19MapStatEntries =
+    public static readonly (uint Key, MapStatDomain Domain)[] MapStatEntries =
     [
         (Stat.MapPctChanceToNotConsumePortalOnEntry, MapStatDomain.PlayerConstraint),
         (Stat.MapPlus1ItemLevelDropsPctChance, MapStatDomain.DropAndReward),
@@ -1019,7 +1019,7 @@ public static partial class Game
         (Stat.MapZanaOptionsQualityPlus, MapStatDomain.LeagueAreaRule),
     ];
 
-    public static Wave19AtlasKeystones ResolveWave19AtlasKeystones(IReadOnlyDictionary<uint, int> areaStats) => new(
+    public static AtlasKeystoneProfile ResolveAtlasKeystones(IReadOnlyDictionary<uint, int> areaStats) => new(
         DisfavouredMaps: areaStats.GetValueOrDefault(Stat.AtlasKeystoneDisfavouredMaps) != 0,
         FortuneFavoursTheBraveDoubled: areaStats.GetValueOrDefault(Stat.AtlasKeystoneFortuneFavoursTheBraveDoubled) != 0,
         UnendingNightmareHardMode: areaStats.GetValueOrDefault(Stat.AtlasKeystoneUnendingNightmareHardMode) != 0);
@@ -1032,13 +1032,13 @@ public static partial class Game
         _ => false,
     };
 
-    public static Wave19MonsterProfile ResolveWave19MonsterProfile(IReadOnlyDictionary<uint, int> stats)
+    public static MonsterStatProfile ResolveMonsterStatProfile(IReadOnlyDictionary<uint, int> stats)
     {
         var totals = new Dictionary<MonsterStatDomain, int>();
         var active = new Dictionary<uint, int>();
-        for (int i = 0; i < Wave19MonsterStatEntries.Length; i++)
+        for (int i = 0; i < MonsterStatEntries.Length; i++)
         {
-            var (key, domain) = Wave19MonsterStatEntries[i];
+            var (key, domain) = MonsterStatEntries[i];
             if (stats.TryGetValue(key, out int v) && v != 0)
             {
                 active[key] = v;
@@ -1065,13 +1065,13 @@ public static partial class Game
             ActiveStats: active);
     }
 
-    public static Wave19MapProfile ResolveWave19MapProfile(IReadOnlyDictionary<uint, int> areaStats)
+    public static MapStatProfile ResolveMapStatProfile(IReadOnlyDictionary<uint, int> areaStats)
     {
         var totals = new Dictionary<MapStatDomain, int>();
         var active = new Dictionary<uint, int>();
-        for (int i = 0; i < Wave19MapStatEntries.Length; i++)
+        for (int i = 0; i < MapStatEntries.Length; i++)
         {
-            var (key, domain) = Wave19MapStatEntries[i];
+            var (key, domain) = MapStatEntries[i];
             if (areaStats.TryGetValue(key, out int v) && v != 0)
             {
                 active[key] = v;

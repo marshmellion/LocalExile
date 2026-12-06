@@ -1538,7 +1538,7 @@ public sealed class BlightEncounter
         if (wanted.MinLevel > d.Level && stats.GetValueOrDefault(Stat.MapCanHaveUnderlevelledBlight) <= 0)
             return true;
 
-        long cost = Wave18LiveContentFormulas.ComputeBlightTowerCostLive(
+        long cost = ContentFormulaBridge.ComputeBlightTowerCostLive(
             wanted.Cost, stats.GetValueOrDefault(Stat.MapBlightTowerCostPlusPct),
             stats.GetValueOrDefault(Stat.MapBlightTowerCostDoubled) > 0 ? 1 : 0);
         uint oldId;

@@ -3,49 +3,49 @@ using GameServer.Core.World;
 
 public static partial class Game
 {
-    sealed class Wave11PlayerState
+    sealed class ItemModPoolPlayerState
     {
         public double NextTakeCritFlaskChargeAt = double.NegativeInfinity;
         public long HierophantArcaneSurgeManaSpent;
         public double HierophantArcaneSurgeUntil = double.NegativeInfinity;
     }
 
-    static readonly Store<Player, Wave11PlayerState> Wave11Players = new();
-    static Wave11PlayerState Wave11Of(Player player) => Wave11Players.GetValue(player, static _ => new());
+    static readonly Store<Player, ItemModPoolPlayerState> ItemModPoolPlayers = new();
+    static ItemModPoolPlayerState ItemModPoolStateOf(Player player) => ItemModPoolPlayers.GetValue(player, static _ => new());
 
     public const double TakeCritFlaskCooldownSeconds = 0.1;
     public const double FlaskHinderNearbyRadius = 60.0;
     public const double FlaskHinderDurationSeconds = 4.0;
     public const double HierophantArcaneSurgeDurationSeconds = 4.0;
 
-    static readonly string[] Wave11CurseDmgInputs = ["per_curse", "curse_count"],
-        Wave11PhysFireResInputs = ["reserved_pct", "per_pct"],
-        Wave11LifeDegenInputs = ["max_life", "pct_per_min", "in_grace"],
-        Wave11EsDegenInputs = ["max_es", "pct_per_min", "in_grace"],
-        Wave11ColdFrenzyInputs = ["per_charge", "frenzy_charges"],
-        Wave11LoseManaInputs = ["max_mana"],
-        Wave11EnemyPhysChaosLeechInputs = ["phys", "phys_pm", "chaos", "chaos_pm"],
-        Wave11AbyssJewelScaleInputs = ["base_value", "effect_pct"];
+    static readonly string[] ItemModPoolCurseDmgInputs = ["per_curse", "curse_count"],
+        ItemModPoolPhysFireResInputs = ["reserved_pct", "per_pct"],
+        ItemModPoolLifeDegenInputs = ["max_life", "pct_per_min", "in_grace"],
+        ItemModPoolEsDegenInputs = ["max_es", "pct_per_min", "in_grace"],
+        ItemModPoolColdFrenzyInputs = ["per_charge", "frenzy_charges"],
+        ItemModPoolLoseManaInputs = ["max_mana"],
+        ItemModPoolEnemyPhysChaosLeechInputs = ["phys", "phys_pm", "chaos", "chaos_pm"],
+        ItemModPoolAbyssJewelScaleInputs = ["base_value", "effect_pct"];
 
     static (int Version, Formula? CurseDmg, Formula? PhysFireRes, Formula? LifeDegen, Formula? EsDegen,
         Formula? ColdFrenzy, Formula? LoseMana, Formula? EnemyLeech, Formula? AbyssScale) _wave11Formulas =
         (-1, null, null, null, null, null, null, null, null);
 
     static (int Version, Formula? CurseDmg, Formula? PhysFireRes, Formula? LifeDegen, Formula? EsDegen,
-        Formula? ColdFrenzy, Formula? LoseMana, Formula? EnemyLeech, Formula? AbyssScale) Wave11Formulas()
+        Formula? ColdFrenzy, Formula? LoseMana, Formula? EnemyLeech, Formula? AbyssScale) ItemModPoolFormulas()
     {
         var cached = _wave11Formulas;
         int v = Quantities.Version;
         if (cached.Version == v) return cached;
         cached = (v,
-            Quantities.For("wave11_damage_vs_cursed_per_curse", Wave11CurseDmgInputs),
-            Quantities.For("wave11_phys_as_fire_per_life_reserved", Wave11PhysFireResInputs),
-            Quantities.For("wave11_life_degen_per_second", Wave11LifeDegenInputs, inDoubles: true),
-            Quantities.For("wave11_es_degen_per_second", Wave11EsDegenInputs, inDoubles: true),
-            Quantities.For("wave11_cold_taken_per_frenzy", Wave11ColdFrenzyInputs),
-            Quantities.For("wave11_lose_10pct_max_mana", Wave11LoseManaInputs),
-            Quantities.For("wave11_enemy_phys_chaos_leech", Wave11EnemyPhysChaosLeechInputs, inDoubles: true),
-            Quantities.For("wave11_abyss_jewel_scaled_stat", Wave11AbyssJewelScaleInputs));
+            Quantities.For("wave11_damage_vs_cursed_per_curse", ItemModPoolCurseDmgInputs),
+            Quantities.For("wave11_phys_as_fire_per_life_reserved", ItemModPoolPhysFireResInputs),
+            Quantities.For("wave11_life_degen_per_second", ItemModPoolLifeDegenInputs, inDoubles: true),
+            Quantities.For("wave11_es_degen_per_second", ItemModPoolEsDegenInputs, inDoubles: true),
+            Quantities.For("wave11_cold_taken_per_frenzy", ItemModPoolColdFrenzyInputs),
+            Quantities.For("wave11_lose_10pct_max_mana", ItemModPoolLoseManaInputs),
+            Quantities.For("wave11_enemy_phys_chaos_leech", ItemModPoolEnemyPhysChaosLeechInputs, inDoubles: true),
+            Quantities.For("wave11_abyss_jewel_scaled_stat", ItemModPoolAbyssJewelScaleInputs));
         _wave11Formulas = cached;
         return cached;
     }
@@ -53,42 +53,42 @@ public static partial class Game
     public static int ComputeDamageVsCursedPerCurse(int perCursePct, int activeCurseCount)
     {
         int code = (int)Math.Clamp((long)perCursePct * Math.Max(0, activeCurseCount), int.MinValue, int.MaxValue);
-        return Wave11Formulas().CurseDmg is { } f
+        return ItemModPoolFormulas().CurseDmg is { } f
             ? (int)Math.Clamp(decimal.Round(Quantities.Run(f, code, [perCursePct, activeCurseCount]), MidpointRounding.AwayFromZero), int.MinValue, int.MaxValue) : code;
     }
 
     public static int ComputePhysAsFirePerLifeReserved(int reservedLifePct, int perPct)
     {
         int code = perPct <= 0 ? 0 : Math.Max(0, reservedLifePct) / perPct;
-        return Wave11Formulas().PhysFireRes is { } f
+        return ItemModPoolFormulas().PhysFireRes is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [reservedLifePct, perPct])), 0, int.MaxValue) : code;
     }
 
     public static double ComputeLifeDegenPerSecondNotInGrace(uint maxLife, int pctPerMinute, bool inGrace)
     {
         double code = inGrace || pctPerMinute <= 0 || maxLife == 0 ? 0d : maxLife * (double)pctPerMinute / 6000d;
-        return Wave11Formulas().LifeDegen is { } f
+        return ItemModPoolFormulas().LifeDegen is { } f
             ? Math.Max(0d, Quantities.RunDouble(f, code, [maxLife, pctPerMinute, inGrace ? 1 : 0])) : code;
     }
 
     public static double ComputeEsDegenPerSecondNotInGrace(uint maxEs, int pctPerMinute, bool inGrace)
     {
         double code = inGrace || pctPerMinute <= 0 || maxEs == 0 ? 0d : maxEs * (double)pctPerMinute / 6000d;
-        return Wave11Formulas().EsDegen is { } f
+        return ItemModPoolFormulas().EsDegen is { } f
             ? Math.Max(0d, Quantities.RunDouble(f, code, [maxEs, pctPerMinute, inGrace ? 1 : 0])) : code;
     }
 
     public static int ComputeColdTakenPerFrenzy(int perCharge, int frenzyCharges)
     {
         int code = (int)Math.Clamp((long)Math.Max(0, perCharge) * Math.Max(0, frenzyCharges), 0, int.MaxValue);
-        return Wave11Formulas().ColdFrenzy is { } f
+        return ItemModPoolFormulas().ColdFrenzy is { } f
             ? (int)Math.Clamp(decimal.Round(Quantities.Run(f, code, [perCharge, frenzyCharges]), MidpointRounding.AwayFromZero), 0, int.MaxValue) : code;
     }
 
     public static int ComputeLose10PctMaxMana(uint maxMana)
     {
         int code = (int)((long)maxMana * 10L / 100L);
-        return Wave11Formulas().LoseMana is { } f
+        return ItemModPoolFormulas().LoseMana is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [maxMana])), 0, int.MaxValue) : code;
     }
 
@@ -96,14 +96,14 @@ public static partial class Game
     {
         double code = Math.Max(0d, physical) * Math.Max(0, physPermyriad) / 10_000d
             + Math.Max(0d, chaos) * Math.Max(0, chaosPermyriad) / 10_000d;
-        return Wave11Formulas().EnemyLeech is { } f
+        return ItemModPoolFormulas().EnemyLeech is { } f
             ? Math.Max(0d, Quantities.RunDouble(f, code, [physical, physPermyriad, chaos, chaosPermyriad])) : code;
     }
 
     public static int ComputeAbyssJewelScaledStat(int baseValue, int effectPct)
     {
         int code = (int)Math.Clamp((long)baseValue * Math.Max(0L, 100L + effectPct) / 100L, int.MinValue, int.MaxValue);
-        return Wave11Formulas().AbyssScale is { } f
+        return ItemModPoolFormulas().AbyssScale is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [baseValue, effectPct])), int.MinValue, int.MaxValue) : code;
     }
 
@@ -156,7 +156,7 @@ public static partial class Game
     public static bool TryFlaskRechargeOnTakeCritLocked(Player player, IReadOnlyDictionary<uint, int> localFlaskStats, double now)
     {
         if (localFlaskStats.GetValueOrDefault(Stat.LocalRechargeOnTakeCrit) <= 0) return false;
-        var st = Wave11Of(player);
+        var st = ItemModPoolStateOf(player);
         if (now < st.NextTakeCritFlaskChargeAt) return false;
         st.NextTakeCritFlaskChargeAt = now + TakeCritFlaskCooldownSeconds;
         return true;
@@ -236,7 +236,7 @@ public static partial class Game
     {
         int threshold = stats.GetValueOrDefault(Stat.HierophantGainArcaneSurgeOnManaUseThreshold);
         if (threshold <= 0 || manaSpent <= 0) return false;
-        var st = Wave11Of(player);
+        var st = ItemModPoolStateOf(player);
         st.HierophantArcaneSurgeManaSpent += manaSpent;
         if (st.HierophantArcaneSurgeManaSpent < threshold) return false;
         st.HierophantArcaneSurgeManaSpent %= threshold;
@@ -245,7 +245,7 @@ public static partial class Game
     }
 
     public static bool HasHierophantManaSpendArcaneSurge(Player player, double now) =>
-        Wave11Players.TryGetValue(player, out var st) && st.HierophantArcaneSurgeUntil > now;
+        ItemModPoolPlayers.TryGetValue(player, out var st) && st.HierophantArcaneSurgeUntil > now;
 
     /// <summary>Weapon mod: "Gain 1% of Physical Damage as Extra Fire Damage per X% of Life Reserved".</summary>
     public static int LocalPhysAsExtraFirePerLifeReservedPct(IReadOnlyDictionary<uint, int> localStats, int reservedLifePct) =>

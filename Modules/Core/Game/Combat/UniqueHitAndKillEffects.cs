@@ -3,7 +3,7 @@ using GameServer.Core.World;
 
 public static partial class Game
 {
-    sealed class Wave7PlayerState
+    sealed class UniqueHitPlayerState
     {
         // Bitter Instinct: periodic retaliation usability window.
         public double NextRetaliationUsableAt = double.NegativeInfinity;
@@ -58,7 +58,7 @@ public static partial class Game
         public readonly List<((int X, int Y) At, int Radius, double Dps, double Until)> ScorchExplosions = [];
     }
 
-    sealed class Wave7MonsterState
+    sealed class UniqueHitMonsterState
     {
         // Ceaseless Feast: Corrosion stacks (max 30, 4s each; -5000 armour, -1000 evasion per stack).
         public int CorrosionStacks;
@@ -80,18 +80,18 @@ public static partial class Game
         public bool Exorcised;
     }
 
-    static readonly Store<Player, Wave7PlayerState> Wave7States = new();
-    static readonly RuleTable<SpawnedMonster, Wave7MonsterState> Wave7MonsterStates = new();
+    static readonly Store<Player, UniqueHitPlayerState> UniqueHitStates = new();
+    static readonly RuleTable<SpawnedMonster, UniqueHitMonsterState> UniqueHitMonsterStates = new();
 
-    static Wave7PlayerState Wave7Of(Player player) => Wave7States.GetValue(player, static _ => new());
-    static Wave7MonsterState Wave7MonsterOf(SpawnedMonster monster) => Wave7MonsterStates.GetOrCreateValue(monster);
+    static UniqueHitPlayerState UniqueHitStateOf(Player player) => UniqueHitStates.GetValue(player, static _ => new());
+    static UniqueHitMonsterState UniqueHitMonsterStateOf(SpawnedMonster monster) => UniqueHitMonsterStates.GetOrCreateValue(monster);
 
     /// <summary>Bitter Instinct: checks whether a periodic retaliation window is open and advances its timer.</summary>
     public static bool BitterInstinctRetaliationUsable(Player player, IReadOnlyDictionary<uint, int> stats, double now)
     {
         int intervalMs = stats.GetValueOrDefault(Stat.RetaliationSkillsBecomeUsableEveryXMs);
         if (intervalMs <= 0) return false;
-        var st = Wave7Of(player);
+        var st = UniqueHitStateOf(player);
         if (double.IsNegativeInfinity(st.NextRetaliationUsableAt))
             st.NextRetaliationUsableAt = now;
         if (now >= st.NextRetaliationUsableAt)
@@ -107,7 +107,7 @@ public static partial class Game
     {
         int durationMs = stats.GetValueOrDefault(Stat.ReserveLifeInsteadOfLossFromDamageForXMs);
         if (durationMs <= 0 || lifeLoss == 0 || player.PlayerLife == 0) return false;
-        var st = Wave7Of(player);
+        var st = UniqueHitStateOf(player);
         ulong nextReserved = (ulong)st.DissolutionReservedLife + lifeLoss;
         uint maxLife = Math.Max(1u, player.PlayerMaxLife);
         if (nextReserved >= maxLife)
@@ -126,7 +126,7 @@ public static partial class Game
     }
 
     public static uint DissolutionReservedLife(Player player, double now) =>
-        Wave7States.TryGetValue(player, out var st) && st.DissolutionExpiresAt > now ? st.DissolutionReservedLife : 0;
+        UniqueHitStates.TryGetValue(player, out var st) && st.DissolutionExpiresAt > now ? st.DissolutionReservedLife : 0;
 
     /// <summary>Blood Price &amp; Enervating Presence: reserves #% of nearby enemies' maximum life.</summary>
     public static uint ApplyNearbyEnemyLifeReservation(Player player, SpawnedMonster monster, IReadOnlyDictionary<uint, int> stats, double now)
@@ -162,15 +162,15 @@ public static partial class Game
 
     /// <summary>Impresence: Debilitating Presence (-20% enemy damage dealt and -20% enemy action speed while active).</summary>
     public static bool HasDebilitatingPresence(Player player, double now) =>
-        Wave7States.TryGetValue(player, out var st) && st.DebilitatingPresenceUntil > now;
+        UniqueHitStates.TryGetValue(player, out var st) && st.DebilitatingPresenceUntil > now;
 
     /// <summary>Replica Rumi's Concoction: whether the player is currently petrified by the flask.</summary>
     public static bool IsPlayerPetrified(Player player, double now) =>
-        Wave7States.TryGetValue(player, out var st) && st.PetrifiedUntil > now;
+        UniqueHitStates.TryGetValue(player, out var st) && st.PetrifiedUntil > now;
 
     /// <summary>Hand of the Fervent: whether Sacrificial Zeal is active (grants ignore enemy PDR chance).</summary>
     public static bool HasSacrificialZeal(Player player, double now) =>
-        Wave7States.TryGetValue(player, out var st) && st.SacrificialZealUntil > now;
+        UniqueHitStates.TryGetValue(player, out var st) && st.SacrificialZealUntil > now;
 
     public static bool RollSacrificialZealIgnorePdr(Player player, IReadOnlyDictionary<uint, int> stats, double now)
     {
@@ -229,7 +229,7 @@ public static partial class Game
 
     /// <summary>Ceaseless Feast (Corrosion) + Roots of the Grove / Vinespike Cordial (Grasping Vines) + Touch of Cruelty (Chaos Hinder)
     /// + The Eternal Struggle (15% Exarch cull &amp; Eater Malignant Madness) + Leper's Alms (Shared Suffering) + The Monastery Bell.</summary>
-    internal static void OnWave7PlayerHitMonsterLocked(Player player, SpawnedMonster target,
+    internal static void OnUniqueHitPlayerHitMonsterLocked(Player player, SpawnedMonster target,
         IReadOnlyDictionary<uint, int> stats, bool isAttack, bool isChaosSkill, bool isCrit, bool isShieldAttackFirstTarget,
         bool inflictedElementalAilment, double now)
     {
@@ -239,7 +239,7 @@ public static partial class Game
         if (isAttack && stats.GetValueOrDefault(Stat.AttacksCorrosionOnHitPct) is int corrChance and > 0
             && RandomRolls.Chance(corrChance, 100, AreaRng(player)))
         {
-            var mst = Wave7MonsterOf(target);
+            var mst = UniqueHitMonsterStateOf(target);
             mst.CorrosionStacks = mst.CorrosionUntil > now ? Math.Min(30, mst.CorrosionStacks + 1) : 1;
             mst.CorrosionUntil = now + 4.0;
         }
@@ -250,7 +250,7 @@ public static partial class Game
         bool lifeFlaskActive = stats.GetValueOrDefault(Stat.UsingLifeFlask) != 0;
         if (vinesAdd > 0 || (flaskVinesCap > 0 && lifeFlaskActive))
         {
-            var mst = Wave7MonsterOf(target);
+            var mst = UniqueHitMonsterStateOf(target);
             var pos = target.Walk.Position(now);
             if (mst.VinesAnchor != (int.MinValue, int.MinValue) && Dist(pos, mst.VinesAnchor) > 4)
                 mst.GraspingVines = 0;
@@ -271,7 +271,7 @@ public static partial class Game
 
         // The Monastery Bell: first enemy hit by a shield attack counts as blocking an attack.
         if (isShieldAttackFirstTarget && stats.GetValueOrDefault(Stat.CountAsBlockingAttackFromShieldAttackFirstTarget) != 0)
-            OnWave7PlayerBlockLocked(player, target, stats, now);
+            OnUniqueHitPlayerBlockLocked(player, target, stats, now);
 
         // The Eternal Struggle: Searing Exarch dominant => 15% cull; Eater of Worlds dominant => Malignant Madness on crit.
         var struggle = EternalStruggleDominance(player);
@@ -285,7 +285,7 @@ public static partial class Game
             && stats.GetValueOrDefault(Stat.LocalInflictMalignantMadnessOnCriticalStrikePctIfEaterOfWorldsDominant) is int madChance and > 0
             && RandomRolls.Chance(madChance, 100, AreaRng(player)))
         {
-            Wave7MonsterOf(target).MalignantMadnessUntil = now + 4.0;
+            UniqueHitMonsterStateOf(target).MalignantMadnessUntil = now + 4.0;
         }
     }
 
@@ -328,15 +328,15 @@ public static partial class Game
     /// <summary>Returns Corrosion armour/evasion reduction on a monster (Ceaseless Feast).</summary>
     public static (int ArmourPenalty, int EvasionPenalty) MonsterCorrosionPenalties(SpawnedMonster monster, double now)
     {
-        if (!Wave7MonsterStates.TryGetValue(monster, out var mst) || mst.CorrosionUntil <= now || mst.CorrosionStacks <= 0)
+        if (!UniqueHitMonsterStates.TryGetValue(monster, out var mst) || mst.CorrosionUntil <= now || mst.CorrosionStacks <= 0)
             return (0, 0);
         return (mst.CorrosionStacks * 5000, mst.CorrosionStacks * 1000);
     }
 
     /// <summary>Returns Grasping Vines count on a monster (Roots of the Grove / Vinespike Cordial).</summary>
-    public static int Wave7MonsterGraspingVines(SpawnedMonster monster, double now)
+    public static int UniqueMonsterGraspingVines(SpawnedMonster monster, double now)
     {
-        if (!Wave7MonsterStates.TryGetValue(monster, out var mst) || mst.GraspingVines <= 0) return 0;
+        if (!UniqueHitMonsterStates.TryGetValue(monster, out var mst) || mst.GraspingVines <= 0) return 0;
         var pos = monster.Walk.Position(now);
         if (mst.VinesAnchor != (int.MinValue, int.MinValue) && Dist(pos, mst.VinesAnchor) > 4)
         {
@@ -350,7 +350,7 @@ public static partial class Game
     public static bool AllDamagePoisonsMonsterByVines(SpawnedMonster monster, IReadOnlyDictionary<uint, int> stats, double now)
     {
         int threshold = stats.GetValueOrDefault(Stat.UniqueBootsAllDamageInflictsPoisonAgainstEnemiesWithAtLeastXGraspingVines);
-        return threshold > 0 && Wave7MonsterGraspingVines(monster, now) >= threshold;
+        return threshold > 0 && UniqueMonsterGraspingVines(monster, now) >= threshold;
     }
 
     /// <summary>Disease Vector: Enemies Poisoned by you cannot Regenerate Life.</summary>
@@ -359,7 +359,7 @@ public static partial class Game
         && StatSourceValues(player).GetValueOrDefault(Stat.EnemiesPoisonedByYouCannotRegenLife) != 0;
 
     /// <summary>Storm Weaver &amp; Snowforged &amp; The Felbog Fang &amp; The Eternal Struggle (Malignant Madness) monster damage/resist hooks.</summary>
-    public static int Wave7MonsterElementalDamageTakenPct(SpawnedMonster monster, IReadOnlyDictionary<uint, int> playerStats, double now)
+    public static int UniqueMonsterElementalDamageTakenPct(SpawnedMonster monster, IReadOnlyDictionary<uint, int> playerStats, double now)
     {
         int bonus = 0;
         int stormWeaver = playerStats.GetValueOrDefault(Stat.ShockAndFreezeApplyElementalDamageTakenPlusPct);
@@ -369,7 +369,7 @@ public static partial class Game
         return bonus;
     }
 
-    public static int Wave7MonsterElementalResistanceMod(SpawnedMonster monster, Player player, IReadOnlyDictionary<uint, int> playerStats, double now)
+    public static int UniqueMonsterElementalResistanceMod(SpawnedMonster monster, Player player, IReadOnlyDictionary<uint, int> playerStats, double now)
     {
         int mod = CrownOfTheTyrantResistPenalty(player, monster, now);
         int snowforged = playerStats.GetValueOrDefault(Stat.IgnitesAndChillApplyElementalResistancePlus);
@@ -421,17 +421,17 @@ public static partial class Game
     }
 
     /// <summary>Chalice of Horrors: applying a curse inflicts X chaos DPS for 8 seconds.</summary>
-    internal static void OnWave7CurseAppliedLocked(SpawnedMonster monster, IReadOnlyDictionary<uint, int> playerStats, double now)
+    internal static void OnUniqueHitCurseAppliedLocked(SpawnedMonster monster, IReadOnlyDictionary<uint, int> playerStats, double now)
     {
         int dps = playerStats.GetValueOrDefault(Stat.DealChaosDamagePerSecondFor8SecondsOnCurse);
         if (dps <= 0) return;
-        var mst = Wave7MonsterOf(monster);
+        var mst = UniqueHitMonsterStateOf(monster);
         mst.CurseChaosDps = Math.Max(mst.CurseChaosDps, dps);
         mst.CurseChaosUntil = now + 8.0;
     }
 
     /// <summary>Thirst for Horrors / Chalice of Horrors (block causes flee) &amp; Matua Tupuna / Whakatutuki o Matua (tarred ground on block).</summary>
-    internal static void OnWave7PlayerBlockLocked(Player player, SpawnedMonster? attacker, IReadOnlyDictionary<uint, int> stats, double now)
+    internal static void OnUniqueHitPlayerBlockLocked(Player player, SpawnedMonster? attacker, IReadOnlyDictionary<uint, int> stats, double now)
     {
         // Thirst for Horrors & Chalice of Horrors: #% chance to cause attacking monster to flee on block.
         if (attacker is not null && !attacker.Dead && attacker.Life > 0
@@ -443,7 +443,7 @@ public static partial class Game
         int tarMs = stats.GetValueOrDefault(Stat.GroundTarOnBlockDurationMs);
         if (tarRadius > 0 && tarMs > 0)
         {
-            var st = Wave7Of(player);
+            var st = UniqueHitStateOf(player);
             st.TarredGrounds.RemoveAll(g => g.Until <= now);
             st.TarredGrounds.Add((player.Walk.Position(now), tarRadius, now + tarMs / 1000.0));
         }
@@ -452,7 +452,7 @@ public static partial class Game
     /// <summary>Returns true if a hostile monster is standing on player-created Tarred Ground (50% movement slow).</summary>
     public static bool MonsterOnTarredGround(Player player, SpawnedMonster monster, double now)
     {
-        if (!Wave7States.TryGetValue(player, out var st) || st.TarredGrounds.Count == 0) return false;
+        if (!UniqueHitStates.TryGetValue(player, out var st) || st.TarredGrounds.Count == 0) return false;
         var pos = monster.Walk.Position(now);
         foreach (var g in st.TarredGrounds)
             if (g.Until > now && Dist(pos, g.At) <= g.Radius) return true;
@@ -460,11 +460,11 @@ public static partial class Game
     }
 
     /// <summary>On flask use: Coruscating Elixir, Lion's Roar, Replica Rumi's Concoction, The Druggery.</summary>
-    internal static void OnWave7FlaskUsedLocked(Player player, Item flaskItem, double flaskDurationSec,
+    internal static void OnUniqueHitFlaskUsedLocked(Player player, Item flaskItem, double flaskDurationSec,
         IReadOnlyDictionary<uint, int> stats, double now)
     {
         var local = ItemModStats.Local(flaskItem, ItemsFor(player).Mods);
-        var st = Wave7Of(player);
+        var st = UniqueHitStateOf(player);
 
         // Coruscating Elixir: remove all but 1 Life, regenerate ES equal to removed life over duration_ms.
         if (local.GetValueOrDefault(Stat.LocalUniqueRemoveLifeAndRegenEsFromRemovedLife) != 0)
@@ -528,11 +528,11 @@ public static partial class Game
     }
 
     /// <summary>Khatal's Weeping &amp; Hand of the Fervent hooks on skill use.</summary>
-    internal static void OnWave7SkillUseLocked(Player player, int effect, bool activated,
+    internal static void OnUniqueHitSkillUseLocked(Player player, int effect, bool activated,
         IReadOnlyDictionary<uint, int> stats, double now)
     {
         if (!activated || player.PlayerLife == 0) return;
-        var st = Wave7Of(player);
+        var st = UniqueHitStateOf(player);
 
         // Hand of the Fervent: Gain Sacrificial Zeal for 4s (degen = % of skill mana cost per minute).
         if (stats.GetValueOrDefault(Stat.GainSacrificialZealOnSkillUsePctCostAsDamagePerMinute) is int zealPct and > 0)
@@ -568,7 +568,7 @@ public static partial class Game
     }
 
     /// <summary>Soul Mantle: curses player with a random Level X hex when a totem dies.</summary>
-    internal static void OnWave7TotemDiedLocked(Player player, IReadOnlyDictionary<uint, int> stats, double now)
+    internal static void OnUniqueHitTotemDiedLocked(Player player, IReadOnlyDictionary<uint, int> stats, double now)
     {
         int curseLevel = stats.GetValueOrDefault(Stat.RandomlyCursedWhenTotemsDieCurseLevel);
         if (curseLevel <= 0 || player.PlayerLife == 0) return;
@@ -585,7 +585,7 @@ public static partial class Game
     }
 
     /// <summary>Torchoak Step: when a totem is hit, deal #% of totem's max life as AoE fire damage to nearby enemies.</summary>
-    internal static int OnWave7TotemHitLocked(Player player, TotemState.Totem totem, IReadOnlyDictionary<uint, int> stats, double now)
+    internal static int OnUniqueHitTotemHitLocked(Player player, TotemState.Totem totem, IReadOnlyDictionary<uint, int> stats, double now)
     {
         int pct = stats.GetValueOrDefault(Stat.TotemPctMaximumLifeInflictedAsAoeFireDamageWhenHit);
         if (pct <= 0 || totem.MaxLife == 0) return 0;
@@ -604,16 +604,16 @@ public static partial class Game
     }
 
     /// <summary>Ancestral Might: records when a totem was summoned.</summary>
-    internal static void RecordWave7TotemSummonedLocked(Player player, double now)
+    internal static void RecordUniqueHitTotemSummonedLocked(Player player, double now)
     {
-        Wave7Of(player).LastTotemSummonedAt = now;
+        UniqueHitStateOf(player).LastTotemSummonedAt = now;
         MarkPlayerStats(player, PlayerStatStep.Sources);
     }
 
     /// <summary>Mob Mentality &amp; Escalation hooks on Warcry activation.</summary>
-    internal static void OnWave7WarcryLocked(Player player, int power, double durationSec, IReadOnlyDictionary<uint, int> stats, double now)
+    internal static void OnUniqueHitWarcryLocked(Player player, int power, double durationSec, IReadOnlyDictionary<uint, int> stats, double now)
     {
-        var st = Wave7Of(player);
+        var st = UniqueHitStateOf(player);
         if (st.WarcryAffectingUntil <= now) st.WarcryAffectingSince = now;
         st.WarcryAffectingUntil = Math.Max(st.WarcryAffectingUntil, now + Math.Max(1.0, durationSec));
 
@@ -632,19 +632,19 @@ public static partial class Game
     }
 
     /// <summary>Arcane Retaliation: records when player is stunned while casting.</summary>
-    internal static void RecordWave7PlayerStunnedWhileCastingLocked(Player player, double now)
+    internal static void RecordUniqueHitPlayerStunnedWhileCastingLocked(Player player, double now)
     {
-        Wave7Of(player).StunnedWhileCastingUntil = now + 4.0;
+        UniqueHitStateOf(player).StunnedWhileCastingUntil = now + 4.0;
         MarkPlayerStats(player, PlayerStatStep.Sources);
     }
 
     /// <summary>Impresence, The Gull / Woodland Shrines, Legacy of Fury, Nuro's Harp, Last Rites on monster kill.</summary>
-    internal static void OnWave7KillLocked(Player player, SpawnedMonster slain, double now,
+    internal static void OnUniqueHitKillLocked(Player player, SpawnedMonster slain, double now,
         IReadOnlyDictionary<uint, int>? statsOverride = null)
     {
         if (!slain.Hostile) return;
         var stats = statsOverride ?? PlayerStatValues(player);
-        var st = Wave7Of(player);
+        var st = UniqueHitStateOf(player);
 
         // Impresence: Debilitating Presence on killing Rare or Unique enemy.
         if (slain.Rarity is MonsterRarity.Rare or MonsterRarity.Unique
@@ -687,12 +687,12 @@ public static partial class Game
         if (slain.HasCurses && slain.Curses.HasActive(now)
             && stats.GetValueOrDefault(Stat.CursedEnemiesAreExorcisedOnKill) != 0)
         {
-            Wave7MonsterOf(slain).Exorcised = true;
+            UniqueHitMonsterStateOf(slain).Exorcised = true;
         }
     }
 
     public static bool IsMonsterCorpseExorcised(SpawnedMonster monster) =>
-        Wave7MonsterStates.TryGetValue(monster, out var mst) && mst.Exorcised;
+        UniqueHitMonsterStates.TryGetValue(monster, out var mst) && mst.Exorcised;
 
     /// <summary>Replica Bones of Ullr: Phantasm / Raging Spirit hit vs Rare/Unique refreshes duration.</summary>
     internal static bool TryRefreshMinionDurationOnRareUniqueHitLocked(Player player, GolemState.Golem minion,
@@ -711,7 +711,7 @@ public static partial class Game
     }
 
     /// <summary>Arcane Pyrotechnics: gain Arcane Surge when Trap triggered or Mine detonated targeting an enemy.</summary>
-    internal static void OnWave7TrapOrMineTriggeredLocked(Player player, bool isMine, IReadOnlyDictionary<uint, int> stats, double now)
+    internal static void OnUniqueHitTrapOrMineTriggeredLocked(Player player, bool isMine, IReadOnlyDictionary<uint, int> stats, double now)
     {
         uint stat = isMine ? Stat.GainArcaneSurgeWhenMineDetonatedTargetingAnEnemy : Stat.GainArcaneSurgeWhenTrapTriggeredByAnEnemy;
         if (stats.GetValueOrDefault(stat) != 0)
@@ -719,7 +719,7 @@ public static partial class Game
     }
 
     /// <summary>Slivertongue &amp; Arcing Shot projectile crit/damage helpers.</summary>
-    public static (int ExtraCritChancePct, int ExtraCritMulti, int ExtraDamagePct) Wave7ArrowProjectileBonuses(
+    public static (int ExtraCritChancePct, int ExtraCritMulti, int ExtraDamagePct) UniqueArrowProjectileBonuses(
         IReadOnlyDictionary<uint, int> stats, bool isArrow, bool hasForked, bool hasPierced, double distanceTravelled)
     {
         if (!isArrow) return (0, 0, 0);
@@ -741,22 +741,22 @@ public static partial class Game
     /// <summary>Concussive Force (stunning melee hit ignite more damage &amp; fire stun threshold), Surprise Sabotage (trap ele pen),
     /// Broadside (bow AoE), Deliberate Brutality (impales past 1s), Bastion of Faith (consecrated ground ailment duration),
     /// Unwaveringly Evil (stun immunity while using chaos skill).</summary>
-    public static int Wave7TrapElementalPenetration(IReadOnlyDictionary<uint, int> stats, bool isTrap) =>
+    public static int UniqueTrapElementalPenetration(IReadOnlyDictionary<uint, int> stats, bool isTrap) =>
         isTrap ? stats.GetValueOrDefault(Stat.TrapDamagePenetratesPctElementalResistance) : 0;
 
-    public static int Wave7BowAreaOfEffectPct(IReadOnlyDictionary<uint, int> stats, bool isBowSkill) =>
+    public static int UniqueBowAreaOfEffectPct(IReadOnlyDictionary<uint, int> stats, bool isBowSkill) =>
         isBowSkill ? stats.GetValueOrDefault(Stat.AreaOfEffectPlusPctWithBowSkills) : 0;
 
-    public static int Wave7ConcussiveForceIgniteMorePct(IReadOnlyDictionary<uint, int> stats, bool meleeStunned) =>
+    public static int UniqueConcussiveForceIgniteMorePct(IReadOnlyDictionary<uint, int> stats, bool meleeStunned) =>
         meleeStunned ? stats.GetValueOrDefault(Stat.PassiveSkillIgnitesFromStunningMeleeHitsDealDamagePlusPctFinal) : 0;
 
-    public static int Wave7ConcussiveForceFireStunMorePct(IReadOnlyDictionary<uint, int> stats, bool meleeFire) =>
+    public static int UniqueConcussiveForceFireStunMorePct(IReadOnlyDictionary<uint, int> stats, bool meleeFire) =>
         meleeFire ? stats.GetValueOrDefault(Stat.PassiveSkillHitsStunAsIfDealingMeleeFireDamagePlusPctFinal) : 0;
 
-    public static int Wave7DeliberateBrutalityImpaleEffectPct(IReadOnlyDictionary<uint, int> stats, double impaleAgeSeconds) =>
+    public static int UniqueDeliberateBrutalityImpaleEffectPct(IReadOnlyDictionary<uint, int> stats, double impaleAgeSeconds) =>
         impaleAgeSeconds >= 1.0 ? stats.GetValueOrDefault(Stat.ImpaleEffectPlusPctForImpalesPast1000Millisecond) : 0;
 
-    public static int Wave7ConsecratedGroundSelfAilmentDurationPct(Player player, IReadOnlyDictionary<uint, int> stats, double now)
+    public static int UniqueConsecratedGroundSelfAilmentDurationPct(Player player, IReadOnlyDictionary<uint, int> stats, double now)
     {
         var pos = player.Walk.Position(now);
         bool onConsecrated = player.FlaskGrounds.Grounds.Any(g =>
@@ -764,11 +764,11 @@ public static partial class Game
         return onConsecrated ? stats.GetValueOrDefault(Stat.ConsecratedGroundDamagingAilmentDurationOnSelfPlusPct) : 0;
     }
 
-    public static bool Wave7UnwaveringlyEvilStunImmune(IReadOnlyDictionary<uint, int> stats, bool usingChaosSkill) =>
+    public static bool UniqueUnwaveringlyEvilStunImmune(IReadOnlyDictionary<uint, int> stats, bool usingChaosSkill) =>
         usingChaosSkill && stats.GetValueOrDefault(Stat.CannotBeStunnedWhileUsingChaosSkill) != 0;
 
     /// <summary>Nuro's Harp: scales chilled ground slow effect by chilled_ground_effect_+%.</summary>
-    public static int Wave7ChilledGroundEffect(int baseChillPct, IReadOnlyDictionary<uint, int> stats)
+    public static int UniqueChilledGroundEffect(int baseChillPct, IReadOnlyDictionary<uint, int> stats)
     {
         int inc = stats.GetValueOrDefault(Stat.ChilledGroundEffectPlusPct);
         return inc == 0 ? baseChillPct : (int)Math.Clamp(Math.Round(baseChillPct * Math.Max(0, 1 + inc / 100.0)), 0, 30);
@@ -776,12 +776,12 @@ public static partial class Game
 
     /// <summary>Advances Wave 7 timed effects: Dissolution expiry, Coruscating Elixir ES regen, Hand of the Fervent degen,
     /// Legacy of Fury nearby scorch + death burn zones, Chalice of Horrors curse chaos DoT, Blood Price life reservation.</summary>
-    internal static void AdvanceWave7EffectsLocked(Player player, double from, double now, IReadOnlyDictionary<uint, int> stats)
+    internal static void AdvanceUniqueHitEffectsLocked(Player player, double from, double now, IReadOnlyDictionary<uint, int> stats)
     {
         double dt = now - from;
         if (dt <= 0 || player.PlayerLife == 0) return;
 
-        var st = Wave7Of(player);
+        var st = UniqueHitStateOf(player);
 
         // Dissolution of the Flesh: release reserved life once damage-free window elapses.
         if (st.DissolutionReservedLife > 0 && now >= st.DissolutionExpiresAt)
@@ -856,7 +856,7 @@ public static partial class Game
                         if (dmg > 0) enemy.Life = (uint)Math.Max(0, (long)enemy.Life - dmg);
                     }
                 }
-                if (Wave7MonsterStates.TryGetValue(enemy, out var mst) && mst.CurseChaosDps > 0 && mst.CurseChaosUntil > from)
+                if (UniqueHitMonsterStates.TryGetValue(enemy, out var mst) && mst.CurseChaosDps > 0 && mst.CurseChaosUntil > from)
                 {
                     double cDt = Math.Max(0, Math.Min(now, mst.CurseChaosUntil) - from);
                     int chaosRes = DamageModel.Capped(enemy.Effects[Stat.BaseChaosDamageResistancePct], MonsterModEffects.MaxResistance);
@@ -870,7 +870,7 @@ public static partial class Game
     }
 
     /// <summary>Replica Red Trail: incoming spell hits have #% chance to inflict Poison on player.</summary>
-    internal static void OnWave7PlayerHitBySpellLocked(Player player, int damage, IReadOnlyDictionary<uint, int> stats, double now)
+    internal static void OnUniqueHitPlayerHitBySpellLocked(Player player, int damage, IReadOnlyDictionary<uint, int> stats, double now)
     {
         if (damage <= 0 || player.PlayerLife == 0) return;
         int chance = stats.GetValueOrDefault(Stat.SpellHitsAgainstYouInflictPoisonPct);
@@ -879,7 +879,7 @@ public static partial class Game
     }
 
     /// <summary>Applies all Wave 7 derived/timed player stats in PlayerStatStep.Sources.</summary>
-    internal static void ApplyWave7PlayerStats(Player player, StatMap stats, double now)
+    internal static void ApplyUniqueHitPlayerStats(Player player, StatMap stats, double now)
     {
         static int Get(StatMap s, uint k) => s.GetValueOrDefault(k);
 
@@ -912,12 +912,12 @@ public static partial class Game
         int ancestralDmg = Get(stats, Stat.TotemDamagePlusPctIfHaventSummonedTotemInPast2Seconds);
         if (ancestralDmg != 0)
         {
-            double lastSummon = Wave7States.TryGetValue(player, out var wst) ? wst.LastTotemSummonedAt : double.NegativeInfinity;
+            double lastSummon = UniqueHitStates.TryGetValue(player, out var wst) ? wst.LastTotemSummonedAt : double.NegativeInfinity;
             if (now - lastSummon >= 2.0) AddTo(stats, Stat.TotemDamagePlusPct, ancestralDmg);
             else StatsChangeIn(2.0 - (now - lastSummon));
         }
 
-        if (!Wave7States.TryGetValue(player, out var st)) return;
+        if (!UniqueHitStates.TryGetValue(player, out var st)) return;
 
         // Escalation: Melee Damage +% per second of Warcry affecting you.
         int escPerSec = Get(stats, Stat.MeleeDamagePlusPctPerSecondOfWarcryAffectingYou);

@@ -75,7 +75,7 @@ public static partial class Game
         // Anathema: the maximum Power Charges (Character.ot's 3 with the mods), not the raw +N stat.
         if (Get(Stat.HasCurseLimitEqualToMaximumPowerCharges) != 0) return ChargeMaxima.Of(ChargeType.Power, Get);
         int extra = Get(Stat.NumberOfAdditionalCursesAllowed);
-        return extra >= 0 ? Wave15QuantityFormulas.ComputeCurseLimit(extra) : Math.Max(0, 1 + extra);
+        return extra >= 0 ? QuantityFormulaBridge.ComputeCurseLimit(extra) : Math.Max(0, 1 + extra);
     }
 
     public static int CurseRadius(Player player, ushort skill, bool aura, SupportedGem? captured = null, IReadOnlyDictionary<uint, int>? sources = null)
@@ -262,7 +262,7 @@ public static partial class Game
         };
         monster.Curses.Put(curse, limit);
         if (!ReferenceEquals(monster.Curses.All.GetValueOrDefault((curse.Caster, curse.Effect)), curse)) return false;
-        OnWave7CurseAppliedLocked(monster, playerStats, now);
+        OnUniqueHitCurseAppliedLocked(monster, playerStats, now);
         // Curse5 Mastery: "Enemies you Curse are Hindered, with 15% reduced Movement Speed".
         if (CursedEnemiesHave15PctHinder(playerStats))
             ApplyHinderLocked(monster, now, seconds: double.IsFinite(until) ? Math.Max(0, until - now) : HinderSeconds);

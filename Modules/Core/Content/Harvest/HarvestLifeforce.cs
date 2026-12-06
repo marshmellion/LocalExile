@@ -47,7 +47,7 @@ public static class HarvestLifeforce
         double min = BaseMin[tier].Value, max = BaseMax[tier].Value;
         double amount = min + random.NextDouble() * (max - min);
         int count = Math.Abs(QuantityDivisor.Value - 200.0) < 1e-9
-            ? Wave18LiveContentFormulas.ComputeHarvestLifeforceScaled(
+            ? ContentFormulaBridge.ComputeHarvestLifeforceScaled(
                 amount, stats.DoubleLifeforce ? 1 : 0, stats.Quantity, stats.LifeforceIncrease)
             : (int)Math.Round(amount * (stats.DoubleLifeforce ? 2 : 1)
                 * Math.Max(0, 1 + stats.Quantity / QuantityDivisor.Value + stats.LifeforceIncrease / 100.0));

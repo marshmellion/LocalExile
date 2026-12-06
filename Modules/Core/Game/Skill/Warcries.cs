@@ -270,9 +270,9 @@ public static partial class Game
             uint lifeCost = (uint)Math.Min(player.PlayerLife - 1, (long)player.PlayerMaxLife * warcryLifePct / 100);
             if (lifeCost > 0) player.PlayerLife -= lifeCost;
         }
-        OnWave6WarcryLocked(player, power, playerStats, now);
-        OnWave7WarcryLocked(player, power, duration, playerStats, now);
-        OnWave8WarcryLocked(player, radius, playerStats, now);
+        OnUniqueTriggerWarcryLocked(player, power, playerStats, now);
+        OnUniqueHitWarcryLocked(player, power, duration, playerStats, now);
+        OnUniqueKeystoneWarcryLocked(player, radius, playerStats, now);
         // Rage4 Mastery: "Warcries grant 1 Rage per 5 Power".
         if (WarcryRageGainedFromPower(playerStats, power) is int warcryRage and > 0)
         {

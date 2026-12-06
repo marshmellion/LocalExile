@@ -1760,7 +1760,7 @@ public static partial class Game
                             * EnergyShield.RegenerationMultiplier(RecoveryStat) * seconds
                         : piousEsActive ? itemLifeRegen * piousScaledFactor : 0;
                     bool wave12EsAllowed = RecoveryStat(Stat.CannotRecoverEnergyShield) == 0 && RecoveryStat(Stat.NoEnergyShieldRecovery) == 0;
-                    double wave12EsRecovery = wave12EsAllowed ? TakeWave12EsRecoveryLocked(player, recoveryFrom, now) : 0;
+                    double wave12EsRecovery = wave12EsAllowed ? TakeMasteryEsRecoveryLocked(player, recoveryFrom, now) : 0;
                     double wave12ArmEvaLife = StepArmourEvasionLifeRegenOver1sLocked(player, recoveryStats,
                         player.Pools.Armour, PlayerEvasion(player, recoveryStats), recoveryFrom, now);
                     if (convertLifeRegen && wave12EsAllowed && wave12ArmEvaLife > 0)
@@ -1824,7 +1824,7 @@ public static partial class Game
                     lifeUnpredicted |= instantLifeChanged || wholeHealing > 0 || wholeChaosHealing > 0 || life > 0 || leeched.Life > 0 || recoupLife > 0 || lifeRecharge > 0 || wave12LifePulse > 0
                         || (!suppressLifeRegen && (periodicLife > 0 || itemLifeRegen > 0 || wave12RegenLifeShare > 0 || fortificationLife > 0 || wardBreakLife > 0
                             || unhingedHitLife > 0 || preventedLife > 0));
-                    double wave12ManaRecovery = TakeWave12ManaRecoveryLocked(player, recoveryFrom, now);
+                    double wave12ManaRecovery = TakeMasteryManaRecoveryLocked(player, recoveryFrom, now);
                     if (wave12ManaRecovery > 0) manaRecovery += wave12ManaRecovery;
                     if (manaRestrictions.TracksManaRecoveryRestrictions)
                     {

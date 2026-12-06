@@ -37,7 +37,7 @@ public static partial class Game
         OtherLeague,
     }
 
-    public readonly record struct Wave20LocalItemEffects(
+    public readonly record struct LocalItemStatEffects(
         bool CritsHaveCullingStrike,
         bool PoisonOnHit,
         int BleedChanceVsIgnitedPct,
@@ -46,7 +46,7 @@ public static partial class Game
         int HiddenMaxPrefixesBonus,
         int HiddenMaxSuffixesBonus);
 
-    public readonly record struct Wave20CombatContext(
+    public readonly record struct ExtendedCombatContext(
         int AllocatedKeystones = 0,
         int Strength = 0,
         int FireResistance = 0,
@@ -59,7 +59,7 @@ public static partial class Game
         int CurrentRage = 0,
         int WarcryPower = 0);
 
-    public sealed record Wave20CombatProfile(
+    public sealed record ExtendedCombatProfile(
         int ExtraPdrPct,
         int AllAttributesPct,
         int StrengthThresholdAoePct,
@@ -80,7 +80,7 @@ public static partial class Game
         IReadOnlyDictionary<CombatStatDomain, int> DomainTotals,
         IReadOnlyDictionary<uint, int> ActiveStats);
 
-    public sealed record Wave20ProxyProfile(
+    public sealed record CombatProxyProfile(
         int ExtraDominatedMagicCap,
         int ExtraDominatedRareCap,
         int AncestorTotemEsLeechPermyriad,
@@ -89,7 +89,7 @@ public static partial class Game
         IReadOnlyDictionary<ProxyStatDomain, int> DomainTotals,
         IReadOnlyDictionary<uint, int> ActiveStats);
 
-    public sealed record Wave20LeagueProfile(
+    public sealed record ExtendedLeagueProfile(
         int HeistNotEscapingDamagePct,
         int HeistNotEscapingCritChancePct,
         int HeistNotEscapingCritMulti,
@@ -100,7 +100,7 @@ public static partial class Game
         IReadOnlyDictionary<LeagueStatDomain, int> DomainTotals,
         IReadOnlyDictionary<uint, int> ActiveStats);
 
-    public static readonly (uint Key, CombatStatDomain Domain)[] Wave20CombatStatEntries =
+    public static readonly (uint Key, CombatStatDomain Domain)[] ExtendedCombatStatEntries =
     [
         (Stat.ActorScalePlusPctGrantedToPackMembersOnDeath, CombatStatDomain.SkillAndMechanic),
         (Stat.AdditionalItemDropSlotsWhenDeletedOnDeath, CombatStatDomain.LootAndExperience),
@@ -886,7 +886,7 @@ public static partial class Game
         (Stat.ZanaSkillAllNaturalDropsSameClass, CombatStatDomain.LootAndExperience),
     ];
 
-    public static readonly (uint Key, ProxyStatDomain Domain)[] Wave20ProxyStatEntries =
+    public static readonly (uint Key, ProxyStatDomain Domain)[] CombatProxyStatEntries =
     [
         (Stat.AdditionalMaxNumberOfDominatedMagicMonsters, ProxyStatDomain.NamedMinion),
         (Stat.AdditionalMaxNumberOfDominatedRareMonsters, ProxyStatDomain.NamedMinion),
@@ -1034,7 +1034,7 @@ public static partial class Game
         (Stat.YourAurasExceptPurityOfLightningAreDisabled, ProxyStatDomain.NamedMinion),
     ];
 
-    public static readonly (uint Key, LeagueStatDomain Domain)[] Wave20LeagueStatEntries =
+    public static readonly (uint Key, LeagueStatDomain Domain)[] ExtendedLeagueStatEntries =
     [
         (Stat.AfflictionMonsterDebuffEnergyShieldRecoveryRatePlusPctOnHit, LeagueStatDomain.Delirium),
         (Stat.AfflictionMonsterDebuffFlaskChargesGainedPlusPctOnHit, LeagueStatDomain.Delirium),
@@ -1465,7 +1465,7 @@ public static partial class Game
         (Stat.UniqueGhostflameAncestralCallArtVariation, LeagueStatDomain.OtherLeague),
     ];
 
-    public static Wave20LocalItemEffects ResolveWave20LocalItemEffects(IReadOnlyDictionary<uint, int> localStats) => new(
+    public static LocalItemStatEffects ResolveLocalItemStatEffects(IReadOnlyDictionary<uint, int> localStats) => new(
         CritsHaveCullingStrike: localStats.GetValueOrDefault(Stat.LocalCritsHaveCullingStrike) != 0,
         PoisonOnHit: localStats.GetValueOrDefault(Stat.LocalPoisonOnHit) != 0,
         BleedChanceVsIgnitedPct: Math.Clamp(localStats.GetValueOrDefault(Stat.LocalChanceBleedOnHitPctVsIgnitedEnemies), 0, 100),
@@ -1474,13 +1474,13 @@ public static partial class Game
         HiddenMaxPrefixesBonus: localStats.GetValueOrDefault(Stat.LocalHiddenMaximumPrefixesAllowedPlus),
         HiddenMaxSuffixesBonus: localStats.GetValueOrDefault(Stat.LocalHiddenMaximumSuffixesAllowedPlus));
 
-    public static Wave20CombatProfile ResolveWave20CombatBonuses(IReadOnlyDictionary<uint, int> stats, Wave20CombatContext ctx = default)
+    public static ExtendedCombatProfile ResolveExtendedCombatBonuses(IReadOnlyDictionary<uint, int> stats, ExtendedCombatContext ctx = default)
     {
         var totals = new Dictionary<CombatStatDomain, int>();
         var active = new Dictionary<uint, int>();
-        for (int i = 0; i < Wave20CombatStatEntries.Length; i++)
+        for (int i = 0; i < ExtendedCombatStatEntries.Length; i++)
         {
-            var (key, domain) = Wave20CombatStatEntries[i];
+            var (key, domain) = ExtendedCombatStatEntries[i];
             if (stats.TryGetValue(key, out int v) && v != 0)
             {
                 active[key] = v;
@@ -1515,13 +1515,13 @@ public static partial class Game
             ActiveStats: active);
     }
 
-    public static Wave20ProxyProfile ResolveWave20ProxyProfile(IReadOnlyDictionary<uint, int> stats)
+    public static CombatProxyProfile ResolveCombatProxyProfile(IReadOnlyDictionary<uint, int> stats)
     {
         var totals = new Dictionary<ProxyStatDomain, int>();
         var active = new Dictionary<uint, int>();
-        for (int i = 0; i < Wave20ProxyStatEntries.Length; i++)
+        for (int i = 0; i < CombatProxyStatEntries.Length; i++)
         {
-            var (key, domain) = Wave20ProxyStatEntries[i];
+            var (key, domain) = CombatProxyStatEntries[i];
             if (stats.TryGetValue(key, out int v) && v != 0)
             {
                 active[key] = v;
@@ -1538,13 +1538,13 @@ public static partial class Game
             ActiveStats: active);
     }
 
-    public static Wave20LeagueProfile ResolveWave20LeagueProfile(IReadOnlyDictionary<uint, int> stats, bool escapingHeist = false)
+    public static ExtendedLeagueProfile ResolveExtendedLeagueProfile(IReadOnlyDictionary<uint, int> stats, bool escapingHeist = false)
     {
         var totals = new Dictionary<LeagueStatDomain, int>();
         var active = new Dictionary<uint, int>();
-        for (int i = 0; i < Wave20LeagueStatEntries.Length; i++)
+        for (int i = 0; i < ExtendedLeagueStatEntries.Length; i++)
         {
-            var (key, domain) = Wave20LeagueStatEntries[i];
+            var (key, domain) = ExtendedLeagueStatEntries[i];
             if (stats.TryGetValue(key, out int v) && v != 0)
             {
                 active[key] = v;
