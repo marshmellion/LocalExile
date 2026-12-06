@@ -54,7 +54,7 @@ public static partial class Game
     // The stats of the skill whose hit killed a monster, kept from that hit until its kill is recorded (the hit comes
     // first on every path that has them).
     sealed class KillingSkill { public Func<uint, int>? Stats; }
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SpawnedMonster, KillingSkill> KillingSkills = new();
+    static readonly RuleTable<SpawnedMonster, KillingSkill> KillingSkills = new();
 
     // The one place a combat event of a player's is recorded: the charge rules take it (applied at the charge ticker's
     // next step), the effect rules run (EffectRules), then the other modules and the mods (GameEvents.Combat). Charge commands (Grant, Set, Spend) are not

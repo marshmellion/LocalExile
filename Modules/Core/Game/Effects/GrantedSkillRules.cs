@@ -107,7 +107,7 @@ public static partial class Game
     // An item's own (local) stats as its lines state them, added up per stat. Not ItemModStats.Local: that sum is for
     // what the item itself is (its armour, its attack speed) and leaves out the lines that speak about other creatures
     // ("Nearby Enemies have ..."), which are exactly the ones a rule gives away. A line's value is taken as rolled.
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Item, Dictionary<uint, int>> OwnLines = new();
+    static readonly RuleTable<Item, Dictionary<uint, int>> OwnLines = new();
     static Dictionary<uint, int> OwnLinesOf(Item item, ModCatalog mods)
     {
         var lines = new Dictionary<uint, int>();

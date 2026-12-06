@@ -318,9 +318,17 @@ public static partial class Game
         HitDebuffsOnHitLocked(m, get, spell, critical, now, random, targetWasFullLife: false, ruled);
 
     public static void HitDebuffsOnHitLocked(SpawnedMonster m, Func<uint, int> get, bool spell, bool critical, double now,
-        Random random, bool targetWasFullLife, Func<uint, bool>? ruled = null)
+        Random random, bool targetWasFullLife, Func<uint, bool>? ruled = null) =>
+        HitDebuffsOnHitLocked(m, get, spell, critical, now, random, targetWasFullLife, ruled, minionAttack: false);
+
+    internal static void HitDebuffsOnHitLocked(SpawnedMonster m, Func<uint, int> get, bool spell, bool critical, double now,
+        Random random, bool targetWasFullLife, bool minionAttack) =>
+        HitDebuffsOnHitLocked(m, get, spell, critical, now, random, targetWasFullLife, ruled: null, minionAttack: minionAttack);
+
+    internal static void HitDebuffsOnHitLocked(SpawnedMonster m, Func<uint, int> get, bool spell, bool critical, double now,
+        Random random, bool targetWasFullLife, Func<uint, bool>? ruled, bool minionAttack)
     {
-        if (m.Hostile) ApplyContactDebuffsLocked(m, get, spell, critical, now, random, targetWasFullLife, ruled);
+        if (m.Hostile) ApplyContactDebuffsLocked(m, get, spell, critical, now, random, targetWasFullLife, ruled, minionAttack);
     }
 
     /// <summary>The debuffs the effect rules' "debuff" can put on the monster of a hit.</summary>
@@ -387,7 +395,7 @@ public static partial class Game
     }
 
     static void ApplyContactDebuffsLocked(SpawnedMonster m, Func<uint, int> get, bool spell, bool critical, double now,
-        Random random, bool targetWasFullLife = false, Func<uint, bool>? ruled = null)
+        Random random, bool targetWasFullLife = false, Func<uint, bool>? ruled = null, bool minionAttack = false)
     {
         if (m.Dead || m.Life == 0) return;
         bool Ruled(uint stat) => ruled is not null && ruled(stat);
@@ -418,7 +426,8 @@ public static partial class Game
         // A weapon's own "Maim on hit" lines are local and not a rule's stat; maim_on_hit_% is left to a live rule.
         int maim = !spell && (get(Stat.LocalMaimOnHit) != 0 || critical && get(Stat.CauseMaimOnCriticalStrikeAttack) != 0) ? 100
             : ActorScale.Saturate((long)(Ruled(Stat.MaimOnHitPct) ? 0 : get(Stat.MaimOnHitPct))
-                + (spell ? 0 : (long)get(Stat.LocalMaimOnHitPct) + (critical ? get(Stat.MaimOnCritPctWithAttacks) : 0)
+                + (spell ? 0 : (long)get(Stat.LocalMaimOnHitPct) + (minionAttack ? get(Stat.MinionMaimOnHitPct) : 0)
+                    + (critical ? get(Stat.MaimOnCritPctWithAttacks) : 0)
                     + (m.Poisons.Stacks(now) > 0 ? get(Stat.MaimOnHitPctVsPoisonedEnemies) : 0)));
         TryApplyMaimLocked(m, maim, Math.Max(0, get(Stat.SupportMaimedEnemiesPhysicalDamageTakenPlusPct)),
             now, random, get(Stat.EnemiesYouMaimHaveDamageTakenOverTimePlusPct));

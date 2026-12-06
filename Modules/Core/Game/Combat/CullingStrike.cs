@@ -16,6 +16,7 @@ public static partial class Game
         public bool WasCritical { get; init; }
         public bool BowAttack { get; init; }
         internal bool ShatterFrozen { get; init; }
+        internal GolemState.Golem? MinionRecipient { get; init; }
 
         public Cull WithWeapon(IReadOnlyDictionary<uint, int>? local) => local is null ? this
             : this with
@@ -27,14 +28,17 @@ public static partial class Game
 
         // The character's stats and the skill's own (support gems included); pass them apart, not merged.
         public static Cull Of(IReadOnlyDictionary<uint, int>? player, IReadOnlyDictionary<uint, int>? skill, bool critical,
-            bool spell)
+            bool spell) => Of(player, skill, critical, spell, weaponHit: !spell);
+
+        internal static Cull Of(IReadOnlyDictionary<uint, int>? player, IReadOnlyDictionary<uint, int>? skill, bool critical,
+            bool spell, bool weaponHit)
         {
             int Get(uint k) => (player?.GetValueOrDefault(k) ?? 0) + (skill?.GetValueOrDefault(k) ?? 0);
             int threshold = Get(Stat.KillEnemyOnHitIfUnder20PctLife) > 0 ? 20
                 : Get(Stat.KillEnemyOnHitIfUnder15PctLife) > 0 ? 15
                 : Get(Stat.KillEnemyOnHitIfUnder10PctLife) > 0 || critical && Get(Stat.CritsHaveCullingStrike) > 0
                     || spell && Get(Stat.SpellsHaveCullingStrike) > 0
-                    || !spell && Get(Stat.CullingStrikeWithTincturedWeapons) > 0 && Get(Stat.TinctureApplied) > 0 ? 10 : 0;
+                    || weaponHit && Get(Stat.CullingStrikeWithTincturedWeapons) > 0 && Get(Stat.TinctureApplied) > 0 ? 10 : 0;
             // "Kill Normal or Magic Enemies that have X% Life or lower when Hit by Supported Skills" (Cull the Weak).
             int normalMagic = Math.Clamp(Get(Stat.KillNormalOrMagicEnemyOnHitIfUnderXPctLife), 0, 100);
             bool cannotKill = Get(Stat.HitsCannotKillEnemies) != 0;
@@ -118,7 +122,9 @@ public static partial class Game
             player.RecentEvents.Record(StatConditions.Culled, AreaTime(player));
         bool cannotRecoverLife = cullStats is not null && LifeRecovery.NonLeechBlocked(
             key => cullStats.GetValueOrDefault(key));
-        if (!cannotRecoverLife && hit.Life == 0 && cull.RecoverLifePct > 0 && player.PlayerLife > 0)
+        if (hit.Life == 0 && cull.RecoverLifePct > 0 && cull.MinionRecipient is { } minion)
+            RecoverMinionLifeLocked(player, minion, (long)minion.Monster.MaxLife * cull.RecoverLifePct / 100);
+        else if (!cannotRecoverLife && hit.Life == 0 && cull.RecoverLifePct > 0 && player.PlayerLife > 0)
         {
             // Instant recovery, sent with the next vitals update like instant leech.
             var leech = LeechOf(player);

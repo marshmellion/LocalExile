@@ -396,7 +396,7 @@ public static partial class Game
         public readonly List<ScheduledRuleEffect> Entries = [];
     }
 
-    static readonly ConditionalWeakTable<Player, RuleTimerSet> RuleTimers = new();
+    static readonly RuleTable<Player, RuleTimerSet> RuleTimers = new();
 
     internal static bool HasPendingRuleTimers(Player player)
     {

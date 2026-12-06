@@ -53,8 +53,8 @@ public static partial class Game
 
     /// <summary>A timed buff without a buff of the client's to show.</summary>
     const ushort NoBuffRow = ushort.MaxValue;
-    static readonly ConditionalWeakTable<IReadOnlyDictionary<uint, int>, BuffSpec> GrantSpecs = new();
-    static readonly ConditionalWeakTable<IReadOnlyDictionary<uint, int>, IReadOnlyDictionary<uint, int>> GrantsForMonsters = new();
+    static readonly RuleTable<IReadOnlyDictionary<uint, int>, BuffSpec> GrantSpecs = new();
+    static readonly RuleTable<IReadOnlyDictionary<uint, int>, IReadOnlyDictionary<uint, int>> GrantsForMonsters = new();
 
     /// <summary>A bundle's stats as a monster reads them: a stat the tables name another for (fx_reads_as, actor
     /// "monster": elemental damage taken is the three elements' on a monster) is given as that one, times its scale;
@@ -96,10 +96,10 @@ public static partial class Game
         public bool Stepping;
     }
 
-    static readonly ConditionalWeakTable<Player, GrantSet> GrantSets = new();
-    static readonly ConditionalWeakTable<SpawnedMonster, StrongBox<bool>> GrantLifeFollows = new();
+    static readonly RuleTable<Player, GrantSet> GrantSets = new();
+    static readonly RuleTable<SpawnedMonster, StrongBox<bool>> GrantLifeFollows = new();
     // A bundle at one roll and effect, built once: an on-hit grant asks for the same one at every hit.
-    static readonly ConditionalWeakTable<StatBundle, System.Collections.Concurrent.ConcurrentDictionary<(double, double, double, int), IReadOnlyDictionary<uint, int>>> BundleRolls = new();
+    static readonly RuleTable<StatBundle, System.Collections.Concurrent.ConcurrentDictionary<(double, double, double, int), IReadOnlyDictionary<uint, int>>> BundleRolls = new();
 
     static IReadOnlyDictionary<uint, int> BundleAt(StatBundle bundle, double roll, double effect, double own) =>
         BundleRolls.GetOrCreateValue(bundle).GetOrAdd((roll, effect, own, ModScaling.Version), key => bundle.At(key.Item1, key.Item2, key.Item3));

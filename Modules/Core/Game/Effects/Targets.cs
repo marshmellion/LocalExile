@@ -379,7 +379,7 @@ public static partial class Game
         public readonly Dictionary<string, (IReadOnlyDictionary<uint, int> Stats, Func<bool>? On, double Until)> Layers = new(StringComparer.Ordinal);
     }
 
-    static readonly ConditionalWeakTable<Item, ItemGrantStore> ItemRuleGrants = new();
+    static readonly RuleTable<Item, ItemGrantStore> ItemRuleGrants = new();
 
     internal static void SetItemRuleGrant(Item item, string key, IReadOnlyDictionary<uint, int>? stats,
         Func<bool>? on = null, double until = double.PositiveInfinity)
@@ -429,7 +429,7 @@ public static partial class Game
         public readonly Dictionary<string, (IReadOnlyDictionary<uint, int> Stats, Func<bool>? On, double Until)> Layers = new(StringComparer.Ordinal);
     }
 
-    static readonly ConditionalWeakTable<GameArea, AreaGrantStore> AreaRuleGrants = new();
+    static readonly RuleTable<GameArea, AreaGrantStore> AreaRuleGrants = new();
 
     internal static void SetAreaRuleGrant(GameArea area, string key, IReadOnlyDictionary<uint, int>? stats,
         Func<bool>? on = null, double until = double.PositiveInfinity)

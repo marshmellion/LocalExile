@@ -375,6 +375,9 @@ public static partial class Game
             if (bladeEnded) EnergyBladeChanged(player);
         }
         EndTimedSkillBuffs(player);
+        if (player.ProjectileRuntime is ProjectileSession { Active: true } sharpshooterSession)
+            using (ProjectileMutation(player, advance: false))
+                sharpshooterSession.EndSharpshootersOnDeath();
         player.WitchbaneImmunityUntil = 0;
         ClearMomentum(player);
         ClearDoubleStrikeMomentum(player);
@@ -2302,7 +2305,7 @@ public static partial class Game
 
     // Everlasting Sacrifice (Mahuxotl's Machination): reaching full Energy Shield sacrifices all Energy Shield
     // to grant +5% to all Maximum Resistances for 4 seconds.
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Player, double[]> EverlastingSacrificeUntil = new();
+    static readonly RuleTable<Player, double[]> EverlastingSacrificeUntil = new();
 
     public static bool EverlastingSacrificeActive(Player player, double now) =>
         EverlastingSacrificeUntil.TryGetValue(player, out var until) && now < until[0];

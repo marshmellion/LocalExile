@@ -922,21 +922,16 @@ public static class QuantityHooks
         FlaskRecovery.ExtraLifeFormula = flEx is null ? null
             : (lf, ml, lt, ep, code) => Quantities.RunDouble(flEx, code, [lf, ml, lt, ep]);
 
-        var drIiq = Quantities.For("drop_effective_player_iiq", DropRawPctInputs, inDoubles: true);
-        ItemDrops.EffectivePlayerIiqFormula = drIiq is null ? null
-            : (rp, code) => Quantities.RunDouble(drIiq, code, [rp]);
-        var drIir = Quantities.For("drop_effective_player_iir", DropRawPctInputs, inDoubles: true);
-        ItemDrops.EffectivePlayerIirFormula = drIir is null ? null
-            : (rp, code) => Quantities.RunDouble(drIir, code, [rp]);
+        // PR #1857 replaced EffectivePlayerIiq, EffectivePlayerIir, and WithRarity (unique taper) with 3.29 parity
+        // formulas, so leave those 4 hooks unset until fx_quantities is updated to match; DropPenalty, GoldRarityScale,
+        // and GoldBaseForLevel still match PR #1857 identically.
+        ItemDrops.EffectivePlayerIiqFormula = null;
+        ItemDrops.EffectivePlayerIirFormula = null;
         var drPen = Quantities.For("drop_penalty_multiplier", DropPenaltyInputs, inDoubles: true);
         ItemDrops.DropPenaltyFormula = drPen is null ? null
             : (en, cl, al, lc, lo, pl, code) => Quantities.RunDouble(drPen, code, [en ? 1 : 0, cl, al, lc, lo, pl]);
-        var drRf = Quantities.For("drop_rarity_factor", DropRarFacInputs, inDoubles: true);
-        ItemDrops.RarityFactorFormula = drRf is null ? null
-            : (ic, mu, code) => Quantities.RunDouble(drRf, code, [ic, mu]);
-        var drRc = Quantities.For("drop_rarity_chance_scaled", DropRarChInputs, inDoubles: true);
-        ItemDrops.RarityChanceScaledFormula = drRc is null ? null
-            : (bc, fc, code) => Quantities.RunDouble(drRc, code, [bc, fc]);
+        ItemDrops.RarityFactorFormula = null;
+        ItemDrops.RarityChanceScaledFormula = null;
         var drGr = Quantities.For("drop_gold_rarity_scale", DropRawPctInputs, inDoubles: true);
         ItemDrops.GoldRarityScaleFormula = drGr is null ? null
             : (rp, code) => Quantities.RunDouble(drGr, code, [rp]);

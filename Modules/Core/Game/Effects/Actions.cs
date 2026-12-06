@@ -14,8 +14,8 @@ public static partial class Game
         public readonly Dictionary<string, (double Value, double Until)> Values = new(StringComparer.OrdinalIgnoreCase);
     }
 
-    static readonly ConditionalWeakTable<Player, RuleCounterStore> PlayerRuleCounters = new();
-    static readonly ConditionalWeakTable<SpawnedMonster, RuleCounterStore> MonsterRuleCounters = new();
+    static readonly RuleTable<Player, RuleCounterStore> PlayerRuleCounters = new();
+    static readonly RuleTable<SpawnedMonster, RuleCounterStore> MonsterRuleCounters = new();
 
     static double ReadCounter(RuleCounterStore store, string name, double now)
     {
@@ -161,7 +161,7 @@ public static partial class Game
     public sealed record FiredRuleProjectile(uint Id, string Which, (int X, int Y) From, double AngleRad,
         double Speed, double Range, DamageType DamageType, double Damage, double FiredAt, int Hits);
 
-    static readonly ConditionalWeakTable<Player, List<FiredRuleProjectile>> RuleProjectiles = new();
+    static readonly RuleTable<Player, List<FiredRuleProjectile>> RuleProjectiles = new();
 
     public static IReadOnlyList<FiredRuleProjectile> RuleProjectilesOf(Player player) =>
         RuleProjectiles.TryGetValue(player, out var list) ? list : [];
@@ -231,7 +231,7 @@ public static partial class Game
 
     // ---- 5. Modify item (action: item) -------------------------------------------------------------------------------
 
-    static readonly ConditionalWeakTable<Item, StrongBox<Item>> ModifiedItems = new();
+    static readonly RuleTable<Item, StrongBox<Item>> ModifiedItems = new();
 
     /// <summary>The latest item produced by an <c>item</c> rule action on <paramref name="original"/> (or
     /// <paramref name="original"/> itself if unchanged).</summary>
