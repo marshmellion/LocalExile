@@ -170,7 +170,9 @@ public class BladefallTrarthusTests
     public void Bladefall_cosmetic_variations_resolve_blades_impacts_and_landed_updates()
     {
         Assert.Equal([0], GroundBladeObject.Landed());
-        Assert.Equal([0x03, 0x98, 0x0f, 0x00, 0x00], GroundBladeObject.Landed(3992));
+        Assert.Equal(
+            [0x0b, 0x98, 0x0f, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3f],
+            GroundBladeObject.Landed(3992));
 
         Assert.Equal([7776], Game.Art.MiscAnimatedRows("bladefall_ground_blade_audio", 1));
         Assert.Equal([7775], Game.Art.MiscAnimatedRows("bladefall_ground_blade_audio", 2));
@@ -182,5 +184,68 @@ public class BladefallTrarthusTests
         Assert.Equal([3993, 3994, 3995, 3996], Game.Art.MiscAnimatedRows("bladefall_ground_blade", 5));
         Assert.Contains("rain_of_blades/trarthan_impact.ao", Game.Art.Animated("bladefall_aoe", 1));
         Assert.Contains("bladefall_saw/bladefall.ao", Game.Art.Animated("bladefall", 5));
+    }
+
+    [Fact]
+    public async Task Trarthus_impact_effects_start_awake_with_clip_and_cancel_on_end_or_buff_cancel()
+    {
+        var impactAo = Game.Art.Animated("bladefall_aoe", 0)!;
+        var blob = new EffectObject(120, 240, impactAo) { Awake = true, AnimatedFlags = 9, AnimationId = 1 }.Blob();
+        Assert.Equal((byte)0x02, blob[0]); // Awake bit in object flags (no delayed 0x01a9 wake needed).
+        var w = new BlobWriter();
+        w.U8(0x02).U8(0).Positioned(120, 240, 0);
+        int animatedOffset = w.ToArray().Length;
+        Assert.Equal((byte)0x09, blob[animatedOffset]); // Animated bit 0 (.ao path) + bit 3 (explicit clip).
+        var expectedTail = new BlobWriter().U32(1).U32(0).F32(1).U8(0).ToArray();
+        Assert.Equal(expectedTail, blob[^expectedTail.Length..]);
+
+        // Lockstep (default) sends next sequence with flags 0x0101; Predictive with suppressPredictiveLocalEvents sends 0x0100.
+        using var f = new TriggeredSummonTests.Fixture();
+        var pred = f.Player;
+        byte[] lockstepAction = Game.PlayerInstantAction(pred, 0x0103, (10, 20), suppressPredictiveLocalEvents: true);
+        Assert.Equal("0101", Convert.ToHexString(lockstepAction[16..18]));
+        pred.Connection.LockstepClient = false;
+        byte[] predAction = Game.PlayerInstantAction(pred, 0x0103, (10, 20), suppressPredictiveLocalEvents: true);
+        Assert.Equal("FFFF0100", Convert.ToHexString(predAction[14..18]));
+
+        // EndBladefallTrarthus invokes & clears tracked ImpactRemovals and clears both buffs.
+        ushort costRow = BladefallVolleys.BuffRow(BladefallVolleys.CostBuff)!.Value;
+        ushort bladesRow = BladefallVolleys.BuffRow(BladefallVolleys.BladesBuff)!.Value;
+        var state = pred.BladefallTrarthus = new(1, 2, 0x0103);
+        int removedCount = 0;
+        state.ImpactRemovals.Add(() => removedCount++);
+        state.ImpactRemovals.Add(() => removedCount++);
+        pred.Area.Buffs.Set(pred.Id, new(costRow, pred.Id, 0x0103, List: [0]));
+        pred.Area.Buffs.Set(pred.Id, new(bladesRow, pred.Id, 0x0103));
+        pred.Area.Buffs.Publish();
+
+        await Game.EndBladefallTrarthus(pred, "out of mana");
+        Assert.Null(pred.BladefallTrarthus);
+        Assert.True(state.Ended);
+        Assert.Equal(2, removedCount);
+        Assert.Empty(state.ImpactRemovals);
+        Assert.False(pred.Area.Buffs.Has(pred.Id, costRow, pred.Id));
+        Assert.False(pred.Area.Buffs.Has(pred.Id, bladesRow, pred.Id));
+
+        // CancelRemovableBuff on righteous_blades cancels active Bladefall of Trarthus and its impact visuals.
+        Game.LoadBuffCancelData();
+        Assert.True(Game.IsRemovableBuff(bladesRow));
+        var cancelState = pred.BladefallTrarthus = new(3, 4, 0x0103);
+        int cancelledImpacts = 0;
+        cancelState.ImpactRemovals.Add(() => cancelledImpacts++);
+        pred.Area.Buffs.Set(pred.Id, new(costRow, pred.Id, 0x0103, List: [0]));
+        pred.Area.Buffs.Publish();
+        ushort liveBladesInstance = pred.Area.Buffs.Next;
+        pred.Area.Buffs.Set(pred.Id, new(bladesRow, pred.Id, 0x0103));
+        pred.Area.Buffs.Publish();
+
+        Assert.Equal(bladesRow, pred.Area.Buffs.Find(pred.Id, liveBladesInstance)?.Row);
+        Assert.True(await Game.CancelRemovableBuff(pred, liveBladesInstance));
+        Assert.Null(pred.BladefallTrarthus);
+        Assert.True(cancelState.Ended);
+        Assert.Equal(1, cancelledImpacts);
+        Assert.Empty(cancelState.ImpactRemovals);
+        Assert.False(pred.Area.Buffs.Has(pred.Id, bladesRow, pred.Id));
+        Assert.False(pred.Area.Buffs.Has(pred.Id, costRow, pred.Id));
     }
 }

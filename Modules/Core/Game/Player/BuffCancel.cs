@@ -47,6 +47,14 @@ public static partial class Game
             }
             if (CancelCorruptingFeverLocked(player, activeBuff)) return true;
             if (CancelPlagueBearerLocked(player, activeBuff)) return true;
+            if (player.BladefallTrarthus is { Ended: false } bladefall && activeBuff.Source == player.Id
+                && (activeBuff.Row == BladefallVolleys.BuffRow(BladefallVolleys.BladesBuff)
+                    || activeBuff.Row == BladefallVolleys.BuffRow(BladefallVolleys.CostBuff)))
+            {
+                CancelBladefallTrarthusLocked(player, bladefall, "cancelled");
+                if (publish) postPublish = () => SendBladefallCost(player, bladefall.PaysLife, 0);
+                return true;
+            }
             if (activeBuff is { Row: HungerOfGhorrRow } && activeBuff.Source == player.Id)
             {
                 ClearGhorrHunger(player);

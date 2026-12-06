@@ -15,6 +15,7 @@ namespace GameServer.Core.Protocol.Instance;
 /// </summary>
 public sealed record GroundBladeObject(int GridX, int GridY, float Rotation, uint MiscAnimatedRow, int BladeType = 0)
 {
+    public const int LoopAnimation = 1;
     public const int FallAnimation = 2;
 
     /// <summary>The Animated component's index in the type's component order, for its 0x2bc update.</summary>
@@ -35,7 +36,10 @@ public sealed record GroundBladeObject(int GridX, int GridY, float Rotation, uin
 
     /// <summary>The 0x2bc data that switches the blade's Animated component once it has fallen: [0] reverts to the
     /// object type's default model, while a non-null <paramref name="miscAnimatedRow"/> keeps the matching cosmetic
-    /// silent blade model (flags 0x03 = bit0 | bit1, MiscAnimated row, without replaying the fall animation).</summary>
+    /// silent blade model playing its resting loop clip (<see cref="LoopAnimation"/>) rather than restarting the fall
+    /// animation (flags 0x0b = bit0 | bit1 | bit3, MiscAnimated row, clip 1 at time 0, speed 1).</summary>
     public static byte[] Landed(uint? miscAnimatedRow = null) =>
-        miscAnimatedRow is uint row ? new BlobWriter().U8(0x03).U32(row).ToArray() : [0];
+        miscAnimatedRow is uint row
+            ? new BlobWriter().U8(0x0b).U32(row).U32(LoopAnimation).F32(0).F32(1).ToArray()
+            : [0];
 }

@@ -1813,7 +1813,7 @@ public static partial class Game
             float animationValue = 0, uint animatedId = 0, int? artRadius = null, (uint Clip, long Length)? endClip = null,
             float rotation = 0, uint? startClip = null, (uint Clip, long After)? thenClip = null, Action<Action>? captureRemoval = null,
             Action<Action<int, int, float>>? captureMovement = null, Action<Action<uint>>? captureAnimation = null, uint parent = 0,
-            uint? moveHeight = null)
+            uint? moveHeight = null, bool awake = false)
         {
             // startClip: the clip the art is created playing (Animated bit 3), for art without a default animation or
             // with several; thenClip: the clip that follows it (a ground's loop after its fade-in).
@@ -1825,7 +1825,7 @@ public static partial class Game
                 ? (float)(r * (250d / 23) / nativeRadius) : 1;
             var effect = new EffectObject(x, y, ao)
             {
-                Scale = scale, AnimatedFlags = animatedFlags, Flags0 = positionedFlags0, Rotation = rotation,
+                Awake = awake, Scale = scale, AnimatedFlags = animatedFlags, Flags0 = positionedFlags0, Rotation = rotation,
                 AnimationWord = animationWord, AnimationValue = animationValue, AnimationId = animatedId, Parent = parent
             };
             if (radius is not null && ServerTrace.Projectiles)
@@ -1838,7 +1838,7 @@ public static partial class Game
                 if (visual.Ended) return null;
                 visual.Created = true;
                 return InstanceEntities.CreateObject(id, InstanceEntities.ObjectTypeHash(EffectObject.TypePath), effect.Blob());
-            }, wake: true);
+            }, wake: !awake);
             if (thenClip is { } next && (lifetime is null || next.After < lifetime))
                 Runtime.Schedule(Runtime.Now + next.After, () => WorldRecords(id, () => visual.Created && !visual.Ended
                     ? [InstanceProtocol.AnimationUpdate(id, 0, next.Clip, 1)] : null));

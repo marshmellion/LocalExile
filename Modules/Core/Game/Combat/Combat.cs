@@ -2639,11 +2639,13 @@ public static partial class Game
 
     // Lockstep instant replies join the ordinary action sequence. At 0x14219c1f0, flag 0x100 reaches
     // 0x141e98bb0 and suppresses local action-event dispatch; 0x20 is only the transported target marker.
-    public static byte[] PlayerInstantAction(Player player, ushort skill, (int X, int Y) aim, uint? target = null)
+    public static byte[] PlayerInstantAction(Player player, ushort skill, (int X, int Y) aim, uint? target = null,
+        bool suppressPredictiveLocalEvents = false)
     {
+        ushort flags = player.Connection.LockstepClient ? (ushort)0x101
+            : suppressPredictiveLocalEvents ? (ushort)0x100 : (ushort)0;
         return InstanceProtocol.InstantAction(player.Id, skill, aim.X, aim.Y, target,
-            player.Connection.LockstepClient ? NextLockstepSequence(player) : (ushort)0xffff,
-            player.Connection.LockstepClient ? (ushort)0x101 : (ushort)0);
+            player.Connection.LockstepClient ? NextLockstepSequence(player) : (ushort)0xffff, flags);
     }
 
     // An instant skill (C→S 0x191): its effect, then S→C 0x1ce, which has the client run the skill's action without animation
@@ -2709,7 +2711,8 @@ public static partial class Game
                         || ActorSkillInstanceDisabled(player, gem.Effect, skillId) is not null
                         || cooldownUse?.CommitNativeUse(player, skillId) == false) return null;
                     committed = true;
-                    return PlayerInstantAction(player, skillId, aim ?? at, targetId);
+                    return PlayerInstantAction(player, skillId, aim ?? at, targetId,
+                        suppressPredictiveLocalEvents: IsBladefallTrarthus(gem.Effect));
                 });
             if (committed) instantBuffStart?.Invoke();
             await SendNativeCooldownRefresh(player);
