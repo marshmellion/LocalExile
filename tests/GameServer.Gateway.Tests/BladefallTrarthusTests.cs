@@ -1,3 +1,4 @@
+using GameServer.Core.Accounts;
 using GameServer.Core.Protocol.Instance;
 
 namespace GameServer.Gateway.Tests;
@@ -72,6 +73,97 @@ public class BladefallTrarthusTests
 
         var withEfficiency = new Dictionary<uint, int>(own) { [ItemChargeCosts.ManaEfficiency] = 100 };
         Assert.Equal(395_000, Game.BladefallCostPerMinute(player, effect, own, withEfficiency, paysLife: false));
+    }
+
+    [Fact]
+    public void BladefallManaSpent_recalculates_from_pool_without_dropping_reduced_mana_cost_or_supports()
+    {
+        var reducedFlask = new UtilityFlasks.Utility(0, 0, "flask_utility_diamond", [], 10.0, 20, 60);
+
+        // Fallback path when no gem is equipped: pool changes preserve reduced mana cost from player stats.
+        var unequipped = new Player(new(1, "bladefall-fallback", 100, 100, 100, 100, null, []), 1, 1);
+        unequipped.Pools = unequipped.Pools with { Mana = 600 };
+        unequipped.UtilityFlaskEffects.Start(new UtilityFlasks.Active(
+            ItemId: 1, Slot: 0, Name: "Diamond Flask", Flask: reducedFlask, Buff: 1, ExtraBuff: null,
+            Stats: [new("reduced mana cost", Stat.BaseManaCostMinusPct, 50)],
+            Started: -1, Ends: double.PositiveInfinity));
+        unequipped.BladefallTrarthus = new(1, 2, 3) { CostPerMinute = 900, ManaCostPctPerMinute = 300, ShownManaCostPerMinute = 900 };
+        Assert.Equal(15, Game.BladefallManaSpent(unequipped, 1));
+        unequipped.Pools = unequipped.Pools with { Mana = 1_200 };
+        Assert.Equal(30, Game.BladefallManaSpent(unequipped, 1));
+        Assert.Equal(1_800, unequipped.BladefallTrarthus.CostPerMinute);
+
+        // Gem-equipped path: ongoing BladefallManaSpent preserves both support cost multipliers and player cost reductions.
+        string path = Path.Combine(Path.GetTempPath(), $"bladefall-cost-{Guid.NewGuid():N}.db");
+        var previous = Program.GameLogicOrNull;
+        Saves.Open(path);
+        Program.SetGameLogic(new GameServer.Modules.Game.GameLogic());
+        var player = new Player(new(1, "BladefallCostCheck", 1000, 1000, 100, 100, null, []), 1, 1)
+        {
+            Character = { Name = "BladefallCostCheck", Experience = CharacterStats.ExperienceFor(100) },
+            PlayerLife = 2_000,
+            PlayerMana = 10_000,
+            Pools = new(100, 2_000, 10_000, int.MaxValue, 0, Strength: 1000, Dexterity: 1000, Intelligence: 1000),
+            LeagueModule = new(new League("test", "Standard", false, false), new HashSet<string>(["Game"])),
+        };
+        try
+        {
+            Item Gem(string name, int level)
+            {
+                var type = Program.Items.FindGem(name)!.Value;
+                return ItemCatalog.Create(type.Type) with
+                {
+                    GemVariant = type.Variant.Index,
+                    GemExperience = Program.Items.Gem(type.Type)!.ExperienceFor(level),
+                };
+            }
+            var bladefallGem = Gem("Bladefall of Trarthus", 20);
+            var addedLightningGem = Gem("Added Lightning Damage Support", 20);
+            var sword = ItemCatalog.Create(Program.Items.Find(
+                "Metadata/Items/Weapons/OneHandWeapons/OneHandSwords/OneHandSword1")!) with
+            {
+                Sockets =
+                [
+                    new ItemSocket(SocketColour.Green, bladefallGem),
+                    new ItemSocket(SocketColour.Blue, addedLightningGem),
+                ],
+                Links = [2],
+            };
+            Game.ItemsOf(player).Add(PlayerInventories.Weapon1, 0, 0, sword);
+            ushort skillId = Game.GemSkillEffects(player).Single(g => Game.IsBladefallTrarthus(g.Effect)).Id;
+
+            player.UtilityFlaskEffects.Start(new UtilityFlasks.Active(
+                ItemId: 2, Slot: 0, Name: "Diamond Flask", Flask: reducedFlask, Buff: 2, ExtraBuff: null,
+                Stats: [new("reduced mana cost", Stat.BaseManaCostMinusPct, 80)],
+                Started: -1, Ends: double.PositiveInfinity));
+
+            var supported = Game.SupportedSkill(player, skillId);
+            Assert.Equal(120, Assert.Single(supported.Supports).CostMultiplier);
+            var merged = Game.SupportedStats(player, skillId);
+            int expectedInitial = Game.BladefallCostPerMinute(player, supported.Effect, supported.Stats, merged, paysLife: false);
+            Assert.True(expectedInitial > 0);
+            // 10_000 * 300% = 30_000/min raw; Added Lightning 120% -> 36_000/min; -80% cost -> 7_200/min (120/s).
+            Assert.Equal(7_200, expectedInitial);
+
+            var state = player.BladefallTrarthus = new(1, 2, skillId)
+            {
+                CostPerMinute = expectedInitial,
+                ManaCostPctPerMinute = supported.Stats.GetValueOrDefault(Stat.BaseManaCostPctPerMinute),
+                ShownManaCostPerMinute = expectedInitial,
+            };
+            Assert.Equal(expectedInitial / 60.0, Game.BladefallManaSpent(player, 1));
+            Assert.Equal(expectedInitial, state.CostPerMinute);
+
+            player.Pools = player.Pools with { Mana = 20_000 };
+            Assert.Equal(expectedInitial * 2 / 60.0, Game.BladefallManaSpent(player, 1));
+            Assert.Equal(expectedInitial * 2, state.CostPerMinute);
+        }
+        finally
+        {
+            PlayerInventories.Forget(player.Character.Name!);
+            Program.SetGameLogic(previous!);
+            TestEnvironment.ReleaseSaves(path);
+        }
     }
 
     [Fact]

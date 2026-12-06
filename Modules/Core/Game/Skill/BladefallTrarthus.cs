@@ -79,10 +79,24 @@ public static partial class Game
     static double BladefallManaSpent(Player player, double seconds, double waivedSeconds)
     {
         if (player.BladefallTrarthus is not { Ended: false, PaysLife: false } state) return 0;
-        if (state.ManaCostPctPerMinute is int percent)
-            state.CostPerMinute = BladefallVolleys.ManaPerMinute(percent, player.Pools.Mana);
-        int noManaCost = CharacterPlayerStats(player).GetValueOrDefault(Stat.NoManaCost);
-        int shown = NoManaCostFor(player, noManaCost) ? 0 : state.CostPerMinute;
+        var gem = SupportedSkill(player, state.Skill);
+        IReadOnlyDictionary<uint, int> stats;
+        if (gem.Effect >= 0 && IsBladefallTrarthus(gem.Effect))
+        {
+            stats = SupportedStats(player, state.Skill);
+            state.CostPerMinute = BladefallCostPerMinute(player, gem.Effect, gem.Stats, stats, paysLife: false);
+        }
+        else
+        {
+            stats = CharacterPlayerStats(player);
+            if (state.ManaCostPctPerMinute is int percent)
+            {
+                int basePerMinute = BladefallVolleys.ManaPerMinute(percent, player.Pools.Mana);
+                state.CostPerMinute = ManaRecoveryRules.CostOverTime(basePerMinute, stats.GetValueOrDefault);
+            }
+        }
+        int noManaCost = stats.GetValueOrDefault(Stat.NoManaCost);
+        int shown = state.CostPerMinute <= 0 || NoManaCostFor(player, noManaCost) ? 0 : state.CostPerMinute;
         if (shown != state.ShownManaCostPerMinute)
         {
             state.ShownManaCostPerMinute = shown;
