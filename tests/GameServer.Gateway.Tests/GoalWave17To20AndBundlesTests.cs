@@ -109,44 +109,44 @@ public sealed class GoalWave17To20AndBundlesTests
             int settlersSkill = rng.Next(50, 300);
             int settlersBonus = rng.Next(0, 150);
 
-            CheckDouble("w17_monster_armour_pdr", () => Wave17LiveCombatFormulas.ComputeMonsterArmourPdr(armour, rawDmg));
-            CheckInt("w17_armour_share", () => Wave17LiveCombatFormulas.ComputeArmourShareRating(armour, share));
-            CheckInt("w17_player_armour_pdr", () => Wave17LiveCombatFormulas.ComputePlayerArmourPdr(armour, (int)rawDmg));
-            CheckInt("w17_evasion_hit_chance", () => Wave17LiveCombatFormulas.ComputeEvasionHitChancePct(acc, evasion));
-            CheckInt("w17_suppression_prevent", () => Wave17LiveCombatFormulas.ComputeSpellSuppressionPreventPct(suppBonus));
-            CheckInt("w17_suppressed_damage", () => Wave17LiveCombatFormulas.ComputeSuppressedDamage((int)rawDmg, preventPct));
-            CheckInt("w17_overcap_res", () => Wave17LiveCombatFormulas.ComputeResistanceOvercap(uncappedRes, maxRes));
-            CheckDouble("w17_recoup_total", () => Wave17LiveCombatFormulas.ComputeRecoupTotal(rawDmg, recoupPct, inc));
-            CheckDouble("w17_es_recharge_rate", () => Wave17LiveCombatFormulas.ComputeEsRechargePerSecond(maxEs, 33, inc));
-            CheckInt("w17_crit_bp", () => Wave17LiveCombatFormulas.ComputeCritChanceBasisPoints(500, flatCritBp, inc));
-            CheckDouble("w17_crit_multi", () => Wave17LiveCombatFormulas.ComputeCritMultiplierFactor(bonusMulti, enemyCritRed));
-            CheckInt("w17_cull_threshold", () => Wave17LiveCombatFormulas.ComputeCullLifeThreshold(maxLife, cullPct));
-            CheckDouble("w17_xp_penalty", () => Wave17LiveCombatFormulas.ComputeXpLevelPenaltyFactor(lvl, areaLvl));
-            CheckInt("w17_local_armour", () => Wave17LiveCombatFormulas.ComputeLocalArmourDefence(baseDef, flatDef, inc, qual));
-            CheckInt("w17_chill_pct", () => Wave17LiveCombatFormulas.ComputeChillEffectPct(rawDmg, chillThresh, inc, 30));
-            CheckInt("w17_shock_pct", () => Wave17LiveCombatFormulas.ComputeShockEffectPct(rawDmg, shockThresh, inc, 50));
-            CheckDouble("w17_freeze_sec", () => Wave17LiveCombatFormulas.ComputeFreezeDurationSeconds(rawDmg, freezeThresh, inc));
-            CheckInt("w17_reservation_eff", () => Wave17LiveCombatFormulas.ComputeEffectiveReservationPct(50, resEff));
+            CheckDouble("w17_monster_armour_pdr", () => CombatFormulaBridge.ComputeMonsterArmourPdr(armour, rawDmg));
+            CheckInt("w17_armour_share", () => CombatFormulaBridge.ComputeArmourShareRating(armour, share));
+            CheckInt("w17_player_armour_pdr", () => CombatFormulaBridge.ComputePlayerArmourPdr(armour, (int)rawDmg));
+            CheckInt("w17_evasion_hit_chance", () => CombatFormulaBridge.ComputeEvasionHitChancePct(acc, evasion));
+            CheckInt("w17_suppression_prevent", () => CombatFormulaBridge.ComputeSpellSuppressionPreventPct(suppBonus));
+            CheckInt("w17_suppressed_damage", () => CombatFormulaBridge.ComputeSuppressedDamage((int)rawDmg, preventPct));
+            CheckInt("w17_overcap_res", () => CombatFormulaBridge.ComputeResistanceOvercap(uncappedRes, maxRes));
+            CheckDouble("w17_recoup_total", () => CombatFormulaBridge.ComputeRecoupTotal(rawDmg, recoupPct, inc));
+            CheckDouble("w17_es_recharge_rate", () => CombatFormulaBridge.ComputeEsRechargePerSecond(maxEs, 33, inc));
+            CheckInt("w17_crit_bp", () => CombatFormulaBridge.ComputeCritChanceBasisPoints(500, flatCritBp, inc));
+            CheckDouble("w17_crit_multi", () => CombatFormulaBridge.ComputeCritMultiplierFactor(bonusMulti, enemyCritRed));
+            CheckInt("w17_cull_threshold", () => CombatFormulaBridge.ComputeCullLifeThreshold(maxLife, cullPct));
+            CheckDouble("w17_xp_penalty", () => CombatFormulaBridge.ComputeXpLevelPenaltyFactor(lvl, areaLvl));
+            CheckInt("w17_local_armour", () => CombatFormulaBridge.ComputeLocalArmourDefence(baseDef, flatDef, inc, qual));
+            CheckInt("w17_chill_pct", () => CombatFormulaBridge.ComputeChillEffectPct(rawDmg, chillThresh, inc, 30));
+            CheckInt("w17_shock_pct", () => CombatFormulaBridge.ComputeShockEffectPct(rawDmg, shockThresh, inc, 50));
+            CheckDouble("w17_freeze_sec", () => CombatFormulaBridge.ComputeFreezeDurationSeconds(rawDmg, freezeThresh, inc));
+            CheckInt("w17_reservation_eff", () => CombatFormulaBridge.ComputeEffectiveReservationPct(50, resEff));
 
             // Wave 18 live content formulas (including logarithmic Sanctum & Ritual)
-            CheckDouble("w18_sanctum_armour_mit", () => Wave18LiveContentFormulas.ComputeSanctumArmourMitPct(armour, bonusPct));
-            CheckDouble("w18_sanctum_evasion_avoid", () => Wave18LiveContentFormulas.ComputeSanctumEvasionAvoidPct(evasion));
-            CheckInt("w18_sanctum_es_aegis", () => Wave18LiveContentFormulas.ComputeSanctumEsResolveAegis(maxEs));
-            CheckInt("w18_sanctum_aegis_absorb", () => Wave18LiveContentFormulas.ComputeSanctumAegisAbsorb(aegisLoss, aegisAmt));
-            CheckInt("w18_ritual_tribute", () => Wave18LiveContentFormulas.ComputeRitualTributeOf(135.0, ritualStage, 0.0, 40.0));
-            CheckInt("w18_ritual_reroll", () => Wave18LiveContentFormulas.ComputeRitualRerollCostLive(baseCost, ritualRerollRed));
-            CheckInt("w18_ritual_defer", () => Wave18LiveContentFormulas.ComputeRitualDeferCostLive(baseCost, ritualDeferRed));
-            CheckInt("w18_ritual_discount", () => Wave18LiveContentFormulas.ComputeRitualDeferDiscount(baseCost));
-            CheckInt("w18_harvest_lifeforce", () => Wave18LiveContentFormulas.ComputeHarvestLifeforceScaled(45.5, harvestCrop, harvestQty, inc));
-            CheckInt("w18_blight_tower_cost", () => Wave18LiveContentFormulas.ComputeBlightTowerCostLive(baseCost, blightRed, blightCassia));
-            CheckInt("w18_expedition_radius", () => Wave18LiveContentFormulas.ComputeExpeditionBlastRadiusLive(30.0, expLarge, inc));
-            CheckDouble("w18_ultimatum_survival", () => Wave18LiveContentFormulas.ComputeUltimatumSurvivalSecondsLive(ultiFaster));
-            CheckInt("w18_ultimatum_altar_life", () => Wave18LiveContentFormulas.ComputeUltimatumAltarLifeLive(ultiLife, inc));
-            CheckDouble("w18_delve_pack_mult", () => Wave18LiveContentFormulas.ComputeDelvePackMultiplierLive(delveDepth));
-            CheckInt("w18_abyss_spawn", () => Wave18LiveContentFormulas.ComputeAbyssSpawnChanceLive(8, inc, abyssFlat, abyssScarab));
-            CheckInt("w18_delirium_splinters", () => Wave18LiveContentFormulas.ComputeDeliriumSplinterGainLive(deliReward, deliStack));
-            CheckInt("w18_settlers_crops", () => Wave18LiveContentFormulas.ComputeSettlersCropYield(100, settlersSkill, settlersBonus));
-            CheckInt("w18_uber_dmg_taken", () => (int)Math.Round(Wave18LiveContentFormulas.ComputeUberBossDamageTakenMult(70) * 100));
+            CheckDouble("w18_sanctum_armour_mit", () => ContentFormulaBridge.ComputeSanctumArmourMitPct(armour, bonusPct));
+            CheckDouble("w18_sanctum_evasion_avoid", () => ContentFormulaBridge.ComputeSanctumEvasionAvoidPct(evasion));
+            CheckInt("w18_sanctum_es_aegis", () => ContentFormulaBridge.ComputeSanctumEsResolveAegis(maxEs));
+            CheckInt("w18_sanctum_aegis_absorb", () => ContentFormulaBridge.ComputeSanctumAegisAbsorb(aegisLoss, aegisAmt));
+            CheckInt("w18_ritual_tribute", () => ContentFormulaBridge.ComputeRitualTributeOf(135.0, ritualStage, 0.0, 40.0));
+            CheckInt("w18_ritual_reroll", () => ContentFormulaBridge.ComputeRitualRerollCostLive(baseCost, ritualRerollRed));
+            CheckInt("w18_ritual_defer", () => ContentFormulaBridge.ComputeRitualDeferCostLive(baseCost, ritualDeferRed));
+            CheckInt("w18_ritual_discount", () => ContentFormulaBridge.ComputeRitualDeferDiscount(baseCost));
+            CheckInt("w18_harvest_lifeforce", () => ContentFormulaBridge.ComputeHarvestLifeforceScaled(45.5, harvestCrop, harvestQty, inc));
+            CheckInt("w18_blight_tower_cost", () => ContentFormulaBridge.ComputeBlightTowerCostLive(baseCost, blightRed, blightCassia));
+            CheckInt("w18_expedition_radius", () => ContentFormulaBridge.ComputeExpeditionBlastRadiusLive(30.0, expLarge, inc));
+            CheckDouble("w18_ultimatum_survival", () => ContentFormulaBridge.ComputeUltimatumSurvivalSecondsLive(ultiFaster));
+            CheckInt("w18_ultimatum_altar_life", () => ContentFormulaBridge.ComputeUltimatumAltarLifeLive(ultiLife, inc));
+            CheckDouble("w18_delve_pack_mult", () => ContentFormulaBridge.ComputeDelvePackMultiplierLive(delveDepth));
+            CheckInt("w18_abyss_spawn", () => ContentFormulaBridge.ComputeAbyssSpawnChanceLive(8, inc, abyssFlat, abyssScarab));
+            CheckInt("w18_delirium_splinters", () => ContentFormulaBridge.ComputeDeliriumSplinterGainLive(deliReward, deliStack));
+            CheckInt("w18_settlers_crops", () => ContentFormulaBridge.ComputeSettlersCropYield(100, settlersSkill, settlersBonus));
+            CheckInt("w18_uber_dmg_taken", () => (int)Math.Round(ContentFormulaBridge.ComputeUberBossDamageTakenMult(70) * 100));
         }
 
         // Verify live wired methods work end-to-end with UseTable = true
@@ -168,14 +168,14 @@ public sealed class GoalWave17To20AndBundlesTests
             [Stat.MapMonstersPctPhysicalDamageToConvertToFire] = 50,
             [Stat.MapEquipmentDropsIdentified] = 1,
         };
-        var atlas = Game.ResolveWave19AtlasKeystones(area);
+        var atlas = Game.ResolveAtlasKeystones(area);
         Assert.True(atlas.DisfavouredMaps);
         Assert.True(atlas.FortuneFavoursTheBraveDoubled);
         Assert.False(atlas.UnendingNightmareHardMode);
         Assert.True(Game.MapBlocksChargeType(area, ChargeType.Endurance));
         Assert.False(Game.MapBlocksChargeType(area, ChargeType.Frenzy));
 
-        var mapProf = Game.ResolveWave19MapProfile(area);
+        var mapProf = Game.ResolveMapStatProfile(area);
         Assert.Equal(25, mapProf.NotConsumePortalChancePct);
         Assert.Equal(50, mapProf.MonstersPhysToFirePct);
         Assert.True(mapProf.EquipmentDropsIdentified);
@@ -186,7 +186,7 @@ public sealed class GoalWave17To20AndBundlesTests
             [Stat.MonsterAllDroppedItemsAreCorruptedPct] = 100,
             [Stat.MonsterDamagePlusPctFinalPerAlivePackmate] = 10,
         };
-        var monProf = Game.ResolveWave19MonsterProfile(monStats);
+        var monProf = Game.ResolveMonsterStatProfile(monStats);
         Assert.Equal(15, monProf.ShaperDropChancePct);
         Assert.Equal(100, monProf.CorruptedDropChancePct);
         Assert.Equal(10, monProf.DamageMorePctPerAlivePackmate);
@@ -199,7 +199,7 @@ public sealed class GoalWave17To20AndBundlesTests
             [Stat.LocalChanceBleedOnHitPctVsIgnitedEnemies] = 40,
             [Stat.LocalHiddenMaximumPrefixesAllowedPlus] = 1,
         };
-        var local = Game.ResolveWave20LocalItemEffects(localStats);
+        var local = Game.ResolveLocalItemStatEffects(localStats);
         Assert.True(local.CritsHaveCullingStrike);
         Assert.True(local.PoisonOnHit);
         Assert.Equal(40, local.BleedChanceVsIgnitedPct);
@@ -217,7 +217,7 @@ public sealed class GoalWave17To20AndBundlesTests
             [Stat.AlwaysCritShockedEnemies] = 1,
             [Stat.BerserkerWarcryGrantXRagePer5PowerWhileLessThan25Rage] = 3,
         };
-        var combat = Game.ResolveWave20CombatBonuses(combatStats, new Game.Wave20CombatContext(
+        var combat = Game.ResolveExtendedCombatBonuses(combatStats, new Game.ExtendedCombatContext(
             AllocatedKeystones: 3, Strength: 600, FireResistance: 115, TargetShocked: true, CurrentRage: 10, WarcryPower: 25));
         Assert.Equal(12, combat.ExtraPdrPct);
         Assert.Equal(30, combat.StrengthThresholdAoePct);
@@ -225,7 +225,7 @@ public sealed class GoalWave17To20AndBundlesTests
         Assert.True(combat.AlwaysCritTarget);
         Assert.Equal(15, combat.BerserkerWarcryRageGrant);
 
-        var proxy = Game.ResolveWave20ProxyProfile(new Dictionary<uint, int>
+        var proxy = Game.ResolveCombatProxyProfile(new Dictionary<uint, int>
         {
             [Stat.AdditionalMaxNumberOfDominatedRareMonsters] = 2,
             [Stat.BannerSkillsReserveNoMana] = 1,
@@ -233,7 +233,7 @@ public sealed class GoalWave17To20AndBundlesTests
         Assert.Equal(2, proxy.ExtraDominatedRareCap);
         Assert.True(proxy.BannerReservesNoMana);
 
-        var league = Game.ResolveWave20LeagueProfile(new Dictionary<uint, int>
+        var league = Game.ResolveExtendedLeagueProfile(new Dictionary<uint, int>
         {
             [Stat.DamagePlusPctWhileNotEscapingHeist] = 50,
             [Stat.SanctumAvoidAfflictionChancePct] = 20,

@@ -1,5 +1,5 @@
 /// <summary>Wave 18 live-wired compiled Sanctum, Ritual, Harvest, Blight, Expedition, Ultimatum, Delve, Incursion, Abyss, Delirium, Heist, Betrayal, Breach, Legion, Settlers, and Atlas formulas.</summary>
-public static class Wave18LiveContentFormulas
+public static class ContentFormulaBridge
 {
     static int _version = -1;
     static Formula?[] _cache = new Formula?[80];

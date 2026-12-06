@@ -551,7 +551,7 @@ public static partial class Game
             if (flamewood is not null) FlamewoodTotems.Add(placed, flamewood with { });
             if (CastingMasterDistiller(player, skillId) is { } distiller) TotemDistillers.Add(placed, distiller);
             var replaced = player.Totems.Place(placed, limit, now, singleTotem ? null : ordinaryLimit, perEffectLimit);
-            RecordWave7TotemSummonedLocked(player, now);
+            RecordUniqueHitTotemSummonedLocked(player, now);
             if (replaced.Count == 0 && playerStats.GetValueOrDefault(Stat.TotemsNearbyEnemiesDamageTakenPlusPct) != 0)
                 PresentNearby(player);
             // The owner's minion roster lists a placed totem, as the official servers do; the client's totem counter counts
@@ -801,7 +801,7 @@ public static partial class Game
         var (keptChaos, left) = TotemState.Redirect(chaos, pct, life);
         totem.Life = left;
         RecoupTotemHitLocked(player, before - left, clock, stats);
-        if (before > left) OnWave7TotemHitLocked(player, totem, stats ?? StatSourceValues(player), clock);
+        if (before > left) OnUniqueHitTotemHitLocked(player, totem, stats ?? StatSourceValues(player), clock);
         if (left == 0)
         {
             totem.DiedAt = clock;
@@ -818,7 +818,7 @@ public static partial class Game
     // has_trigger_on_totem_death_in_presence_of_unique; the shared Spirit cooldown decides).
     static void TotemsDiedLocked(Player player, double now, IReadOnlyDictionary<uint, int> stats)
     {
-        OnWave7TotemDiedLocked(player, stats, now);
+        OnUniqueHitTotemDiedLocked(player, stats, now);
         if (player.PlayerLife == 0 || !UniqueInPresenceLocked(player, now)) return;
         TriggerSpiritChieftainLocked(player, TotemDeathInPresenceOfUniqueTrigger, stats);
     }
@@ -1177,6 +1177,7 @@ public static partial class Game
             var hex = hexblast ? HexblastHex(m, now) : null;
             if (hex is not null)
                 rolled = rolled.Scale(Math.Max(0, 1 + skill.Stats.GetValueOrDefault(Stat.HexblastHitDamagePlusPctFinalIfHexed) / 100d));
+            uint lifeBefore = m.Life;
             int chance = CriticalChanceOn(player, id,
                 SupportedCriticalChanceFor(player, totem.SkillId, release: false, extraIncrease: extraCriticalIncrease),
                 SupportedCriticalChanceVsBlinded(player, totem.SkillId, false), SupportedCriticalChanceVsGround(player, totem.SkillId, false));
@@ -1252,7 +1253,10 @@ public static partial class Game
             session.World(totem.Id, InstanceProtocol.ActionHit(totem.Id, feedbackSequence, id, flags: hitFlags,
                 kind: hitKind, code: hitCode, angle: hitAngle, u3c: u3c, u3e: u3e));
             TotemKillLocked(m, accepted.Life);
-            CommitAcceptedHitLocked(player, id, m, accepted, damage, now, "totem", playerKill: false, skill: skill.Stats);
+            StunHit? stun = shockwave ? OwnerStun(player, skill.Effect, m, directDamage, mitigated, melee: false,
+                spell: true, crit, caster, skill.Stats, lifeBefore) with { Owner = null } : null;
+            CommitAcceptedHitLocked(player, id, m, accepted, damage, now, "totem", playerKill: false,
+                stun: stun, skill: skill.Stats);
         }
 
         long release = session.Runtime.Now;

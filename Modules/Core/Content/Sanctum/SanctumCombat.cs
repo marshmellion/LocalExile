@@ -15,15 +15,15 @@ public static class SanctumCombat
 {
     /// <summary>Logarithmic Armour -> Resolve Mitigation %, capping at 40% (~3M Armour, PoE 3.29 wiki).</summary>
     public static double ArmourResolveMitigationPct(int armour, int bonusPct = 0) =>
-        Wave18LiveContentFormulas.ComputeSanctumArmourMitPct(armour, bonusPct);
+        ContentFormulaBridge.ComputeSanctumArmourMitPct(armour, bonusPct);
 
     /// <summary>Logarithmic Evasion -> Resolve Avoidance %, capping at 40% (~3M Evasion, PoE 3.29 wiki).</summary>
     public static double EvasionResolveAvoidancePct(int evasion) =>
-        Wave18LiveContentFormulas.ComputeSanctumEvasionAvoidPct(evasion);
+        ContentFormulaBridge.ComputeSanctumEvasionAvoidPct(evasion);
 
     /// <summary>Logarithmic Maximum Energy Shield -> Resolve Aegis pool (~65 at 160k ES, PoE 3.29 wiki).</summary>
     public static int EnergyShieldResolveAegis(int maxEs) =>
-        Wave18LiveContentFormulas.ComputeSanctumEsResolveAegis(maxEs);
+        ContentFormulaBridge.ComputeSanctumEsResolveAegis(maxEs);
 
     /// <summary>Recomputes the player's Resolve Aegis cap from current max Energy Shield and handles 4s Aegis recharge.</summary>
     public static void TickAegis(Player player, SanctumRun run, double now)
@@ -91,7 +91,7 @@ public static class SanctumCombat
         double mitPct = noDefences || run.HasEffect("AfflictionNoResolveReduction")
             ? 0.0
             : Math.Min(75.0, ArmourResolveMitigationPct(armour, run.Relics.ResolveMitigationBonusPct) * defences);
-        int resolveLoss = Wave18LiveContentFormulas.ComputeSanctumHitResolveLoss(baseResolveDamage, mitPct);
+        int resolveLoss = ContentFormulaBridge.ComputeSanctumHitResolveLoss(baseResolveDamage, mitPct);
 
         // Ivory Charm ignores the first Resolve lost from Hits in each room; Dimensional Shard (1s) after any Hit loss.
         if (run.HasEffect("BoonBlockXHitsEachRoom") && !run.IgnoredHitThisRoom)
@@ -106,7 +106,7 @@ public static class SanctumCombat
         int aegisAbsorbed = 0;
         if (!noDefences && !run.HasEffect("AfflictionNoResolveAegis") && !run.AegisBroken && run.CurrentAegis > 0)
         {
-            aegisAbsorbed = Wave18LiveContentFormulas.ComputeSanctumAegisAbsorb(run.CurrentAegis, resolveLoss);
+            aegisAbsorbed = ContentFormulaBridge.ComputeSanctumAegisAbsorb(run.CurrentAegis, resolveLoss);
             run.CurrentAegis -= aegisAbsorbed;
             resolveLoss -= aegisAbsorbed;
         }
@@ -151,7 +151,7 @@ public static class SanctumCombat
             double pct = 100;
             if (run.HasEffect("AfflictionTrapSanctumDamage")) pct += 200;
             if (run.HasEffect("BoonTrapsImpactReducedResolve")) pct -= 50;
-            damage = Wave18LiveContentFormulas.ComputeSanctumTrapResolveLoss(baseTrapDamage, pct, ResolveLostMultiplier(run));
+            damage = ContentFormulaBridge.ComputeSanctumTrapResolveLoss(baseTrapDamage, pct, ResolveLostMultiplier(run));
         }
 
         int inspAbsorbed = AbsorbWithInspiration(run, ref damage, now);
@@ -172,7 +172,7 @@ public static class SanctumCombat
     public static bool ApplyFlatResolveLoss(SanctumRun run, double amount, double now)
     {
         if (!run.Active || run.Failed || run.Completed || run.IsInBeyond || amount <= 0) return false;
-        int loss = Wave18LiveContentFormulas.ComputeSanctumFlatResolveLoss(amount, ResolveLostMultiplier(run));
+        int loss = ContentFormulaBridge.ComputeSanctumFlatResolveLoss(amount, ResolveLostMultiplier(run));
         int inspAbsorbed = AbsorbWithInspiration(run, ref loss, now);
         if (run.HasEffect("BoonCannotLoseResolve")) loss = 0;
         if (loss > 0) run.LastResolveLossAt = now;
@@ -193,7 +193,7 @@ public static class SanctumCombat
         if (run.HasEffect("BoonSanctumRecovery")) increased += 50;
         if (run.HasEffect("BoonResolveRecoveryOnLowResolve") && IsLowResolve(run)) increased += 100;
         bool pact = run.HasEffect("PactRecoveryFromMaxResolve");
-        int delta = Wave18LiveContentFormulas.ComputeSanctumRestoreAmount(amount, increased, pact ? 1 : 0);
+        int delta = ContentFormulaBridge.ComputeSanctumRestoreAmount(amount, increased, pact ? 1 : 0);
 
         int before = run.Resolve;
         run.Resolve = Math.Min(run.MaxResolve, run.Resolve + delta);
@@ -231,7 +231,7 @@ public static class SanctumCombat
             if (run.HasEffect("BoonDoubleGold")) mult *= 2;
             if (run.HasEffect("BoonDoubleGoldThisFloor")) mult *= 2;
         }
-        return Wave18LiveContentFormulas.ComputeSanctumScaledAureus(baseAmount, mult);
+        return ContentFormulaBridge.ComputeSanctumScaledAureus(baseAmount, mult);
     }
 
     /// <summary>Modifies Merchant Aureus prices by active Boons, Afflictions, Pacts, and Relics.</summary>
@@ -242,7 +242,7 @@ public static class SanctumCombat
         if (run.HasEffect("AfflictionMerchantCost")) increased += 50;
         double mult = Math.Max(0.0, 1.0 + increased / 100.0);
         if (run.HasEffect("PactNoGoldGainReducedPrices")) mult *= 0.50;
-        return Wave18LiveContentFormulas.ComputeSanctumScaledMerchantPrice(baseCost, mult);
+        return ContentFormulaBridge.ComputeSanctumScaledMerchantPrice(baseCost, mult);
     }
 
     /// <summary>Start of a newly chosen room: resets per-room Boon state and applies room-entry effects.</summary>
@@ -274,7 +274,7 @@ public static class SanctumCombat
     public static int RoomsAheadVisible(SanctumRun run)
     {
         if (run.HasEffect("BoonRevealWholeFloor")) return SanctumRun.StagesPerFloor;   // All-Seeing Eye
-        return Wave18LiveContentFormulas.ComputeSanctumRoomsVisible(
+        return ContentFormulaBridge.ComputeSanctumRoomsVisible(
             run.Relics.AdditionalRoomsRevealed,
             run.HasEffect("BoonViewRoomsAhead") ? 1 : 0,
             run.HasEffect("AfflictionViewRoomsAhead") ? 1 : 0);
@@ -399,7 +399,7 @@ public static class SanctumCombat
     {
         if (now < run.ArcaneBufferUntil) { loss = 0; return 0; }
         if (loss <= 0 || run.Inspiration <= 0 || run.HasNoInspiration) return 0;
-        int absorbed = Wave16LeagueFormulas.ComputeSanctumInspirationAbsorb(loss, run.Inspiration);
+        int absorbed = LeagueFormulaBridge.ComputeSanctumInspirationAbsorb(loss, run.Inspiration);
         run.Inspiration -= absorbed;
         loss -= absorbed;
         // Arcane Aegis: "Trigger Arcane Buffer when your Inspiration reaches 0" (it takes the rest of this loss too).

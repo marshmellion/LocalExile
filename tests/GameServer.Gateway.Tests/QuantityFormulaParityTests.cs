@@ -201,7 +201,7 @@ public sealed class QuantityFormulaParityTests(ITestOutputHelper output)
         Assert.NotNull(PlayerElementalAilments.ActionFactorFormula);
         Assert.NotNull(PhysicalAegisState.AbsorbedFormula);
         Assert.NotNull(PetrifiedBlood.RecoveryCeilingLifeFormula);
-        // Wave 11 (43 Gateway hooks + 3 ManaRecovery + 4 Wave9 = 50 new table-driven formulas -> 252 total)
+        // Wave 11 (43 Gateway hooks + 3 ManaRecovery + 4 NotableBonuses = 50 new table-driven formulas -> 252 total)
         Assert.NotNull(AttributeModifiers.FinalFormula);
         Assert.NotNull(LifeManaPoolSources.AdditionalLifeFormula);
         Assert.NotNull(LifeManaPoolSources.AdditionalManaFormula);

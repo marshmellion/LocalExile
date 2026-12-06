@@ -46,8 +46,8 @@ public static partial class Game
         public readonly Dictionary<string, (uint SourceId, SpawnedMonster Source, HashSet<(uint Id, SpawnedMonster Monster)> Given, ushort? Shows)> Standing = new(StringComparer.Ordinal);
     }
 
-    static readonly ConditionalWeakTable<SpawnedMonster, MonsterRuleState> MonsterRuleStates = new();
-    static readonly ConditionalWeakTable<GameArea, AreaMonsterGrantState> AreaMonsterGrants = new();
+    static readonly RuleTable<SpawnedMonster, MonsterRuleState> MonsterRuleStates = new();
+    static readonly RuleTable<GameArea, AreaMonsterGrantState> AreaMonsterGrants = new();
 
     static bool MatchesMonsterRule(SpawnedMonster m, FxRules.MonsterRule rule, out int own)
     {

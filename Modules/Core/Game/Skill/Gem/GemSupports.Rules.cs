@@ -984,7 +984,7 @@ public static partial class Game
         double seconds = durationMs > 0 ? durationMs / 1000.0 : 6.0;
         long magnitude = (skill?.GetValueOrDefault(Stat.HallowingFlameMagnitudePlusPct) ?? 0)
             + (!ReferenceEquals(skill, playerStats) ? playerStats.GetValueOrDefault(Stat.HallowingFlameMagnitudePlusPct) : 0)
-            + Wave8HallowingFlameBonusMagnitudePct(player, playerStats);
+            + KeystoneHallowingFlameBonusMagnitudePct(player, playerStats);
         double pct = ComputeHallowingFlameAddedFirePct(magnitude);
         double until = now + seconds;
         int cap = 1 + Math.Max(0, playerStats.GetValueOrDefault(Stat.NumberOfAdditionalHallowingFlameAllowed));
@@ -1398,6 +1398,10 @@ public static partial class Game
             stats[min] = ActorScale.Add(min, stats.GetValueOrDefault(min), added);
             stats[max] = ActorScale.Add(max, stats.GetValueOrDefault(max), added);
         }
+        int shatteredPulse = stats.GetValueOrDefault(Stat.FreezingPulseDamagePlusPctIfEnemyShatteredRecently);
+        if (shatteredPulse != 0 && skills.EffectId(gem.Effect) is ("FreezingPulse" or "FreezingPulseAltX" or "FreezingPulseAltY" or "FreezingPulseRoyale")
+            && player.RecentEvents.Happened(StatConditions.ShatteredEnemy, AreaTime(player)))
+            stats[Stat.DamagePlusPct] = ActorScale.Add(Stat.DamagePlusPct, stats.GetValueOrDefault(Stat.DamagePlusPct), shatteredPulse);
         int corpseDamage = GolemStat(gem.Stats, Stat.DamagePlusPctIfYouHaveConsumedACorpseRecently);
         if (corpseDamage != 0 && player.RecentEvents.Happened(StatConditions.ConsumedCorpse, AreaTime(player)))
             stats[Stat.DamagePlusPct] = ActorScale.Add(Stat.DamagePlusPct, stats.GetValueOrDefault(Stat.DamagePlusPct), corpseDamage);

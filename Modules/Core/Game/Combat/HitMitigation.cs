@@ -51,7 +51,7 @@ public static class HitMitigation
             int baseArmour = m.Variety is not null ? monsters.BaseArmour(m.Variety, m.Level) ?? 0 : 0;
             int armour = m.Effects.Armour(baseArmour);
             if (armour > 0)
-                armourPdr = Wave17LiveCombatFormulas.ComputeMonsterArmourPdr(armour, rawPhysicalDamage);
+                armourPdr = CombatFormulaBridge.ComputeMonsterArmourPdr(armour, rawPhysicalDamage);
         }
         return Math.Min(MonsterModEffects.MaxTotalPhysicalReduction, flatReductionPct + armourPdr);
     }

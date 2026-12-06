@@ -3,7 +3,7 @@ using GameServer.Core.World;
 
 public static partial class Game
 {
-    sealed class Wave10PlayerState
+    sealed class MasteryEldritchPlayerState
     {
         // Eldritch glove implicit: Gain 1 Rage on Attack Hit, no more than once every X ms.
         public double NextGloveRageAt = double.NegativeInfinity;
@@ -18,21 +18,21 @@ public static partial class Game
         public bool LinkBeamActive;
     }
 
-    sealed class Wave10MonsterState
+    sealed class MasteryEldritchMonsterState
     {
         // Eater of Worlds implicit: Extinguish on Hit (25% less damage with hits & ailments, cannot ignite, 4s).
         public double ExtinguishedUntil = double.NegativeInfinity;
     }
 
-    static readonly Store<Player, Wave10PlayerState> Wave10Players = new();
-    static readonly RuleTable<SpawnedMonster, Wave10MonsterState> Wave10Monsters = new();
-    static readonly RuleTable<GameArea, AreaFrames> Wave10AreaFrames = new();
-    static Wave10PlayerState Wave10Of(Player player) => Wave10Players.GetValue(player, static _ => new());
+    static readonly Store<Player, MasteryEldritchPlayerState> MasteryEldritchPlayers = new();
+    static readonly RuleTable<SpawnedMonster, MasteryEldritchMonsterState> MasteryEldritchMonsters = new();
+    static readonly RuleTable<GameArea, AreaFrames> MasteryEldritchAreaFrames = new();
+    static MasteryEldritchPlayerState MasteryEldritchStateOf(Player player) => MasteryEldritchPlayers.GetValue(player, static _ => new());
 
-    public static void RegisterAreaFrames(GameArea area, AreaFrames frames) => Wave10AreaFrames.AddOrUpdate(area, frames);
+    public static void RegisterAreaFrames(GameArea area, AreaFrames frames) => MasteryEldritchAreaFrames.AddOrUpdate(area, frames);
 
-    static Player[] Wave10PlayersIn(GameArea area) =>
-        Wave10AreaFrames.TryGetValue(area, out var frames) ? frames.Players() : [];
+    static Player[] MasteryEldritchPlayersIn(GameArea area) =>
+        MasteryEldritchAreaFrames.TryGetValue(area, out var frames) ? frames.Players() : [];
 
     public const double ExtinguishDurationSeconds = 4.0;
     public const int ExtinguishLessDamagePct = -25;
@@ -49,7 +49,7 @@ public static partial class Game
         Formula? NearbyRegen, Formula? Extinguish) _wave10Formulas = (-1, null, null, null, null, null, null);
 
     static (int Version, Formula? CorpseRec, Formula? AilmentDouble, Formula? EnemyLeech, Formula? ManaDegen,
-        Formula? NearbyRegen, Formula? Extinguish) Wave10Formulas()
+        Formula? NearbyRegen, Formula? Extinguish) MasteryEldritchFormulas()
     {
         var cached = _wave10Formulas;
         int v = Quantities.Version;
@@ -69,7 +69,7 @@ public static partial class Game
     public static int ComputeCorpseMasteryLifeRecovery(uint maxLife, int pct)
     {
         int code = (int)Math.Clamp((long)maxLife * Math.Max(0, pct) / 100L, 0, int.MaxValue);
-        return Wave10Formulas().CorpseRec is { } f
+        return MasteryEldritchFormulas().CorpseRec is { } f
             ? (int)Math.Clamp(Quantities.Run(f, code, [maxLife, pct]), 0, int.MaxValue) : code;
     }
 
@@ -77,7 +77,7 @@ public static partial class Game
     public static int ComputeAilmentTypesDoubleDamageChance(int perAilmentPct, int distinctAilmentTypes)
     {
         int code = (int)Math.Clamp((long)Math.Max(0, perAilmentPct) * Math.Max(0, distinctAilmentTypes), 0, 100);
-        return Wave10Formulas().AilmentDouble is { } f
+        return MasteryEldritchFormulas().AilmentDouble is { } f
             ? (int)Math.Clamp(Quantities.Run(f, code, [perAilmentPct, distinctAilmentTypes]), 0, 100) : code;
     }
 
@@ -88,7 +88,7 @@ public static partial class Game
         double code = Math.Max(0, fire) * Math.Max(0, firePermyriad) / 10_000d
             + Math.Max(0, cold) * Math.Max(0, coldPermyriad) / 10_000d
             + Math.Max(0, lightning) * Math.Max(0, lightningPermyriad) / 10_000d;
-        return Wave10Formulas().EnemyLeech is { } f
+        return MasteryEldritchFormulas().EnemyLeech is { } f
             ? Math.Max(0, Quantities.RunDouble(f, code, [fire, firePermyriad, cold, coldPermyriad, lightning, lightningPermyriad])) : code;
     }
 
@@ -96,7 +96,7 @@ public static partial class Game
     public static double ComputeManaDegenPerSecond(int perMinute, bool inGrace)
     {
         double code = inGrace || perMinute <= 0 ? 0d : perMinute / 60d;
-        return Wave10Formulas().ManaDegen is { } f
+        return MasteryEldritchFormulas().ManaDegen is { } f
             ? Math.Max(0, Quantities.RunDouble(f, code, [perMinute, inGrace ? 1 : 0])) : code;
     }
 
@@ -104,7 +104,7 @@ public static partial class Game
     public static double ComputeNearbyEnemyRegenFactor(int regenPct)
     {
         double code = Math.Max(0d, 1d + regenPct / 100d);
-        return Wave10Formulas().NearbyRegen is { } f
+        return MasteryEldritchFormulas().NearbyRegen is { } f
             ? Math.Max(0d, Quantities.RunDouble(f, code, [regenPct])) : code;
     }
 
@@ -112,14 +112,14 @@ public static partial class Game
     public static double ComputeExtinguishedDamageFactor(bool extinguished)
     {
         double code = extinguished ? 0.75d : 1d;
-        return Wave10Formulas().Extinguish is { } f
+        return MasteryEldritchFormulas().Extinguish is { } f
             ? Math.Max(0d, Quantities.RunDouble(f, code, [extinguished ? 1 : 0])) : code;
     }
 
     /// <summary>Charges Mastery: "Nearby Enemies cannot gain Power, Frenzy or Endurance Charges".</summary>
     public static bool NearbyPlayerBlocksMonsterChargesLocked(GameArea area, SpawnedMonster monster, double now)
     {
-        var players = Wave10PlayersIn(area);
+        var players = MasteryEldritchPlayersIn(area);
         if (players.Length == 0) return false;
         var mPos = monster.Walk.Position(now);
         for (int i = 0; i < players.Length; i++)
@@ -136,7 +136,7 @@ public static partial class Game
     /// <summary>Life Mastery: "Nearby Enemies have 50% reduced Life Regeneration Rate" (most negative nearby player wins).</summary>
     public static double NearbyPlayerEnemyRegenFactorLocked(GameArea area, SpawnedMonster monster, double now)
     {
-        var players = Wave10PlayersIn(area);
+        var players = MasteryEldritchPlayersIn(area);
         if (players.Length == 0) return 1d;
         int pct = 0;
         var mPos = monster.Walk.Position(now);
@@ -174,15 +174,15 @@ public static partial class Game
     public static int AdditionalLinkTargets(IReadOnlyDictionary<uint, int> playerStats) =>
         Math.Max(0, playerStats.GetValueOrDefault(Stat.LinkToXAdditionalRandomAllies));
 
-    public static void SetLinkBeamActive(Player player, bool active) => Wave10Of(player).LinkBeamActive = active;
-    public static bool HasActiveLinkBeam(Player player) => Wave10Players.TryGetValue(player, out var st) && st.LinkBeamActive;
+    public static void SetLinkBeamActive(Player player, bool active) => MasteryEldritchStateOf(player).LinkBeamActive = active;
+    public static bool HasActiveLinkBeam(Player player) => MasteryEldritchPlayers.TryGetValue(player, out var st) && st.LinkBeamActive;
 
     /// <summary>Recovery Mastery: "Every 3 seconds, Consume a nearby Corpse to Recover X% of Life".</summary>
     public static int StepCorpseRecoveryMasteryLocked(Player player, IReadOnlyDictionary<uint, int> stats, double now, bool corpseNearby)
     {
         int pct = stats.GetValueOrDefault(Stat.ConsumeNearbyCorpseEvery3SecondsToRecoverPctMaximumLife);
         if (pct <= 0 || !corpseNearby || player.PlayerLife == 0) return 0;
-        var st = Wave10Of(player);
+        var st = MasteryEldritchStateOf(player);
         if (now < st.NextCorpseRecoveryAt) return 0;
         st.NextCorpseRecoveryAt = now + CorpseMasteryIntervalSeconds;
         int amount = ComputeCorpseMasteryLifeRecovery(player.PlayerMaxLife, pct);
@@ -200,13 +200,13 @@ public static partial class Game
         int effectiveChance = chance > 0 ? chance : 100;
         if (!RandomRolls.Chance(effectiveChance, 100, rng ?? AreaRng(player))) return false;
         double seconds = ms >= 1000 ? ms / 1000d : 3.0;
-        var st = Wave10Of(player);
+        var st = MasteryEldritchStateOf(player);
         st.UnholyMightFromBlockUntil = Math.Max(st.UnholyMightFromBlockUntil, now + seconds);
         return true;
     }
 
     public static bool HasUnholyMightFromBlock(Player player, double now) =>
-        Wave10Players.TryGetValue(player, out var st) && st.UnholyMightFromBlockUntil > now;
+        MasteryEldritchPlayers.TryGetValue(player, out var st) && st.UnholyMightFromBlockUntil > now;
 
     /// <summary>Eater of Worlds implicit: "X% chance to Extinguish Enemies on Hit" (4s: 25% less damage, cannot ignite).</summary>
     public static bool TryExtinguishOnHitLocked(Player player, SpawnedMonster target, IReadOnlyDictionary<uint, int> stats, double now, Random? rng = null)
@@ -214,13 +214,13 @@ public static partial class Game
         int chance = stats.GetValueOrDefault(Stat.ExtinguishOnHitPctChance);
         if (chance <= 0 || target.Dead || target.Life == 0) return false;
         if (!RandomRolls.Chance(chance, 100, rng ?? AreaRng(player))) return false;
-        var ms = Wave10Monsters.GetOrCreateValue(target);
+        var ms = MasteryEldritchMonsters.GetOrCreateValue(target);
         ms.ExtinguishedUntil = Math.Max(ms.ExtinguishedUntil, now + ExtinguishDurationSeconds);
         return true;
     }
 
     public static bool IsMonsterExtinguished(SpawnedMonster monster, double now) =>
-        Wave10Monsters.TryGetValue(monster, out var ms) && ms.ExtinguishedUntil > now;
+        MasteryEldritchMonsters.TryGetValue(monster, out var ms) && ms.ExtinguishedUntil > now;
 
     public static double MonsterExtinguishedDamageFactor(SpawnedMonster monster, double now) =>
         ComputeExtinguishedDamageFactor(IsMonsterExtinguished(monster, now));
@@ -230,7 +230,7 @@ public static partial class Game
     {
         int cdMs = stats.GetValueOrDefault(Stat.GloveImplicitGainRageOnAttackHitCooldownMs);
         if (cdMs <= 0) return 0;
-        var st = Wave10Of(player);
+        var st = MasteryEldritchStateOf(player);
         if (now < st.NextGloveRageAt) return 0;
         st.NextGloveRageAt = now + cdMs / 1000d;
         return 1;

@@ -79,7 +79,7 @@ public sealed class GoalWave7And9Tests
         Assert.True(Game.TryDissolutionReserveDamageLocked(player, 600, stats, 10.0));
         Assert.Equal(600u, Game.DissolutionReservedLife(player, 11.0));
         Assert.Equal(1400u, player.PlayerLife);
-        Game.AdvanceWave7EffectsLocked(player, 11.0, 12.1, stats);
+        Game.AdvanceUniqueHitEffectsLocked(player, 11.0, 12.1, stats);
         Assert.Equal(0u, Game.DissolutionReservedLife(player, 12.1));
 
         // Blood Price / Enervating Presence: reserves 8% of nearby enemy's life.
@@ -88,10 +88,10 @@ public sealed class GoalWave7And9Tests
         Assert.Equal(920u, Game.ApplyNearbyEnemyLifeReservation(player, enemy, stats, 10.0));
 
         // Ceaseless Feast (Corrosion) + Roots of the Grove (Grasping Vines -> all damage poisons at >= 3 vines).
-        Game.OnWave7PlayerHitMonsterLocked(player, enemy, stats, isAttack: true, isChaosSkill: false,
+        Game.OnUniqueHitPlayerHitMonsterLocked(player, enemy, stats, isAttack: true, isChaosSkill: false,
             isCrit: false, isShieldAttackFirstTarget: false, inflictedElementalAilment: false, 10.0);
         Assert.Equal((5000, 1000), Game.MonsterCorrosionPenalties(enemy, 10.5));
-        Assert.Equal(3, Game.Wave7MonsterGraspingVines(enemy, 10.5));
+        Assert.Equal(3, Game.UniqueMonsterGraspingVines(enemy, 10.5));
         Assert.True(Game.AllDamagePoisonsMonsterByVines(enemy, stats, 10.5));
     }
 
@@ -130,9 +130,9 @@ public sealed class GoalWave7And9Tests
         Assert.Equal(-25, Game.MarkedEnemyAccuracyModifierPct(enemy, stats, 5.0));
 
         // Chalice of Horrors: applying curse inflicts 700 chaos DPS for 8s.
-        Game.OnWave7CurseAppliedLocked(enemy, stats, 1.0);
+        Game.OnUniqueHitCurseAppliedLocked(enemy, stats, 1.0);
         // Last Rites: killing cursed enemy exorcises corpse.
-        Game.OnWave7KillLocked(player, enemy, 5.0, stats);
+        Game.OnUniqueHitKillLocked(player, enemy, 5.0, stats);
         Assert.True(Game.IsMonsterCorpseExorcised(enemy));
     }
 
@@ -160,15 +160,15 @@ public sealed class GoalWave7And9Tests
             [Stat.CannotBeStunnedWhileUsingChaosSkill] = 1,
             [Stat.ChilledGroundEffectPlusPct] = 50,
         };
-        var bonuses = Game.Wave7ArrowProjectileBonuses(projStats, isArrow: true, hasForked: true, hasPierced: true, distanceTravelled: 70.0);
+        var bonuses = Game.UniqueArrowProjectileBonuses(projStats, isArrow: true, hasForked: true, hasPierced: true, distanceTravelled: 70.0);
         Assert.Equal((300, 50, 50), bonuses);
-        Assert.Equal(10, Game.Wave7TrapElementalPenetration(projStats, isTrap: true));
-        Assert.Equal(25, Game.Wave7BowAreaOfEffectPct(projStats, isBowSkill: true));
-        Assert.Equal(50, Game.Wave7ConcussiveForceIgniteMorePct(projStats, meleeStunned: true));
-        Assert.Equal(100, Game.Wave7ConcussiveForceFireStunMorePct(projStats, meleeFire: true));
-        Assert.Equal(20, Game.Wave7DeliberateBrutalityImpaleEffectPct(projStats, impaleAgeSeconds: 1.5));
-        Assert.True(Game.Wave7UnwaveringlyEvilStunImmune(projStats, usingChaosSkill: true));
-        Assert.Equal(15, Game.Wave7ChilledGroundEffect(10, projStats));
+        Assert.Equal(10, Game.UniqueTrapElementalPenetration(projStats, isTrap: true));
+        Assert.Equal(25, Game.UniqueBowAreaOfEffectPct(projStats, isBowSkill: true));
+        Assert.Equal(50, Game.UniqueConcussiveForceIgniteMorePct(projStats, meleeStunned: true));
+        Assert.Equal(100, Game.UniqueConcussiveForceFireStunMorePct(projStats, meleeFire: true));
+        Assert.Equal(20, Game.UniqueDeliberateBrutalityImpaleEffectPct(projStats, impaleAgeSeconds: 1.5));
+        Assert.True(Game.UniqueUnwaveringlyEvilStunImmune(projStats, usingChaosSkill: true));
+        Assert.Equal(15, Game.UniqueChilledGroundEffect(10, projStats));
 
         // Storm Weaver & Snowforged monster elemental multipliers.
         using var fixture = new TriggeredSummonTests.Fixture();
@@ -181,8 +181,8 @@ public sealed class GoalWave7And9Tests
             [Stat.ShockAndFreezeApplyElementalDamageTakenPlusPct] = 10,
             [Stat.IgnitesAndChillApplyElementalResistancePlus] = -10,
         };
-        Assert.Equal(10, Game.Wave7MonsterElementalDamageTakenPct(enemy, elemStats, 2.0));
-        Assert.Equal(-10, Game.Wave7MonsterElementalResistanceMod(enemy, player, elemStats, 2.0));
+        Assert.Equal(10, Game.UniqueMonsterElementalDamageTakenPct(enemy, elemStats, 2.0));
+        Assert.Equal(-10, Game.UniqueMonsterElementalResistanceMod(enemy, player, elemStats, 2.0));
     }
 
     [Fact]

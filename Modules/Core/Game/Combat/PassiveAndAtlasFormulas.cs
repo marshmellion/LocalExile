@@ -55,7 +55,7 @@ public static partial class Game
         Formula? SulphiteMaxRes, Formula? SulphiteDmg, Formula? SulphiteMove, Formula? SulphiteBoss,
         Formula? ScarabWeight, Formula? Permillage, Formula? Permyriad, Formula? PercentClamp,
         Formula? EncounterChance, Formula? AbyssPackChance, Formula? UltimatumRad, Formula? UltimatumDmg,
-        Formula? GatewayUnlock, Formula? AzmeriBossDust) Wave13Formulas()
+        Formula? GatewayUnlock, Formula? AzmeriBossDust) PassiveAtlasFormulas()
     {
         int v = Quantities.Version;
         if (_wave13FormulasVersion == v) return _wave13Formulas;
@@ -96,182 +96,182 @@ public static partial class Game
     {
         int denom = Math.Max(1, 100 + efficiencyPct);
         int code = baseCost <= 0 ? 0 : (int)Math.Clamp((long)baseCost * 100L / denom, 0, int.MaxValue);
-        return Wave13Formulas().LinkMana is { } f
+        return PassiveAtlasFormulas().LinkMana is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [baseCost, efficiencyPct])), 0, int.MaxValue) : code;
     }
 
     public static int ComputeSpawnedCorpseMaxLife(int baseLife, int incPct)
     {
         int code = baseLife <= 0 ? 0 : (int)Math.Clamp((long)baseLife * Math.Max(0, 100 + incPct) / 100L, 1, int.MaxValue);
-        return Wave13Formulas().CorpseLife is { } f
+        return PassiveAtlasFormulas().CorpseLife is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [baseLife, incPct])), 0, int.MaxValue) : code;
     }
 
     public static int ComputeVaalSoulRequirement(int baseSouls, int morePct)
     {
         int code = baseSouls <= 0 ? 0 : (int)Math.Clamp((long)baseSouls * Math.Max(1, 100 + morePct) / 100L, 1, int.MaxValue);
-        return Wave13Formulas().VaalSoulReq is { } f
+        return PassiveAtlasFormulas().VaalSoulReq is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [baseSouls, morePct])), 0, int.MaxValue) : code;
     }
 
     public static int ComputeVaalMaxStoredUses(int baseUses, int bonusUses)
     {
         int code = Math.Max(1, baseUses + bonusUses);
-        return Wave13Formulas().VaalStored is { } f
+        return PassiveAtlasFormulas().VaalStored is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [baseUses, bonusUses])), 1, int.MaxValue) : code;
     }
 
     public static int ComputeVaalDamageMorePctPerSoul(int soulsRequired, int perSoulPct)
     {
         int code = (int)Math.Clamp((long)Math.Max(0, soulsRequired) * Math.Max(0, perSoulPct), 0, int.MaxValue);
-        return Wave13Formulas().VaalDmgPerSoul is { } f
+        return PassiveAtlasFormulas().VaalDmgPerSoul is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [soulsRequired, perSoulPct])), 0, int.MaxValue) : code;
     }
 
     public static int ComputeVaalAuraEffectPct(int baseEffect, int bonusPct)
     {
         int code = Math.Max(0, baseEffect + bonusPct);
-        return Wave13Formulas().VaalAuraEff is { } f
+        return PassiveAtlasFormulas().VaalAuraEff is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [baseEffect, bonusPct])), 0, int.MaxValue) : code;
     }
 
     public static double ComputeVaalSoulsPerSecond(int perMinute)
     {
         double code = Math.Max(0, perMinute) / 60d;
-        return Wave13Formulas().VaalSoulsSec is { } f
+        return PassiveAtlasFormulas().VaalSoulsSec is { } f
             ? Math.Max(0d, Quantities.RunDouble(f, code, [perMinute])) : code;
     }
 
     public static int ComputeScarabEffectPerEmptySlot(int perEmptySlot, int emptySlots)
     {
         int code = Math.Max(0, perEmptySlot) * Math.Clamp(emptySlots, 0, 5);
-        return Wave13Formulas().ScarabSlotEff is { } f
+        return PassiveAtlasFormulas().ScarabSlotEff is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [perEmptySlot, emptySlots])), 0, int.MaxValue) : code;
     }
 
     public static double ComputeUberBossDamageTaken(double damage, int takenFinalPct)
     {
         double code = Math.Max(0d, damage) * Math.Max(0, 100 + takenFinalPct) / 100d;
-        return Wave13Formulas().UberBossTaken is { } f
+        return PassiveAtlasFormulas().UberBossTaken is { } f
             ? Math.Max(0d, Quantities.RunDouble(f, code, [damage, takenFinalPct])) : code;
     }
 
     public static int ComputeGrowingHordesPackSize(int scarabCount, int packPerScarab)
     {
         int code = Math.Clamp(scarabCount, 0, 5) * Math.Max(0, packPerScarab);
-        return Wave13Formulas().GrowingHordes is { } f
+        return PassiveAtlasFormulas().GrowingHordes is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [scarabCount, packPerScarab])), 0, int.MaxValue) : code;
     }
 
     public static int ComputeInvitationModEffectPct(int baseEffect, int bonusPct)
     {
         int code = Math.Max(0, baseEffect + bonusPct);
-        return Wave13Formulas().InvitationModEff is { } f
+        return PassiveAtlasFormulas().InvitationModEff is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [baseEffect, bonusPct])), 0, int.MaxValue) : code;
     }
 
     public static int ComputeInvitationQuantityPct(int baseQty, int bonusPct)
     {
         int code = Math.Max(0, baseQty + bonusPct);
-        return Wave13Formulas().InvitationQty is { } f
+        return PassiveAtlasFormulas().InvitationQty is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [baseQty, bonusPct])), 0, int.MaxValue) : code;
     }
 
     public static int ComputeSulphiteVeinMaxResPct(int perVein, int veins)
     {
         int code = Math.Max(0, perVein) * Math.Clamp(veins, 0, 3);
-        return Wave13Formulas().SulphiteMaxRes is { } f
+        return PassiveAtlasFormulas().SulphiteMaxRes is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [perVein, veins])), 0, int.MaxValue) : code;
     }
 
     public static int ComputeSulphiteVeinDamagePct(int perVein, int veins)
     {
         int code = Math.Max(0, perVein) * Math.Clamp(veins, 0, 3);
-        return Wave13Formulas().SulphiteDmg is { } f
+        return PassiveAtlasFormulas().SulphiteDmg is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [perVein, veins])), 0, int.MaxValue) : code;
     }
 
     public static int ComputeSulphiteVeinMoveSpeedPct(int perVein, int veins)
     {
         int code = Math.Max(0, perVein) * Math.Clamp(veins, 0, 3);
-        return Wave13Formulas().SulphiteMove is { } f
+        return PassiveAtlasFormulas().SulphiteMove is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [perVein, veins])), 0, int.MaxValue) : code;
     }
 
     public static int ComputeSulphiteBossGrant(int tier, int whiteVal, int yellowVal, int redVal)
     {
         int code = tier >= 11 ? Math.Max(0, redVal) : tier >= 6 ? Math.Max(0, yellowVal) : Math.Max(0, whiteVal);
-        return Wave13Formulas().SulphiteBoss is { } f
+        return PassiveAtlasFormulas().SulphiteBoss is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [tier, whiteVal, yellowVal, redVal])), 0, int.MaxValue) : code;
     }
 
     public static double ComputeScarabDropWeight(double baseWeight, int moreLikelyPct)
     {
         double code = Math.Max(0d, baseWeight) * Math.Max(0, 100 + moreLikelyPct) / 100d;
-        return Wave13Formulas().ScarabWeight is { } f
+        return PassiveAtlasFormulas().ScarabWeight is { } f
             ? Math.Max(0d, Quantities.RunDouble(f, code, [baseWeight, moreLikelyPct])) : code;
     }
 
     public static double ComputePermillageChance(int permillage)
     {
         double code = Math.Clamp(permillage, 0, 1000) / 1000d;
-        return Wave13Formulas().Permillage is { } f
+        return PassiveAtlasFormulas().Permillage is { } f
             ? Math.Clamp(Quantities.RunDouble(f, code, [permillage]), 0d, 1d) : code;
     }
 
     public static double ComputePermyriadChance(int permyriad)
     {
         double code = Math.Clamp(permyriad, 0, 10000) / 10000d;
-        return Wave13Formulas().Permyriad is { } f
+        return PassiveAtlasFormulas().Permyriad is { } f
             ? Math.Clamp(Quantities.RunDouble(f, code, [permyriad]), 0d, 1d) : code;
     }
 
     public static int ComputePercentChanceClamped(int rawPct)
     {
         int code = Math.Clamp(rawPct, 0, 100);
-        return Wave13Formulas().PercentClamp is { } f
+        return PassiveAtlasFormulas().PercentClamp is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [rawPct])), 0, 100) : code;
     }
 
     public static int ComputeEncounterSpawnChance(int baseChance, int extraChance, int blocked)
     {
         int code = blocked != 0 ? 0 : Math.Clamp(baseChance + extraChance, 0, 100);
-        return Wave13Formulas().EncounterChance is { } f
+        return PassiveAtlasFormulas().EncounterChance is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [baseChance, extraChance, blocked])), 0, 100) : code;
     }
 
     public static int ComputeAbyssChanceFromPackSize(int packSize, int per2Pack)
     {
         int code = (Math.Max(0, packSize) / 2) * Math.Max(0, per2Pack);
-        return Wave13Formulas().AbyssPackChance is { } f
+        return PassiveAtlasFormulas().AbyssPackChance is { } f
             ? (int)Math.Clamp(decimal.Truncate(Quantities.Run(f, code, [packSize, per2Pack])), 0, int.MaxValue) : code;
     }
 
     public static double ComputeUltimatumRoundRadius(double baseRadius, int perRoundPct, int roundIndex)
     {
         double code = Math.Max(0d, baseRadius) * Math.Max(0.1d, (100d + perRoundPct * Math.Max(0, roundIndex)) / 100d);
-        return Wave13Formulas().UltimatumRad is { } f
+        return PassiveAtlasFormulas().UltimatumRad is { } f
             ? Math.Max(0d, Quantities.RunDouble(f, code, [baseRadius, perRoundPct, roundIndex])) : code;
     }
 
     public static double ComputeUltimatumRuinDamage(double damage, int morePct)
     {
         double code = Math.Max(0d, damage) * Math.Max(0, 100 + morePct) / 100d;
-        return Wave13Formulas().UltimatumDmg is { } f
+        return PassiveAtlasFormulas().UltimatumDmg is { } f
             ? Math.Max(0d, Quantities.RunDouble(f, code, [damage, morePct])) : code;
     }
 
     public static int ComputeAllGatewaysAllocated(int gatewaysAllocated, int requiredGateways)
     {
         int code = gatewaysAllocated >= Math.Max(1, requiredGateways) ? 1 : 0;
-        return Wave13Formulas().GatewayUnlock is { } f
+        return PassiveAtlasFormulas().GatewayUnlock is { } f
             ? (Quantities.Run(f, code, [gatewaysAllocated, requiredGateways]) != 0 ? 1 : 0) : code;
     }
 
     public static int ComputeAzmeriBossDustActive(int remainingMonsters, int threshold)
     {
         int code = threshold > 0 && remainingMonsters < threshold ? 1 : 0;
-        return Wave13Formulas().AzmeriBossDust is { } f
+        return PassiveAtlasFormulas().AzmeriBossDust is { } f
             ? (Quantities.Run(f, code, [remainingMonsters, threshold]) != 0 ? 1 : 0) : code;
     }
 
@@ -331,7 +331,7 @@ public static partial class Game
             stats.GetValueOrDefault(Stat.RaisedBeastSpectresHaveFarrulsWildPresence) != 0);
     }
 
-    public static IReadOnlyList<(string SkillId, int Level)> Wave13AlternateAscendancyGrantedSkills(IReadOnlyDictionary<uint, int> stats)
+    public static IReadOnlyList<(string SkillId, int Level)> ResolveAlternateAscendancyGrantedSkills(IReadOnlyDictionary<uint, int> stats)
     {
         var list = new List<(string, int)>();
         if (stats.GetValueOrDefault(Stat.LocalDisplayGrantsSkillPenance) is > 0 and int lvl1)

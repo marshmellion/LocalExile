@@ -1410,10 +1410,12 @@ public sealed class ExpeditionEncounter : IDisposable
         var (min, max) = ExpeditionTables.ChestItems(tier);
         int want = rng.Next(min, max + 1);
         int quantity = StatOf(mods, Stat.ChestItemQuantityPlusPct), rarity = StatOf(mods, Stat.ChestItemRarityPlusPctFinalFromMod);
-        if (quantity != 0) want = Math.Max(1, (int)Math.Round(want * (100.0 + quantity) / 100.0));
+        double scaledWant = want * Math.Max(LootConstants.Get("expedition.chest.quantity_floor", 0.1), (100.0 + quantity) / 100.0) * Math.Max(LootConstants.Get("expedition.chest.drop_multiplier_floor", 0.2), league.Rules.ItemDropMultiplier);
+        want = Math.Max(1, (int)Math.Round(scaledWant));
         var rolled = new List<ItemDrops.Drop>();
         for (int attempt = 0; attempt < want * 4 && rolled.Count < want; attempt++)
-            rolled.AddRange(drops.Container(level, want - rolled.Count, rarity, rng, accepts: null, context: context));
+            rolled.AddRange(drops.Container(level, want - rolled.Count, rarity, rng, accepts: null, context: context,
+                rarityMultiplier: league.Rules.EquipmentRarityMultiplier));
 
         int mapStat(uint s) => mapMods?.Get(s) ?? 0;
         double currencyScale = Math.Max(0.0, 100.0 + StatOf(mods, Stat.ExpeditionChestCurrencyDropQuantityPlusPct)) / 100.0;
@@ -1722,9 +1724,9 @@ public sealed class ExpeditionEncounter : IDisposable
         bool extreme = S(Stat.AtlasKeystoneExtremeArchaeology) > 0;
         explosives = extreme || S(Stat.MapExpeditionOnlyOneExplosive) > 0
             ? 1 : ScaleCount(explosives, S(Stat.MapExpeditionExplosivesPlusPct));
-        int radius = Wave18LiveContentFormulas.ComputeExpeditionBlastRadiusLive(ExpeditionTables.BlastRadius, extreme ? 1 : 0, S(Stat.MapExpeditionExplosionRadiusPlusPct));
-        double placeRange = Wave18LiveContentFormulas.ComputeExpeditionPlaceRangeLive(ExpeditionTables.PlaceRange, extreme ? 1 : 0, S(Stat.MapExpeditionMaximumPlacementDistancePlusPct));
-        double fuseBurnScale = Wave18LiveContentFormulas.ComputeExpeditionFuseScale(S(Stat.MapExpeditionFuseBurnTimePlusPct));
+        int radius = ContentFormulaBridge.ComputeExpeditionBlastRadiusLive(ExpeditionTables.BlastRadius, extreme ? 1 : 0, S(Stat.MapExpeditionExplosionRadiusPlusPct));
+        double placeRange = ContentFormulaBridge.ComputeExpeditionPlaceRangeLive(ExpeditionTables.PlaceRange, extreme ? 1 : 0, S(Stat.MapExpeditionMaximumPlacementDistancePlusPct));
+        double fuseBurnScale = ContentFormulaBridge.ComputeExpeditionFuseScale(S(Stat.MapExpeditionFuseBurnTimePlusPct));
         var site = room.Cell;
         string factionId = ExpeditionTables.FactionIds[faction];
         var markers = new List<Marker>();

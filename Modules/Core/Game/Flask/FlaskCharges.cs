@@ -132,8 +132,8 @@ public static partial class Game
                 accepted(done, spentCharges);
                 ApplyEquipmentFlaskUseEffectsLocked(player, now);
                 ApplyFlaskUseHinderLocked(player, now);
-                OnWave7FlaskUsedLocked(player, done.Item, 4.0, CharacterPlayerStats(player), now);
-                OnWave8FlaskUsedLocked(player, done.Item, now);
+                OnUniqueHitFlaskUsedLocked(player, done.Item, 4.0, CharacterPlayerStats(player), now);
+                OnUniqueKeystoneFlaskUsedLocked(player, done.Item, now);
                 if (player.PlayerLife > 0 && player.PlayerLife < player.PlayerMaxLife)
                 {
                     var stats = CharacterPlayerStats(player);

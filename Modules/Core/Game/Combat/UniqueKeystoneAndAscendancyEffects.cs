@@ -3,7 +3,7 @@ using GameServer.Core.World;
 
 public static partial class Game
 {
-    sealed class Wave8PlayerState
+    sealed class UniqueKeystonePlayerState
     {
         // Tidebreaker: Brine Charges (replaces Endurance Charges when rolled).
         public int BrineCharges;
@@ -69,8 +69,8 @@ public static partial class Game
         public readonly List<((int X, int Y) At, double Until)> GhostTotems = [];
     }
 
-    static readonly Store<Player, Wave8PlayerState> Wave8States = new();
-    static Wave8PlayerState Wave8Of(Player player) => Wave8States.GetValue(player, static _ => new());
+    static readonly Store<Player, UniqueKeystonePlayerState> UniqueKeystoneStates = new();
+    static UniqueKeystonePlayerState UniqueKeystoneStateOf(Player player) => UniqueKeystoneStates.GetValue(player, static _ => new());
 
     static readonly string[] OmniTotalInputs = ["base_omni", "added_omni", "str", "dex", "intel"],
         OmniStepInputs = ["total_omni", "per_15"];
@@ -181,7 +181,7 @@ public static partial class Game
     }
 
     /// <summary>Reach of the Council: firing point modifiers for arrows 1..4 (pierce, fork, return, +2 chains) &amp; Selective Precision (first/final barrage projectiles return).</summary>
-    public static (bool AlwaysPierce, bool Fork, bool Return, int ExtraChains) Wave8ArrowFiringPointModifiers(
+    public static (bool AlwaysPierce, bool Fork, bool Return, int ExtraChains) KeystoneArrowFiringPointModifiers(
         IReadOnlyDictionary<uint, int> stats, int firingPointIndex, int totalBarrageProjectiles = 0)
     {
         bool pierce = firingPointIndex == 0 && stats.GetValueOrDefault(Stat.ArrowsFromFirstFiringPointAlwaysPierce) != 0;
@@ -227,7 +227,7 @@ public static partial class Game
         || ownerStats.GetValueOrDefault(Stat.LocalDisplayYouGetElementalAilmentsInsteadOfAllies) != 0;
 
     /// <summary>Soulbound &amp; Deep Connections: link target cannot die for X seconds and player loses no XP on link target death.</summary>
-    public static (int TargetCannotDieSeconds, bool NoXpLoss) Wave8LinkProtection(IReadOnlyDictionary<uint, int> stats) => (
+    public static (int TargetCannotDieSeconds, bool NoXpLoss) KeystoneLinkProtection(IReadOnlyDictionary<uint, int> stats) => (
         Math.Max(0, stats.GetValueOrDefault(Stat.LinkSkillLinkTargetCannotDieForXSeconds)),
         stats.GetValueOrDefault(Stat.LinkSkillLoseNoExperienceOnLinkTargetDeath) != 0);
 
@@ -238,11 +238,11 @@ public static partial class Game
         return threshold > 0 && stats.GetValueOrDefault(Stat.CurrentRage) >= threshold;
     }
 
-    internal static void OnWave8PlayerHitLocked(Player player, SpawnedMonster? attacker, int damage, bool isCrit,
+    internal static void OnUniqueKeystonePlayerHitLocked(Player player, SpawnedMonster? attacker, int damage, bool isCrit,
         IReadOnlyDictionary<uint, int> stats, double now)
     {
         if (player.PlayerLife == 0) return;
-        var st = Wave8Of(player);
+        var st = UniqueKeystoneStateOf(player);
 
         // Chains of Emancipation: enemies that hit you inflict Temporal Chains (unless curse-immune at >=25 Rage).
         if (stats.GetValueOrDefault(Stat.EnemiesThatHitYouInflictTemporalChains) != 0)
@@ -274,7 +274,7 @@ public static partial class Game
     internal static void CheckChainsOfEmancipationLossLocked(Player player, IReadOnlyDictionary<uint, int> stats,
         double now, bool forceLost = false)
     {
-        var st = Wave8Of(player);
+        var st = UniqueKeystoneStateOf(player);
         if (!st.HadTemporalChains) return;
         if (!forceLost && st.TemporalChainsUntil > now && !ChainsOfEmancipationCurseImmune(stats)) return;
         st.HadTemporalChains = false;
@@ -316,7 +316,7 @@ public static partial class Game
     public static bool RecordOrPreventShacklesAilment(Player player, PlayerElementalAilments.Kind kind,
         IReadOnlyDictionary<uint, int> stats, double now)
     {
-        var st = Wave8Of(player);
+        var st = UniqueKeystoneStateOf(player);
         int ms = kind switch
         {
             PlayerElementalAilments.Kind.Chill => stats.GetValueOrDefault(Stat.ChillPreventionMsWhenChilled),
@@ -336,7 +336,7 @@ public static partial class Game
     }
 
     /// <summary>Zahndethus' Cassock (Consecrated Ground on block) &amp; Lightbane Raiment (Desecrated Ground on block).</summary>
-    internal static void OnWave8PlayerBlockLocked(Player player, IReadOnlyDictionary<uint, int> stats, double now)
+    internal static void OnUniqueKeystonePlayerBlockLocked(Player player, IReadOnlyDictionary<uint, int> stats, double now)
     {
         var origin = player.Walk.Position(now);
 
@@ -354,7 +354,7 @@ public static partial class Game
         int desDpm = stats.GetValueOrDefault(Stat.DesecrateOnBlockBaseChaosDamageToDealPerMinute);
         if (desChance > 0 && desRadius > 0 && desMs > 0 && RandomRolls.Chance(desChance, 100, player.IncomingHitRandom))
         {
-            var st = Wave8Of(player);
+            var st = UniqueKeystoneStateOf(player);
             st.DesecratedGrounds.RemoveAll(g => g.Until <= now);
             st.DesecratedGrounds.Add((origin, desRadius, desDpm / 60.0, now + desMs / 1000.0));
         }
@@ -362,7 +362,7 @@ public static partial class Game
 
     public static bool MonsterOnDesecratedGround(Player player, SpawnedMonster monster, double now)
     {
-        if (!Wave8States.TryGetValue(player, out var st) || st.DesecratedGrounds.Count == 0) return false;
+        if (!UniqueKeystoneStates.TryGetValue(player, out var st) || st.DesecratedGrounds.Count == 0) return false;
         var pos = monster.Walk.Position(now);
         foreach (var g in st.DesecratedGrounds)
             if (g.Until > now && Dist(pos, g.At) <= g.Radius) return true;
@@ -372,12 +372,12 @@ public static partial class Game
     /// <summary>Garb of the Ephemeral (Divine Charges -> Divinity), The Goddess Unleashed (Her Blessing on ignite),
     /// The Flame of Hope (Fire Exposure vs max Resentment), Vaal Carnage / Vaal Dominion (soul gain on hit),
     /// The Sands of Time (Sand Mirage on spell contact), Instruments of Zeal (attacked in past second).</summary>
-    internal static void OnWave8PlayerHitMonsterLocked(Player player, SpawnedMonster target,
+    internal static void OnUniqueKeystonePlayerHitMonsterLocked(Player player, SpawnedMonster target,
         IReadOnlyDictionary<uint, int> stats, bool isAttack, bool isSpell, bool isChannelled, bool isVaalSkill,
         bool inflictedIgnite, double now)
     {
         if (target.Dead || target.Life == 0) return;
-        var st = Wave8Of(player);
+        var st = UniqueKeystoneStateOf(player);
 
         // Garb of the Ephemeral: gain Divine Charge on hit; at max charges gain Divinity for X ms.
         int divChance = stats.GetValueOrDefault(Stat.GainDivineChargeOnHitPct);
@@ -449,7 +449,7 @@ public static partial class Game
         int maxCharges = stats.GetValueOrDefault(Stat.MaximumFanaticismCharges);
         int perSec = stats.GetValueOrDefault(Stat.GainXFanaticChargesEverySecondIfHaveAttackedInPastSecond);
         if (maxCharges <= 0 || perSec <= 0) return false;
-        var st = Wave8Of(player);
+        var st = UniqueKeystoneStateOf(player);
         if (st.FanaticismUntil > now) return true;
         bool attackedRecently = attackedNow || player.RecentEvents.Happened(StatConditions.UsedAttack, now);
         if (!attackedRecently) return false;
@@ -473,20 +473,20 @@ public static partial class Game
     }
 
     public static bool HasFanaticism(Player player, double now) =>
-        Wave8States.TryGetValue(player, out var st) && st.FanaticismUntil > now;
+        UniqueKeystoneStates.TryGetValue(player, out var st) && st.FanaticismUntil > now;
 
     public static bool HasDivinity(Player player, double now) =>
-        Wave8States.TryGetValue(player, out var st) && st.DivinityUntil > now;
+        UniqueKeystoneStates.TryGetValue(player, out var st) && st.DivinityUntil > now;
 
     public static bool HasHerBlessing(Player player, double now) =>
-        Wave8States.TryGetValue(player, out var st) && st.HerBlessingUntil > now;
+        UniqueKeystoneStates.TryGetValue(player, out var st) && st.HerBlessingUntil > now;
 
     /// <summary>Tidebreaker: #% chance to gain Brine Charge instead of Endurance Charge.</summary>
     public static bool TryGainBrineChargeInsteadOfEndurance(Player player, IReadOnlyDictionary<uint, int> stats, double now)
     {
         int chance = stats.GetValueOrDefault(Stat.ChancePctToGainBrineChargeInsteadOfEnduranceCharge);
         if (chance <= 0 || !RandomRolls.Chance(chance, 100, AreaRng(player))) return false;
-        var st = Wave8Of(player);
+        var st = UniqueKeystoneStateOf(player);
         st.BrineCharges = Math.Min(3, st.BrineChargesUntil > now ? st.BrineCharges + 1 : 1);
         st.BrineChargesUntil = now + 10.0;
         MarkPlayerStats(player, PlayerStatStep.Sources);
@@ -494,7 +494,7 @@ public static partial class Game
     }
 
     public static int ActiveBrineCharges(Player player, double now) =>
-        Wave8States.TryGetValue(player, out var st) && st.BrineChargesUntil > now ? st.BrineCharges : 0;
+        UniqueKeystoneStates.TryGetValue(player, out var st) && st.BrineChargesUntil > now ? st.BrineCharges : 0;
 
     /// <summary>Spinehail: sacrifice one active minion on bow attack to fire X additional arrows.</summary>
     public static int TrySpinehailSacrificeMinionForArrows(Player player, IReadOnlyDictionary<uint, int> stats, double now)
@@ -511,33 +511,33 @@ public static partial class Game
     }
 
     /// <summary>The Broken Elegy: gain #% of dying nearby minion's max life as Flesh Shield.</summary>
-    internal static void OnWave8MinionDiedLocked(Player player, GolemState.Golem minion, IReadOnlyDictionary<uint, int> stats, double now)
+    internal static void OnUniqueKeystoneMinionDiedLocked(Player player, GolemState.Golem minion, IReadOnlyDictionary<uint, int> stats, double now)
     {
         int pct = stats.GetValueOrDefault(Stat.MinionLifePctToGainAsFleshShieldOnNearbyMinionDeath);
         if (pct <= 0 || minion.Monster.MaxLife == 0) return;
         if (Dist(minion.Monster.Walk.Position(now), player.Walk.Position(now)) > 60) return;
-        var st = Wave8Of(player);
+        var st = UniqueKeystoneStateOf(player);
         uint gain = (uint)Math.Max(1L, (long)minion.Monster.MaxLife * pct / 100L);
         st.FleshShield = st.FleshShieldUntil > now ? (uint)Math.Min(uint.MaxValue, (ulong)st.FleshShield + gain) : gain;
         st.FleshShieldUntil = now + 4.0;
     }
 
     public static uint ActiveFleshShield(Player player, double now) =>
-        Wave8States.TryGetValue(player, out var st) && st.FleshShieldUntil > now ? st.FleshShield : 0;
+        UniqueKeystoneStates.TryGetValue(player, out var st) && st.FleshShieldUntil > now ? st.FleshShield : 0;
 
     /// <summary>Wine of the Prophet: grants a random Divination buff for duration_cs centiseconds on flask use.</summary>
-    internal static void OnWave8FlaskUsedLocked(Player player, Item flaskItem, double now)
+    internal static void OnUniqueKeystoneFlaskUsedLocked(Player player, Item flaskItem, double now)
     {
         int cs = ItemModStats.Local(flaskItem, ItemsFor(player).Mods).GetValueOrDefault(Stat.DivinationBuffOnFlaskUsedDurationCs);
         if (cs <= 0) return;
-        var st = Wave8Of(player);
+        var st = UniqueKeystoneStateOf(player);
         st.DivinationBuffKind = AreaRng(player).Next(4);
         st.DivinationBuffUntil = now + cs / 100.0;
         MarkPlayerStats(player, PlayerStatStep.Sources);
     }
 
     /// <summary>Waxen Soul: #% chance on kill to trigger Exploding Toad dealing 10% monster max life as AoE fire damage.</summary>
-    internal static int OnWave8KillLocked(Player player, SpawnedMonster slain, double now, IReadOnlyDictionary<uint, int>? statsOverride = null)
+    internal static int OnUniqueKeystoneKillLocked(Player player, SpawnedMonster slain, double now, IReadOnlyDictionary<uint, int>? statsOverride = null)
     {
         if (!slain.Hostile) return 0;
         var stats = statsOverride ?? PlayerStatValues(player);
@@ -559,11 +559,11 @@ public static partial class Game
     /// <summary>Holy Word (notable): Warcries inflict Hallowing Flame on nearby enemies.
     /// Fiery Aegis (notable): Hallowing Flame magnitude +% per 2% Attack Block Chance.
     /// Marshal of Divinity (ascendancy): additional Hallowing Flame allowed &amp; phys-as-extra-lightning up to 80%.</summary>
-    internal static void OnWave8WarcryLocked(Player player, int radius, IReadOnlyDictionary<uint, int> stats, double now)
+    internal static void OnUniqueKeystoneWarcryLocked(Player player, int radius, IReadOnlyDictionary<uint, int> stats, double now)
     {
         if (stats.GetValueOrDefault(Stat.WarcriesInflictHallowingFlame) == 0) return;
         var origin = player.Walk.Position(now);
-        int extraMag = Wave8HallowingFlameBonusMagnitudePct(player, stats);
+        int extraMag = KeystoneHallowingFlameBonusMagnitudePct(player, stats);
         foreach (var (id, enemy) in player.Area.MonstersNear(origin, Math.Max(20, radius)))
         {
             if (!enemy.Hostile || enemy.Dead || enemy.Life == 0 || enemy.Invulnerable) continue;
@@ -573,39 +573,39 @@ public static partial class Game
         }
     }
 
-    public static int Wave8HallowingFlameBonusMagnitudePct(Player player, IReadOnlyDictionary<uint, int> stats)
+    public static int KeystoneHallowingFlameBonusMagnitudePct(Player player, IReadOnlyDictionary<uint, int> stats)
     {
         int per2Block = stats.GetValueOrDefault(Stat.HallowingFlameMagnitudePlusPctPer2PctAttackBlockChance);
         return per2Block == 0 ? 0 : (Math.Max(0, player.Pools.BlockChance) / 2) * per2Block;
     }
 
-    public static int Wave8MaxHallowingFlames(IReadOnlyDictionary<uint, int> stats) =>
+    public static int KeystoneMaxHallowingFlames(IReadOnlyDictionary<uint, int> stats) =>
         1 + Math.Max(0, stats.GetValueOrDefault(Stat.NumberOfAdditionalHallowingFlameAllowed));
 
     public static void RecordMarshalHallowingFlameConsumed(Player player, IReadOnlyDictionary<uint, int> stats, double now)
     {
         int perFlame = stats.GetValueOrDefault(Stat.PhysicalDamagePctToAddAsLightningDamagePerHallowingFlameConsumedByAllyUpTo80Pct);
         if (perFlame <= 0) return;
-        var st = Wave8Of(player);
+        var st = UniqueKeystoneStateOf(player);
         st.MarshalLightningPct = Math.Min(80, (st.MarshalLightningUntil > now ? st.MarshalLightningPct : 0) + perFlame);
         st.MarshalLightningUntil = now + 4.0;
         MarkPlayerStats(player, PlayerStatStep.Sources);
     }
 
     /// <summary>Occupying Force (Deadeye): max Mirage Archers, spacing, and ground-placement mode.</summary>
-    public static (int MaxMirageArchers, bool Detached, int MinSpacingRadius) Wave8MirageArcherRules(IReadOnlyDictionary<uint, int> stats) => (
+    public static (int MaxMirageArchers, bool Detached, int MinSpacingRadius) KeystoneMirageArcherRules(IReadOnlyDictionary<uint, int> stats) => (
         1 + Math.Max(0, stats.GetValueOrDefault(Stat.AdditionalMaxMirageArchers)),
         stats.GetValueOrDefault(Stat.MirageArchersDoNotAttach) != 0,
         Math.Max(0, stats.GetValueOrDefault(Stat.CannotSummonMirageArcherIfNearMirageArcherRadius)));
 
     /// <summary>Cowards' Wail: ghost totem cap, duration, and final damage modifier.</summary>
-    public static (int MaxGhostTotems, double DurationSeconds, double DamageFactor) Wave8GhostTotemRules(IReadOnlyDictionary<uint, int> stats) => (
+    public static (int MaxGhostTotems, double DurationSeconds, double DamageFactor) KeystoneGhostTotemRules(IReadOnlyDictionary<uint, int> stats) => (
         Math.Max(0, stats.GetValueOrDefault(Stat.NumberOfGhostTotemsAllowed)),
         Math.Max(0, stats.GetValueOrDefault(Stat.BaseGhostTotemDuration)) / 1000.0,
         Math.Max(0, 1.0 + stats.GetValueOrDefault(Stat.GhostTotemSkillDamagePlusPctFinal) / 100.0));
 
     /// <summary>Disciples (notable): Sentinel minion cooldown recovery speed +%.</summary>
-    public static double Wave8SentinelCooldownFactor(IReadOnlyDictionary<uint, int> stats) =>
+    public static double KeystoneSentinelCooldownFactor(IReadOnlyDictionary<uint, int> stats) =>
         Math.Max(0.1, 1.0 + stats.GetValueOrDefault(Stat.SentinelMinionCooldownSpeedPlusPct) / 100.0);
 
     /// <summary>Marionettes (ascendancy): Animated Guardian's equipment defences apply to Animated Weapons.</summary>
@@ -621,7 +621,7 @@ public static partial class Game
     {
         int intervalMs = stats.GetValueOrDefault(Stat.GainSpiritInfusionEveryXMsWhileChannellingSpells);
         if (intervalMs <= 0) return 0;
-        var st = Wave8Of(player);
+        var st = UniqueKeystoneStateOf(player);
         if (channellingSpell && (double.IsNegativeInfinity(st.NextSpiritInfusionAt) || now >= st.NextSpiritInfusionAt))
         {
             st.NextSpiritInfusionAt = now + intervalMs / 1000.0;
@@ -634,11 +634,11 @@ public static partial class Game
 
     /// <summary>Advances Wave 8 periodic effects: Hale Negator Spirit Charge generation, Chains of Emancipation expiry,
     /// Lightbane Raiment desecrated ground DoT, Inextricable Fate stationary vines, and Instruments of Zeal.</summary>
-    internal static void AdvanceWave8EffectsLocked(Player player, double from, double now, IReadOnlyDictionary<uint, int> stats)
+    internal static void AdvanceUniqueKeystoneEffectsLocked(Player player, double from, double now, IReadOnlyDictionary<uint, int> stats)
     {
         double dt = now - from;
         if (dt <= 0 || player.PlayerLife == 0) return;
-        var st = Wave8Of(player);
+        var st = UniqueKeystoneStateOf(player);
 
         // Chains of Emancipation: check if Temporal Chains debuff just ended.
         CheckChainsOfEmancipationLossLocked(player, stats, now);
@@ -686,7 +686,7 @@ public static partial class Game
             {
                 if (!enemy.Hostile || enemy.Dead || enemy.Life == 0 || enemy.Walk.Moving(now)) continue;
                 if (Dist(enemy.Walk.Position(now), origin) > 60) continue;
-                var mst = Wave7MonsterOf(enemy);
+                var mst = UniqueHitMonsterStateOf(enemy);
                 mst.VinesAnchor = enemy.Walk.Position(now);
                 mst.GraspingVines = Math.Min(10, mst.GraspingVines + 1);
             }
@@ -697,7 +697,7 @@ public static partial class Game
     }
 
     /// <summary>Applies all Wave 8 derived/timed player stats in PlayerStatStep.Sources.</summary>
-    internal static void ApplyWave8PlayerStats(Player player, StatMap stats, double now)
+    internal static void ApplyUniqueKeystonePlayerStats(Player player, StatMap stats, double now)
     {
         static int Get(StatMap s, uint k) => s.GetValueOrDefault(k);
 
@@ -750,7 +750,7 @@ public static partial class Game
         // Garb of the Ephemeral: local_strength_and_intelligence_requirement_+ (600) is an item requirement stat.
         _ = Get(stats, Stat.LocalStrengthAndIntelligenceRequirementPlus);
 
-        if (!Wave8States.TryGetValue(player, out var st)) return;
+        if (!UniqueKeystoneStates.TryGetValue(player, out var st)) return;
 
         // Garb of the Ephemeral: Divinity (+15% more damage, -10% damage taken).
         if (st.DivinityUntil > now)

@@ -3,7 +3,7 @@ using GameServer.Core.World;
 
 public static partial class Game
 {
-    sealed class Wave9PlayerState
+    sealed class CombatNotablePlayerState
     {
         // Cruel Retort: counts retaliation skill uses so every 4th is a guaranteed critical strike.
         public int RetaliationUseCount;
@@ -26,8 +26,8 @@ public static partial class Game
         public double NextManiaPulseAt = double.NegativeInfinity;
     }
 
-    static readonly Store<Player, Wave9PlayerState> Wave9States = new();
-    static Wave9PlayerState Wave9Of(Player player) => Wave9States.GetValue(player, static _ => new());
+    static readonly Store<Player, CombatNotablePlayerState> CombatNotableStates = new();
+    static CombatNotablePlayerState CombatNotableStateOf(Player player) => CombatNotableStates.GetValue(player, static _ => new());
 
     static readonly string[] BloodPhylMaxInputs = ["max_life", "max_pct"],
         BloodPhylGainInputs = ["life_spent", "per_20"],
@@ -35,7 +35,7 @@ public static partial class Game
         UnlightChaosInputs = ["life_cost", "pct"];
     static (int Version, Formula? Max, Formula? Gain, Formula? Farewell, Formula? Unlight) _wave9Formulas = (-1, null, null, null, null);
 
-    static (int Version, Formula? Max, Formula? Gain, Formula? Farewell, Formula? Unlight) Wave9Formulas()
+    static (int Version, Formula? Max, Formula? Gain, Formula? Farewell, Formula? Unlight) CombatNotableFormulas()
     {
         var cached = _wave9Formulas;
         int v = Quantities.Version;
@@ -53,7 +53,7 @@ public static partial class Game
     public static int ComputeBloodPhylacteryMax(uint maxLife, int maxPct)
     {
         int code = (int)Math.Clamp((long)maxLife * Math.Max(0, maxPct) / 100L, 0, int.MaxValue);
-        return Wave9Formulas().Max is { } f
+        return CombatNotableFormulas().Max is { } f
             ? (int)Math.Clamp(Quantities.Run(f, code, [maxLife, maxPct]), 0, int.MaxValue) : code;
     }
 
@@ -61,7 +61,7 @@ public static partial class Game
     public static int ComputeBloodPhylacteryGain(int lifeSpent, int per20)
     {
         int code = (int)Math.Clamp((long)(Math.Max(0, lifeSpent) / 20) * Math.Max(0, per20), 0, int.MaxValue);
-        return Wave9Formulas().Gain is { } f
+        return CombatNotableFormulas().Gain is { } f
             ? (int)Math.Clamp(Quantities.Run(f, code, [lifeSpent, per20]), 0, int.MaxValue) : code;
     }
 
@@ -69,7 +69,7 @@ public static partial class Game
     public static int ComputeFarewellHeraldMorePct(int reservedPct, int per1Pct)
     {
         int code = ActorScale.Saturate((long)Math.Max(0, reservedPct) * per1Pct);
-        return Wave9Formulas().Farewell is { } f
+        return CombatNotableFormulas().Farewell is { } f
             ? (int)Math.Clamp(Quantities.Run(f, code, [reservedPct, per1Pct]), int.MinValue, int.MaxValue) : code;
     }
 
@@ -77,7 +77,7 @@ public static partial class Game
     public static int ComputeUnlightSilhouetteAddedChaos(int lifeCost, int pct)
     {
         int code = (int)Math.Clamp((long)Math.Max(0, lifeCost) * Math.Max(0, pct) / 100L, 0, int.MaxValue);
-        return Wave9Formulas().Unlight is { } f
+        return CombatNotableFormulas().Unlight is { } f
             ? (int)Math.Clamp(Quantities.Run(f, code, [lifeCost, pct]), 0, int.MaxValue) : code;
     }
 
@@ -90,19 +90,19 @@ public static partial class Game
         int cap = ComputeBloodPhylacteryMax(player.PlayerMaxLife, maxPct);
         int gain = ComputeBloodPhylacteryGain(lifeSpent, per20);
         if (cap <= 0 || gain <= 0) return 0;
-        var st = Wave9Of(player);
+        var st = CombatNotableStateOf(player);
         st.BloodPhylactery = Math.Min(cap, st.BloodPhylactery + gain);
         return st.BloodPhylactery;
     }
 
     public static int ActiveBloodPhylactery(Player player) =>
-        Wave9States.TryGetValue(player, out var st) ? st.BloodPhylactery : 0;
+        CombatNotableStates.TryGetValue(player, out var st) ? st.BloodPhylactery : 0;
 
     /// <summary>Retaliation wheel: Cruel Retort (every 4th retaliation guaranteed crit) + Prepared Response (chance to gain random retaliation requirement).</summary>
-    public static (bool GuaranteedCrit, bool GainedExtraRetaliation) OnWave9RetaliationUsedLocked(
+    public static (bool GuaranteedCrit, bool GainedExtraRetaliation) OnCombatNotableRetaliationUsedLocked(
         Player player, IReadOnlyDictionary<uint, int> stats, double now)
     {
-        var st = Wave9Of(player);
+        var st = CombatNotableStateOf(player);
         st.RetaliationUseCount++;
         bool crit = stats.GetValueOrDefault(Stat.EveryFourthRetaliationUsedIsACriticalStrike) != 0
             && (st.RetaliationUseCount % 4) == 0;
@@ -117,10 +117,10 @@ public static partial class Game
     }
 
     public static bool HasPreparedRetaliationWindow(Player player, double now) =>
-        Wave9States.TryGetValue(player, out var st) && st.PreparedRetaliationUntil > now;
+        CombatNotableStates.TryGetValue(player, out var st) && st.PreparedRetaliationUntil > now;
 
     /// <summary>Crushing Reply (Fortify on retaliation melee hit) &amp; Flow of Battle (Rage per enemy hit with retaliation).</summary>
-    internal static void OnWave9PlayerHitMonsterLocked(Player player, SpawnedMonster target,
+    internal static void OnCombatNotablePlayerHitMonsterLocked(Player player, SpawnedMonster target,
         IReadOnlyDictionary<uint, int> stats, bool isRetaliation, bool isMelee, double now)
     {
         if (!isRetaliation || target.Dead || target.Life == 0) return;
@@ -138,11 +138,11 @@ public static partial class Game
     }
 
     /// <summary>Bound Flesh (recover Blood Phylactery on Savage Hit) &amp; Volatile Runes (Ward Shatter / 2s ward break tracking).</summary>
-    internal static void OnWave9PlayerHitLocked(Player player, int damage, bool wardBroken,
+    internal static void OnCombatNotablePlayerHitLocked(Player player, int damage, bool wardBroken,
         IReadOnlyDictionary<uint, int> stats, double now)
     {
         if (player.PlayerLife == 0) return;
-        var st = Wave9Of(player);
+        var st = CombatNotableStateOf(player);
 
         // Bound Flesh: recover stored Blood Phylactery when taking a Savage Hit (>=15% max life).
         if (stats.GetValueOrDefault(Stat.RecoverFromBloodPhylacteryOnSavageHitTaken) != 0
@@ -168,14 +168,14 @@ public static partial class Game
     }
 
     public static bool WardBrokenInPast2Seconds(Player player, double now) =>
-        Wave9States.TryGetValue(player, out var st) && !double.IsNegativeInfinity(st.LastWardBrokenAt)
+        CombatNotableStates.TryGetValue(player, out var st) && !double.IsNegativeInfinity(st.LastWardBrokenAt)
         && now - st.LastWardBrokenAt <= 2.0;
 
     public static int VolatileRunesWardShatterCount(Player player) =>
-        Wave9States.TryGetValue(player, out var st) ? st.WardShatterTriggers : 0;
+        CombatNotableStates.TryGetValue(player, out var st) ? st.WardShatterTriggers : 0;
 
     /// <summary>Thrill of the Kill (4s recovery rate on killing degen-affected enemy) &amp; Foul Pact (Penance Mark phantasm flask/Vaal soul bonuses).</summary>
-    internal static (int FlaskChargeBonusPct, bool GrantedVaalSoul) OnWave9KillLocked(
+    internal static (int FlaskChargeBonusPct, bool GrantedVaalSoul) OnCombatNotableKillLocked(
         Player player, SpawnedMonster slain, double now, IReadOnlyDictionary<uint, int>? statsOverride = null, bool isPenancePhantasm = false)
     {
         if (!slain.Hostile) return (0, false);
@@ -186,7 +186,7 @@ public static partial class Game
         bool hasDegen = slain.Ignites.BurningAt(now) || slain.Poisons.Stacks(now) > 0 || slain.Bleeds.IgnitedAt(now);
         if (thrillPct > 0 && hasDegen)
         {
-            var st = Wave9Of(player);
+            var st = CombatNotableStateOf(player);
             st.ThrillOfTheKillPct = thrillPct;
             st.ThrillOfTheKillUntil = now + 4.0;
             MarkPlayerStats(player, PlayerStatStep.Sources);
@@ -206,10 +206,10 @@ public static partial class Game
     }
 
     public static bool HasThrillOfTheKill(Player player, double now) =>
-        Wave9States.TryGetValue(player, out var st) && st.ThrillOfTheKillUntil > now;
+        CombatNotableStates.TryGetValue(player, out var st) && st.ThrillOfTheKillUntil > now;
 
     /// <summary>Cryogenesis: replaces added damage type with Lightning (Int highest) or Cold (Dex highest), excluding Elemental Hit.</summary>
-    public static DamageType? Wave9CryogenesisAddedDamageType(IReadOnlyDictionary<uint, int> stats,
+    public static DamageType? NotableCryogenesisAddedDamageType(IReadOnlyDictionary<uint, int> stats,
         int strength, int dexterity, int intelligence, bool isElementalHit = false)
     {
         _ = stats.GetValueOrDefault(Stat.DisplayAddedDamageTypeReplacementNoElementalHit);
@@ -224,7 +224,7 @@ public static partial class Game
     }
 
     /// <summary>Afarud Ritual: minion damage +% and damage taken +% per second the minion has been alive.</summary>
-    public static (int MinionDamagePct, int MinionDamageTakenPct) Wave9AfarudRitualMinionScaling(
+    public static (int MinionDamagePct, int MinionDamageTakenPct) NotableAfarudRitualMinionScaling(
         IReadOnlyDictionary<uint, int> stats, double aliveSeconds)
     {
         int secs = (int)Math.Max(0, Math.Floor(aliveSeconds));
@@ -233,68 +233,68 @@ public static partial class Game
     }
 
     /// <summary>Prolonged Servitude: minions cannot be killed for X seconds after reaching 1 life &amp; low-life more minion damage.</summary>
-    public static (int LingerSeconds, int LowLifeMoreDamagePct) Wave9ProlongedServitudeRules(
+    public static (int LingerSeconds, int LowLifeMoreDamagePct) NotableProlongedServitudeRules(
         IReadOnlyDictionary<uint, int> stats, bool minionOnLowLife) => (
         Math.Max(0, stats.GetValueOrDefault(Stat.MinionsCannotBeKilledButDieXSecondsAfterReaching1Life)),
         minionOnLowLife ? stats.GetValueOrDefault(Stat.MinionDamagePlusPctFinalWhileOnLowLifeFromCatarinaBloodline) : 0);
 
     /// <summary>Bitter Heresy: Profane Ground inflicts Malediction on enemies and grants Chaotic Might to allies.</summary>
-    public static (bool InflictsMalediction, bool GrantsChaoticMightToAllies) Wave9BitterHeresyProfaneGround(
+    public static (bool InflictsMalediction, bool GrantsChaoticMightToAllies) NotableBitterHeresyProfaneGround(
         IReadOnlyDictionary<uint, int> stats) => (
         stats.GetValueOrDefault(Stat.ProfaneGroundYouCreateInflictsMaledictionOnEnemies) != 0,
         stats.GetValueOrDefault(Stat.YourProfaneGroundAlsoAffectsAlliesGrantingChaoticMight) != 0);
 
     /// <summary>Machinist's Guarantee: duration (seconds) traps are invulnerable after landing.</summary>
-    public static double Wave9TrapInvulnerableSeconds(IReadOnlyDictionary<uint, int> stats) =>
+    public static double NotableTrapInvulnerableSeconds(IReadOnlyDictionary<uint, int> stats) =>
         Math.Max(0, stats.GetValueOrDefault(Stat.TrapsInvulnerableForDurationMs)) / 1000.0;
 
     /// <summary>Death Offering: Offerings kill affected damageable targets when Offering duration expires.</summary>
-    public static bool Wave9DeathOfferingKillsOnExpire(IReadOnlyDictionary<uint, int> stats) =>
+    public static bool NotableDeathOfferingKillsOnExpire(IReadOnlyDictionary<uint, int> stats) =>
         stats.GetValueOrDefault(Stat.OfferingsKillAffectedDamagableTargetsWhenOfferingDurationExpires) != 0;
 
     /// <summary>Bitter Lash: main-hand skills supported by Cruelty.</summary>
-    public static bool Wave9MainHandSupportedByCruelty(IReadOnlyDictionary<uint, int> stats) =>
+    public static bool NotableMainHandSupportedByCruelty(IReadOnlyDictionary<uint, int> stats) =>
         stats.GetValueOrDefault(Stat.SareshBloodlineMainHandSupportedByCruelty) != 0;
 
     /// <summary>Pride of the Arena: Berserker rage-on-attack-hit cooldown override in seconds (default 0.5s if unset).</summary>
-    public static double Wave9BerserkerRageCooldownSeconds(IReadOnlyDictionary<uint, int> stats) =>
+    public static double NotableBerserkerRageCooldownSeconds(IReadOnlyDictionary<uint, int> stats) =>
         stats.GetValueOrDefault(Stat.BerserkerGainRageOnAttackHitCooldownMs) is int ms and > 0 ? ms / 1000.0 : 0.5;
 
     /// <summary>The Primal Owl: rapid-fire support more damage per reoccurrence.</summary>
-    public static double Wave9PrimalOwlRapidFireMoreFactor(IReadOnlyDictionary<uint, int> stats, int reoccurrences)
+    public static double NotablePrimalOwlRapidFireMoreFactor(IReadOnlyDictionary<uint, int> stats, int reoccurrences)
     {
         int per = stats.GetValueOrDefault(Stat.AlternateAscendancyRapidFireSupportUseDamagePlusPctFinalPerReoccurance);
         return per == 0 || reoccurrences <= 0 ? 1.0 : Math.Max(0.0, 1.0 + (double)per * reoccurrences / 100.0);
     }
 
     /// <summary>The Vivid Cat: 50% chance to remove &amp; reapply Elusive at X% Elusive effect threshold.</summary>
-    public static bool TryWave9VividCatRefreshElusive(IReadOnlyDictionary<uint, int> stats, int currentElusiveEffectPct, Random rng)
+    public static bool TryNotableVividCatRefreshElusive(IReadOnlyDictionary<uint, int> stats, int currentElusiveEffectPct, Random rng)
     {
         int threshold = stats.GetValueOrDefault(Stat.ElusiveHas50PctChanceToBeRemovedAndReappliedAtPctElusiveEffect);
         return threshold > 0 && currentElusiveEffectPct <= threshold && RandomRolls.Chance(50, 100, rng);
     }
 
     /// <summary>That didn't happen! / It wasn't me! / Insanity bloodline rules.</summary>
-    public static (bool DisableNonClusterJewels, bool InsanityWeird, int MistyReflectionLevel) Wave9InsanityBloodlineRules(
+    public static (bool DisableNonClusterJewels, bool InsanityWeird, int MistyReflectionLevel) NotableInsanityBloodlineRules(
         IReadOnlyDictionary<uint, int> stats) => (
         stats.GetValueOrDefault(Stat.SocketedNonClusterJewelsHaveNoEffect) != 0,
         stats.GetValueOrDefault(Stat.UniqueInsanityDoWeirdThings) != 0,
         stats.GetValueOrDefault(Stat.LocalDisplayGrantsLevelXMistyReflection));
 
     /// <summary>Radiant Crusade (Guardian): count nearby allies; >=1 grants more damage, >=5 grants Onslaught.</summary>
-    public static (int MoreDamagePct, bool GrantsOnslaught) Wave9RadiantCrusadeBonuses(
+    public static (int MoreDamagePct, bool GrantsOnslaught) NotableRadiantCrusadeBonuses(
         IReadOnlyDictionary<uint, int> stats, int nearbyAllies) => (
         nearbyAllies >= 1 ? stats.GetValueOrDefault(Stat.GuardianWithNearbyAllyDamagePlusPctFinalForYouAndAllies) : 0,
         nearbyAllies >= 5 && stats.GetValueOrDefault(Stat.GuardianWith5NearbyAlliesYouAndAlliesHaveOnslaught) != 0);
 
     /// <summary>Advances Wave 9 periodic effects (e.g. You're the crazy one!: Mania pulse every second during Glorious Madness).</summary>
-    internal static void AdvanceWave9EffectsLocked(Player player, double from, double now, IReadOnlyDictionary<uint, int> stats)
+    internal static void AdvanceCombatNotableEffectsLocked(Player player, double from, double now, IReadOnlyDictionary<uint, int> stats)
     {
         if (now <= from || player.PlayerLife == 0) return;
         if (stats.GetValueOrDefault(Stat.InflictManiaOnNearbyEnemiesEverySecondWhileAffectedByGloriousMadness) != 0
             && player.Madness.Active)
         {
-            var st = Wave9Of(player);
+            var st = CombatNotableStateOf(player);
             if (double.IsNegativeInfinity(st.NextManiaPulseAt) || now >= st.NextManiaPulseAt)
             {
                 st.NextManiaPulseAt = now + 1.0;
@@ -307,7 +307,7 @@ public static partial class Game
     }
 
     /// <summary>Applies Wave 9 combat notable stats in PlayerStatStep.Sources.</summary>
-    internal static void ApplyWave9PlayerStats(Player player, StatMap stats, double now)
+    internal static void ApplyCombatNotablePlayerStats(Player player, StatMap stats, double now)
     {
         static int Get(StatMap s, uint k) => s.GetValueOrDefault(k);
 
@@ -321,7 +321,7 @@ public static partial class Game
                 if (!g.Monster.Dead && g.Monster.Life > 0) allies++;
             foreach (var t in player.Totems.All)
                 if (t.Alive(now)) allies++;
-            var (moreDmg, onslaught) = Wave9RadiantCrusadeBonuses(
+            var (moreDmg, onslaught) = NotableRadiantCrusadeBonuses(
                 new Dictionary<uint, int>
                 {
                     [Stat.GuardianWithNearbyAllyDamagePlusPctFinalForYouAndAllies] = rcDmg,
@@ -383,7 +383,7 @@ public static partial class Game
         }
 
         // Thrill of the Kill: active 4s recovery rate bonus for Life, ES, and Mana.
-        if (Wave9States.TryGetValue(player, out var st) && st.ThrillOfTheKillUntil > now && st.ThrillOfTheKillPct > 0)
+        if (CombatNotableStates.TryGetValue(player, out var st) && st.ThrillOfTheKillUntil > now && st.ThrillOfTheKillPct > 0)
         {
             AddTo(stats, Stat.LifeRecoveryRatePlusPct, st.ThrillOfTheKillPct);
             AddTo(stats, Stat.EnergyShieldRecoveryRatePlusPct, st.ThrillOfTheKillPct);

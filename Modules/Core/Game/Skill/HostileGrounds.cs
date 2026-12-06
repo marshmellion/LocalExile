@@ -112,6 +112,16 @@ public static partial class Game
                 + (count > 1 ? $" ({count} patches)" : ""));
     }
 
+    /// <summary>The owner's grounds in the player's area end now (a fight's lasting ground when the fight is over); the
+    /// next tick takes them away.</summary>
+    public static void ExpireHostileGrounds(Player player, uint owner)
+    {
+        if (!HostileGrounds.TryGetValue(player.Area, out var grounds)) return;
+        double now = AreaTime(player);
+        foreach (var (id, ground) in grounds)
+            if (ground.Owner == owner && ground.Until > now) grounds[id] = ground with { Until = now };
+    }
+
     /// <summary>World units per cell (the client's 10.869565 = 250 / 23).</summary>
     const double WorldPerCell = 250.0 / 23;
 
@@ -132,8 +142,8 @@ public static partial class Game
     }
 
     // Per player: the AreaLayout for which map ground patches have already been placed (so they spawn once per map).
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Player, AreaLayout> MapGroundsPlacedFor = new();
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Player, double[]> MapConsecratedTickAt = new();
+    static readonly RuleTable<Player, AreaLayout> MapGroundsPlacedFor = new();
+    static readonly RuleTable<Player, double[]> MapConsecratedTickAt = new();
 
     /// <summary>A map ground patch specification derived from area <see cref="MapMods"/>.</summary>
     public sealed record MapGroundPatchSpec(string Kind, IReadOnlyDictionary<uint, int> Stats, double Radius, int PatchCount);

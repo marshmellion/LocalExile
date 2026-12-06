@@ -912,7 +912,7 @@ public static partial class Game
         var bespokeStates = (player.Layout.Id == Sirus.Area ? Sirus.StartStates(variety) : null)
             ?? DoedreSewers.StartStates(variety) ?? DepravedTrinity.StartStates(variety)
             ?? (player.Layout.Id == "2_6_15" ? BrineKing.StartStates(variety) : brine ? variety.StateMachine?.Set("rock_mode", 1) : null)
-            ?? MavenNucleus.StartStates(variety) ?? MapBeyond.StartStates(variety) ?? BossKits.StartStates(variety);
+            ?? MavenNucleus.StartStates(variety) ?? MapBeyond.StartStates(variety) ?? AtlasBosses.StartStates(variety) ?? BossKits.StartStates(variety);
         var states = bespokeStates
             ?? (!scripted && shape is null && !IsBossControllerVariety(variety)
                 ? MonsterStates.DefaultVisibleStates(variety, variety.StateMachine)
@@ -3993,7 +3993,7 @@ public static partial class Game
                 GrantLowLifeElusiveLocked(player, now);
         }
         if (ailmentTaken[DamageType.Fire].Min > 0) player.RecentEvents.Record(TakenFireElementHit, now);
-        if (fireDamage > 0) RecordWave6FireHitTakenLocked(player, fireDamage, now);
+        if (fireDamage > 0) RecordUniqueTriggerFireHitTakenLocked(player, fireDamage, now);
         if (ailmentTaken[DamageType.Cold].Min > 0) player.RecentEvents.Record(TakenColdElementHit, now);
         if (ailmentTaken[DamageType.Lightning].Min > 0) player.RecentEvents.Record(TakenLightningElementHit, now);
         if (damage > 0 && player.PlayerLife > 0) LeechOnHitTakenLocked(player, damage, now, stats);
@@ -4053,8 +4053,8 @@ public static partial class Game
         RecordIncomingHitLocked(player, stats, now, spellHit, blocked, suppressed, lifeDamage, damage > 0, monsterCritical,
             projectile: projectile, attack: attackHit, attacker: m,
             fireDamage: Math.Clamp(fireDamage, 0, Math.Max(0, damage)), byId: id, physicalTaken: physicalDamage);
-        if (monsterCritical) RecordWave6PlayerCritHitLocked(player, stats, now);
-        if (suppressed && player.PlayerLife > 0) _ = GrantWave6LifeFlaskChargesOnSuppress(player);
+        if (monsterCritical) RecordUniqueTriggerCritHitLocked(player, stats, now);
+        if (suppressed && player.PlayerLife > 0) _ = GrantUniqueLifeFlaskChargesOnSuppress(player);
         BarkskinOnEnemyHitLocked(player, attackHit, spellHit, now, stats);
         GameEvents.RunMonsterHitPlayer(player, id, m, now);
         if (report.Taken is { } hitTaken)
@@ -4123,8 +4123,8 @@ public static partial class Game
             recovery = CommitIncomingPlayerHitRecoveryLocked(player, stunDamage, now, id, hitContext, stats, a.StunDurationIncrease);
             if (!blocked && recovery is not null)
             {
-                RecordWave6PlayerStunnedLocked(player, stats, now);
-                if (player.RecentEvents.Happened(StatConditions.CastSpell, now)) RecordWave7PlayerStunnedWhileCastingLocked(player, now);
+                RecordUniqueTriggerStunnedLocked(player, stats, now);
+                if (player.RecentEvents.Happened(StatConditions.CastSpell, now)) RecordUniqueHitPlayerStunnedWhileCastingLocked(player, now);
                 StunNearbyEnemiesMasteryLocked(player, stats, now);
                 if (StatOf(Stat.GainAdrenalineForXMsPer100MsStunDurationOnYou) is > 0 and int adrMsPer100)
                 {
@@ -4148,13 +4148,13 @@ public static partial class Game
             TrimLeechLocked(player);
         }
         if (spellHit && !blocked && damage > 0)
-            OnWave7PlayerHitBySpellLocked(player, damage, stats, now);
+            OnUniqueHitPlayerHitBySpellLocked(player, damage, stats, now);
         if (!blocked && damage > 0)
         {
-            OnWave8PlayerHitLocked(player, m, damage, monsterCritical, stats, now);
-            OnWave9PlayerHitLocked(player, damage, wardBroken: false, stats, now);
+            OnUniqueKeystonePlayerHitLocked(player, m, damage, monsterCritical, stats, now);
+            OnCombatNotablePlayerHitLocked(player, damage, wardBroken: false, stats, now);
         }
-        if (blocked) OnWave7PlayerBlockLocked(player, m, stats, now);
+        if (blocked) OnUniqueHitPlayerBlockLocked(player, m, stats, now);
         if (!blocked && player.PlayerLife > 0)
             IncomingImpaleContactLocked(player, id, m, attackHit, rolled[DamageType.Physical].Min, now, here, stats);
         uint life = player.PlayerLife;

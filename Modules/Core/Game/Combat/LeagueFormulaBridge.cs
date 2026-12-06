@@ -1,5 +1,5 @@
 /// <summary>Wave 16 table-driven compiled Map, Delirium, Sanctum, Heist, Delve, Expedition, Blight, Breach, Legion, Ritual, Ultimatum, Harvest, and Endgame formulas.</summary>
-public static class Wave16LeagueFormulas
+public static class LeagueFormulaBridge
 {
     static int _version = -1;
     static Formula?[] _cache = new Formula?[78];

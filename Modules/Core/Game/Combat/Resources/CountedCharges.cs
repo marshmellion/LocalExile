@@ -16,7 +16,7 @@ public static partial class Game
     public static bool IsCountedCharge(string? name) => name is not null && _countedCharges.ContainsKey(name);
 
     sealed class CountedState { public int Count; public double Last = double.NaN; }
-    static readonly ConditionalWeakTable<Player, Dictionary<string, CountedState>> CountedOf = new();
+    static readonly RuleTable<Player, Dictionary<string, CountedState>> CountedOf = new();
 
     /// <summary>How many of the charge the actor holds now. Counted when looked at, from the time of the last gain, so
     /// nothing ticks; at the maximum nothing builds up, and the next one starts counting when one is spent.</summary>

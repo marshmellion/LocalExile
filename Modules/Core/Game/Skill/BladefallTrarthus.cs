@@ -41,12 +41,14 @@ public static partial class Game
         if (player.BladefallTrarthus is not null || player.PlayerLife == 0 || player.Closed || player.LeavingArea) return false;
         var stats = SupportedStats(player, skillId);
         bool paysLife = Lifetap.ConvertsCostToLife(gem.Stats, stats);
+        int percent = Own(Stat.BaseManaCostPctPerMinute);
         int rate = BladefallCostPerMinute(player, gem.Effect, gem.Stats, stats, paysLife);
         bool freeMana = rate <= 0 || NoManaCostFor(player, stats.GetValueOrDefault(Stat.NoManaCost));
         if (paysLife ? rate > 0 && player.PlayerLife <= 1 : !freeMana && player.PlayerMana == 0) return false;
         state = new(player.NextBuff++, player.NextBuff++, skillId)
         {
-            PaysLife = paysLife, CostPerMinute = rate,
+            PaysLife = paysLife, CostPerMinute = rate, ManaCostPctPerMinute = paysLife ? null : percent,
+            ShownManaCostPerMinute = freeMana ? 0 : rate,
             NextVolley = ProjectileWorldTime(player) + BladefallVolleySeconds(player, Own),
         };
         player.BladefallTrarthus = state;
@@ -74,10 +76,20 @@ public static partial class Game
     public static double BladefallManaSpent(Player player, double seconds) =>
         BladefallManaSpent(player, seconds, RecoveryFlaskWaivesManaCost(player) ? seconds : 0);
 
-    static double BladefallManaSpent(Player player, double seconds, double waivedSeconds) =>
-        player.BladefallTrarthus is { Ended: false, PaysLife: false } state
-        && CharacterPlayerStats(player).GetValueOrDefault(Stat.NoManaCost) == 0
-            ? state.CostPerMinute / 60.0 * Math.Max(0, seconds - waivedSeconds) : 0;
+    static double BladefallManaSpent(Player player, double seconds, double waivedSeconds)
+    {
+        if (player.BladefallTrarthus is not { Ended: false, PaysLife: false } state) return 0;
+        if (state.ManaCostPctPerMinute is int percent)
+            state.CostPerMinute = BladefallVolleys.ManaPerMinute(percent, player.Pools.Mana);
+        int noManaCost = CharacterPlayerStats(player).GetValueOrDefault(Stat.NoManaCost);
+        int shown = NoManaCostFor(player, noManaCost) ? 0 : state.CostPerMinute;
+        if (shown != state.ShownManaCostPerMinute)
+        {
+            state.ShownManaCostPerMinute = shown;
+            SetStats(player, player.Id, [(Stat.ManaSpentPerMinute, shown)]);
+        }
+        return noManaCost == 0 ? state.CostPerMinute / 60.0 * Math.Max(0, seconds - waivedSeconds) : 0;
+    }
 
     public static async Task EndBladefallTrarthus(Player player, string why)
     {

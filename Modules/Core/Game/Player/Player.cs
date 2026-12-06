@@ -386,6 +386,9 @@ public static partial class Game
             if (bladeEnded) EnergyBladeChanged(player);
         }
         EndTimedSkillBuffs(player);
+        if (player.ProjectileRuntime is ProjectileSession { Active: true } sharpshooterSession)
+            using (ProjectileMutation(player, advance: false))
+                sharpshooterSession.EndSharpshootersOnDeath();
         player.WitchbaneImmunityUntil = 0;
         ClearMomentum(player);
         ClearDoubleStrikeMomentum(player);
@@ -1768,7 +1771,7 @@ public static partial class Game
                             * EnergyShield.RegenerationMultiplier(RecoveryStat) * seconds
                         : piousEsActive ? itemLifeRegen * piousScaledFactor : 0;
                     bool wave12EsAllowed = RecoveryStat(Stat.CannotRecoverEnergyShield) == 0 && RecoveryStat(Stat.NoEnergyShieldRecovery) == 0;
-                    double wave12EsRecovery = wave12EsAllowed ? TakeWave12EsRecoveryLocked(player, recoveryFrom, now) : 0;
+                    double wave12EsRecovery = wave12EsAllowed ? TakeMasteryEsRecoveryLocked(player, recoveryFrom, now) : 0;
                     double wave12ArmEvaLife = StepArmourEvasionLifeRegenOver1sLocked(player, recoveryStats,
                         player.Pools.Armour, PlayerEvasion(player, recoveryStats), recoveryFrom, now);
                     if (convertLifeRegen && wave12EsAllowed && wave12ArmEvaLife > 0)
@@ -1832,7 +1835,7 @@ public static partial class Game
                     lifeUnpredicted |= instantLifeChanged || wholeHealing > 0 || wholeChaosHealing > 0 || life > 0 || leeched.Life > 0 || recoupLife > 0 || lifeRecharge > 0 || wave12LifePulse > 0
                         || (!suppressLifeRegen && (periodicLife > 0 || itemLifeRegen > 0 || wave12RegenLifeShare > 0 || fortificationLife > 0 || wardBreakLife > 0
                             || unhingedHitLife > 0 || preventedLife > 0));
-                    double wave12ManaRecovery = TakeWave12ManaRecoveryLocked(player, recoveryFrom, now);
+                    double wave12ManaRecovery = TakeMasteryManaRecoveryLocked(player, recoveryFrom, now);
                     if (wave12ManaRecovery > 0) manaRecovery += wave12ManaRecovery;
                     if (manaRestrictions.TracksManaRecoveryRestrictions)
                     {
@@ -2313,7 +2316,7 @@ public static partial class Game
 
     // Everlasting Sacrifice (Mahuxotl's Machination): reaching full Energy Shield sacrifices all Energy Shield
     // to grant +5% to all Maximum Resistances for 4 seconds.
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Player, double[]> EverlastingSacrificeUntil = new();
+    static readonly RuleTable<Player, double[]> EverlastingSacrificeUntil = new();
 
     public static bool EverlastingSacrificeActive(Player player, double now) =>
         EverlastingSacrificeUntil.TryGetValue(player, out var until) && now < until[0];

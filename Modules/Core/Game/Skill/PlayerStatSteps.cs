@@ -155,10 +155,10 @@ public static partial class Game
             if (GetIn(stats, Stat.AdditiveLifeModifiersApplyToAttackDamageAt30PctValue) != 0)
                 AddTo(stats, Stat.AttackDamagePlusPct, ((long)GetIn(stats, Stat.MaximumLifePlusPct)
                     + GetIn(stats, Stat.MaximumLifeManaAndEnergyShieldPlusPct)) * 30 / 100);
-            ApplyWave6PlayerStats(player, stats, now);
-            ApplyWave7PlayerStats(player, stats, now);
-            ApplyWave8PlayerStats(player, stats, now);
-            ApplyWave9PlayerStats(player, stats, now);
+            ApplyUniqueTriggerPlayerStats(player, stats, now);
+            ApplyUniqueHitPlayerStats(player, stats, now);
+            ApplyUniqueKeystonePlayerStats(player, stats, now);
+            ApplyCombatNotablePlayerStats(player, stats, now);
             if (GetIn(stats, Stat.AttackDamagePlusPctPer75ArmourOrEvasionOnShield) is int shieldDamage and not 0
                 && ActiveShieldDefences(player) is { } shield)
                 AddTo(stats, Stat.AttackDamagePlusPct, (long)((shield.Armour + shield.Evasion) / 75) * shieldDamage);
