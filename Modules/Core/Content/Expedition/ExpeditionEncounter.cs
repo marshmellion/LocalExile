@@ -827,6 +827,14 @@ public sealed class ExpeditionEncounter : IDisposable
     }
 
     // The client data exposes the Infusion switch, not its scaling curve. These values are server calibration.
+    public static double MonsterArtifactIiqScale(MapMods? mapMods, Func<uint, int> monsterStat)
+    {
+        double mapIiq = mapMods?.QuantityFactor ?? 1.0;
+        double monsterIiq = Math.Max(0.0, 1.0
+            + (monsterStat(Stat.BaseItemFoundQuantityPlusPct) + monsterStat(Stat.FromLeagueItemQuantityPlusPctPermyriad) / 100.0) / 100.0);
+        return Math.Max(0.25, mapIiq * monsterIiq);
+    }
+
     public static IReadOnlyList<(uint Stat, int Value)> Enhancement(int remnants) =>
         remnants <= 0 ? [] : [(Stat.MaximumLifePlusPct, remnants * 20), (Stat.DamagePlusPct, remnants * 10),
             (Stat.BaseItemFoundQuantityPlusPct, remnants * 20), (Stat.BaseItemFoundRarityPlusPct, remnants * 20)];
@@ -846,9 +854,10 @@ public sealed class ExpeditionEncounter : IDisposable
         int factionIdx = state.Plan is { FactionId: { Length: > 0 } fid }
             ? Math.Max(0, Array.IndexOf(ExpeditionTables.FactionIds, fid)) : 0;
         int level = Math.Clamp(roll.Monster.Level, 1, 100);
+        double iiqScale = MonsterArtifactIiqScale(mapMods, mStat);
         double currencyScale = Math.Max(0.0, 100.0 + mStat(Stat.ExpeditionMonstersCurrencyDropQuantityPlusPct)) / 100.0;
-        double artifactScale = currencyScale * Math.Max(0.0, 100.0 + mapStat(Stat.MapExpeditionArtifactQuantityPlusPct)) / 100.0;
-        double rerollScale = currencyScale * Math.Max(0.0, 100.0 + mapStat(Stat.MapExpeditionVendorRerollCurrencyQuantityPlusPct)) / 100.0;
+        double artifactScale = currencyScale * Math.Max(0.0, 100.0 + mapStat(Stat.MapExpeditionArtifactQuantityPlusPct)) / 100.0 * iiqScale;
+        double rerollScale = currencyScale * Math.Max(0.0, 100.0 + mapStat(Stat.MapExpeditionVendorRerollCurrencyQuantityPlusPct)) / 100.0 * iiqScale;
 
         // 1. Runic logbook drop roll.
         if (reward.Runic)
