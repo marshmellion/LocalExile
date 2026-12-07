@@ -22,7 +22,8 @@ public sealed class StateControlMod : IMod
     sealed record StashState(AccountStash.Save Header, Dictionary<int, List<CharacterSaves.SavedPlacement>> Tabs, DateTimeOffset At);
 
     // The keys keep the mod's first name (Save States), so the states kept before the rename still load.
-    const string CharacterKey = "mod/savestates/character/", StashKey = "mod/savestates/stash/", UndoKey = "mod/savestates/stash-undo/";
+    const string CharacterKey = "mod/savestates/character/", StashKey = "mod/savestates/stash/", UndoKey = "mod/savestates/stash-undo/",
+        OrganisedKey = "mod/savestates/stash-organised/", OrganiseHintKey = "mod/savestates/organise-hint/";
     const int MostCharacters = 24;
 
     // The characters whose state goes in when they have left the game, by character id.
@@ -32,6 +33,7 @@ public sealed class StateControlMod : IMod
     static readonly TimeSpan PendingFor = TimeSpan.FromMinutes(2);
     // The characters to rename once they have left the game (/scon rename_character), by character id.
     readonly ConcurrentDictionary<Guid, (string Name, DateTimeOffset Asked)> _renames = new();
+    readonly ConcurrentDictionary<string, byte> _organiseHintChecked = new();
     Choices _choices = new(1000, 24);
     Action<string> _log = _ => { };
 
@@ -60,6 +62,7 @@ public sealed class StateControlMod : IMod
             return Task.CompletedTask;
         });
         GameEvents.CommandsBuilding.Add(id, AddCommands);
+        GameEvents.PlayerEntered.Add(id, MaybePromptOrganiseStash);
     }
 
     // Every command is /scon <what> [...]: the mod's own prefix first, so it never clashes with gm-commands or LocalExile.
@@ -275,6 +278,8 @@ public sealed class StateControlMod : IMod
             var stash = Game.PersonalStashOf(player);
             if (ReadStash(key) is { } before) Saves.Db.SetMeta(UndoKey + key, JsonSerializer.Serialize(before, Json));
             var lines = OrganiseStash(stash, fresh);
+            Saves.Db.SetMeta(OrganisedKey + key, "1");
+            _organiseHintChecked.TryAdd(key, 0);
             AccountStash.Forget(key);
             await ShowStashAgain(player);
             _log($"stash {key}: organised ({string.Join("; ", lines)})");
@@ -612,6 +617,36 @@ public sealed class StateControlMod : IMod
     }
 
     static bool IsSpecial(byte type) => type is not (0 or 1 or 2 or 7 or StashRules.Folder);
+
+    async Task MaybePromptOrganiseStash(Player player)
+    {
+        if (player.Commands is not { } commands) return;
+        string key = StashOf(player);
+        if (!_organiseHintChecked.TryAdd(key, 0)) return;
+        if (!string.IsNullOrEmpty(Saves.Db.GetMeta(OrganisedKey + key))
+            || !string.IsNullOrEmpty(Saves.Db.GetMeta(OrganiseHintKey + key)))
+            return;
+        if (LooksOrganised(key))
+        {
+            Saves.Db.SetMeta(OrganisedKey + key, "1");
+            return;
+        }
+        Saves.Db.SetMeta(OrganiseHintKey + key, "1");
+        await commands.Reply(
+            "State Control: Tip - you haven't run /scon organise_stash confirm yet. " +
+            "Consider running it if you want the QoL mod's auto-sorting (Deposit All) to have full functionality " +
+            "(existing items move to Dump tabs, and /scon undo_stash reverts it).");
+    }
+
+    static bool LooksOrganised(string stashKey)
+    {
+        if (Saves.LoadStash(stashKey) is not { Tabs: { Count: > 0 } tabs }) return false;
+        int matched = 0;
+        foreach (var (folder, _, _) in Layout)
+            if (tabs.Any(t => !t.Hidden && t.Type == StashRules.Folder && t.Name.Equals(folder, StringComparison.OrdinalIgnoreCase)))
+                if (++matched >= 2) return true;
+        return false;
+    }
 
     /// <summary>Rebuilds the stash into <see cref="Layout"/>: special tabs kept with their items (fresh: none kept), every other tab
     /// removed and its items moved into the Dump tabs (more Dump tabs when they fill), the rest made, named, coloured, put in
