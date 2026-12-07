@@ -35,11 +35,32 @@ public static partial class Game
         const string IcestormStormArt = "Metadata/Effects/Spells/ice_storm/icestorm_01.ao";
         const string IcestormImpactArt = "Metadata/Effects/Spells/ice_storm/ice_storm_impact.ao";
 
+        readonly record struct FirestormPattern(int Radius, int Spread, int FirstRadius, double FirstDamage,
+            double Duration, double Interval, int Limit, bool SingleMeteor, bool LargeFirst);
+
+        FirestormPattern FirestormAtRelease(int effect, SupportedGem source, IReadOnlyDictionary<uint, int> caster,
+            IReadOnlyDictionary<uint, int>? areaOverride = null)
+        {
+            int Own(uint key) => source.Stats.GetValueOrDefault(key);
+            int Caster(uint key) => caster.GetValueOrDefault(key);
+            var area = areaOverride ?? source.Stats;
+            string? effectId = SkillsFor(Player).EffectId(effect);
+            int radius = SkillRadius(Player, area, spell: true, effect);
+            double duration = SkillDurationModifiers.Seconds(Own(Stat.BaseSkillEffectDuration), Caster, Own)
+                * Math.Max(0, 1 + Caster(Stat.FirestormDurationPlusPct) / 100d);
+            double interval = Own(Stat.FireStormFireballDelayMs) / 1000d * Math.Max(.01,
+                1 + (Own(Stat.FireStormFireballDelayPlusPct) + Caster(Stat.FireStormFireballDelayPlusPct)) / 100d);
+            return new(radius, SkillRadius(Player, FirestormSpreadRadius, area, spell: true, effect, caster),
+                (int)Math.Round(radius * SkillArea.RadiusMultiplier(Own(Stat.FirestormInitialImpactAreaOfEffectPlusPctFinal))),
+                Math.Max(0, 1 + Own(Stat.FirestormInitialImpactDamagePlusPctFinal) / 100d),
+                duration, interval, Own(Stat.FirestormMaxNumberOfStorms), effectId == "FirestormAltX", effectId == "Firestorm");
+        }
+
         internal void ScheduleFallingStorm((ushort Id, int Effect, string Name, int Level, int Quality, uint Gem) gem,
             (int X, int Y) aim, double windup, Func<bool> current, SacrificeUse sacrifice, SkillCriticalRoll? critical,
             int repeat = 0, double damageMore = 1, SpawnedMonster? brandedTarget = null, PlacedAreaHit? placedHit = null,
             bool triggered = false, IReadOnlyDictionary<uint, int>? placedArea = null, TotemState.Totem? totem = null,
-            ushort sequence = 0, bool allowDead = false)
+            ushort sequence = 0, bool allowDead = false, IReadOnlyList<(int X, int Y)>? suspendExtraAreas = null)
         {
             if (!Active || !current()) return;
             var source = SupportedSkill(Player, gem.Id);
@@ -60,56 +81,57 @@ public static partial class Game
                 string? effect = SkillsFor(Player).EffectId(gem.Effect);
                 bool ice = effect == IcestormEffect;
                 bool vaal = effect == "VaalFirestorm";
-                int radius = SkillRadius(Player, area, spell: true, gem.Effect);
-                int artVariation = SkillArtVariation(Player, gem.Gem);
-                string largeDropArt = ice ? IcestormStormArt : Art.AnimatedInPlaceOf(FirestormStormArt, artVariation);
-                string smallDropArt = ice ? IcestormStormArt : Art.AnimatedInPlaceOf(FirestormSmallStormArt, artVariation);
-                string impactArt = ice ? IcestormImpactArt : Art.AnimatedInPlaceOf(FirestormImpactArt, artVariation);
-                string smallImpactArt = ice ? IcestormImpactArt : Art.AnimatedInPlaceOf(FirestormSmallImpactArt, artVariation);
-                var casterOrigin = totem is not null ? Vector(totem.At) : Vector(Player.Walk.Position(AreaTime(Player)));
-                double chilledGround = ice && Own(Stat.FirestormDropGroundIceDurationMs) is int groundMs and > 0
-                    ? SkillDurationModifiers.Seconds(groundMs, Caster, Own, DurationKinds(Player, gem.Effect)) : 0;
-                var chillStats = chilledGround > 0 ? MergeSkillStats(playerStats, source.Stats) : null;
-                double burningGround = vaal && Own(Stat.FirestormDropBurningGroundDurationMs) is int burnMs and > 0
-                    ? SkillDurationModifiers.Seconds(burnMs, Caster, Own, DurationKinds(Player, gem.Effect)) : 0;
-                double burningDps = 0;
-                if (burningGround > 0)
-                {
-                    var merged = MergeSkillStats(playerStats, source.Stats);
-                    int Merged(uint key) => merged.GetValueOrDefault(key);
-                    double baseDps = Own(Stat.BaseFireDamageToDealPerMinute) / 60d;
-                    if (baseDps > 0 && !DamageStats.Prohibited(DamageType.Fire, Merged))
-                    {
-                        double increased = (double)Merged(Stat.DamagePlusPct) + Merged(Stat.FireDamagePlusPct)
-                            + Merged(Stat.ElementalDamagePlusPct) + Merged(Stat.AreaDamagePlusPct)
-                            + Merged(Stat.DamageOverTimePlusPct) + Merged(Stat.FireDamageOverTimePlusPct)
-                            + Merged(Stat.BurnDamagePlusPct);
-                        double dotMult = Math.Max(0, 1 + ((double)Merged(Stat.DotMultiplierPlus) + Merged(Stat.FireDotMultiplierPlus)) / 100d);
-                        burningDps = baseDps * Math.Max(0, 1 + increased / 100d)
-                            * DamageStats.ElementalMore(Merged(Stat.CombinedElementalDamagePlusPctFinal))
-                            * dotMult * DamageStats.SkillDotMore(DamageType.Fire, Merged) * damageMore * beidatMore;
-                    }
-                }
-                if (effect == "FirestormAltX")
-                {
-                    SlantedRainArt(casterOrigin, Vector(aim), largeDropArt, FirestormDropSeconds, FirestormDropSeconds + .15,
-                        slantCells: 30, clip: FirestormLargeDropClip, jitterRadians: .08);
-                    Runtime.Schedule(Runtime.Now + ProjectileRuntime.Time(FirestormDropSeconds), () =>
-                    {
-                        if (CanImpact()) ImpactAt(aim, radius, damageMore, large: true, emitExplosion: true);
-                    });
-                    return;
-                }
+                bool emitArt = ice || triggered || placedHit is not null;
+                bool CanImpact() => Active && (allowDead || Player.PlayerLife > 0) && sacrifice.Current
+                    && (placedHit is null && totem is null || current());
                 if (vaal)
                 {
+                    int vaalBaseRadius = SkillRadius(Player, area, spell: true, gem.Effect);
+                    int artVariation = SkillArtVariation(Player, gem.Gem);
+                    string largeDropArt = Art.AnimatedInPlaceOf(FirestormStormArt, artVariation);
+                    string vaalImpactArt = Art.AnimatedInPlaceOf(FirestormImpactArt, artVariation);
+                    var casterOrigin = totem is not null ? Vector(totem.At) : Vector(Player.Walk.Position(AreaTime(Player)));
+                    double burningGround = Own(Stat.FirestormDropBurningGroundDurationMs) is int burnMs and > 0
+                        ? SkillDurationModifiers.Seconds(burnMs, Caster, Own, DurationKinds(Player, gem.Effect)) : 0;
+                    double burningDps = 0;
+                    if (burningGround > 0)
+                    {
+                        var merged = MergeSkillStats(playerStats, source.Stats);
+                        int Merged(uint key) => merged.GetValueOrDefault(key);
+                        double baseDps = Own(Stat.BaseFireDamageToDealPerMinute) / 60d;
+                        if (baseDps > 0 && !DamageStats.Prohibited(DamageType.Fire, Merged))
+                        {
+                            double increased = (double)Merged(Stat.DamagePlusPct) + Merged(Stat.FireDamagePlusPct)
+                                + Merged(Stat.ElementalDamagePlusPct) + Merged(Stat.AreaDamagePlusPct)
+                                + Merged(Stat.DamageOverTimePlusPct) + Merged(Stat.FireDamageOverTimePlusPct)
+                                + Merged(Stat.BurnDamagePlusPct);
+                            double dotMult = Math.Max(0, 1 + ((double)Merged(Stat.DotMultiplierPlus) + Merged(Stat.FireDotMultiplierPlus)) / 100d);
+                            burningDps = baseDps * Math.Max(0, 1 + increased / 100d)
+                                * DamageStats.ElementalMore(Merged(Stat.CombinedElementalDamagePlusPctFinal))
+                                * dotMult * DamageStats.SkillDotMore(DamageType.Fire, Merged) * damageMore * beidatMore;
+                        }
+                    }
                     int meteors = Math.Max(1, Own(Stat.VaalFirestormNumberOfMeteors));
                     double vaalInterval = Math.Max(.05, Own(Stat.FireStormFireballDelayMs) / 1000d * Math.Max(.01,
                         1 + (Own(Stat.FireStormFireballDelayPlusPct) + Caster(Stat.FireStormFireballDelayPlusPct)) / 100d));
-                    int vaalRadius = (int)Math.Round(radius * SkillArea.RadiusMultiplier(Own(Stat.VaalFirestormGemExplosionAreaOfEffectPlusPctFinal)));
+                    int vaalRadius = (int)Math.Round(vaalBaseRadius * SkillArea.RadiusMultiplier(Own(Stat.VaalFirestormGemExplosionAreaOfEffectPlusPctFinal)));
                     int vaalSpread = SkillRadius(Player, FirestormSpreadRadius, area, spell: true, gem.Effect, playerStats);
                     long vaalSpacing = Math.Max(1, ProjectileRuntime.Time(vaalInterval));
                     long vaalDropQuanta = ProjectileRuntime.Time(FirestormDropSeconds);
                     double startAngle = AreaRng(Player).NextDouble() * Math.Tau;
+                    void VaalImpactAt((int X, int Y) at)
+                    {
+                        Effect(at.X, at.Y, vaalImpactArt, ProjectileRuntime.Time(1.0), vaalRadius, startClip: FirestormLargeImpactClip);
+                        if (burningDps > 0 && burningGround > 0)
+                            PlaceDamageGround(Vector(at), vaalRadius, burningGround, DamageType.Fire, burningDps, Runtime.Now, artVariation);
+                        if (placedHit is { } proxy)
+                            proxy.Apply(Player, at, vaalRadius, ProjectileWorldTime(Player), damageMore);
+                        else if (totem is not null)
+                            TotemNovaLocked(Player, this, totem, at, vaalRadius, sequence, damageMore: damageMore, sharedCritical: critical);
+                        else Enqueue(() => AreaSkillHitForUse(null, Player, gem.Id, gem, at, at, immediate: true, repeat: repeat,
+                            damageMore: damageMore, radiusOverride: vaalRadius, criticalRoll: critical, sacrifice: sacrifice,
+                            triggeredCurrent: CanImpact, brandedTarget: brandedTarget, hitAndAilmentMore: beidatMore));
+                    }
                     for (int i = 0; i < meteors; i++)
                     {
                         int index = i;
@@ -128,141 +150,172 @@ public static partial class Game
                         Runtime.Schedule(fallAt + vaalDropQuanta, () =>
                         {
                             if (!CanImpact()) return;
-                            ImpactAt(dropAt, vaalRadius, damageMore, large: true, emitExplosion: true);
+                            VaalImpactAt(dropAt);
                         });
                     }
                     return;
                 }
-                int baseDuration = ice
-                    ? IcestormBaseDuration(Own(Stat.BaseSkillEffectDuration), Caster(Stat.Intelligence), Own(Stat.SkillEffectDurationPer100Int))
-                    : Own(Stat.BaseSkillEffectDuration);
-                double duration = SkillDurationModifiers.Seconds(baseDuration, Caster, Own,
-                    ice ? DurationKinds(Player, gem.Effect) : SkillDurationModifiers.Kinds.None)
-                    * (ice ? 1 : Math.Max(0, 1 + Caster(Stat.FirestormDurationPlusPct) / 100d));
+                if (!ice)
+                {
+                    var pattern = FirestormAtRelease(gem.Effect, source, playerStats, placedArea);
+                    if (suspendExtraAreas is not null && !triggered && placedHit is null && totem is null)
+                        SuspendFirestorm(gem, source, aim, suspendExtraAreas, pattern, damageMore, beidatMore);
+                    ReleaseFirestorm(pattern, aim, firestorms, emitArt, CanImpact, (at, hitRadius, more) =>
+                    {
+                        if (placedHit is { } proxy)
+                            proxy.Apply(Player, at, hitRadius, ProjectileWorldTime(Player), damageMore * more);
+                        else if (totem is not null)
+                            TotemNovaLocked(Player, this, totem, at, hitRadius, sequence, damageMore: damageMore * more, sharedCritical: critical);
+                        else Enqueue(() => AreaSkillHitForUse(null, Player, gem.Id, gem, at, at, immediate: true, repeat: repeat,
+                            damageMore: damageMore * more, radiusOverride: hitRadius, criticalRoll: critical, sacrifice: sacrifice,
+                            triggeredCurrent: CanImpact, brandedTarget: brandedTarget, hitAndAilmentMore: beidatMore));
+                    });
+                    return;
+                }
+                int radius = SkillRadius(Player, area, spell: true, gem.Effect);
+                var iceOrigin = totem is not null ? Vector(totem.At) : Vector(Player.Walk.Position(AreaTime(Player)));
+                double chilledGround = Own(Stat.FirestormDropGroundIceDurationMs) is int groundMs and > 0
+                    ? SkillDurationModifiers.Seconds(groundMs, Caster, Own, DurationKinds(Player, gem.Effect)) : 0;
+                var chillStats = chilledGround > 0 ? MergeSkillStats(playerStats, source.Stats) : null;
+                int baseDuration = IcestormBaseDuration(Own(Stat.BaseSkillEffectDuration), Caster(Stat.Intelligence), Own(Stat.SkillEffectDurationPer100Int));
+                double duration = SkillDurationModifiers.Seconds(baseDuration, Caster, Own, DurationKinds(Player, gem.Effect));
                 double interval = Own(Stat.FireStormFireballDelayMs) / 1000d * Math.Max(.01,
                     1 + (Own(Stat.FireStormFireballDelayPlusPct) + Caster(Stat.FireStormFireballDelayPlusPct)) / 100d);
                 int limit = Own(Stat.FirestormMaxNumberOfStorms);
                 if (duration <= 0 || interval <= 0 || limit <= 0) return;
-                int spread = SkillRadius(Player, ice ? IcestormSpreadRadius : FirestormSpreadRadius, area, spell: true,
-                    gem.Effect, playerStats);
-                int firstRadius = (int)Math.Round(radius * SkillArea.RadiusMultiplier(Own(Stat.FirestormInitialImpactAreaOfEffectPlusPctFinal)));
-                double firstDamage = Math.Max(0, 1 + Own(Stat.FirestormInitialImpactDamagePlusPctFinal) / 100d);
+                int spread = SkillRadius(Player, IcestormSpreadRadius, area, spell: true, gem.Effect, playerStats);
                 var run = new FallingStormRun();
-                var storms = ice ? icestorms : firestorms;
-                while (storms.Count >= limit)
+                while (icestorms.Count >= limit)
                 {
-                    storms[0].Replaced = true;
-                    storms[0].RemoveArt?.Invoke();
-                    storms.RemoveAt(0);
+                    icestorms[0].Replaced = true;
+                    icestorms[0].RemoveArt?.Invoke();
+                    icestorms.RemoveAt(0);
                 }
-                storms.Add(run);
-                if (ice && GameServer.Core.Diagnostics.ServerTrace.Skills)
+                icestorms.Add(run);
+                if (GameServer.Core.Diagnostics.ServerTrace.Skills)
                     Console.WriteLine($"[icestorm] start at={aim} int={Caster(Stat.Intelligence)} seconds={duration:0.###} " +
-                        $"interval={interval:0.###} radius={radius} spread={spread} active={storms.Count} totem={totem is not null}");
+                        $"interval={interval:0.###} radius={radius} spread={spread} active={icestorms.Count} totem={totem is not null}");
                 long startNow = Runtime.Now;
                 long end = startNow + ProjectileRuntime.Time(duration);
                 long spacing = Math.Max(1, ProjectileRuntime.Time(interval));
-                long dropQuanta = ProjectileRuntime.Time(FirestormDropSeconds);
-                if (ice)
-                    Effect(aim.X, aim.Y, IcestormStormArt, ProjectileRuntime.Time(duration), spread,
-                        captureRemoval: remove => run.RemoveArt = remove);
-                bool firstIsLarge = effect == "Firestorm";
-                for (long due = startNow + spacing; due <= end; due += spacing)
-                {
-                    bool large = firstIsLarge;
-                    firstIsLarge = false;
-                    var dropAt = large ? aim : Impact();
-                    int hitRadius = large ? firstRadius : radius;
-                    double impactMore = damageMore * (large ? firstDamage : 1);
-                    if (ice)
-                    {
-                        long iceDropStart = Math.Max(startNow, due - ProjectileRuntime.Time(.25));
-                        double iceFall = Math.Max(.1, (due - iceDropStart) / (double)ProjectileRuntime.QuantaPerSecond);
-                        Runtime.Schedule(iceDropStart, () =>
-                        {
-                            if (run.Replaced || !CanImpact()) return;
-                            SlantedRainArt(casterOrigin, Vector(dropAt), IcestormStormArt, iceFall, iceFall + .15,
-                                slantCells: 18 * (iceFall / .25), jitterRadians: .15);
-                        });
-                        Runtime.Schedule(due, () =>
-                        {
-                            if (run.Replaced || !CanImpact()) return;
-                            ImpactAt(dropAt, hitRadius, impactMore, large: false, emitExplosion: true);
-                        });
-                        continue;
-                    }
-                    long dropStart = Math.Max(startNow, due - dropQuanta);
-                    double actualFall = large ? FirestormDropSeconds
-                        : Math.Max(.15, (due - dropStart) / (double)ProjectileRuntime.QuantaPerSecond);
-                    double slant = (large ? 28 : 22) * Math.Min(1, actualFall / FirestormDropSeconds);
-                    string dropArt = large ? largeDropArt : smallDropArt;
-                    uint dropClip = large ? FirestormLargeDropClip : FirestormSmallDropClip;
-                    Runtime.Schedule(dropStart, () =>
-                    {
-                        if (run.Replaced || !CanImpact()) return;
-                        SlantedRainArt(casterOrigin, Vector(dropAt), dropArt, actualFall, actualFall + .15,
-                            slantCells: slant, clip: dropClip, jitterRadians: large ? .10 : .15);
-                    });
-                    if (large && due < startNow + dropQuanta)
-                    {
-                        // Deal the initial hit on the skill's own cadence while syncing the giant meteor explosion to touchdown.
-                        Runtime.Schedule(due, () =>
-                        {
-                            if (run.Replaced || !CanImpact()) return;
-                            ImpactAt(dropAt, hitRadius, impactMore, large: true, emitExplosion: false);
-                        });
-                        Runtime.Schedule(startNow + dropQuanta, () =>
-                        {
-                            if (!CanImpact()) return;
-                            EmitImpactExplosion(dropAt, hitRadius, large: true);
-                        });
-                    }
-                    else
-                    {
-                        Runtime.Schedule(due, () =>
-                        {
-                            if (run.Replaced || !CanImpact()) return;
-                            ImpactAt(dropAt, hitRadius, impactMore, large, emitExplosion: true);
-                        });
-                    }
-                }
-                Runtime.Schedule(end, () => storms.Remove(run));
+                Effect(aim.X, aim.Y, IcestormStormArt, ProjectileRuntime.Time(duration), spread,
+                    captureRemoval: remove => run.RemoveArt = remove);
+                ScheduleIceImpact(startNow + spacing);
+                Runtime.Schedule(end, () => icestorms.Remove(run));
 
-                bool CanImpact() => Active && (allowDead || Player.PlayerLife > 0) && sacrifice.Current
-                    && (placedHit is null && totem is null || current());
-                void EmitImpactExplosion((int X, int Y) at, int hitRadius, bool large)
+                void ScheduleIceImpact(long due)
                 {
-                    if (ice)
-                        Effect(at.X, at.Y, IcestormImpactArt, ProjectileRuntime.Time(.45), hitRadius);
-                    else
-                        Effect(at.X, at.Y, large ? impactArt : smallImpactArt,
-                            ProjectileRuntime.Time(large ? 1.0 : .75), hitRadius,
-                            startClip: large ? FirestormLargeImpactClip : FirestormSmallImpactClip);
-                }
-                void ImpactAt((int X, int Y) at, int hitRadius, double impactMore, bool large, bool emitExplosion)
-                {
-                    if (emitExplosion) EmitImpactExplosion(at, hitRadius, large);
-                    if (chillStats is not null)
-                        PlaceSkillChillingGroundLocked(Player, at, hitRadius, chilledGround, chillStats);
-                    if (burningDps > 0 && burningGround > 0)
-                        PlaceDamageGround(Vector(at), hitRadius, burningGround, DamageType.Fire, burningDps, Runtime.Now, artVariation);
-                    if (placedHit is { } proxy)
-                        proxy.Apply(Player, at, hitRadius, ProjectileWorldTime(Player), impactMore);
-                    else if (totem is not null)
-                        TotemNovaLocked(Player, this, totem, at, hitRadius, sequence, damageMore: impactMore, sharedCritical: critical);
-                    else Enqueue(() => AreaSkillHitForUse(null, Player, gem.Id, gem, at, at, immediate: true, repeat: repeat,
-                        damageMore: impactMore, radiusOverride: hitRadius, criticalRoll: critical, sacrifice: sacrifice,
-                        triggeredCurrent: CanImpact, brandedTarget: brandedTarget, hitAndAilmentMore: beidatMore,
-                        triggeredSpellSource: ice ? source : null));
-                }
-
-                (int X, int Y) Impact()
-                {
+                    if (due > end) return;
+                    long iceDropStart = Math.Max(startNow, due - ProjectileRuntime.Time(.25));
+                    double iceFall = Math.Max(.1, (due - iceDropStart) / (double)ProjectileRuntime.QuantaPerSecond);
                     var rng = AreaRng(Player);
                     double angle = rng.NextDouble() * Math.Tau;
                     double distance = Math.Sqrt(rng.NextDouble()) * spread;
-                    return (aim.X + (int)Math.Round(Math.Cos(angle) * distance), aim.Y + (int)Math.Round(Math.Sin(angle) * distance));
+                    (int X, int Y) dropAt = (aim.X + (int)Math.Round(Math.Cos(angle) * distance), aim.Y + (int)Math.Round(Math.Sin(angle) * distance));
+                    Runtime.Schedule(iceDropStart, () =>
+                    {
+                        if (run.Replaced || !CanImpact()) return;
+                        SlantedRainArt(iceOrigin, Vector(dropAt), IcestormStormArt, iceFall, iceFall + .15,
+                            slantCells: 18 * (iceFall / .25), jitterRadians: .15);
+                    });
+                    Runtime.Schedule(due, () =>
+                    {
+                        if (run.Replaced || !CanImpact()) return;
+                        Effect(dropAt.X, dropAt.Y, IcestormImpactArt, ProjectileRuntime.Time(.45), radius);
+                        if (chillStats is not null)
+                            PlaceSkillChillingGroundLocked(Player, dropAt, radius, chilledGround, chillStats);
+                        if (placedHit is { } proxy)
+                            proxy.Apply(Player, dropAt, radius, ProjectileWorldTime(Player), damageMore);
+                        else if (totem is not null)
+                            TotemNovaLocked(Player, this, totem, dropAt, radius, sequence, damageMore: damageMore, sharedCritical: critical);
+                        else Enqueue(() => AreaSkillHitForUse(null, Player, gem.Id, gem, dropAt, dropAt, immediate: true, repeat: repeat,
+                            damageMore: damageMore, radiusOverride: radius, criticalRoll: critical, sacrifice: sacrifice,
+                            triggeredCurrent: CanImpact, brandedTarget: brandedTarget, hitAndAilmentMore: beidatMore,
+                            triggeredSpellSource: source));
+                        ScheduleIceImpact(due + spacing);
+                    });
                 }
+            });
+        }
+
+        long ReleaseFirestorm(FirestormPattern pattern, (int X, int Y) aim, List<FallingStormRun> storms,
+            bool emitArt, Func<bool> current, Action<(int X, int Y), int, double> hit)
+        {
+            if (pattern.SingleMeteor)
+            {
+                long landing = Runtime.Now + ProjectileRuntime.Time(FirestormDropSeconds);
+                Runtime.Schedule(landing, () => { if (current()) ImpactAt(aim, pattern.Radius, 1, large: true); });
+                return landing;
+            }
+            if (pattern.Duration <= 0 || pattern.Interval <= 0 || pattern.Limit <= 0) return Runtime.Now;
+            var run = new FallingStormRun();
+            while (storms.Count >= pattern.Limit)
+            {
+                storms[0].Replaced = true;
+                storms[0].RemoveArt?.Invoke();
+                storms.RemoveAt(0);
+            }
+            storms.Add(run);
+            long duration = ProjectileRuntime.Time(pattern.Duration);
+            long end = Runtime.Now + duration;
+            long spacing = Math.Max(1, ProjectileRuntime.Time(pattern.Interval));
+            if (emitArt)
+                Effect(aim.X, aim.Y, FirestormStormArt, duration, pattern.Spread, captureRemoval: remove => run.RemoveArt = remove);
+            ScheduleImpact(Runtime.Now + spacing, pattern.LargeFirst);
+            Runtime.Schedule(end, () => storms.Remove(run));
+            return end;
+
+            void ScheduleImpact(long due, bool large)
+            {
+                if (due > end) return;
+                Runtime.Schedule(due, () =>
+                {
+                    if (run.Replaced || !current()) return;
+                    ImpactAt(large ? aim : RandomImpact(), large ? pattern.FirstRadius : pattern.Radius,
+                        large ? pattern.FirstDamage : 1, large);
+                    ScheduleImpact(due + spacing, large: false);
+                });
+            }
+
+            void ImpactAt((int X, int Y) at, int radius, double more, bool large)
+            {
+                if (emitArt)
+                    Effect(at.X, at.Y, large ? FirestormImpactArt : FirestormSmallImpactArt, ProjectileRuntime.Time(.4), radius);
+                hit(at, radius, more);
+            }
+
+            (int X, int Y) RandomImpact()
+            {
+                var rng = AreaRng(Player);
+                double angle = rng.NextDouble() * Math.Tau;
+                double distance = Math.Sqrt(rng.NextDouble()) * pattern.Spread;
+                return (aim.X + (int)Math.Round(Math.Cos(angle) * distance), aim.Y + (int)Math.Round(Math.Sin(angle) * distance));
+            }
+        }
+
+        void SuspendFirestorm((ushort Id, int Effect, string Name, int Level, int Quality, uint Gem) gem, SupportedGem spell,
+            (int X, int Y) aim, IReadOnlyList<(int X, int Y)> extraAreas, FirestormPattern pattern,
+            double damageMore, double hitAndAilmentMore)
+        {
+            if (SuspendInTimeSourceFor(gem.Effect, spell) is not { } suspension
+                || CaptureSuspendedAreaSpell(gem.Id, spell, area: true, addedChaos: 0) is not { } snapshot) return;
+
+            var from = Player.Walk.Position(ProjectileWorldTime(Player));
+            QueueSuspendedMirage(suspension, gem.Effect, gem.Level, spell.Stats, from, aim, (id, body) =>
+            {
+                bool Current() => Active && Player.PlayerLife > 0
+                    && ReferenceEquals(Player.Area.Monsters.GetValueOrDefault(id), body);
+                var saved = snapshot with { Actor = id, Origin = from };
+                var critical = new SkillCriticalRoll(saved.CriticalExtraRolls);
+                var storms = new List<FallingStormRun>();
+                long end = Runtime.Now;
+                foreach (var centre in extraAreas.Prepend(aim))
+                    end = Math.Max(end, ReleaseFirestorm(pattern, centre, storms, emitArt: true, Current, Impact));
+                return Task.FromResult(end);
+
+                void Impact((int X, int Y) at, int radius, double more) =>
+                    ReplayDelayedMirageHit(gem, saved, at, radius, critical, Current, damageMore * more,
+                        hitAndAilmentMore * suspension.More);
             });
         }
     }

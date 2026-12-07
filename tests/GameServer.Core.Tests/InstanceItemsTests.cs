@@ -210,8 +210,8 @@ public class InstanceItemsTests
     [Fact]
     public void Unsupported_components_are_refused()
     {
-        Assert.False(Item.CanSerialize(["Base", "HeistContract"]));
-        Assert.Throws<ArgumentException>(() => new Item(1, ["HeistContract"], 0).Payload());
+        Assert.False(Item.CanSerialize(["Base", "Sentinel"]));
+        Assert.Throws<ArgumentException>(() => new Item(1, ["Sentinel"], 0).Payload());
     }
 
     [Fact]

@@ -50,6 +50,8 @@ public static partial class Game
         if (use.LifePerUse > 0)
         {
             player.RecentEvents.Record(StatConditions.UsedLifeFlask, now);
+            if (character(Stat.RemoveBleedOnLifeFlaskUse) != 0)
+                player.IncomingAilments.RemoveOrProtectBleeding(now, 0);
             // Flask3 Mastery: "Remove a random Non-Elemental Ailment when you use a Life Flask".
             if (appliesToPlayer && character(Stat.RemoveRandomNonElementalAilmentOnLifeFlaskUse) != 0)
             {

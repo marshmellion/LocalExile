@@ -18,6 +18,7 @@ public sealed class IncomingDamagingAilments
     double bleedFraction, poisonFraction, bleedTakenFraction, poisonTakenFraction;
     double bleedProtectedUntil = double.NegativeInfinity, poisonProtectedUntil = double.NegativeInfinity;
     double last = double.NegativeInfinity;
+    double expiryRate = 1, poisonExpiryRate = 1;
     // Lethe Shade: when a bleed or poison was last applied, the onset of the player's damaging-ailment DoT (with the
     // ignite start in PlayerElementalAilments). NegativeInfinity while none has landed.
     double latestStart = double.NegativeInfinity;
@@ -41,6 +42,35 @@ public sealed class IncomingDamagingAilments
 
     /// <summary>A bleed or poison was added or removed (the stats and presentation that show them follow).</summary>
     public Action? Changed;
+
+    public void SetExpiryRate(double now, Func<uint, int> victim)
+    {
+        double rate = RecipientEffectTime.Rate(2, victim);
+        double poisonRate = RecipientEffectTime.Rate(2, victim, temporalChains: false,
+            additionalPercent: victim(Stat.PoisonTimePassedPlusPct));
+        if (rate == expiryRate && poisonRate == poisonExpiryRate) return;
+
+        bool changed = false;
+        for (int i = 0; i < bleeds.Count; i++)
+        {
+            var bleed = bleeds[i];
+            if (rate == expiryRate || bleed.Until <= now) continue;
+            bleeds[i] = bleed with { Until = RecipientEffectTime.RetimedDeadline(bleed.Until, now, expiryRate, rate) };
+            bleedRevision++;
+            changed = true;
+        }
+        for (int i = 0; i < poisons.Count; i++)
+        {
+            var poison = poisons[i];
+            if (poisonRate == poisonExpiryRate || poison.Until <= now) continue;
+            poisons[i] = poison with { Until = RecipientEffectTime.RetimedDeadline(poison.Until, now, poisonExpiryRate, poisonRate) };
+            poisonRevision++;
+            changed = true;
+        }
+        expiryRate = rate;
+        poisonExpiryRate = poisonRate;
+        if (changed) Changed?.Invoke();
+    }
 
     /// <summary>When a bleed or poison next starts or ends after <paramref name="now"/>; null without one.</summary>
     public double? NextChangeAt(double now)
@@ -68,7 +98,8 @@ public sealed class IncomingDamagingAilments
         if (!(perSecond > 0) || !(seconds > 0)) return false;
         seconds = ComputeEffectiveSeconds(seconds, SelfDuration(victim, bleed: true), durationFactor, reflected);
         if (!(seconds > 0)) return false;
-        bleeds.Add(new(now, ComputeBleedUntil(now, seconds), perSecond, source, reflected));
+        if (victim is not null) SetExpiryRate(now, victim);
+        bleeds.Add(new(now, ComputeBleedUntil(now, seconds / expiryRate), perSecond, source, reflected));
         latestStart = now;
         bleedRevision++;
         Changed?.Invoke();
@@ -85,7 +116,8 @@ public sealed class IncomingDamagingAilments
             && PoisonStacks(now) >= poisonCap) return false;
         seconds = ComputeEffectiveSeconds(seconds, SelfDuration(victim, bleed: false), durationFactor, reflected);
         if (!(seconds > 0)) return false;
-        poisons.Add(new(now, ComputeBleedUntil(now, seconds), perSecond, source, reflected));
+        if (victim is not null) SetExpiryRate(now, victim);
+        poisons.Add(new(now, ComputeBleedUntil(now, seconds / poisonExpiryRate), perSecond, source, reflected));
         latestStart = now;
         poisonRevision++;
         Changed?.Invoke();
@@ -356,6 +388,7 @@ public sealed class IncomingDamagingAilments
         bleedFraction = poisonFraction = bleedTakenFraction = poisonTakenFraction = 0;
         bleedProtectedUntil = poisonProtectedUntil = double.NegativeInfinity;
         last = double.NegativeInfinity;
+        expiryRate = poisonExpiryRate = 1;
         latestStart = double.NegativeInfinity;
         // Keep revisions monotonic so a presentation snapshot from before a lifecycle clear can never compare
         // equal to a fresh empty state.
@@ -444,8 +477,7 @@ public sealed class IncomingDamagingAilments
         increased += get(Stat.BaseAllAilmentDurationOnSelfPlusPct);
         int pantheon = get(bleed ? Stat.Of("pantheon_shakari_self_bleed_duration_+%_final")
             : Stat.PantheonShakariSelfPoisonDurationPlusPctFinal);
-        int timePassed = !bleed ? get(Stat.PoisonTimePassedPlusPct) : 0;
-        return ComputeSelfDuration(increased, get(final), get(combinedFinal), pantheon, timePassed);
+        return ComputeSelfDuration(increased, get(final), get(combinedFinal), pantheon, 0);
     }
 
 }

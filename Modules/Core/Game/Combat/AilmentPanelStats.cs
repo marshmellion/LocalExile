@@ -288,7 +288,7 @@ public static class AilmentPanelStats
         double dotMultiSum = (double)get(Stat.DotMultiplierPlus) + get(Stat.Of(Slug(ailmentType) + "_dot_multiplier_+"))
             + get(Stat.AilmentDotMultiplierPlus) + get(Stat.Of(ailment + "_dot_multiplier_+")) + localDotMultiplier
             + (ailment == "bleeding" ? context.BleedDotMultiplierPlus : 0)
-            + attackDotMultiplier
+            + attackDotMultiplier + (attack ? get(Stat.DamageOverTimeMultiplierPlusWithAttacks) : 0)
             + (context.Spell && ailment == "poison" ? get(Stat.PoisonDotMultiplierPlusWithSpells) : 0)
             + (bowAttack ? get(Stat.DotMultiplierPlusWithBowSkills) : 0)
             + (tinctureWeapon ? get(Stat.DamageOverTimeMultiplierPlusWithTincturedWeapons) : 0)

@@ -101,6 +101,8 @@ public static class CharacterStats
         public int BaseSpellDodgeChance { get; init; }
         // Real pool builds retain the signed base before the one final floor; legacy partial pools use their rating.
         public long AccuracyBase { get; init; } = Accuracy;
+        public uint? LifeBeforeChaosInoculation { get; init; }
+        public uint LifeBasedHitThreshold => LifeBeforeChaosInoculation ?? Life;
         public int AccuracyAreaMorePct { get; init; }
         public int AccuracyWeaponMorePct { get; init; }
         // Deadeye's Avidity: "5% more Accuracy Rating per Frenzy Charge" (Stats row 20753, PassiveSkills
@@ -415,8 +417,9 @@ public static class CharacterStats
         long flatMana = c.BaseMaxMana + 6L * level + intelligenceMana + b.Mana + additionalMana;
         int lifeConversion = Math.Clamp(b.LifeToEnergyShieldPct, 0, 100);
         decimal lifeMore = ComputeLifeMoreFactor(b.LifeMorePct);
-        uint life = b.ChaosInoculation ? 1 : (uint)Math.Clamp(decimal.Floor(flatLife
+        uint ordinaryLife = (uint)Math.Clamp(decimal.Floor(flatLife
             * (100m + b.LifePct) / 100m * lifeMore * (100 - lifeConversion) / 100m), 1m, int.MaxValue);
+        uint life = b.ChaosInoculation ? 1u : ordinaryLife;
         // The table's formula (fx_quantities "maximum_life"), when it has one; the code above is its "code".
         if (Quantities.Active("maximum_life")) life = (uint)Math.Clamp(Quantities.Of("maximum_life", life, LifeInputs,
             [c.BaseMaxLife, level, str, b.NoLifeFromStrength || b.NoStrengthBonuses ? 1 : 0,
@@ -609,8 +612,8 @@ public static class CharacterStats
         // PoB CalcOffence: rate = base rate * (1 + increased / 100) * more. The client takes one integer
         // main_hand_attack_speed_+%, so send the equivalent increased value (93 for 75% increased and 10% more).
         // attack_speed_+%_per_200_accuracy_rating is per 150 in its own text and in the client: floor(accuracy / 150) x value
-        // joins increased (0x1427088d0). shortcut: the off hand uses this accuracy and a gem's own accuracy does not count,
-        // until a weapon's local accuracy feeds the pools per hand.
+        // joins increased (0x1427088d0). This is the character's accuracy; a skill's own accuracy and the off hand's local
+        // accuracy add their extra complete 150s where the skill and the hand are known (the Game module).
         int attackSpeedIncreased = ComputeAttackSpeedIncreased(b.AttackSpeedPct, accuracy, b.AttackSpeedPer150Accuracy);
         int attackSpeedPct = ResolveAttackSpeed(attackSpeedIncreased, b.AttackSpeedMorePct);
         int uncappedSuppression = ComputeDexSuppression(b.SpellSuppressionChance, dex, b.SpellSuppressionPerFifteenDexterity);
@@ -662,6 +665,7 @@ public static class CharacterStats
             {
                 ArmourWhileMoving = armourWhileMoving,
                 AttributesResolved = true, AccuracyBase = accuracyBase,
+                LifeBeforeChaosInoculation = b.ChaosInoculation ? ordinaryLife : null,
                 AttackSpeedIncreasedPct = attackSpeedIncreased, AttackSpeedMorePct = b.AttackSpeedMorePct,
                 ConvertSuppressionToSpellDodge = b.ConvertSuppressionToSpellDodge, BaseSpellDodgeChance = b.BaseSpellDodgeChance,
             };

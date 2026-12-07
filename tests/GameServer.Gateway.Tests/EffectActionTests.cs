@@ -90,9 +90,17 @@ public sealed class EffectActionTests
         foreach (string ruleId in NewSql89Rules)
         {
             Assert.False(refused.TryGetValue(ruleId, out string? why), $"Rule '{ruleId}' was refused: {why}");
-            Assert.Contains(ruleId, compiledIds);
-            var row = Assert.Single(GameData.FxRules, r => r.Id == ruleId);
-            Assert.Equal("effects", row.Engine);
+            if (ruleId == "nearby_enemies_onslaught_on_kill")
+            {
+                var row = Assert.Single(GameData.Current.FxRules, r => r.Id == ruleId);
+                Assert.Null(row.Engine);
+            }
+            else
+            {
+                Assert.Contains(ruleId, compiledIds);
+                var row = Assert.Single(GameData.FxRules, r => r.Id == ruleId);
+                Assert.Equal("effects", row.Engine);
+            }
         }
     }
 
