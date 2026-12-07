@@ -68,6 +68,24 @@ if ($Update) {
     Ok "now at $(& git log -1 --format='%h, %cd' --date=short)"
 }
 
+if (Test-Path 'data\world.db') {
+    $hasBaseScript = $false
+    $hasTable = $false
+    foreach ($dbFile in @('data\world.db', 'data\world.db-wal')) {
+        if (-not (Test-Path $dbFile)) { continue }
+        $raw = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path $dbFile).Path))
+        if ($raw.Contains('base/world/fx_stats.sql')) { $hasBaseScript = $true }
+        if ($raw.Contains('CREATE TABLE fx_stats')) { $hasTable = $true }
+    }
+    if (-not ($hasBaseScript -and $hasTable)) {
+        Step 'Resetting data\world.db for the EX-citing Build'
+        foreach ($dbFile in @('data\world.db', 'data\world.db-wal', 'data\world.db-shm')) {
+            if (Test-Path $dbFile) { Remove-Item $dbFile -Force }
+        }
+        Ok 'removed standard LocalExile world.db so the Gateway rebuilds it cleanly (accounts and characters untouched)'
+    }
+}
+
 Step 'The decompressor for the game files (Tools\ooz)'
 if (-not (Test-Path 'Tools\ooz\node_modules\ooz-wasm')) {
     Push-Location 'Tools\ooz'

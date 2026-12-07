@@ -185,6 +185,18 @@ if ($start -le 2) {
             if ($LASTEXITCODE -ne 0) { Warn 'Switching failed: read what git printed above.'; Wait 'Press Enter to close'; exit 1 }
         }
         finally { Pop-Location }
+        if (Test-Path (Join-Path $Folder 'data\world.db')) {
+            try {
+                foreach ($f in @('data\world.db', 'data\world.db-wal', 'data\world.db-shm')) {
+                    $p = Join-Path $Folder $f
+                    if (Test-Path $p) { Remove-Item $p -Force -ErrorAction Stop }
+                }
+                Say 'Removed old standard LocalExile data\world.db so the Gateway rebuilds it cleanly (your characters and accounts stay).'
+            }
+            catch {
+                Warn 'Could not remove old data\world.db (close any running servers; setup will reset it next).'
+            }
+        }
         Good "$Folder is now the EX-citing Build"
     }
     else {
