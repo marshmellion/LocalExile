@@ -8,9 +8,10 @@ using GameServer.Core.Protocol.Instance;
 /// They drop. Target farming: each cosmetic has a source that fits it (cosmetics.json: a boss, league content, a map
 /// tileset, strongboxes) and drops there as a Sealed Cosmetic; a right click unlocks it. The box: a Cosmetic Cache drops
 /// from monsters, bosses and strongboxes and unlocks a random one. Hybrid (the default) does both.
-/// Free things stay owned (the masters' decorations, dances, the default and campaign hideouts); the invisible effects come
-/// with 100 copies, pets and weapon effects with 2. Worn cosmetics the account does not own are only hidden: the saves keep
-/// them, so turning the mod off brings them back. Needs the modding API's GameEvents.OwnedCosmetics and OwnedHideouts.
+/// Free things stay owned (the masters' decorations, dances, the default and campaign hideouts); stackable hideout
+/// decorations and invisible effects come with 100 copies by default, and all other cosmetics default to 2 copies
+/// (configurable in settings). Worn cosmetics the account does not own are only hidden: the saves keep them, so
+/// turning the mod off brings them back. Needs the modding API's GameEvents.OwnedCosmetics and OwnedHideouts.
 /// </summary>
 public sealed class CosmeticDropsMod : IMod
 {
@@ -23,7 +24,7 @@ public sealed class CosmeticDropsMod : IMod
         bool Hideouts = true, bool PriceWeights = true, double PriceStrength = 1.0);
     sealed record OwnershipChoices(bool BoughtHideouts = true, bool FoundHideouts = true, bool Decorations = true, bool MysteryBoxes = false,
         bool UpgradeScrolls = false, bool ShopConsumables = false, bool Fireworks = true, double ConsumableWeight = 0.10, double PortraitWeight = 0.15,
-        bool ExpiredPets = false, bool KeepShopGrants = false, int Copies = 100, int PetCopies = 100, int WeaponEffectCopies = 100, int InvisibleCopies = 100, int NonStackableCopies = 1, string[]? AlwaysOwned = null,
+        bool ExpiredPets = false, bool KeepShopGrants = false, int Copies = 2, int PetCopies = 2, int WeaponEffectCopies = 2, int InvisibleCopies = 100, int NonStackableCopies = 1, string[]? AlwaysOwned = null,
         string[]? AlwaysOwnedKinds = null, int DecorationsMin = 100, int DecorationsMax = 100);
     sealed record NoticeChoices(bool Chat = true, bool Overlay = true, bool Sound = true, bool InGame = true, bool AnnounceDrops = true,
         bool Banner = true, bool RewardToast = true);
@@ -45,8 +46,18 @@ public sealed class CosmeticDropsMod : IMod
 
     const string SealedId = "Metadata/Items/Currency/LocalExileSealedCosmetic";
     const string CacheId = "Metadata/Items/Currency/LocalExileCosmeticCache";
+    const string OpenMysteryBoxHookKey = "localexile.cosmeticdrops.openMysteryBox";
     const int HideoutCode = 1_000_000;
     const uint LocalShopIds = 0x100000;
+
+    sealed class DelegateRegistration(string key, object value) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (ReferenceEquals(AppDomain.CurrentDomain.GetData(key), value))
+                AppDomain.CurrentDomain.SetData(key, null);
+        }
+    }
 
     Choices _c = new();
     TargetChoices T => _c.Target ?? new();
@@ -66,6 +77,9 @@ public sealed class CosmeticDropsMod : IMod
     // such as Toad Idols, Heart of the Grove, Tracking Scrolls, Mannequins, and stat-tracking Map Devices/Rings.
     // The client displays each copy of these as a separate unstacked tile, so cap them at NonStackableCopies (default 1).
     readonly HashSet<uint> _nonStackable = [];
+    // Openable Mystery Boxes present in client.db's MysteryBoxes table (MtxTypesKey -> MtxTypes.HASH32).
+    // Legacy/placeholder "Mystery Box" rows absent from MysteryBoxes cannot be opened by the client/server.
+    readonly HashSet<uint> _openableMysteryBoxes = [];
     readonly List<Hideout> _hideouts = [];
     readonly Dictionary<int, Hideout> _hideoutByRow = [];
     readonly Dictionary<string, string> _areaNames = new(StringComparer.Ordinal);
@@ -127,6 +141,9 @@ public sealed class CosmeticDropsMod : IMod
         GameEvents.ItemUse.Add(id, Use);
         if (typeof(GameEvents).GetField("ChestDrops")?.GetValue(null) is GameEvent<Action<Player, string, string, List<ItemDrops.Drop>>> chests)
             chests.Add(id, Chests);
+        Func<Player, uint, Task<bool>> openBox = OpenMysteryBox;
+        AppDomain.CurrentDomain.SetData(OpenMysteryBoxHookKey, openBox);
+        GameEventOwners.Own(id, new DelegateRegistration(OpenMysteryBoxHookKey, openBox));
         GameEvents.Command(id, "cosmetics",
             "/cosmetics (what you own) | where <name> | sources | source <id> | owned [words] | missing [source] | give <name> | sealed <name> | cache [n] | unlock <name>|all | lock <name>|all",
             Command);
@@ -257,6 +274,7 @@ public sealed class CosmeticDropsMod : IMod
     {
         _freeUncatalogued.Clear();
         _nonStackable.Clear();
+        _openableMysteryBoxes.Clear();
         if (ClientTables.TableOrNull("MtxTypes") is { } table)
         {
             bool hasPerInstance = table.HasColumn("__col17");
@@ -277,6 +295,15 @@ public sealed class CosmeticDropsMod : IMod
                     || mid.StartsWith("Metadata/Items/MicrotransactionCurrency/", StringComparison.OrdinalIgnoreCase)
                     || mid.Equals("Metadata/Items/Account/HideoutMusicPlayer", StringComparison.OrdinalIgnoreCase))
                     _freeUncatalogued.Add(hash);
+            }
+            if (ClientTables.TableOrNull("MysteryBoxes") is { } mysteryBoxes && mysteryBoxes.HasColumn("MtxTypesKey"))
+            {
+                foreach (var row in mysteryBoxes)
+                    if (row.LongOrNull("MtxTypesKey") is long key && key is >= 0 and <= int.MaxValue && table.Row((int)key) is { } mtxRow)
+                    {
+                        uint hash = mtxRow.UInt("HASH32");
+                        if (hash != 0) _openableMysteryBoxes.Add(hash);
+                    }
             }
         }
         if (ClientTables.TableOrNull("StatisticTrackingMicrotransactions") is { } trackers
@@ -305,7 +332,14 @@ public sealed class CosmeticDropsMod : IMod
     string? Resolve(string? source) =>
         source is not null && T.FallbackUnbuilt && SourceById(source) is { Fallback: { } fb } ? fb : source;
 
+    bool IsMysteryBox(Cosmetic c) => _openableMysteryBoxes.Contains(c.Hash)
+        || c.Name.Contains("Mystery Box", StringComparison.OrdinalIgnoreCase);
+
     int CopiesOf(Cosmetic c, Save? save = null) => c.Kind == "Account" ? 1
+        : IsMysteryBox(c)
+            ? (save is not null && save.Cosmetics.Contains(c.Hash)
+                ? Math.Clamp(Math.Max(save.Counts.GetValueOrDefault(c.Hash), 1), 1, 127)
+                : 1)
         : _nonStackable.Contains(c.Hash) ? Math.Clamp(O.NonStackableCopies, 1, 127)
         : c.Kind == "Hideout Item"
             ? (save is not null && save.Cosmetics.Contains(c.Hash)
@@ -323,7 +357,8 @@ public sealed class CosmeticDropsMod : IMod
         || (O.AlwaysOwnedKinds ?? ["Account"]).Contains(c.Kind, StringComparer.OrdinalIgnoreCase)
         || (!O.Decorations && c.Kind == "Hideout Item");
 
-    bool Droppable(Cosmetic c) => !Free(c) && (O.MysteryBoxes || !c.Name.Contains("Mystery Box", StringComparison.OrdinalIgnoreCase))
+    bool Droppable(Cosmetic c) => !Free(c)
+        && (!IsMysteryBox(c) || (O.MysteryBoxes && (_openableMysteryBoxes.Count == 0 || _openableMysteryBoxes.Contains(c.Hash))))
         && (O.UpgradeScrolls || !IsUpgradeScroll(c))
         && (O.ShopConsumables || !IsShopConsumable(c))
         && (O.Fireworks || !IsFirework(c))
@@ -386,9 +421,14 @@ public sealed class CosmeticDropsMod : IMod
         try
         {
             Directory.CreateDirectory(_savesFolder);
-            string json;
-            lock (save) json = JsonSerializer.Serialize(save);
-            File.WriteAllText(SaveFile(AccountOf(player)), json);
+            string file = SaveFile(AccountOf(player));
+            string tmp = file + ".tmp";
+            lock (save)
+            {
+                string json = JsonSerializer.Serialize(save);
+                File.WriteAllText(tmp, json);
+                File.Move(tmp, file, overwrite: true);
+            }
         }
         catch (Exception e) { _log($"save not written: {e.Message}"); }
     }
@@ -432,18 +472,24 @@ public sealed class CosmeticDropsMod : IMod
 
     // ---- Unlocking ----
 
-    async Task Unlock(Player player, Cosmetic c, string how)
+    async Task Unlock(Player player, Cosmetic c, string how, bool forceReveal = false)
     {
         var save = SaveOf(player);
-        bool fresh, decoration = c.Kind == "Hideout Item", stackableDecoration = decoration && !_nonStackable.Contains(c.Hash);
+        bool fresh, mysteryBox = IsMysteryBox(c), decoration = c.Kind == "Hideout Item", stackableDecoration = decoration && !_nonStackable.Contains(c.Hash);
         int had, now, gained = 0;
         lock (save)
         {
             fresh = save.Cosmetics.Add(c.Hash);
             had = fresh ? 0 : CopiesOf(c, save);
+            // Mystery boxes drop one at a time (never O.Copies) and stack up to 127 until opened.
+            if (mysteryBox)
+            {
+                gained = 1;
+                save.Counts[c.Hash] = Math.Min(127, had + 1);
+            }
             // Stackable hideout decorations come several at a time, and more of one you have add up (127 at most).
             // Non-stackable / stat-tracking decorations render one tile per copy in the client, so keep them at NonStackableCopies.
-            if (stackableDecoration)
+            else if (stackableDecoration)
             {
                 int lo = Math.Clamp(O.DecorationsMin, 1, 127), hi = Math.Clamp(Math.Max(O.DecorationsMax, O.DecorationsMin), 1, 127);
                 gained = Random.Shared.Next(lo, hi + 1);
@@ -451,16 +497,76 @@ public sealed class CosmeticDropsMod : IMod
             }
             now = CopiesOf(c, save);
         }
-        if (fresh || stackableDecoration) Write(player);
+        if (fresh || mysteryBox || stackableDecoration) Write(player);
         if (Game.Mtx.ByHash(c.Hash) is { } record)
         {
-            if (fresh) await Program.Send(player, InstanceMicrotransactions.RecordUpsert(record, false, false, N.InGame), $"cosmeticdrops: unlocked {c.Name}");
-            for (int k = Math.Max(1, had); k < now; k++)
-                await Program.Send(player, InstanceMicrotransactions.RecordUpsert(record with { Id = CopyId(c, k) }, false, false, false), $"cosmeticdrops: copy {k} of {c.Name}");
+            if (fresh || forceReveal)
+                await Program.Send(player, InstanceMicrotransactions.RecordUpsert(record, false, false, forceReveal || N.InGame), $"cosmeticdrops: unlocked {c.Name}");
+            else if (mysteryBox && now > 1)
+                await Program.Send(player, InstanceMicrotransactions.RecordUpsert(record, false, false, false), $"cosmeticdrops: synced base {c.Name}");
+            int startCopy = mysteryBox && !fresh ? 1 : Math.Max(1, had);
+            for (int k = startCopy; k < now; k++)
+            {
+                bool revealCopy = mysteryBox && k == now - 1 && (forceReveal || N.InGame);
+                await Program.Send(player, InstanceMicrotransactions.RecordUpsert(record with { Id = CopyId(c, k) }, false, false, revealCopy), $"cosmeticdrops: copy {k} of {c.Name}");
+            }
         }
-        string title = stackableDecoration ? $"Decoration{(gained == 1 ? "" : "s")}: {c.Name} x{gained}{(now > gained ? $" ({now} in all)" : "")}"
+        string title = mysteryBox ? $"Mystery Box: {c.Name}{(now > 1 ? $" ({now} owned)" : "")}"
+            : stackableDecoration ? $"Decoration{(gained == 1 ? "" : "s")}: {c.Name} x{gained}{(now > gained ? $" ({now} in all)" : "")}"
             : fresh ? $"Cosmetic unlocked: {c.Name}{(now > 1 ? $" (x{now})" : "")}" : $"Already owned: {c.Name}";
         await Notice(player, title, $"{c.Kind} - {how}", $"LocalExileCosmetic{c.Index}");
+    }
+
+    /// <summary>Opens a Mystery Box owned through Cosmetic Drops: consumes one copy from this account's save,
+    /// removes the clicked MTX record from the client, and unlocks a non-box cosmetic reward with the reveal animation.</summary>
+    async Task<bool> OpenMysteryBox(Player player, uint recordId)
+    {
+        if (!_c.Enabled || _cosmetics.Count == 0 || !player.HasClient) return false;
+        // Real offline-shop grants belong to LocalShopFeature, not Cosmetic Drops.
+        if (recordId >= LocalShopIds && recordId < GameEvents.ModCosmeticIds) return false;
+
+        var save = SaveOf(player);
+        Cosmetic? box = null;
+        lock (save)
+        {
+            if (recordId >= GameEvents.ModCosmeticIds)
+            {
+                uint offset = recordId - GameEvents.ModCosmeticIds;
+                int index = (int)(offset / 128), slot = (int)(offset % 128);
+                if (slot > 0 && index >= 0 && index < _cosmetics.Count)
+                {
+                    var candidate = _cosmetics[index];
+                    if (IsMysteryBox(candidate) && save.Cosmetics.Contains(candidate.Hash))
+                        box = candidate;
+                }
+            }
+            else if (Game.Mtx.Find(recordId) is { } baseRec && _byHash.TryGetValue(baseRec.MtxTypeHash, out var candidate)
+                && IsMysteryBox(candidate) && save.Cosmetics.Contains(candidate.Hash))
+            {
+                box = candidate;
+            }
+            if (box is null) return false;
+
+            int remaining = Math.Max(save.Counts.GetValueOrDefault(box.Hash), 1) - 1;
+            if (remaining <= 0)
+            {
+                save.Counts.Remove(box.Hash);
+                save.Cosmetics.Remove(box.Hash);
+            }
+            else
+            {
+                save.Counts[box.Hash] = remaining;
+            }
+        }
+
+        Write(player);
+        await Program.Send(player, InstanceMicrotransactions.RecordRemove(recordId), $"cosmeticdrops: consumed {box.Name} ({recordId})");
+
+        int code = PickFrom(player, null, B.OnlyNew, Random.Shared, hideouts: false, priced: true, allowMysteryBoxes: false);
+        if (code == 0) code = PickFrom(player, null, false, Random.Shared, hideouts: false, priced: true, allowMysteryBoxes: false);
+        if (code > 0 && code <= _cosmetics.Count)
+            await Unlock(player, _cosmetics[code - 1], $"from {box.Name}", forceReveal: true);
+        return true;
     }
 
     async Task Unlock(Player player, Hideout h, string how)
@@ -469,11 +575,11 @@ public sealed class CosmeticDropsMod : IMod
         bool fresh;
         lock (save) fresh = save.Hideouts.Add(h.Row);
         if (fresh) Write(player);
-        await Program.Send(player, InstanceMicrotransactions.Hideouts(GameEvents.HideoutsOwnedBy(player, HideoutRows())), $"cosmeticdrops: unlocked {h.Name}");
+        if (HideoutCatalog.Hideouts.FirstOrDefault(x => x.Row == h.Row) is { } ch && !HideoutCatalog.IsMtx(h.Row))
+            await Game.UnlockHideoutForPlayer(player, ch.AreaId, $"cosmeticdrops: {how}");
+        await Program.Send(player, InstanceMicrotransactions.Hideouts(GameEvents.HideoutsOwnedBy(player, Game.AccountSelectableHideoutRows(player))), $"cosmeticdrops: unlocked {h.Name}");
         await Notice(player, fresh ? $"Hideout unlocked: {h.Name}" : $"Already owned: {h.Name}", $"Hideout - {how}", $"LocalExileHideout{h.Row}");
     }
-
-    static byte[] HideoutRows() => HideoutCatalog.OwnedRows;
 
     async Task Notice(Player player, string title, string detail, string? banner = null)
     {
@@ -553,7 +659,7 @@ public sealed class CosmeticDropsMod : IMod
 
     /// <summary>One cosmetic or hideout of this source, by weight (only ones not owned, when the setting says): the Charges code
     /// a Sealed Cosmetic carries, or 0 for none.</summary>
-    int PickFrom(Player player, string? source, bool onlyNew, Random rng, bool hideouts = true, bool priced = false)
+    int PickFrom(Player player, string? source, bool onlyNew, Random rng, bool hideouts = true, bool priced = false, bool allowMysteryBoxes = true)
     {
         var save = SaveOf(player);
         var pool = new List<(int Code, int Weight)>();
@@ -561,8 +667,9 @@ public sealed class CosmeticDropsMod : IMod
         {
             int decorationCap = Math.Min(127, O.DecorationsMin >= 100 ? O.DecorationsMin : 127);
             foreach (var c in _cosmetics)
-                if (Droppable(c) && (source is null || SourceOf(c) == source) && !(onlyNew && save.Cosmetics.Contains(c.Hash)
-                    && (c.Kind != "Hideout Item" || Math.Max(save.Counts.GetValueOrDefault(c.Hash), O.DecorationsMin) >= decorationCap)))
+                if (Droppable(c) && (allowMysteryBoxes || !IsMysteryBox(c)) && (source is null || SourceOf(c) == source) && !(onlyNew && save.Cosmetics.Contains(c.Hash)
+                    && (c.Kind != "Hideout Item" || Math.Max(save.Counts.GetValueOrDefault(c.Hash), O.DecorationsMin) >= decorationCap)
+                    && (!IsMysteryBox(c) || Math.Max(save.Counts.GetValueOrDefault(c.Hash), 1) >= 127)))
                     pool.Add((c.Index + 1, Weigh(c.Weight, c.Value, priced, c.Kind)));
             if (hideouts)
                 foreach (var h in _hideouts)
@@ -684,7 +791,8 @@ public sealed class CosmeticDropsMod : IMod
     {
         if (!_c.Enabled || !kind.EndsWith("strongbox", StringComparison.Ordinal)) return;
         var rng = Random.Shared;
-        if (Targeting && T.Strongbox > 0 && rng.Next(Math.Max(1, (int)(T.Strongbox / Multiplier("strongboxes")))) == 0)
+        double sbMult = Multiplier("strongboxes");
+        if (Targeting && T.Strongbox > 0 && sbMult > 0 && rng.NextDouble() * (T.Strongbox / sbMult) < 1.0)
         {
             int code = PickFrom(player, "strongboxes", T.OnlyNew, rng);
             if (code == 0) code = PickFrom(player, TilesetHere(player), T.OnlyNew, rng);
@@ -791,11 +899,14 @@ public sealed class CosmeticDropsMod : IMod
         {
             case "give" or "unlock" when rest.Equals("all", StringComparison.OrdinalIgnoreCase):
                 lock (save) { foreach (var c in _cosmetics) save.Cosmetics.Add(c.Hash); foreach (var h in _hideouts) save.Hideouts.Add(h.Row); }
+                foreach (var h in _hideouts)
+                    if (HideoutCatalog.Hideouts.FirstOrDefault(x => x.Row == h.Row) is { } ch && !HideoutCatalog.IsMtx(h.Row))
+                        Game.UnlockAccountHideout(player, ch.AreaId);
                 Write(player);
                 await who.Tell("Every cosmetic and hideout unlocked. Change area (or log in again) to see all of them.");
                 return;
             case "lock" when rest.Equals("all", StringComparison.OrdinalIgnoreCase):
-                lock (save) { save.Cosmetics.Clear(); save.Hideouts.Clear(); }
+                lock (save) { save.Cosmetics.Clear(); save.Hideouts.Clear(); save.Counts.Clear(); }
                 Write(player);
                 player.Character.WornCosmetics = null;
                 await Game.SendWornCosmetics(player, "cosmetics locked");
@@ -807,7 +918,11 @@ public sealed class CosmeticDropsMod : IMod
                 if (code == 0) { await who.Tell("No cosmetic or hideout by that name (/cosmetics where <name>)."); return; }
                 if (what == "lock")
                 {
-                    lock (save) { if (code >= HideoutCode) save.Hideouts.Remove(code - HideoutCode); else save.Cosmetics.Remove(_cosmetics[code - 1].Hash); }
+                    lock (save)
+                    {
+                        if (code >= HideoutCode) save.Hideouts.Remove(code - HideoutCode);
+                        else { uint h = _cosmetics[code - 1].Hash; save.Cosmetics.Remove(h); save.Counts.Remove(h); }
+                    }
                     Write(player);
                     player.Character.WornCosmetics = null;
                     await Game.SendWornCosmetics(player, "cosmetic locked");
@@ -839,7 +954,10 @@ public sealed class CosmeticDropsMod : IMod
     int Find(string name)
     {
         if (name.Length == 0) return 0;
-        var c = _cosmetics.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+        bool ValidBox(Cosmetic x) => !IsMysteryBox(x) || _openableMysteryBoxes.Count == 0 || _openableMysteryBoxes.Contains(x.Hash);
+        var c = _cosmetics.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && ValidBox(x))
+            ?? _cosmetics.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            ?? _cosmetics.FirstOrDefault(x => x.Name.Contains(name, StringComparison.OrdinalIgnoreCase) && ValidBox(x))
             ?? _cosmetics.FirstOrDefault(x => x.Name.Contains(name, StringComparison.OrdinalIgnoreCase));
         if (c is not null) return c.Index + 1;
         var h = _hideouts.FirstOrDefault(x => x.Name.Contains(name, StringComparison.OrdinalIgnoreCase));

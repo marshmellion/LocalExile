@@ -21,17 +21,6 @@ public sealed partial class QolMod
         return _rates?.Prices(_choices.Prices.Standard);
     }
 
-    /// <summary>The price lines of the last 6 seconds, for the overlay; with their ids ("id|text") for the floating
-    /// style, which shows each line once.</summary>
-    static string Pickups(PlayerState state, bool ids)
-    {
-        lock (state.Pickups)
-        {
-            state.Pickups.RemoveAll(p => DateTime.UtcNow - p.At > TimeSpan.FromSeconds(6));
-            return string.Join("\n", state.Pickups.Select(p => ids ? p.Id + "|" + p.Text : p.Text));
-        }
-    }
-
     sealed class PriceWatch
     {
         public readonly Dictionary<uint, (int X, int Y, uint Type, int Stack)> OnGround = [];
@@ -44,19 +33,17 @@ public sealed partial class QolMod
 
     void HookPriceWatch(string id)
     {
-        if (typeof(GameEvents).GetField("GroundItemPreparing")?.GetValue(null) is GameEvent<Func<Player, Item, Item>> preparing)
-            preparing.Add(id, (player, item) =>
-            {
-                if (_watches.TryGetValue(player, out var w)) Volatile.Write(ref w.GroundDirty, 1);
-                return item;
-            });
-        if (typeof(GameEvents).GetField("InventoryChanged")?.GetValue(null) is GameEvent<Func<Player, byte, Task>> moved)
-            moved.Add(id, (player, row) =>
-            {
-                if (row is PlayerInventories.MainInventory or PlayerInventories.Cursor && _watches.TryGetValue(player, out var w))
-                    Volatile.Write(ref w.InvDirty, 1);
-                return Task.CompletedTask;
-            });
+        GameEvents.GroundItemPreparing.Add(id, (player, item) =>
+        {
+            if (_watches.TryGetValue(player, out var w)) Volatile.Write(ref w.GroundDirty, 1);
+            return item;
+        });
+        GameEvents.InventoryChanged.Add(id, (player, row) =>
+        {
+            if (row is PlayerInventories.MainInventory or PlayerInventories.Cursor && _watches.TryGetValue(player, out var w))
+                Volatile.Write(ref w.InvDirty, 1);
+            return Task.CompletedTask;
+        });
     }
 
     byte? _chaosIcon, _divineIcon, _goldIcon;
@@ -124,15 +111,6 @@ public sealed partial class QolMod
                         bool inDivines = divine > 0 && chaos >= divine && type.Id != ExchangeRates.Divine;
                         int amount = (int)Math.Round(inDivines ? chaos / divine : chaos);
                         bool popup = chaos >= Math.Max(1, _choices.Prices.MinimumChaos) && amount > 0;
-                        // The overlay's line: any worth, to the cent (the game's own popup shows whole numbers only). Only where
-                        // the game's popup does not show already, unless overlayWithPopups asks for both.
-                        if (_choices.Prices.Overlay && chaos >= _choices.Prices.OverlayMinimum && (!popup || _choices.Prices.OverlayWithPopups))
-                            lock (state.Pickups)
-                            {
-                                string worth = inDivines ? $"{chaos / divine:0.##} divine" : $"{chaos:0.##} chaos";
-                                state.Pickups.Add((++state.PickupId, DateTime.UtcNow, $"+{worth}  {(stack > 1 ? stack + " x " : "")}{type.Name}"));
-                                if (state.Pickups.Count > 8) state.Pickups.RemoveAt(0);
-                            }
                         if (!popup) continue;
                         await Program.Send(player, InstanceEntities.WorldPopupIcon(x, y, player.Id, PopupIcon(inDivines), amount),
                             $"qol: {stack} {type.Name} worth {amount} {(inDivines ? "divine" : "chaos")}");
@@ -146,7 +124,7 @@ public sealed partial class QolMod
         }
     }
 
-    /// <summary>Shows the same price popup / overlay line for currency-style drops that were auto-stashed straight from the ground.</summary>
+    /// <summary>Shows the native price popup for currency-style drops that were auto-stashed straight from the ground.</summary>
     async Task NotifyAutoStashedPrices(Player player, PlayerState state, List<(ItemCatalog.BaseType Type, int Stack, int X, int Y)> events)
     {
         if (!state.Prices || events.Count == 0) return;
@@ -161,13 +139,6 @@ public sealed partial class QolMod
             bool inDivines = divine > 0 && chaos >= divine && type.Id != ExchangeRates.Divine;
             int amount = (int)Math.Round(inDivines ? chaos / divine : chaos);
             bool popup = chaos >= Math.Max(1, _choices.Prices.MinimumChaos) && amount > 0;
-            if (_choices.Prices.Overlay && chaos >= _choices.Prices.OverlayMinimum && (!popup || _choices.Prices.OverlayWithPopups))
-                lock (state.Pickups)
-                {
-                    string worth = inDivines ? $"{chaos / divine:0.##} divine" : $"{chaos:0.##} chaos";
-                    state.Pickups.Add((++state.PickupId, DateTime.UtcNow, $"+{worth}  {(stack > 1 ? stack + " x " : "")}{type.Name}"));
-                    if (state.Pickups.Count > 8) state.Pickups.RemoveAt(0);
-                }
             if (!popup) continue;
             await Program.Send(player, InstanceEntities.WorldPopupIcon(x, y, player.Id, PopupIcon(inDivines), amount),
                 $"qol: auto-stashed {stack} {type.Name} worth {amount} {(inDivines ? "divine" : "chaos")}");

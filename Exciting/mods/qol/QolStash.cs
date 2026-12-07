@@ -1,41 +1,27 @@
-using System.Reflection;
 using GameServer.Core.Protocol.Instance;
 
 public sealed partial class QolMod
 {
     const byte Main = PlayerInventories.MainInventory;
 
-    // ---- what the stash rules know, read through reflection (the private copy may lag main's names) ----
+    // ---- what the stash rules know ----
 
-    static readonly FieldInfo? StashRulesField =
-        typeof(AccountStash).GetField("_rules", BindingFlags.NonPublic | BindingFlags.Instance);
-    static readonly MethodInfo? RulesMapTierMethod =
-        StashRulesField?.FieldType.GetMethod("MapTier");
-    static readonly FieldInfo? RulesAffinitiesField =
-        StashRulesField?.FieldType.GetField("_affinities", BindingFlags.NonPublic | BindingFlags.Instance);
+    static int? MapTier(AccountStash stash, uint hash) => stash.Rules.MapTier(hash);
 
-    static object? Rules(AccountStash stash) => StashRulesField?.GetValue(stash);
-
-    static int? MapTier(AccountStash stash, uint hash) =>
-        RulesMapTierMethod is not null && Rules(stash) is { } rules ? (int?)RulesMapTierMethod.Invoke(rules, [hash]) : null;
-
-    static IReadOnlyCollection<int> AffinitiesOf(AccountStash stash, uint hash) =>
-        RulesAffinitiesField is not null && Rules(stash) is { } rules
-        && RulesAffinitiesField.GetValue(rules) is Dictionary<uint, HashSet<int>> all
-        && all.TryGetValue(hash, out var set) ? set : [];
+    static IReadOnlyCollection<int> AffinitiesOf(AccountStash stash, uint hash) => stash.Rules.AffinitiesOf(hash);
 
     static bool IsGridType(byte type) => type is 0 or 1 or 2 or 7 or 10;
 
     /// <summary>The item class's display name (ItemClasses.Name: "Boots", "Two Hand Swords"), the class Id otherwise.</summary>
-    static readonly Dictionary<string, string> ClassNames = new(StringComparer.OrdinalIgnoreCase);
-    static string ClassName(string classId)
+    readonly Dictionary<string, string> _classNames = new(StringComparer.OrdinalIgnoreCase);
+    string ClassName(string classId)
     {
-        lock (ClassNames)
+        lock (_classNames)
         {
-            if (ClassNames.Count == 0)
+            if (_classNames.Count == 0)
                 foreach (var r in GameServer.Core.ClientTables.Table("ItemClasses"))
-                    if (r.Text("Id") is { } id) ClassNames[id] = r.Text("Name") ?? id;
-            return ClassNames.TryGetValue(classId, out var name) ? name : classId;
+                    if (r.Text("Id") is { } id) _classNames[id] = r.Text("Name") ?? id;
+            return _classNames.TryGetValue(classId, out var name) ? name : classId;
         }
     }
 
@@ -81,7 +67,7 @@ public sealed partial class QolMod
 
     /// <summary>Whether a tab's name names the item's class or a group holding it. A name may list several, split by
     /// "/", ",", "+" or "&amp;" ("Boots / Gloves").</summary>
-    static bool NameHolds(string tabName, string classId)
+    bool NameHolds(string tabName, string classId)
     {
         string name = ClassName(classId);
         foreach (string raw in tabName.Split(['/', ',', '+', '&'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -95,33 +81,15 @@ public sealed partial class QolMod
         return false;
     }
 
-    // ---- the Chart Locker (Game module's DeepwaterLocker: RegionOf, and Store as its Ctrl + click uses) ----
+    // ---- the Chart Locker via public GameEvents.TryStoreLockerAffinity ----
 
-    static MethodInfo? _lockerRegion, _lockerStore;
-    static bool _lockerLooked;
-
-    async Task<bool> IntoChartLocker(Player player, InventoryItem it, string name, bool force = false)
+    async Task<bool> IntoChartLocker(Player player, InventoryItem it, ItemCatalog.BaseType type)
     {
-        bool sulphur = name == "Dead Man's Sulphur";
-        if (!force && (sulphur ? !_choices.Deposit.SulphurToLocker : !_choices.Deposit.ChartLocker)) return false;
-        if (!_lockerLooked)
-        {
-            _lockerLooked = true;
-            var type = AppDomain.CurrentDomain.GetAssemblies()
-                .Select(a => a.GetType("GameServer.Modules.Deepwater.DeepwaterLocker", false) ?? a.GetType("DeepwaterLocker", false))
-                .FirstOrDefault(t => t is not null);
-            _lockerRegion = type?.GetMethod("RegionOf", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            _lockerStore = type?.GetMethod("Store", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            if (_lockerRegion is null || _lockerStore is null || _lockerStore.GetParameters().Length != 3)
-            {
-                _log("deposit: no Chart Locker on this server (charts go to the stash)");
-                _lockerStore = null;
-            }
-        }
-        if (_lockerStore is null || _lockerRegion!.Invoke(null, [it.Item.TypeHash]) is null) return false;
-        byte from = Game.ItemsOf(player).RowOf(it.Id) ?? Main;
-        try { return _lockerStore.Invoke(null, [player, it, from]) is Task<bool> stored && await stored; }
-        catch (TargetInvocationException e) { _log($"deposit: Chart Locker: {e.InnerException?.Message}"); return false; }
+        bool sulphur = type.Name == "Dead Man's Sulphur";
+        bool chart = type.Class == "DeepwaterChart";
+        if (!chart && !sulphur) return false;
+        if (sulphur ? !_choices.Deposit.SulphurToLocker : !_choices.Deposit.ChartLocker) return false;
+        return await GameEvents.TryStoreLockerAffinity(player, InstanceStash.DeepwaterLockerAffinity, it.Id) is { Stored: true };
     }
 
     // ---- deposit all ----
@@ -143,7 +111,7 @@ public sealed partial class QolMod
         {
             if (catalog.ByHash(it.Item.TypeHash) is not { } type || keep.Contains(type.Name)) continue;
             // The Allflame league's Chart Locker (the Sovereign's deck) holds charts and Dead Man's Sulphur, in tabs of its own.
-            if (await IntoChartLocker(player, it, type.Name))
+            if (await IntoChartLocker(player, it, type))
             {
                 moved++;
                 where["Chart Locker"] = where.GetValueOrDefault("Chart Locker") + 1;
@@ -207,18 +175,6 @@ public sealed partial class QolMod
 
     // ---- vendor the shown tab ----
 
-    static object? _vendor;
-    static object? Vendor()
-    {
-        if (_vendor is not null) return _vendor;
-        var type = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("VendorRecipes", false)).FirstOrDefault(t => t is not null);
-        if (type is null) return null;
-        var field = AppDomain.CurrentDomain.GetAssemblies().SelectMany(a => { try { return a.GetTypes(); } catch (ReflectionTypeLoadException e) { return e.Types.OfType<Type>(); } })
-            .Select(t => t.GetField("VendorSales", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public))
-            .FirstOrDefault(f => f is not null && f.FieldType == type);
-        return _vendor = field?.GetValue(null);
-    }
-
     async Task VendorTab(Player player, PlayerState state, int? tabOverride = null)
     {
         if (!player.StashOpen) { Tell(player, "open your stash first"); return; }
@@ -239,22 +195,14 @@ public sealed partial class QolMod
             return;
         }
         state.VendorArmedUntil = default;
-        if (Vendor() is not { } vendor || vendor.GetType().GetMethod("Evaluate") is not { } evaluate)
+        var offered = inside.ToList();
+        var quote = GameEvents.QuoteVendor(player, offered);
+        if (quote is null || quote.Error is not null)
         {
-            Tell(player, "the vendor's prices are not available on this server");
+            Tell(player, quote?.Error ?? "the vendor's prices are not available on this server");
             return;
         }
-        var offered = inside.ToList();
-        // Evaluate(offered, random, basicSaleMultiplier = null[, player = null]): its inputs are filled by type, so a server
-        // that adds one (0.6 added the player) still works; any other optional input keeps its default.
-        var inputs = evaluate.GetParameters().Select((p, i) =>
-            i == 0 ? offered
-            : p.ParameterType == typeof(Random) ? Game.AreaRng(player)
-            : p.ParameterType.IsInstanceOfType(player) ? player
-            : p.HasDefaultValue ? p.DefaultValue
-            : null).ToArray();
-        object quote = evaluate.Invoke(vendor, inputs)!;
-        var rewards = (IReadOnlyList<Item>)quote.GetType().GetProperty("Rewards")!.GetValue(quote)!;
+        var rewards = quote.Rewards;
         var catalog = Game.ItemsFor(player);
         var gone = new List<uint>();
         var now = new List<InventoryItem>();
@@ -564,21 +512,7 @@ public sealed partial class QolMod
             : $"made {string.Join(", ", counts.Select(c => $"{c.Value} tier {c.Key}"))}" + (problem is null ? "" : $"; stopped: {problem}"));
     }
 
-    // ---- Default stash tab on open (leftmost tab including folders, or Currency tab while holding Shift) ----
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    static extern short GetAsyncKeyState(int vKey);
-
-    static bool IsShiftHeld(InstanceTransfer.UseSkillOnObject use)
-    {
-        if ((use.Flags & 0x0001) != 0) return true;
-        if (OperatingSystem.IsWindows())
-        {
-            try { return (GetAsyncKeyState(0x10) & 0x8000) != 0; }
-            catch { }
-        }
-        return false;
-    }
+    // ---- Default stash tab on open (leftmost tab including folders, or Currency tab while holding Shift via LECE/packet flag) ----
 
     void HookStashOpen(string id)
     {
@@ -594,7 +528,7 @@ public sealed partial class QolMod
         if (!so.DefaultLeftmost && !so.ShiftOpensCurrency)
             return false;
 
-        bool shiftHeld = so.ShiftOpensCurrency && IsShiftHeld(use);
+        bool shiftHeld = so.ShiftOpensCurrency && ((use.Flags & 0x0001) != 0 || _bridge.IsShiftHeld(player));
         var stash = Game.PersonalStashOf(player);
         var allTabs = stash.Records(null);
         int? target = shiftHeld

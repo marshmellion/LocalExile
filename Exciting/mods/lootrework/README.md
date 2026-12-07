@@ -32,4 +32,4 @@ A complete PoE 3.29 parity loot overhaul built directly on LocalExile PR #1857's
 
 ## Settings
 
-Configured in Waypoint's Mods panel (`data/mods/lootrework.json`): ruleset (`3.29` / `3.30`), global quantity/rarity/currency/unique/card/map multipliers, Rogue Exile full-set options, and debug logging.
+Configured in Waypoint's Mods panel (`data/mods/lootrework.json`): ruleset (`pr1857` / `3.29` / `3.30`), global quantity/rarity/currency/unique/card/map multipliers, Rogue Exile full-set options, and debug logging.

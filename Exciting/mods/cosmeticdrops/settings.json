@@ -64,7 +64,7 @@
           "min": 0,
           "max": 1000000000,
           "label": "Strongboxes: 1 in",
-          "description": "Private build. Strongbox cosmetics, else the tileset's."
+          "description": "Strongbox cosmetics, else the tileset's."
         },
         "leagueMonsters": {
           "type": "number",
@@ -271,8 +271,7 @@
           "default": 10,
           "min": 0,
           "max": 1000000000,
-          "label": "Strongboxes: 1 in",
-          "description": "Private build."
+          "label": "Strongboxes: 1 in"
         },
         "onlyNew": {
           "type": "bool",
@@ -324,7 +323,7 @@
           "type": "bool",
           "default": false,
           "label": "Mystery boxes drop too",
-          "description": "Opening one goes through the offline shop: turn on \"Keep the offline shop's grants\" as well."
+          "description": "Only real openable Mystery Boxes drop (1 box per drop, stacking up to 127). Opening one consumes the box and unlocks a random cosmetic in your Cosmetic Drops save (on stock LocalExile without the EX-citing Build hook, also enable \"Keep the offline shop's grants\")."
         },
         "upgradeScrolls": {
           "type": "bool",
@@ -373,7 +372,7 @@
         },
         "copies": {
           "type": "integer",
-          "default": 100,
+          "default": 2,
           "min": 1,
           "max": 127,
           "label": "Copies of each unlocked cosmetic",
@@ -381,14 +380,14 @@
         },
         "petCopies": {
           "type": "integer",
-          "default": 100,
+          "default": 2,
           "min": 1,
           "max": 127,
           "label": "Copies of each pet"
         },
         "weaponEffectCopies": {
           "type": "integer",
-          "default": 100,
+          "default": 2,
           "min": 1,
           "max": 127,
           "label": "Copies of each weapon effect",

@@ -420,13 +420,9 @@ public sealed class LootReworkMod : IMod
         _rewards = [.. Filled(Rw.Kinds, StockRewards).Where(p => p.Value > 0 && StockRewards.ContainsKey(p.Key)).Select(p => (p.Key, p.Value))];
         _cardWeights = LoadCards(Path.Combine(mod.Folder, "cards.json"));
 
-        if (typeof(GameEvents).GetField("ChestDrops")?.GetValue(null) is GameEvent<Action<Player, string, string, List<ItemDrops.Drop>>> chests)
-            chests.Add(id, OnChest);
-        else mod.Log("this LocalExile has no GameEvents.ChestDrops: chests and strongboxes keep the server's loot");
+        GameEvents.ChestDrops.Add(id, OnChest);
         GameEvents.Drops.Add(id, OnDrops);
-        if (typeof(GameEvents).GetField("GroundItemPreparing")?.GetValue(null) is GameEvent<Func<Player, Item, Item>> preparing)
-            preparing.Add(id, HeistBasesInHeist);
-        else mod.Log("this LocalExile has no GameEvents.GroundItemPreparing: Heist bases can drop anywhere the server drops them");
+        GameEvents.GroundItemPreparing.Add(id, HeistBasesInHeist);
         GameEvents.Command(id, "loot", "/loot on | off | sim <kills> [normal|magic|rare|unique] [level] | stats | reset | why", Command);
         mod.Log($"v0.4.0 (PR #1857 basis): {(_c.Enabled ? "on" : "off")}, rules {RulesLabel}, dropChance {_c.DropChance}%, "
             + $"{_pr1857Currency.Length} unified orbs, {_cardWeights.Count} cards (-{_retiredCards.Count} retired), "
