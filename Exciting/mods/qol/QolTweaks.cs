@@ -102,6 +102,9 @@ public sealed partial class QolMod
             string cls = baseRow.LongOrNull("ItemClassesKey") is long k && k >= 0 && k < classes.Count ? classes[(int)k].Text("Id") ?? "" : "";
             // Already raised (a patched client.db) or never more than one: judged by the class and the full stack only.
             if (id is null || cls is "DivinationCard" or "Gold" or "Microtransaction" or "InstanceLocalItem" || r.LongOrNull("FullStack_BaseItemTypesKey") is not null) continue;
+            // Never emit edits for mod-added custom items (e.g. Cosmetic Drops / Exciting Items' LocalExile* rows):
+            // if the owning mod is later disabled in Waypoint, ContentPatch would fail to find that BaseItemTypes row.
+            if (id.Contains("LocalExile", StringComparison.OrdinalIgnoreCase)) continue;
             if (r.Int("StackSize") <= 1) continue;
             var set = new System.Text.Json.Nodes.JsonObject { ["StackSize"] = size };
             if (r.Has("CurrencyTab_StackSize") && r.Int("CurrencyTab_StackSize") > 0) set["CurrencyTab_StackSize"] = size;
