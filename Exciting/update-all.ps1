@@ -81,6 +81,7 @@ function CopyMod([string]$source, [string]$to, [string]$id) {
     } catch {}
     $xd = @('saves', 'bin', 'obj')
     if ($id -eq 'bodyauras') { $xd += 'content' }
+    if ($id -in 'excitingitems', 'bodyauras') { $xd += 'tools' }
     if (-not $isProject -and $hasNative) { $xd += 'Client' }
     $keep = @('/XD') + $xd
     if ($id -eq 'bodyauras') { $keep += @('/XF', 'auras.index.json', 'cosmeticdrops.json') }
@@ -169,6 +170,7 @@ $cache = GetRepository
 $repoMods = GetRepoMods $cache
 $updated = 0
 $repaired = 0
+$needArt = $false
 foreach ($entry in $repoMods) {
     $id = $entry.Id
     $source = Join-Path $cache "mods\$id"
@@ -179,15 +181,18 @@ foreach ($entry in $repoMods) {
     if ($have -eq [version]'0.0.0') {
         CopyMod $source $to $id
         Ok "installed new mod: $id ($new -> $to)"
+        if ($id -in 'excitingitems', 'bodyauras') { $needArt = $true }
         $updated++
     }
     elseif ($new -gt $have) {
         CopyMod $source $to $id
         Ok "updated $id`: $have -> $new"
+        if ($id -in 'excitingitems', 'bodyauras') { $needArt = $true }
         $updated++
     }
     if (SyncClientMod $id $source) { $repaired++ }
 }
+if ($needArt) { & (Join-Path $kit 'client-art.ps1') }
 if ($updated -eq 0 -and $repaired -eq 0) { Note 'all mods and LECE client halves are up to date' }
 Note "more mods: Exciting\add-mod.cmd lists and adds them (or Waypoint's Mods -> Browse)"
 
