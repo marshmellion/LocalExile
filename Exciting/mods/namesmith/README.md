@@ -1,47 +1,41 @@
 # Namesmith
 
-> **Needs:** nothing extra for item names and `/rename`. Monster names need the EX-citing Build of LocalExile (github.com/marshmellion/LocalExile, branch `exciting`).  
-> **Works with:** any loot filter (a name changes nothing a filter reads).
+> **Compatibility:** LocalExile `0.7.2-beta`+ (both rare item names, `/rename`, and rare monster names work natively via `GameEvents.MonsterName`)  
+> **Works with:** Any loot filter (generated/custom names never break filter rules)
 
-Names for things.
+Replaces repetitive two-word rare item and rare monster names with millions of thematic fantasy names — and lets you **rename any item on your cursor**.
 
-- **`/rename <name>`**: pick an item up onto your cursor, then type it. The item keeps that name (it is saved with the
-  item and goes with it into the stash or a trade). `/rename clear` takes your name off, `/rename random` gives it a
-  generated one. The game shows such a name where a rare or unique item's name is; on normal and magic items it may not
-  show.
-- **Rare items that drop** get a generated name in place of the game's two words: "Edge of Embers", "The Devourer's
-  Sundered Eye", "Krayxis's Longblade", "Duskspike Volley". The words fit the kind of item (a bow is not called a blade).
-  The name stays when the item is crafted on.
-- **Rare monsters** get names too: "Balizar the Heartless", "Judge Oglor the Graveborn", "Saron Doomgnaw", with
-  epithets that fit what they are (undead, beasts, demons, constructs, people).
-- **`/namesmith item 10`** or **`/namesmith monster 10`** shows names it would make, to try your word lists.
+---
 
-## Your own words: names.json
+## Features
 
-`names.json` beside the mod holds everything: the patterns (`"{adjective} {noun} of {abstract}"`, with a weight for how
-often each is picked) and the word lists. Add, change or remove words and patterns; saving the file reloads the mod.
-The lists it ships with make millions of item names and a few million monster names. `tools/make_names.py` writes the
-shipped file again.
+- **Custom Item Renaming:** Pick up any item onto your cursor and give it a permanent custom name that persists across stash, trades, and sessions.
+- **Thematic Rare Item Drops:** Rare drops receive item-class-appropriate names (e.g. *Edge of Embers*, *The Devourer's Sundered Eye*, *Duskspike Volley*) that stay when crafted on.
+- **Thematic Rare Monster Names:** Rare monsters roll epithets tailored to their monster family (undead, beasts, demons, constructs, humans — e.g. *Balizar the Heartless*, *Judge Oglor the Graveborn*).
+- **Fully Editable Word Lists:** Customize patterns, weights, and word pools in `names.json` (saving hot-reloads the mod).
 
-Tokens for items: `{adjective}`, `{abstract}`, `{being}`, `{noun}` (from `nouns`, by the item's kind; `classes` says
-which item classes are which kind), `{compound}` (a `front` word and a `back` word: "Bonewrath"), `{name}` (made of
-`start`, `middle` and `end` syllables). For monsters: `{name}`, `{epithet}`, `{title}`, `{compound}`, `{being}`; a
-`themes` entry gives monsters whose id holds one of its `match` words epithets of their own (`themeChance` percent of
-the time).
+---
+
+## Commands (`/rename` & `/namesmith`)
+
+| Command | Description |
+| --- | --- |
+| `/rename <new name>` | Give the item currently on your cursor a permanent custom name |
+| `/rename random` | Assign a freshly generated thematic name to the item on your cursor |
+| `/rename clear` | Remove your custom name from the item on your cursor |
+| `/namesmith item [count]` | Preview `count` generated rare item names in chat |
+| `/namesmith monster [count]` | Preview `count` generated rare monster names in chat |
+
+> **Note on `/rename`:** Currency, gems, divination cards, and quest items without a `Mods` component cannot hold a custom name. Unique items are excluded from the default `rename.rarities` setting because core LocalExile uses `Item.CustomName` on certain uniques/relics for mercenary and anoint checks; enable `"unique"` in settings if you explicitly want to rename uniques.
+
+---
 
 ## Settings
 
-| Setting | Default | |
-|---|---|---|
-| `rename.enabled` | on | `/rename` works |
-| `rename.maxLength` | 40 | the longest name |
-| `rename.rarities` | all four | which items can be renamed |
-| `rename.markup` | off | allow `< > { }` (the game's text markup) in a name |
-| `items.enabled`, `items.chance` | on, 100% | rare drops get a generated name |
-| `items.kinds` | every kind | the kinds of item that do |
-| `monsters.enabled`, `monsters.chance` | on, 100% | monsters get a generated name |
-| `monsters.rarities` | rare | which monsters (unique: bosses lose their own names) |
-| `monsters.friendly` | off | your minions too |
-| `monsters.named` | off | replace a name the game gave a monster itself |
-
-Items named before the mod was added keep the game's names; turning the mod off leaves the names it gave.
+| Setting | Default | Description |
+| --- | --- | --- |
+| `rename.enabled` / `maxLength` | `true` / `40` | Toggle `/rename` and max character length |
+| `rename.rarities` / `markup` | `normal`, `magic`, `rare` / `false` | Which rarities can be renamed (`unique` opt-in); allow game text markup |
+| `items.enabled` / `chance` / `kinds` | `true` / `100%` / all | Automatic naming on rare item drops |
+| `monsters.enabled` / `chance` / `rarities` | `true` / `100%` / rare | Automatic naming on monster spawns |
+| `monsters.friendly` / `named` | `false` / `false` | Also rename minions or already-named unique monsters |

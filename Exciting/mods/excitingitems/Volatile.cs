@@ -69,8 +69,6 @@ public sealed partial class ExcitingItemsMod
         return target with { Note = WithLine(target.Note, $"Scribe's lock: {tag} (the next currency must touch a {tag} modifier)") };
     }
 
-    MethodInfo? _currencyResult;
-
     /// <summary>GameEvents.CurrencyCrafting: a Divine Orb on a Volatile item stabilises it; a currency on a locked item
     /// is rolled again and again (the server's own result, other seeds) until it touches a modifier with the tag.</summary>
     Task<Item?> LockedCrafting(Player player, Item target, uint currency, Random random)
@@ -84,8 +82,6 @@ public sealed partial class ExcitingItemsMod
             return Task.FromResult<Item?>(target with { Note = WithLine(WithoutLine(target.Note, VolatileNote), StabilisedNote), Corrupted = target.Corrupted || c.StabilisedIsCorrupted });
         }
         if (LockOf(target) is not { } tag) return Task.FromResult<Item?>(null);
-        _currencyResult ??= typeof(Game).GetMethod("CurrencyResult", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static);
-        if (_currencyResult is null) return Task.FromResult<Item?>(null);
         var mods = catalog.Mods;
         bool Has(ItemMod m) => mods.ByHash(m.Hash) is { } d && d.Tags.Contains(tag, StringComparer.OrdinalIgnoreCase);
         static string Key(ItemMod m) => $"{(int)m.Section}:{m.Hash}:{string.Join(",", m.Values)}";
@@ -93,7 +89,7 @@ public sealed partial class ExcitingItemsMod
         Item? last = null;
         for (int attempt = 0; attempt < 300; attempt++)
         {
-            if (_currencyResult.Invoke(null, [player, target, currency, new Random(random.Next())]) is not Item made) break;
+            if (Game.CurrencyResult(player, target, currency, new Random(random.Next())) is not Item made) break;
             last = made;
             var after = made.Mods.Select(Key).ToList();
             bool touched = made.Mods.Any(m => Has(m) && !before.Contains(Key(m))) || target.Mods.Any(m => Has(m) && !after.Contains(Key(m)));

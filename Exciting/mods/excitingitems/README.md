@@ -22,20 +22,23 @@ A massive endgame loot, unique, and crafting expansion designed to make ground d
 
 | Command | Description |
 | --- | --- |
+| `/exciting` | Show currently active Exciting Items drop chances and configuration summary |
 | `/exciting resetsettings` | Reset all Exciting Items settings to the current recommended defaults and reload immediately (aliases: `/exciting defaults`, `/exciting reset`) |
 | `/exciting chisel [tag]` | Choose the modifier tag for **Scribe's Chisel** (e.g. `/exciting chisel fire`) |
 | `/exciting heresy [keystone]` | Choose which allocated Atlas Keystone **Cartographer's Compass of Heresy** inverts |
 | `/exciting ink [n]` | Choose which tattooed passive **Ink of the Ancestors** restores |
 | `/exciting vial [1-6]` | Choose which empty socket **Vial of Symbiosis** seals for an implicit |
-| `/exciting socket <slot>` · `unsocket <slot>` | Socket or unsocket items on `weapon`, `offhand`, `body`, `helmet`, `gloves`, `boots` |
+| `/exciting socket <1-6> [slot]` · `unsocket <1-6> [slot]` | Socket or unsocket items in sockets `1-6` on `weapon`, `offhand`, `body`, `helmet`, `gloves`, `boots` |
 
 ### Legacy Gems, Eternal Imprints & Lookup
 
 | Command | Description |
 | --- | --- |
+| `/exciting legacy` | Show legacy subcommands (`gems`, `imprints`, `restore`, `forget`, `use`, `give`) |
 | `/exciting gems` | List alternate-quality gems (Anomalous / Divergent / Phantasmal) |
 | `/exciting imprints` | List your saved Eternal Orb imprints |
 | `/exciting restore <n>` · `forget <n>` | Restore or delete an Eternal Orb imprint |
+| `/exciting use enchant\|eternal\|lens\|lens2` | Apply a legacy currency directly to the item in the top-left cell of your inventory |
 | `/exciting legacyuniques [name]` | Search legacy/removed unique versions (e.g. `/exciting legacyuniques Kaom`) |
 | `/exciting unobtainable list` | Show counts of currently active unobtainable unique pools |
 | `/exciting ascendant list [filter]` | Search Ascendancy notables that can roll on Ascendant Jewels |
@@ -46,7 +49,7 @@ A massive endgame loot, unique, and crafting expansion designed to make ground d
 | --- | --- |
 | `/exciting orb [kind] [n]` | Spawn crafting orbs: `radiant`, `limit`, `krangle`, `defiled`, `mist`, `armour`, `weapon`, `jewellery`, `swap`, `crystal`, `chisel`, `ash`, `overclock`, `usurp`, `mote`, `tincture`, `twin`, `vial`, `resonator`, `parable`, `scribe`, `compass`, `pendulum`, `blueprint`, `ink`, `prism` |
 | `/exciting orbs [n] [legacy]` | Spawn a full set of Exciting crafting orbs (`legacy` includes Legacy currencies) |
-| `/exciting twisted [unique]` | Twist a unique or spawn a Twisted Replica for testing (alias: `/exciting twist`) |
+| `/exciting twisted [unique] [rare1\|rare2]` | Twist a unique or spawn a Twisted Replica for testing (alias: `/exciting twist`) |
 | `/exciting next <effect>` | Force the next drop to roll `implicit [1-3]`, `empowered`, `extra`, `custom`, `legacy`, `crucible`, `jackpot [2-4]`, or `all` |
 | `/exciting volatile` | Force the next rare drop to be a **Volatile** item |
 | `/exciting pair` | Force the next monster kill to drop a **Symbiotic Pair** |

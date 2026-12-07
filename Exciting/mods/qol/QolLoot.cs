@@ -93,6 +93,18 @@ public sealed partial class QolMod
             item.Influences, explicitMods, anyEnchant, item.MemoryStrands, implicitMods, enchantMods);
     }
 
+    static bool HasPeers(Player player) => player.Instance.Presence.PlayersExcept(player.Id).Any();
+
+    static bool CanAutoTake(InstanceGround ground, Player player, uint id, bool hasPeers)
+    {
+        var (by, shared) = ground.Origin(id);
+        if (!shared && !ReferenceEquals(by, player)) return false;
+        if (ground.AllocatedToOther(id, player)) return false;
+        if (hasPeers && shared)
+            return ground.AllocationOf(id) is { Released: false } alloc && ReferenceEquals(alloc.Owner, player);
+        return true;
+    }
+
     // ---- bring the loot the filter shows to the player's feet ----
 
     async Task BringLoot(Player player)
@@ -106,14 +118,15 @@ public sealed partial class QolMod
         var me = Program.PlayerOf(player).Position;
         int areaLevel = Game.MapRunOf(player)?.Area.Tier is int runTier and > 0 ? 67 + Math.Min(runTier, 17) : ServerLevels.AreaLevel(player.Layout.Id);
         var rng = Game.AreaRng(player);
+        bool hasPeers = HasPeers(player);
         var moved = new List<(uint Old, uint New, WorldItemObject Item)>();
         int hidden = 0;
         foreach (var (id, lying) in ground.All())
         {
             if (moved.Count >= _choices.Loot.MaxItems) break;
             if (catalog.ByHash(lying.Item.TypeHash) is not { } type) continue;
+            if (!CanAutoTake(ground, player, id, hasPeers)) continue;
             var (by, shared) = ground.Origin(id);
-            if (!shared && !ReferenceEquals(by, player)) continue;
             if (lying.PlayerDropped && !_choices.Loot.PlayerDropped) continue;
             bool gold = type.Class == ItemDrops.GoldClass;
             if (gold && !_choices.Loot.Gold) continue;
@@ -124,10 +137,11 @@ public sealed partial class QolMod
                 hidden++;
                 continue;
             }
+            var alloc = ground.AllocationOf(id);
             if (ground.Take(id, lying) is null) continue;
             var (x, y) = Game.ScatterDropPosition(player, me, rng);
             var there = lying with { GridX = x, GridY = y };
-            uint newId = ground.Add(there, by, shared, justDropped: true);
+            uint newId = ground.Redrop(there, by, shared, alloc);
             moved.Add((id, newId, there));
         }
         foreach (var (old, newId, there) in moved)
@@ -150,25 +164,26 @@ public sealed partial class QolMod
         var catalog = Game.ItemsFor(player);
         var stash = Game.StashOf(player);
         int areaLevel = Game.MapRunOf(player)?.Area.Tier is int runTier and > 0 ? 67 + Math.Min(runTier, 17) : ServerLevels.AreaLevel(player.Layout.Id);
-        bool partyArea = Program.InGame.Keys.Count(p => !p.Closed && ReferenceEquals(p.Instance, player.Instance)) > 1;
+        bool hasPeers = HasPeers(player);
         var replaced = new List<(uint Old, uint New, WorldItemObject Item)>();
         int hidden = 0;
         foreach (var (id, lying) in ground.All())
         {
             if (!CanIdentify(lying.Item)) continue;
             if (catalog.ByHash(lying.Item.TypeHash) is not { } type) continue;
+            if (!CanAutoTake(ground, player, id, hasPeers)) continue;
             var (by, shared) = ground.Origin(id);
-            if (!shared && !ReferenceEquals(by, player)) continue;
             if (filter is not null && !filter.Shows(FactsOf(player, type, lying.Item, areaLevel, MapTier(stash, type.Hash) ?? 0)))
             {
                 hidden++;
                 continue;
             }
+            var alloc = ground.AllocationOf(id);
             if (ground.Take(id, lying) is null) continue;
             var updated = lying with { Item = lying.Item with { Identified = true } };
             // Solo: keep private to the player so Exciting Items' ground scanner will not re-roll it as a fresh drop
-            // while BringLoot (F5) still sees it; in a party area, preserve shared visibility.
-            uint newId = ground.Add(updated, partyArea ? by : player, shared: partyArea && shared, justDropped: false);
+            // while BringLoot (F5) still sees it; in a party area, preserve shared visibility and allocation.
+            uint newId = ground.Redrop(updated, hasPeers ? by : player, shared: hasPeers && shared, alloc);
             replaced.Add((id, newId, updated));
         }
         foreach (var (old, newId, updated) in replaced)
@@ -190,22 +205,20 @@ public sealed partial class QolMod
     {
         GameEvents.Drops.Add(id, d =>
         {
-            if (!AutoCollectGoldOn(d.Player) || !GameEvents.AllowsLoot(d.Player)) return;
+            if (!AutoCollectGoldOn(d.Player) || !GameEvents.AllowsLoot(d.Player) || HasPeers(d.Player)) return;
             d.AddTransform(drops => InterceptGoldDrops(d.Player, drops));
         });
-        if (typeof(GameEvents).GetField("ChestDrops")?.GetValue(null) is GameEvent<Action<Player, string, string, List<ItemDrops.Drop>>> chests)
-            chests.Add(id, (player, _, _, drops) =>
-            {
-                if (!AutoCollectGoldOn(player) || !GameEvents.AllowsLoot(player)) return;
-                InterceptGoldDrops(player, drops);
-            });
-        if (typeof(GameEvents).GetField("GroundItemPreparing")?.GetValue(null) is GameEvent<Func<Player, Item, Item>> preparing)
-            preparing.Add(id, (player, item) =>
-            {
-                if (AutoCollectGoldOn(player) && Game.ItemsFor(player).ByHash(item.TypeHash)?.Class == ItemDrops.GoldClass)
-                    Volatile.Write(ref StateOf(player).SawGroundGold, 1);
-                return item;
-            });
+        GameEvents.ChestDrops.Add(id, (player, _, _, drops) =>
+        {
+            if (!AutoCollectGoldOn(player) || !GameEvents.AllowsLoot(player) || HasPeers(player)) return;
+            InterceptGoldDrops(player, drops);
+        });
+        GameEvents.GroundItemPreparing.Add(id, (player, item) =>
+        {
+            if (AutoCollectGoldOn(player) && Game.ItemsFor(player).ByHash(item.TypeHash)?.Class == ItemDrops.GoldClass)
+                Volatile.Write(ref StateOf(player).SawGroundGold, 1);
+            return item;
+        });
         GameEvents.PlayerLeaving.Add(id, (player, _) =>
         {
             FlushPendingGoldSilent(player);
@@ -243,12 +256,12 @@ public sealed partial class QolMod
         {
             // Only runs on the rare tick when gold was added directly to InstanceGround outside Drops/ChestDrops.
             var ground = player.Instance.Ground;
+            bool hasPeers = HasPeers(player);
             List<uint>? removed = null;
             foreach (var (id, lying) in ground.All())
             {
                 if (lying.PlayerDropped || !Game.IsGold(lying)) continue;
-                var (by, shared) = ground.Origin(id);
-                if (!shared && !ReferenceEquals(by, player)) continue;
+                if (!CanAutoTake(ground, player, id, hasPeers)) continue;
                 if (ground.Take(id, lying) is null) continue;
                 added += Math.Max(1, (int)lying.Item.StackSize);
                 (removed ??= []).Add(id);
@@ -300,7 +313,7 @@ public sealed partial class QolMod
             or "UniqueFragment";
     }
 
-    static List<int> AutoStashCandidateTabs(AccountStash stash, IReadOnlyList<InstanceStash.Tab> tabs, ItemCatalog.BaseType type)
+    List<int> AutoStashCandidateTabs(AccountStash stash, IReadOnlyList<InstanceStash.Tab> tabs, ItemCatalog.BaseType type)
     {
         var affinities = AffinitiesOf(stash, type.Hash);
         var order = new List<int>();
@@ -371,13 +384,14 @@ public sealed partial class QolMod
         var depositExpandedItem = stashCurrency
             ? AppDomain.CurrentDomain.GetData("localexile.expandedcurrencies.tryDepositItem") as Func<Player, Item, Task<bool>>
             : null;
+        bool hasPeers = HasPeers(player);
 
         uint seenMax = maxId;
         var tabMutations = new Dictionary<int, TabMutation>();
-        var removed = new List<(uint Id, bool Shared)>();
-        var replaced = new List<(uint OldId, uint NewId, WorldItemObject Remaining, bool Shared)>();
+        var removed = new List<uint>();
+        var replaced = new List<(uint OldId, uint NewId, WorldItemObject Remaining)>();
         var priceEvents = new List<(ItemCatalog.BaseType Type, int Stack, int X, int Y)>();
-        var toStash = new List<(uint Id, WorldItemObject Lying, object? By, bool Shared, ItemCatalog.BaseType Type, List<int> Tabs)>();
+        var toStash = new List<(uint Id, WorldItemObject Lying, object? By, bool Shared, GroundAllocation? Allocation, ItemCatalog.BaseType Type, List<int> Tabs)>();
 
         for (int i = 0; i < all.Count; i++)
         {
@@ -389,6 +403,7 @@ public sealed partial class QolMod
             if (type.Class == "QuestItem" || lying.Item.Components.Contains("Quest")) continue;
             var (by, shared) = ground.Origin(id);
             if (!shared && !ReferenceEquals(by, player)) continue;
+            if (ground.AllocatedToOther(id, player)) continue;
 
             bool? shown = null;
             bool IsShown()
@@ -400,8 +415,10 @@ public sealed partial class QolMod
             }
 
             if (stashCurrency && IsAutoStashCurrencyStyle(type, lying.Item)
+                && CanAutoTake(ground, player, id, hasPeers)
                 && (!_choices.Loot.AutoStashFilterOnly || IsShown()))
             {
+                var alloc = ground.AllocationOf(id);
                 if (depositExpandedItem is not null && ground.Take(id, lying) is not null)
                 {
                     bool deposited = false;
@@ -409,11 +426,11 @@ public sealed partial class QolMod
                     catch (Exception e) { _log($"auto-stash expandedcurrencies: {e.Message}"); }
                     if (deposited)
                     {
-                        removed.Add((id, shared));
+                        removed.Add(id);
                         priceEvents.Add((type, Math.Max(1, (int)lying.Item.StackSize), lying.GridX, lying.GridY));
                         continue;
                     }
-                    ground.Restore(id, lying, by, shared);
+                    ground.Restore(id, lying, by, shared, alloc);
                 }
 
                 if (!candidateCache!.TryGetValue(type.Hash, out var candidateTabs))
@@ -421,17 +438,18 @@ public sealed partial class QolMod
 
                 if (candidateTabs.Count > 0 && ground.Take(id, lying) is not null)
                 {
-                    toStash.Add((id, lying, by, shared, type, candidateTabs));
+                    toStash.Add((id, lying, by, shared, alloc, type, candidateTabs));
                     continue;
                 }
             }
 
             if (removeHidden && filter is not null
+                && (!hasPeers || !shared)
                 && !KeepFromAutoRemove(type, lying.Item)
                 && !IsShown())
             {
                 if (ground.Take(id, lying) is not null)
-                    removed.Add((id, shared));
+                    removed.Add(id);
             }
         }
 
@@ -458,31 +476,32 @@ public sealed partial class QolMod
             });
             for (int i = 0; i < toStash.Count; i++)
             {
-                var (id, lying, by, shared, type, _) = toStash[i];
+                var (id, lying, by, shared, alloc, type, _) = toStash[i];
                 int totalStack = Math.Max(1, (int)lying.Item.StackSize);
                 int left = leftCounts[i];
                 if (left == 0)
                 {
-                    removed.Add((id, shared));
+                    removed.Add(id);
                     priceEvents.Add((type, totalStack, lying.GridX, lying.GridY));
                 }
                 else if (left < totalStack)
                 {
                     var rest = lying with { Item = lying.Item with { StackSize = (ushort)left } };
-                    uint newId = ground.Add(rest, by, shared, justDropped: false);
+                    uint newId = ground.Redrop(rest, by, shared, alloc);
                     if (newId > seenMax) seenMax = newId;
-                    replaced.Add((id, newId, rest, shared));
+                    replaced.Add((id, newId, rest));
                     priceEvents.Add((type, totalStack - left, lying.GridX, lying.GridY));
                 }
                 else
                 {
-                    // All matching tabs full: restore original item with same id (or remove if hidden by filter).
+                    // All matching tabs full: restore original item with same id (or remove if hidden by filter in solo).
                     if (removeHidden && filter is not null
+                        && (!hasPeers || !shared)
                         && !KeepFromAutoRemove(type, lying.Item)
                         && !filter.Shows(FactsOf(player, type, lying.Item, areaLevel, 0)))
-                        removed.Add((id, shared));
+                        removed.Add(id);
                     else
-                        ground.Restore(id, lying, by, shared);
+                        ground.Restore(id, lying, by, shared, alloc);
                 }
             }
         }
@@ -497,24 +516,14 @@ public sealed partial class QolMod
                 $"qol: auto-stashed dropped currency into tab {tabIndex}");
         }
 
-        foreach (var (oldId, newId, rest, shared) in replaced)
+        foreach (var (oldId, newId, rest) in replaced)
         {
             await Game.SendGroundItem(player, newId, rest, $"qol: partial auto-stash remainder 0x{oldId:x} -> 0x{newId:x}", justDropped: false);
             await Game.SendWorldRemoval(player, oldId, $"qol: auto-stashed part of 0x{oldId:x}");
-            if (shared)
-                foreach (var peer in player.Instance.Presence.PlayersExcept(player.Id))
-                    if (!peer.Closed && !peer.LeavingArea)
-                        await Game.SendWorldRemoval(peer, oldId, $"qol: peer auto-stashed part of 0x{oldId:x}");
         }
 
-        foreach (var (id, shared) in removed)
-        {
+        foreach (uint id in removed)
             await Game.SendWorldRemoval(player, id, $"qol: auto-loot cleared 0x{id:x}");
-            if (shared)
-                foreach (var peer in player.Instance.Presence.PlayersExcept(player.Id))
-                    if (!peer.Closed && !peer.LeavingArea)
-                        await Game.SendWorldRemoval(peer, id, $"qol: peer auto-loot cleared 0x{id:x}");
-        }
 
         if (priceEvents.Count > 0)
             await NotifyAutoStashedPrices(player, state, priceEvents);

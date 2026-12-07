@@ -280,33 +280,23 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         GameEvents.Drops.Add(id, OrbDrops);
         GameEvents.Drops.Add(id, NewCurrencyDrops);
         GameEvents.Drops.Add(id, SymbioticDrops);
-        // Two events an older LocalExile does not have, looked up by name so the mod loads there too: without them a
-        // sealed socket and a stabilised item are not guarded, and nothing else changes.
-        if (typeof(GameEvents).GetField("CurrencyRefusal")?.GetValue(null) is GameEvent<Func<Player, Item, uint, string?>> refusals)
+        GameEvents.CurrencyRefusal.Add(id, SealRefusal);
+        GameEvents.CurrencyRefusal.Add(id, VolatileRefusal);
+        GameEvents.InventoryChanged.Add(id, SealKeep);
+        GameEvents.InventoryChanged.Add(id, (player, _) =>
         {
-            refusals.Add(id, SealRefusal);
-            refusals.Add(id, VolatileRefusal);
-        }
-        else mod.Log("this LocalExile has no GameEvents.CurrencyRefusal: sealed sockets and stabilised items are not guarded");
-        if (typeof(GameEvents).GetField("InventoryChanged")?.GetValue(null) is GameEvent<Func<Player, byte, Task>> moved)
+            MarkSymbioticDirty(player);
+            MarkVolatileHeldDirty(player);
+            return Task.CompletedTask;
+        });
+        GameEvents.GroundItemPreparing.Add(id, (player, item) =>
         {
-            moved.Add(id, SealKeep);
-            moved.Add(id, (player, _) =>
-            {
-                MarkSymbioticDirty(player);
-                MarkVolatileHeldDirty(player);
-                return Task.CompletedTask;
-            });
-        }
-        if (typeof(GameEvents).GetField("GroundItemPreparing")?.GetValue(null) is GameEvent<Func<Player, Item, Item>> preparing)
-            preparing.Add(id, (player, item) =>
-            {
-                var ground = player.Instance.Ground;
-                Volatile.Write(ref _watches.GetValue(ground, _ => new Watch()).Dirty, 1);
-                if (VolatileUntil(item) is not null)
-                    Volatile.Write(ref _volatileGround.GetValue(ground, _ => new StrongBox<int>(0)).Value, 1);
-                return item;
-            });
+            var ground = player.Instance.Ground;
+            Volatile.Write(ref _watches.GetValue(ground, _ => new Watch()).Dirty, 1);
+            if (VolatileUntil(item) is not null)
+                Volatile.Write(ref _volatileGround.GetValue(ground, _ => new StrongBox<int>(0)).Value, 1);
+            return item;
+        });
         GameEvents.ItemUse.Add(id, InkUse);
         GameEvents.ItemUse.Add(id, CompassItemUse);
         GameEvents.Stats.Add(id, InkStats);
@@ -334,26 +324,22 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         GameEvents.Drops.Add(id, RecombinatorDrops);
         GameEvents.Drops.Add(id, DefiledDrops);
         GameEvents.Drops.Add(id, MistDrops);
-        // The private hand-over for chests and strongboxes (GameEvents.ChestDrops), by name as the server may not have it.
-        if (typeof(GameEvents).GetField("ChestDrops")?.GetValue(null) is GameEvent<Action<Player, string, string, List<ItemDrops.Drop>>> chests)
-        {
-            chests.Add(id, DefiledChest);
-            chests.Add(id, _legacyCurrencies.Chests);
-            chests.Add(id, SymbioticChests);
-            chests.Add(id, IdolChests);
-            chests.Add(id, MirageChests);
-            chests.Add(id, UnobtainableChests);
-            chests.Add(id, CardRateChests);
-            chests.Add(id, AscendantChests);
-        }
+        GameEvents.ChestDrops.Add(id, DefiledChest);
+        GameEvents.ChestDrops.Add(id, _legacyCurrencies.Chests);
+        GameEvents.ChestDrops.Add(id, SymbioticChests);
+        GameEvents.ChestDrops.Add(id, IdolChests);
+        GameEvents.ChestDrops.Add(id, MirageChests);
+        GameEvents.ChestDrops.Add(id, UnobtainableChests);
+        GameEvents.ChestDrops.Add(id, CardRateChests);
+        GameEvents.ChestDrops.Add(id, AscendantChests);
         HookHeistCurios(id);
         // Currency-on-item hand-over: prefer GameEvents.CurrencyOnItem (EX-citing Build / private-hooks, also covers
         // mirrored items), then upstream main's GameEvents.CurrencyUse, then legacy LocalHooks.CurrencyItemUse.
         var hooks = typeof(Game).Assembly.GetType("LocalHooks");
         if (typeof(GameEvents).GetField("CurrencyOnItem")?.GetValue(null) is GameEvent<Func<Player, Item, Item, ItemCatalog.BaseType, Random, Item?>> onItem)
             onItem.Add(id, CurrencyOnItem);
-        else if (typeof(GameEvents).GetField("CurrencyUse")?.GetValue(null) is GameEvent<Func<CurrencyUseContext, Task>> useCtx)
-            useCtx.Add(id, ctx =>
+        else
+            GameEvents.CurrencyUse.Add(id, ctx =>
             {
                 if (ctx.Preview) return Task.CompletedTask;
                 if (Game.ItemsFor(ctx.Player).ByHash(ctx.Currency.TypeHash) is not { } type) return Task.CompletedTask;
@@ -362,9 +348,6 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                 else ctx.Result = res;
                 return Task.CompletedTask;
             });
-        else if (hooks?.GetField("CurrencyItemUse")?.GetValue(null) is GameEvent<Func<Player, Item, uint, Item?, Random, Item?>> currencyUse)
-            currencyUse.Add(id, OrbUse);
-        else mod.Log("the server has no hand-over for a currency used on an item (GameEvents.CurrencyOnItem / CurrencyUse): the Radiant Orb cannot be used");
         GameEvents.Command(id, "exciting",
             "/exciting (Exciting Items: the chances) | /exciting resetsettings (reset all Exciting Items settings to the current defaults) | /exciting twisted [unique] [rare1|rare2] (forge a Twisted Replica at your feet) | /exciting socket <1-6> [slot] | unsocket <1-6> [slot] (a gem to or from a socket the game cannot click) | /exciting next implicit [1-3] | empowered | extra | custom | all | legacy | jackpot [2-4] (the next magic, rare or unique drop gets it) | /exciting orb [limit|krangle|defiled|mist|armour|weapon|jewellery] [n] (this mod's currencies at your feet) | /exciting idol [n] [scarab] | /exciting barya [n] | /exciting mirageunique [name] | /exciting unobtainable [name|list] | /exciting ascendant [node|ascendancy|list [filter]] [1-3] | /exciting legacyunique [name] [version] | legacyuniques <name> | /exciting legacy | gems | imprints | restore <n> | forget <n> | use <currency> | give ... (the legacy part)",
             async (player, args) =>
