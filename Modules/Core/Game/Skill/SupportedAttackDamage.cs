@@ -43,7 +43,7 @@ public static class SupportedAttackDamage
     static readonly uint[] WeaponScopedStats =
     [
         ColdPerDexterityMin, ColdPerDexterityMax, Stat.WeaponPhysicalDamagePctToAddAsEachElement,
-        Stat.WeaponPhysicalDamagePctToAddAsRandomElement,
+        Stat.WeaponPhysicalDamagePctToAddAsRandomElement, Stat.LocalPhysicalDamagePctToConvertToARandomElement,
         Stat.HitsHaveCriticalStrikeMultiplerPlusPerMonsterPower, Stat.HitsHaveLeechPctIsInstantPerMonsterPower,
         Stat.LocalAttacksWithThisWeaponElementalDamagePlusPct, Stat.LocalHitsIgnoreEnemyMonsterPhysicalDamageReductionPctChance,
         Stat.MinimumAddedChaosDamageVsEnemiesWith5PlusPoisons, Stat.MaximumAddedChaosDamageVsEnemiesWith5PlusPoisons,
@@ -201,6 +201,14 @@ public static class SupportedAttackDamage
         if (randomGain > 0) conversion.AddPhysicalRandomElementGain(randomGain);
         int coldOrLightningGain = weapon.LocalSources?.GetValueOrDefault(Stat.LocalPhysicalDamagePctToGainAsColdOrLightning) ?? 0;
         if (coldOrLightningGain > 0) conversion.AddPhysicalColdOrLightningGain(coldOrLightningGain);
+        int randomConvert = weapon.LocalSources is not null
+            ? weapon.LocalSources.GetValueOrDefault(Stat.LocalPhysicalDamagePctToConvertToARandomElement)
+            : get?.Invoke(Stat.LocalPhysicalDamagePctToConvertToARandomElement) ?? 0;
+        if (randomConvert <= 0 && get is not null)
+            randomConvert = get(weapon.OffHand
+                ? Stat.OffHandPhysicalDamagePctToConvertToARandomElement
+                : Stat.MainHandPhysicalDamagePctToConvertToARandomElement);
+        if (randomConvert > 0) conversion.AddPhysicalRandomElementConvert(randomConvert);
         if (weapon.WieldingWand && get is not null)
         {
             conversion.AddGlobal(DamageType.Physical, DamageType.Lightning, get(Stat.WandPhysicalDamagePctToConvertToLightning));

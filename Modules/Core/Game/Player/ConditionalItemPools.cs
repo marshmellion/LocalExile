@@ -184,6 +184,9 @@ public static partial class Game
         flags["_while_focused"] = flags["_during_focus"] = alive && FocusActive(player, now);
         flags["has_cats_stealth"] = catsStealth;
         flags["has_cats_agility"] = catsAgility;
+        bool focused = FocusActive(player);
+        flags["_while_focused"] = focused;
+        flags["_during_focus"] = focused;
         flags["_while_you_have_cat_aspect"] = catAspect;
         flags["_while_have_cat_aspect"] = catAspect;
         flags["_if_you_have_cat_aspect"] = catAspect;

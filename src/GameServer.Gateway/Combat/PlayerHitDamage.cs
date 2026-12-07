@@ -12,10 +12,11 @@ public static class PlayerHitDamage
     // Each damage type's increased stat ({type}_damage_+%), by DamageType.
     static readonly uint[] TypedIncreased = [.. Enum.GetValues<DamageType>().Select(t => Stat.Of($"{t.ToString().ToLowerInvariant()}_damage_+%"))];
 
-    /// <summary>The modified hit. With a chance to gain non-chaos damage as extra chaos, the packet also carries the chaos
-    /// a 100% gain adds through this same pipeline (<see cref="DamagePacket.PendingChaosGain"/>), so the gained chaos
-    /// takes chaos modifiers and those of its source types and obeys damage-type prohibitions; the hit roll adds the
-    /// share it rolls.</summary>
+    /// <summary>The modified hit. With a chance to gain non-chaos damage as extra chaos, or a gain once a projectile has
+    /// chained, the packet also carries the chaos a 100% gain adds through this same pipeline
+    /// (<see cref="DamagePacket.PendingChaosGain"/>), so the gained chaos takes chaos modifiers and those of its source
+    /// types and obeys damage-type prohibitions; the hit roll adds the share it rolls, a chained projectile's contact its
+    /// own share.</summary>
     public static DamagePacket Resolve(DamagePacket raw, Func<uint, int> get, DamageConversion conversion,
         bool spell, bool melee = false, bool area = false, bool projectile = false,
         IEnumerable<(uint Id, int Value)>? supportModifiers = null, IReadOnlySet<int>? skillTypes = null,
@@ -27,7 +28,8 @@ public static class PlayerHitDamage
             wieldingWand, retaliation, additionalIncreased, wieldingBow, additional, trackPhysicalOrigin, typedMore);
         if (get(Stat.PctChanceToGain25PctNonChaosDamageToAddAsChaosDamage) <= 0
             && get(Stat.PctChanceToGain50PctNonChaosDamageToAddAsChaosDamage) <= 0
-            && get(Stat.PctChanceToGain100PctNonChaosDamageToAddAsChaosDamage) <= 0) return hit;
+            && get(Stat.PctChanceToGain100PctNonChaosDamageToAddAsChaosDamage) <= 0
+            && get(Stat.ProjectileNonChaosDamageToAddAsChaosDamagePctIfChained) <= 0) return hit;
         // Gains are linear in their percentage, so the 100% difference scales to any rolled sum of the three.
         var fullGain = conversion.Clone();
         foreach (var type in DamageTypes.ConversionOrder)
@@ -157,6 +159,8 @@ public static class PlayerHitDamage
                     range = range.Scale(ComputeMoreFactor(additional.AdditionalMeleePhysicalMorePct));
                 if (melee && additional.MeleePhysicalMorePct != 0)
                     range = range.Scale(ComputeMoreFactor(additional.MeleePhysicalMorePct));
+                if (attack && melee && additional.UnarmedMeleePhysicalMorePct != 0)
+                    range = range.Scale(ComputeMoreFactor(additional.UnarmedMeleePhysicalMorePct));
             }
             if (melee && area)
                 range = range.Scale(ComputeMoreFactor(get(get(Stat.InSandStance) != 0
@@ -277,7 +281,7 @@ public static class PlayerHitDamage
             get(Stat.KeystonePainAttunement) != 0,
             get(Stat.OnLowLife) != 0,
             get(Stat.RageGrantsSpellDamageInstead) != 0,
-            get(Stat.AttackDamagePlusPctFinalFromRage),
+            get(Stat.EffectiveRageForPerRageEffects),
             (history & DamageTypeHistory.Lightning) != 0,
             get(Stat.WrathAuraSpellLightningDamagePlusPctFinal));
 
@@ -299,6 +303,7 @@ public readonly record struct HitIncreases(int Physical = 0, int Elemental = 0,
     public int MeleePhysicalMorePct { get; init; }
     /// <summary>A second, independently multiplied more/less melee physical modifier supplied by the caller.</summary>
     public int AdditionalMeleePhysicalMorePct { get; init; }
+    public int UnarmedMeleePhysicalMorePct { get; init; }
     public (DamageTypeHistory History, int Percent) MaximumMore { get; init; }
     public int AttackMorePct { get; init; }
     public int Fire { get; init; }

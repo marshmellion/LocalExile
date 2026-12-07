@@ -283,8 +283,8 @@ public sealed class MapModsAndUniquesGoalTests
             [Stat.WhileUsingSwordReduceEnemyBlockPct] = 100,
             [Stat.MainHandWeaponType] = 6, // Wand
         };
-        Assert.False(Game.MonsterBlocks(blocker, new Random(1), spell: false, now: 1.0, attacker: withSword));
-        Assert.True(Game.MonsterBlocks(blocker, new Random(1), spell: false, now: 1.0, attacker: withWand));
+        Assert.False(Game.MonsterBlocks(blocker, new Random(1), spell: false, now: 1.0, skill: null, attacker: withSword, playerId: 0, weaponClass: "One Hand Sword"));
+        Assert.True(Game.MonsterBlocks(blocker, new Random(1), spell: false, now: 1.0, skill: null, attacker: withWand, playerId: 0, weaponClass: "Wand"));
     }
 
     [Fact]

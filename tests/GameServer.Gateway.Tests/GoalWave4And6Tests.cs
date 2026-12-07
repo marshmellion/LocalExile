@@ -100,23 +100,33 @@ public sealed class GoalWave4And6Tests
     [Fact]
     public void Apeps_poison_time_passed_scales_self_poison_duration()
     {
-        double normal = IncomingDamagingAilments.SelfDuration(_ => 0, bleed: false);
-        double slower = IncomingDamagingAilments.SelfDuration(s => s == Stat.PoisonTimePassedPlusPct ? -50 : 0, bleed: false);
-        double bleedUnchanged = IncomingDamagingAilments.SelfDuration(s => s == Stat.PoisonTimePassedPlusPct ? -50 : 0, bleed: true);
+        var normal = new IncomingDamagingAilments();
+        Assert.True(normal.ApplyPoison(0, 10, 2.0, victim: _ => 0));
+        Assert.Equal(2.0, normal.PoisonUntil(0), 6);
 
-        Assert.Equal(1.0, normal, 6);
-        Assert.Equal(2.0, slower, 6);
-        Assert.Equal(1.0, bleedUnchanged, 6);
+        var slower = new IncomingDamagingAilments();
+        Assert.True(slower.ApplyPoison(0, 10, 2.0, victim: s => s == Stat.PoisonTimePassedPlusPct ? -50 : 0));
+        Assert.Equal(4.0, slower.PoisonUntil(0), 6);
+
+        var bleedUnchanged = new IncomingDamagingAilments();
+        Assert.True(bleedUnchanged.ApplyBleed(0, 10, 2.0, victim: s => s == Stat.PoisonTimePassedPlusPct ? -50 : 0));
+        Assert.Equal(2.0, bleedUnchanged.BleedingUntil(0), 6);
     }
 
     [Fact]
     public void Ravenous_Passion_moves_rage_more_damage_from_attacks_to_spells()
     {
         var hit = DamagePacket.Of(DamageType.Physical, 100, 100);
-        Func<uint, int> normalRage = s => s == Stat.AttackDamagePlusPctFinalFromRage ? 30 : 0;
+        Func<uint, int> normalRage = s => s switch
+        {
+            Stat.AttackDamagePlusPctFinalFromRage => 30,
+            Stat.EffectiveRageForPerRageEffects => 30,
+            _ => 0,
+        };
         Func<uint, int> ravenousRage = s => s switch
         {
             Stat.AttackDamagePlusPctFinalFromRage => 30,
+            Stat.EffectiveRageForPerRageEffects => 30,
             Stat.RageGrantsSpellDamageInstead => 1,
             _ => 0,
         };

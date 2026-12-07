@@ -991,7 +991,8 @@ public static partial class Game
         bool prey = IsPrey(player, g.Own, id, target, now);
         int roll = a.RepeatCriticalRoll ?? (effects[Stat.Of("cannot_crit")] == 0 && effects[Stat.AlwaysCrit] == 0 ? AreaRng(player).Next(10_000) : 0);
         bool critical = GolemCriticalStrike(a, g.Monster.Mods, roll,
-            prey ? GolemStat(g.Own, Stat.SupportMinionFocusFireCriticalStrikeChancePlusPctVsFocusedTarget) : 0,
+            (prey ? GolemStat(g.Own, Stat.SupportMinionFocusFireCriticalStrikeChancePlusPctVsFocusedTarget) : 0)
+                + IcicleMineCriticalChance(target, now),
             target.Curses[Stat.EnemyAdditionalCriticalStrikeChanceAgainstSelf] + BrittleCriticalChance(target, now));
         // "Minion Critical Strikes do not deal extra Damage" reaches the minion under its plain name.
         if (critical && !target.Effects.NoExtraCriticalDamage && effects[Stat.NoCriticalStrikeMultiplier] == 0)

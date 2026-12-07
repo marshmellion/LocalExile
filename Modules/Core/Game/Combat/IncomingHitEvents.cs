@@ -181,14 +181,12 @@ public static partial class Game
             QueueFlaskTrigger(player, FlaskEnchantments.Trigger.Block);
             if (enemy) TryQueueManaStaffWave(player, now);
             if (ItemEffectRules.Enabled) CastSocketedSpellOnBlock(player, now, attacker);
-            ApplyOnBlockEffectsLocked(player, PlayerStatValues(player), attacker, now);
-            if (RollDualWieldBlockElusive(stats ?? PlayerStatValues(player), WeaponProfileFor(player).DualWield, AreaRng(player)))
-                GrantLowLifeElusiveLocked(player, now);
         }
         if (suppressed)
         {
             player.RecentEvents.Record(StatConditions.SuppressedSpell, now);
             NoteSuppressedHitLocked(player, now);
+            RecoverOnSuppressLocked(player, stats ?? PlayerStatValues(player));
         }
         if (lifeDamage > 0 && lifeDamage * 100 >= (long)player.PlayerMaxLife * 15)
         {
@@ -198,5 +196,18 @@ public static partial class Game
         }
         ChargesWhenHit(player, blocked, spell, critical, attacker, stats, now, byId, melee: attack && !projectile, physicalTaken: physicalTaken,
             suppressed: suppressed);
+    }
+
+    // The Reliquarian's Elevore: "Recover {0} Life when you Suppress Spell Damage" (recover_X_life_on_suppressing_spell),
+    // after the suppressed hit's damage (GGG's order for suppression is not traced; the "on Suppress" Energy Shield
+    // recharge in Monsters also follows the damage). A dead player recovers nothing.
+    static void RecoverOnSuppressLocked(Player player, IReadOnlyDictionary<uint, int> stats)
+    {
+        if (player.PlayerLife == 0 || player.Closed || player.LeavingArea) return;
+        if (stats.GetValueOrDefault(Stat.RecoverXLifeOnSuppressingSpell) is not (> 0 and var life)) return;
+        if (LifeRecovery.NonLeechBlocked(key => stats.GetValueOrDefault(key))) return;
+        var leech = LeechOf(player);
+        player.PlayerLife = PetrifiedBlood.RecoverLife(player, player.PlayerLife, life, ref leech.LifeInstantCarry, minimum: 1);
+        TrimLeechLocked(player);
     }
 }

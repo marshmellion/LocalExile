@@ -61,8 +61,8 @@ public sealed class GoalWave10And12Tests
         Assert.Equal(0u, EnergyShield.ComputeAbsorbed(800, 500, true));
         Assert.Equal(5520.0, PlayerHitRecovery.ComputeStunThreshold(4000, 1000, 60, 20), 10);
         Assert.Equal(750.0, FlaskRecovery.ComputeOverTime(1200, 50, 25), 10);
-        Assert.Equal(100.0 / 150.0, ItemDrops.EffectivePlayerIiq(100), 12);
-        Assert.Equal(80.0, ItemDrops.EffectivePlayerIir(100), 12);
+        Assert.Equal(Math.Pow(1.0 + 4.5, 0.25) - 1.0, ItemDrops.EffectivePlayerIiq(100), 12);
+        Assert.Equal((Math.Cbrt(1.0 + 3.0) - 1.0) * 100.0, ItemDrops.EffectivePlayerIir(100), 12);
         Assert.Equal(200, Game.ComputeCorpseMasteryLifeRecovery(4000, 5));
         Assert.Equal(30, Game.ComputeAilmentTypesDoubleDamageChance(10, 3));
         Assert.Equal(0.75, Game.ComputeExtinguishedDamageFactor(true), 12);

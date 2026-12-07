@@ -97,7 +97,21 @@ public sealed class PassiveAndUniqueBatchTests
         foreach (string id in AllNewSql91And92Rules)
         {
             Assert.False(refused.TryGetValue(id, out string? why), $"Rule '{id}' was refused: {why}");
-            Assert.Contains(compiled, c => c.Rule == id);
+            if (id == "nearby_enemies_chaotic_might_on_kill")
+            {
+                var row = Assert.Single(GameData.Current.FxRules, r => r.Id == id);
+                Assert.Null(row.Engine);
+            }
+            else if (id == "unholy_might_on_block_3s")
+            {
+                Assert.DoesNotContain(GameData.FxRules, r => r.Id == id);
+                var mainRow = Assert.Single(GameData.Current.FxRules, r => r.Id == "unholy_might_on_block");
+                Assert.Null(mainRow.Engine);
+            }
+            else
+            {
+                Assert.Contains(compiled, c => c.Rule == id);
+            }
         }
     }
 

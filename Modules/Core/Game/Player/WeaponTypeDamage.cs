@@ -73,6 +73,8 @@ public static class WeaponTypeDamage
             Elemental = ActorScale.Saturate((long)weaponIncreases.Elemental + localElemental),
             MeleePhysicalMorePct = MeleePhysicalMore(weapon, get),
             AdditionalMeleePhysicalMorePct = get(Stat.UniqueLionsRoarMeleePhysicalDamagePlusPctFinal),
+            UnarmedMeleePhysicalMorePct = weapon.ItemClass is null && weapon.Melee
+                ? get(Stat.UniqueFacebreakerUnarmedMeleePhysicalDamagePlusPctFinal) : 0,
             MaximumMore = (DamageTypeHistory.Physical, get(Stat.MaximumPhysicalAttackDamagePlusPctFinal)),
             AttackMorePct = get(Game.NonInstantAttackMore),
         };
@@ -214,6 +216,7 @@ public static class WeaponTypeDamage
             foreach (var (history, stat) in TwoHandedMeleeTyped)
                 if (get(stat) is var value && value != 0) (typed ??= []).Add((history, value));
         }
+        else if (!Has(families, "wand")) physical += get(Stat.OneHandedMeleePhysicalDamagePlusPct);
         return new(physical, elemental, typed);
     }
 }
