@@ -44,7 +44,8 @@ public sealed class AtlasExpansionClientMod : IClientMod
     bool _uiFailed;
     bool _atlasScreenVisible;
     bool _loggedAtlasDetection;
-    bool _hudBtnPositioned;
+    float _hudBtnSetX = float.NaN;
+    float _hudBtnSetY = float.NaN;
     double _sinceTick;
 
     IUiWindow? _hudBtnWin;
@@ -184,7 +185,7 @@ public sealed class AtlasExpansionClientMod : IClientMod
     void OnScreenChanged(ScreenChangedEventArgs args)
     {
         if (_unloading) return;
-        if (args.Panel is GamePanel.AtlasPassiveTree or GamePanel.Hud)
+        if (args.Panel is GamePanel.AtlasPassiveTree or GamePanel.Hud or GamePanel.EscapeMenu)
             _dirtyScreen = true;
     }
 
@@ -337,7 +338,9 @@ public sealed class AtlasExpansionClientMod : IClientMod
         {
             _dirtyScreen = false;
             _atlasScreenVisible = IsAtlasScreenOpen(ctx);
-            UpdateAtlasToggleButton(ctx, hud, _atlasScreenVisible && !_open);
+            bool escapeOpen = false;
+            try { escapeOpen = ctx.Game.Screens.IsPanelOpen(GamePanel.EscapeMenu); } catch { }
+            UpdateAtlasToggleButton(ctx, hud, _atlasScreenVisible && !_open && !escapeOpen);
         }
 
         if (!_open)
@@ -388,7 +391,7 @@ public sealed class AtlasExpansionClientMod : IClientMod
         _settle = 15;
         _hudBtnWin = null;
         _hudBtnFace = null;
-        _hudBtnPositioned = false;
+        _hudBtnSetX = _hudBtnSetY = float.NaN;
         _hudPanelHandle = 0;
         _uiFailed = false;
         _atlasScreenVisible = false;
@@ -486,6 +489,21 @@ public sealed class AtlasExpansionClientMod : IClientMod
         ctx.Logger.Info($"atlasexpansion: Atlas UI detected ({via})");
     }
 
+    float ScreenWidth()
+    {
+        try
+        {
+            if (_ctx is { } ctx)
+            {
+                var cam = ctx.Game.Camera.GetState();
+                if (cam.ViewportWidth >= 320f && cam.ViewportHeight >= 200f)
+                    return 1600f * cam.ViewportWidth / cam.ViewportHeight;
+            }
+        }
+        catch { }
+        return 1600f * (16f / 9f);
+    }
+
     void UpdateAtlasToggleButton(IClientContext ctx, IUiControl hud, bool shouldShow)
     {
         if (_uiFailed) return;
@@ -494,7 +512,7 @@ public sealed class AtlasExpansionClientMod : IClientMod
         {
             _hudBtnWin = null;
             _hudBtnFace = null;
-            _hudBtnPositioned = false;
+            _hudBtnSetX = _hudBtnSetY = float.NaN;
             _hudPanelHandle = 0;
         }
 
@@ -563,14 +581,16 @@ public sealed class AtlasExpansionClientMod : IClientMod
 
         if (_hudBtnWin is { IsOpen: true } hw)
         {
-            if (!_hudBtnPositioned)
+            float screenW = ScreenWidth();
+            const float screenH = 1600f;
+            float x = screenW - 484.4f;
+            float cx = x - (screenW - bw) / 2f;
+            float cy = 112f - (screenH - bh) / 2f;
+            if (!(Math.Abs(_hudBtnSetX - cx) < 0.5f && Math.Abs(_hudBtnSetY - cy) < 0.5f))
             {
-                const float screenW = 1600f * (16f / 9f);
-                const float screenH = 1600f;
-                float cx = 2360f - (screenW - bw) / 2f;
-                float cy = 112f - (screenH - bh) / 2f;
                 hw.SetPosition(cx, cy);
-                _hudBtnPositioned = true;
+                _hudBtnSetX = cx;
+                _hudBtnSetY = cy;
             }
             if (_hudBtnFace is { } face)
             {

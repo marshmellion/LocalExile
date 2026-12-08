@@ -7,9 +7,9 @@
   "targets": {
     ".NETCoreApp,Version=v10.0": {},
     ".NETCoreApp,Version=v10.0/win-x64": {
-      "LocalExile.Client.Host/1.3.0": {
+      "LocalExile.Client.Host/1.6.11": {
         "dependencies": {
-          "LocalExile.Client.Sdk": "1.3.0",
+          "LocalExile.Client.Sdk": "1.6.11",
           "runtimepack.Microsoft.NETCore.App.Runtime.win-x64": "10.0.14"
         },
         "runtime": {
@@ -755,18 +755,18 @@
           }
         }
       },
-      "LocalExile.Client.Sdk/1.3.0": {
+      "LocalExile.Client.Sdk/1.6.11": {
         "runtime": {
           "LocalExile.Client.Sdk.dll": {
-            "assemblyVersion": "1.3.0.0",
-            "fileVersion": "1.3.0.0"
+            "assemblyVersion": "1.6.11.0",
+            "fileVersion": "1.6.11.0"
           }
         }
       }
     }
   },
   "libraries": {
-    "LocalExile.Client.Host/1.3.0": {
+    "LocalExile.Client.Host/1.6.11": {
       "type": "project",
       "serviceable": false,
       "sha512": ""
@@ -776,7 +776,7 @@
       "serviceable": false,
       "sha512": ""
     },
-    "LocalExile.Client.Sdk/1.3.0": {
+    "LocalExile.Client.Sdk/1.6.11": {
       "type": "project",
       "serviceable": false,
       "sha512": ""

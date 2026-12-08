@@ -1,59 +1,40 @@
 # Body Auras
 
-> **Needs:** the EX-citing Build of LocalExile (github.com/marshmellion/LocalExile, branch exciting) and Python (the setup makes its effects from your own client).  
-> **Works with:** Cosmetic Drops (body auras drop and must be owned).
+> **Compatibility:** EX-citing Build of LocalExile (`0.7.1-beta`+) and Python 3 (setup generates the effect files from your own client)  
+> **Works with:** Cosmetic Drops (Body Auras drop alongside their weapon effects and stay locked until unlocked)
 
-Every weapon effect worn on the body, and character effects worn by minions.
+Wear any of Path of Exile's **245 weapon effects** as a full-body **Character Effect** cosmetic, and apply Body Auras or Character Effects to your **Spectres, Minions, Pets, Totems, Traps, and Mines**.
 
-- **Your character:** each of the game's 245 weapon effects has a **Body Aura** cosmetic (e.g. *Crucible Body Aura*)
-  in the Cosmetics tab's Character Effect slot: the effect's glow over your whole body and its particles on your arms,
-  legs and body. `character.extra` puts an aura on you as well as whatever is in that slot.
-- **Minions:** spectres (`minions.spectres`), every other minion (`minions.everything`: zombies, skeletons, raging
-  spirits, phantasms, golems, skitterbots, reapers, animated weapons and guardians, relics, spiders, wolves, clones...)
-  and any kind on its own (`minions.perKind`, e.g. `"ragingspirit": "crucible"`). A spectre wears it in place of its
-  see-through spectral look, as the game's spectre skins do (`minions.spectreLook`: `replace`, or `add` to keep the
-  spectral look under it, fainter).
-- **Pets, totems, traps and mines:** `others.pets`, `others.totems`, `others.traps`, `others.mines`.
-- Each choice is `off`, `character` (what your character wears in the Character Effect slot: a body aura, or one of
-  the game's 149 character effects, which have a minion look too) or an aura's key or name.
-- **In the game:** `/aura` shows the choices; `/aura list [words]` the auras you can use; `/aura kinds` the minion kinds
-  you have summoned; `/aura <spectres|minions|pets|totems|traps|mines|me|a kind> <off|character|default|aura>` changes
-  one for the character you play, without reloading the mod (kept in `data/moddata/bodyauras/aura-choices.json`).
-- **With Cosmetic Drops:** body auras are locked and drop where their weapon effects drop (Cosmetic Drops 1.4.0 reads
-  this mod's `cosmeticdrops.json`). An aura works on minions and the rest only once your account owns its cosmetic
-  (`ownedOnly`); owning a body aura does not give you its weapon effect.
+---
 
-Not possible this way: projectiles (Fireball), Toxic Rain's pods' flight, Arc's beams and other skill effects that are
-not objects of their own: the auras are buffs, and only objects (the player, minions, pets, totems, traps, mines) carry
-buffs.
+## Features
 
-## Setting it up
+- **245 Character Body Auras:** Every weapon effect gets a matching *Body Aura* cosmetic (e.g. *Crucible Body Aura*) in your Cosmetics tab's Character Effect slot — full-body glow, arm/leg particles, and trails.
+- **Dress Your Minions & Proxies:** Apply auras globally to Spectres, all other Minions (Zombies, Skeletons, SRS, Phantasms, Golems, Skitterbots, Reapers, Animated Weapons/Guardians, Relics, Clones...), individual minion kinds, Pets, Totems, Traps, and Mines.
+- **Spectre Visual Modes:** Choose `replace` (replaces the translucent spectre shader, like official Spectre MTX) or `add` (layers the aura over the spectral look).
+- **Live Per-Character Switching:** Change any slot's aura right in game with `/aura` — saved per character in `data/moddata/bodyauras/aura-choices.json` without restarting.
+- **Cosmetic Drops Integration:** When Cosmetic Drops is active, Body Auras drop where their weapon effects drop and unlock per account.
 
-The effects are made on your own computer from your own client, since the game's effect files are not ours to share.
-The EX-citing Build's setup does it (`Exciting\setup.cmd`); by hand, from the LocalExile folder, after the game has started
-once (it needs `data\client.db`):
+---
 
-```
-python Mods\Binaries\bodyauras\tools\make_auras.py --client .
-```
+## Commands (`/aura`)
 
-It reads the effect files through LocalExile's content patcher (`tools\ContentPatch`), writes `content\` (the content
-pack and its effect files), `auras.index.json` and `cosmeticdrops.json`, and the next start with the play button puts
-them into the game. Run it again after a game update.
+| Command | Description |
+| --- | --- |
+| `/aura` | Show your current aura selections for character, spectres, minions, pets, totems, traps, and mines |
+| `/aura list [words]` | Search available Body Auras and Character Effects you can equip |
+| `/aura kinds` | List the minion kinds you currently have summoned (for per-kind styling) |
+| `/aura <target> <choice>` | Set an aura live for this character (see targets & choices below) |
 
-## How it works
+**Valid `<target>` values:** `me`, `spectres`, `minions`, `pets`, `totems`, `traps`, `mines`, or any summoned minion kind name (e.g. `ragingspirit`, `zombie`).  
+**Valid `<choice>` values:** `off`, `character` (mirror your Character Effect slot), `default` (use mod setting), or any aura key/name from `/aura list`.
 
-`tools/make_auras.py --client <LocalExile folder>` (or `<extracted game files> <client.db> . [cosmetics.json]`) writes:
-- `content/auras.json`, the content pack. Per weapon effect: MtxTypes and MtxTypeGameSpecific rows (copies of the
-  Celestial Character Effect's), an ItemVisualIdentity row and its ItemisedVisualEffect row (no item class: with the
-  Belt class the Cosmetics tab said "Type Mismatch"), a BuffVisuals row (player and monster versions) and an invisible
-  BuffDefinitions row. Per character effect: the BuffVisuals and BuffDefinitions rows only.
-- `content/effects/`: `<aura>_character.epk` (the weapon effect's material passes, its particles on the arms, legs and
-  body, its trails on the arms), `<aura>_monster.epk` (the passes and particles on `frameupper`, which every monster
-  has), and body copies of the particle files (`p_*.pet`: spawning along the whole line, three times as often, 1.4
-  times as big; a weapon's spawn along part of a blade). The weapon effects' attached models are left out.
-- `auras.index.json` (what the server mod reads) and `cosmeticdrops.json`.
+---
 
+## Setup & Settings
 
-The game's content is patched when the game is started with the play button, so new or changed auras need a game and
-server restart. The server mod puts the buffs on every `updateSeconds`.
+- **Automatic Setup:** `Exciting\setup.cmd` builds the effect files automatically from your client. To rebuild manually after a game patch, run from your LocalExile folder:
+  ```
+  python Mods\Binaries\bodyauras\tools\make_auras.py --client .
+  ```
+- **Settings (`data/mods/bodyauras.json`):** Configure `character.extra`, `minions.spectres`, `minions.everything`, `minions.perKind`, `minions.spectreLook`, `others.pets/totems/traps/mines`, `ownedOnly`, and `updateSeconds`.
