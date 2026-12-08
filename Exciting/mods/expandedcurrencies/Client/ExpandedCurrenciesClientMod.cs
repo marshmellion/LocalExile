@@ -518,9 +518,17 @@ public sealed class ExpandedCurrenciesClientMod : IClientMod
         bool vendorOrTradeOpen = false;
         try
         {
-            vendorOrTradeOpen = ctx.Game.Screens.IsPanelOpen(GamePanel.Vendor)
-                || ctx.Game.Screens.IsPanelOpen(GamePanel.PlayerTrade)
-                || ctx.Game.Screens.IsPanelOpen(GamePanel.NpcDialogue);
+            var screens = ctx.Game.Screens;
+            vendorOrTradeOpen = screens.IsPanelOpen(GamePanel.EscapeMenu)
+                || screens.IsPanelOpen(GamePanel.Vendor)
+                || screens.IsPanelOpen(GamePanel.VendorBuy)
+                || screens.IsPanelOpen(GamePanel.VendorSell)
+                || screens.IsPanelOpen(GamePanel.PlayerTrade)
+                || screens.IsPanelOpen(GamePanel.TradeStash)
+                || screens.IsPanelOpen(GamePanel.GuildStash)
+                || screens.IsPanelOpen(GamePanel.TradeMarket)
+                || screens.IsPanelOpen(GamePanel.CurrencyExchange)
+                || screens.IsPanelOpen(GamePanel.NpcDialogue);
         }
         catch (Exception) { }
 

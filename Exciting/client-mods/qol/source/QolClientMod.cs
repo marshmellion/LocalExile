@@ -129,8 +129,13 @@ public sealed class QolClientMod : IClientMod
                      ("prices", "QoL: price popups on/off"), ("hide", "QoL: hide/show the QoL buttons"), ("gems", "QoL: alternate quality gems"),
                      ("maps", "QoL: upgrade maps"), ("vendor", "QoL: vendor tab"), ("sorttab", "QoL: sort tab"), ("identifytab", "QoL: identify stash tab") })
         {
-            if (!_s.Keys.TryGetValue(action, out string? key) || string.IsNullOrWhiteSpace(key)) continue;
-            if (!KeyChord.TryParse(key, out KeyChord chord)) { context.Logger.Warn($"qol: key '{key}' for {action} is not a key"); continue; }
+            KeyChord chord = KeyChord.None;
+            if (_s.Keys.TryGetValue(action, out string? key) && !string.IsNullOrWhiteSpace(key)
+                && !KeyChord.TryParse(key, out chord))
+            {
+                context.Logger.Warn($"qol: key '{key}' for {action} is not a key");
+                chord = KeyChord.None;
+            }
             string what = action;
             context.TrackDisposable(game.Input.Keybinds.Register("qol." + action, label, chord, () => Key(what),
                 allowWhenTextInputFocused: false, suppressGameInput: _s.KeysBlockTheGame));
@@ -369,10 +374,19 @@ public sealed class QolClientMod : IClientMod
     /// <summary>The screen's width in the game's 1600-high coordinates (2844 at 16:9).</summary>
     float ScreenWidth()
     {
-        // The game's own root control does not have the screen's shape (measured: the buttons came out 144 units to
-        // the right with it), so the shape comes from the setting: 16:9 unless buttons.screenAspect says otherwise.
-        float aspect = _s.Buttons.ScreenAspect > 0.5f ? _s.Buttons.ScreenAspect : 16f / 9f;
-        return 1600f * aspect;
+        if (_s.Buttons.ScreenAspect > 0.5f)
+            return 1600f * _s.Buttons.ScreenAspect;
+        try
+        {
+            if (_ctx is { } ctx)
+            {
+                var cam = ctx.Game.Camera.GetState();
+                if (cam.ViewportWidth >= 320f && cam.ViewportHeight >= 200f)
+                    return 1600f * cam.ViewportWidth / cam.ViewportHeight;
+            }
+        }
+        catch (Exception) { }
+        return 1600f * (16f / 9f);
     }
 
     void Key(string action)
@@ -611,16 +625,33 @@ public sealed class QolClientMod : IClientMod
         }
         State st = _latestState;
         SyncPortalKeybind(ctx, st);
-        bool show = st.Connected && !_hidden && ctx.Game.Screens.IsInGame;
+        bool escapeOpen = false;
+        bool vendorOrTradeOpen = false;
+        bool cosmeticsOpen = false;
+        try
+        {
+            var screens = ctx.Game.Screens;
+            escapeOpen = screens.IsPanelOpen(GamePanel.EscapeMenu);
+            cosmeticsOpen = screens.IsPanelOpen(GamePanel.Cosmetics);
+            vendorOrTradeOpen = escapeOpen
+                || screens.IsPanelOpen(GamePanel.Vendor)
+                || screens.IsPanelOpen(GamePanel.VendorBuy)
+                || screens.IsPanelOpen(GamePanel.VendorSell)
+                || screens.IsPanelOpen(GamePanel.PlayerTrade)
+                || screens.IsPanelOpen(GamePanel.TradeStash)
+                || screens.IsPanelOpen(GamePanel.GuildStash)
+                || screens.IsPanelOpen(GamePanel.TradeMarket)
+                || screens.IsPanelOpen(GamePanel.CurrencyExchange)
+                || screens.IsPanelOpen(GamePanel.NpcDialogue);
+        }
+        catch (Exception) { }
+        bool show = st.Connected && !_hidden && !escapeOpen && ctx.Game.Screens.IsInGame;
         float sw = ScreenWidth();
         // Prefer the client's live ActiveStashTab (accurate even when switching back to already-loaded tabs where PoE
         // does not re-send C->S 0x00c7), falling back to the server's last-loaded TabType when unavailable.
         StashTabInfo? activeTab = null;
         try { activeTab = ctx.Game.Screens.ActiveStashTab; } catch (Exception) { }
         _activeTabIndex = activeTab?.Index;
-        bool vendorOrTradeOpen = false;
-        try { vendorOrTradeOpen = ctx.Game.Screens.IsPanelOpen(GamePanel.Vendor) || ctx.Game.Screens.IsPanelOpen(GamePanel.PlayerTrade); }
-        catch (Exception) { }
         bool clientStashOpen = false;
         try { clientStashOpen = activeTab is not null || ctx.Game.Screens.IsPanelOpen(GamePanel.Stash); }
         catch (Exception) { }
@@ -653,8 +684,8 @@ public sealed class QolClientMod : IClientMod
             ? activeTab.Type is StashTabType.Flask or StashTabType.Unique
             : st.TabType is "FlaskStash" or "UniqueStash"));
         bool inventory = false;
-        try { inventory = show && (stash || ctx.Game.Screens.IsPanelOpen(GamePanel.Inventory) || _s.Buttons.InventorySortAlways); }
-        catch (Exception) { inventory = show && (stash || _s.Buttons.InventorySortAlways); }
+        try { inventory = show && !cosmeticsOpen && (stash || ctx.Game.Screens.IsPanelOpen(GamePanel.Inventory) || _s.Buttons.InventorySortAlways); }
+        catch (Exception) { inventory = show && !cosmeticsOpen && (stash || _s.Buttons.InventorySortAlways); }
 
         IUiControl? invPanel = null;
         UiRect invRect = default;

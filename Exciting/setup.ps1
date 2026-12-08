@@ -71,13 +71,15 @@ if ($Update) {
 if (Test-Path 'data\world.db') {
     $hasBaseScript = $false
     $hasTable = $false
+    $hasQtyBase = $false
     foreach ($dbFile in @('data\world.db', 'data\world.db-wal')) {
         if (-not (Test-Path $dbFile)) { continue }
         $raw = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path $dbFile).Path))
         if ($raw.Contains('base/world/fx_stats.sql')) { $hasBaseScript = $true }
         if ($raw.Contains('CREATE TABLE fx_stats')) { $hasTable = $true }
+        if ($raw.Contains('base/world/fx_quantities.sql')) { $hasQtyBase = $true }
     }
-    if (-not ($hasBaseScript -and $hasTable)) {
+    if ($hasQtyBase -or -not ($hasBaseScript -and $hasTable)) {
         Step 'Resetting data\world.db for the EX-citing Build'
         foreach ($dbFile in @('data\world.db', 'data\world.db-wal', 'data\world.db-shm')) {
             if (Test-Path $dbFile) { Remove-Item $dbFile -Force }
@@ -151,7 +153,7 @@ if ($patch) {
 }
 Ok 'Client\Game.patched.exe trusts your keys (the item symbol hook and the mods'' content are added when the game starts)'
 
-Step 'The in-game buttons and panels (LECE 1.2.4, the LocalExile Client Extender)'
+Step 'The in-game buttons and panels (LECE 1.6.11, the LocalExile Client Extender)'
 # On unless you turned it off: -NoLece leaves Client\version.dll.off behind, which keeps it off at every update.
 $NativeMods = if ($NoNativeMods) { $false } elseif ($NativeMods) { $true } else { -not (Test-Path 'Client\version.dll.off') }
 if (-not $NativeMods) {
@@ -161,12 +163,13 @@ if (-not $NativeMods) {
 elseif (-not $is3293d) { Note 'skipped: the in-game buttons are made for the 3.29.3d client' }
 else {
     $hostDir = 'Client\nativemods-host'
-    New-Item -ItemType Directory -Force -Path $hostDir, "$hostDir\addresses" | Out-Null
-    Copy-Item "$kit\lece\version.dll", "$kit\lece\LocalExile.ClientHost.dll" 'Client\' -Force
+    New-Item -ItemType Directory -Force -Path $hostDir, "$hostDir\addresses", "$hostDir\notices" | Out-Null
+    Copy-Item "$kit\lece\version.dll", "$kit\lece\LocalExile.ClientHost.dll", "$kit\lece\version.txt" 'Client\' -Force
     Copy-Item "$kit\lece\version.dll" $hostDir -Force
     Remove-Item 'Client\version.dll.off' -Force -ErrorAction SilentlyContinue
     Copy-Item "$kit\lece\host\*.*" $hostDir -Force
     Copy-Item "$kit\lece\host\addresses\*.json" "$hostDir\addresses" -Force
+    if (Test-Path "$kit\lece\host\notices\*") { Copy-Item "$kit\lece\host\notices\*" "$hostDir\notices" -Force }
     # LECE runs on .NET inside the game: a private copy of your .NET 10 runtime goes beside it (nothing is installed).
     $runtimes = @(& dotnet --list-runtimes | ForEach-Object {
         if ($_ -match '^Microsoft\.NETCore\.App (10\.\d+\.\d+) \[(.+)\]$') {
@@ -194,11 +197,11 @@ else {
     [IO.File]::WriteAllText((Join-Path $repo "$hostDir\LocalExile.Client.Host.runtimeconfig.json"), $config)
     # Waypoint reads this to know which LECE is in the client (the same record its own install writes).
     New-Item -ItemType Directory -Force -Path 'Client\Mods' | Out-Null
-    $state = [ordered]@{ extenderVersion = '1.3.0'; mode = 'ProxyVersionDll'; installedUtc = (Get-Date).ToUniversalTime().ToString('o')
+    $state = [ordered]@{ extenderVersion = '1.6.11'; mode = 'ProxyVersionDll'; installedUtc = (Get-Date).ToUniversalTime().ToString('o')
         nativeShimSha256 = (Get-FileHash 'Client\LocalExile.ClientHost.dll').Hash.ToLower(); proxyDllSha256 = (Get-FileHash 'Client\version.dll').Hash.ToLower()
         managedHostFileCount = @(Get-ChildItem $hostDir -File -Recurse).Count; patchedExePath = 'Client/Game.patched.exe' }
     [IO.File]::WriteAllText((Join-Path $repo 'Client\Mods\.extender-state.json'), ($state | ConvertTo-Json))
-    Ok "on: LECE 1.3.0, the in-game buttons and panels (on .NET $($rt.Text); log: Client\nativemods-shim.log)"
+    Ok "on: LECE 1.6.11, the in-game buttons and panels (on .NET $($rt.Text); log: Client\nativemods-shim.log)"
 }
 
 function ModVersion([string]$folder) {
