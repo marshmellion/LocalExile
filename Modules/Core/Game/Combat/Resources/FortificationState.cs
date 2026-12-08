@@ -7,6 +7,11 @@
 /// </summary>
 public sealed class FortificationState
 {
+    static readonly string[] MaxInputs = ["added_maximum"],
+        BonusInputs = ["stacks", "per_stack"],
+        HitFactorInputs = ["stacks"],
+        DurationInputs = ["base_seconds", "increased"];
+
     public const int BaseMaximum = 20;
     public const double BaseDurationSeconds = 6;
     public const double HitGainIntervalSeconds = .1;
@@ -27,13 +32,13 @@ public sealed class FortificationState
     }
     double lastTime = double.NegativeInfinity, nextHitGain = double.NegativeInfinity;
     int activeMaximum = BaseMaximum;
-    public double StackSeconds { get; private set; }
     int expiredStacks;
+    public double StackSeconds { get; private set; }
     public int TakeExpiredStacks()
     {
-        int taken = expiredStacks;
+        int lost = expiredStacks;
         expiredStacks = 0;
-        return taken;
+        return lost;
     }
     readonly record struct Grant(int Count, double ExpiresAt);
     public readonly record struct Carried(int Count, double Remaining);
@@ -47,8 +52,7 @@ public sealed class FortificationState
         public double HitDamageFactor => ComputeHitDamageFactor(Current);
     }
 
-    static readonly string[] MaxInputs = ["added_maximum"], FactorInputs = ["stacks"],
-        DurationInputs = ["base_seconds", "increased"], BonusInputs = ["stacks", "per_stack"];
+    static readonly string[] FactorInputs = ["stacks"];
     static int _formulaVersion = -1;
     static Formula? _maxFormula, _factorFormula, _durationFormula, _bonusFormula;
 
@@ -159,6 +163,7 @@ public sealed class FortificationState
         grants.Clear();
         lastTime = nextHitGain = double.NegativeInfinity;
         StackSeconds = 0;
+        expiredStacks = 0;
         activeMaximum = BaseMaximum;
     }
 
@@ -195,15 +200,21 @@ public sealed class FortificationState
             }
         }
         lastTime = now;
-        int expiredNow = 0;
-        for (int i = grants.Count - 1; i >= 0; i--)
+        bool anyExpired = false;
+        for (int i = 0; i < grants.Count; i++)
+            if (grants[i].ExpiresAt <= now) { anyExpired = true; break; }
+        if (anyExpired)
         {
-            if (grants[i].ExpiresAt <= now)
+            long beforeCount = 0, afterCount = 0;
+            for (int i = 0; i < grants.Count; i++)
             {
-                expiredNow += grants[i].Count;
-                grants.RemoveAt(i);
+                var g = grants[i];
+                beforeCount += g.Count;
+                if (g.ExpiresAt > now) afterCount += g.Count;
             }
+            long lost = Math.Min(beforeCount, activeMaximum) - Math.Min(afterCount, activeMaximum);
+            if (lost > 0) expiredStacks = (int)Math.Clamp((long)expiredStacks + lost, 0, int.MaxValue);
+            grants.RemoveAll(g => g.ExpiresAt <= now);
         }
-        if (expiredNow > 0) expiredStacks += expiredNow;
     }
 }

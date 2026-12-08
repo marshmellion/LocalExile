@@ -209,18 +209,8 @@ public static partial class Game
         MasteryEldritchPlayers.TryGetValue(player, out var st) && st.UnholyMightFromBlockUntil > now;
 
     /// <summary>Eater of Worlds implicit: "X% chance to Extinguish Enemies on Hit" (4s: 25% less damage, cannot ignite).</summary>
-    public static bool TryExtinguishOnHitLocked(Player player, SpawnedMonster target, IReadOnlyDictionary<uint, int> stats, double now, Random? rng = null)
-    {
-        int chance = stats.GetValueOrDefault(Stat.ExtinguishOnHitPctChance);
-        if (chance <= 0 || target.Dead || target.Life == 0) return false;
-        if (!RandomRolls.Chance(chance, 100, rng ?? AreaRng(player))) return false;
-        var ms = MasteryEldritchMonsters.GetOrCreateValue(target);
-        ms.ExtinguishedUntil = Math.Max(ms.ExtinguishedUntil, now + ExtinguishDurationSeconds);
-        return true;
-    }
-
-    public static bool IsMonsterExtinguished(SpawnedMonster monster, double now) =>
-        MasteryEldritchMonsters.TryGetValue(monster, out var ms) && ms.ExtinguishedUntil > now;
+    public static bool TryExtinguishOnHitLocked(Player player, SpawnedMonster target, IReadOnlyDictionary<uint, int> stats, double now, Random? rng = null) =>
+        TryApplyExtinguishOnHitLocked(player, target, stats, now, rng);
 
     public static double MonsterExtinguishedDamageFactor(SpawnedMonster monster, double now) =>
         ComputeExtinguishedDamageFactor(IsMonsterExtinguished(monster, now));

@@ -108,7 +108,9 @@ public sealed class GoalWave1To3Tests
 
         var manaFlask = new Flasks.Flask(0, 400, 4, 10, 30);
         var planLowMana = FlaskRecovery.For(manaFlask, emptyItem, emptyLocal,
-            k => k == Stat.ManaFlaskRecoveryIsInstantWhileOnLowMana ? 1 : 0, life: 1000, maxLife: 1000);
+            k => k == Stat.ManaFlaskRecoveryIsInstantWhileOnLowMana ? 1 : 0,
+            life: 1000, maxLife: 1000, playerLevel: 1, finalMultiplier: 1, lifeAmountMultiplier: 1,
+            mana: 200, maxMana: 1000);
         Assert.Equal(400, planLowMana.InstantMana);
         Assert.Equal(0, planLowMana.Mana);
     }
@@ -154,7 +156,7 @@ public sealed class GoalWave1To3Tests
         var bonus = new CharacterStats.Bonus { FireResistance = 135 };
         var overcapSources = new Dictionary<uint, int> { [Stat.ArmourIncreasedByOvercappedFireResistance] = 1 };
         var applied = ResistanceOvercap.Applied(bonus, overcapSources, penalty: 0, Program.Stats);
-        Assert.Equal(60, applied.ArmourPct);
+        Assert.Equal(60, applied.FireOvercapArmourPct);
 
         // The Snowblind Grace: Arctic Armour has no Reservation
         Assert.Equal(Stat.ArcticArmourNoReservation, AuraCatalog.NoManaReservationStat("ArcticArmour"));

@@ -223,7 +223,8 @@ public static partial class Game
                         if (run.Replaced || !CanImpact()) return;
                         Effect(dropAt.X, dropAt.Y, IcestormImpactArt, ProjectileRuntime.Time(.45), radius);
                         if (chillStats is not null)
-                            PlaceSkillChillingGroundLocked(Player, dropAt, radius, chilledGround, chillStats);
+                            PlaceSkillChillingGroundLocked(Player, dropAt, radius, chilledGround, chillStats,
+                                proxy: placedHit is not null || totem is not null);
                         if (placedHit is { } proxy)
                             proxy.Apply(Player, dropAt, radius, ProjectileWorldTime(Player), damageMore);
                         else if (totem is not null)

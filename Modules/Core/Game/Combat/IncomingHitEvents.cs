@@ -171,7 +171,12 @@ public static partial class Game
             MarkPlayerStats(player, PlayerStatStep.SelfVulnerability);
         ResetFragileRegrowthOnHitLocked(player, now);
         RollMovementOnHitLocked(player);
-        if (critical) player.LastCritTakenAt = now;
+        if (enemy && player.PlayerLife > 0) TriggerMaxLifeAoeFireWhenHitLocked(player, stats ?? PlayerStatValues(player), now);
+        if (critical)
+        {
+            player.LastCritTakenAt = now;
+            player.RecentEvents.Record(LabBootEnchantMechanics.TakenCritRecently, now);
+        }
         if (blocked)
         {
             player.RecentEvents.Record(StatConditions.Blocked, now);

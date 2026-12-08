@@ -12,6 +12,7 @@ public static class GameData
         IReadOnlyDictionary<string, int> Limits)
     {
         public IReadOnlyList<GameDataStore.FxRuleRow> FxRules { get; init; } = [];
+        public IReadOnlyDictionary<string, string> FxQuantities { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
     }
 
     public static readonly GameEvent<Action<Snapshot>> Validating = new();
@@ -100,6 +101,7 @@ public static class GameData
         GameDataDrops.Reset();
         GameDataCatalog.Reset();
         SystemSettings.Reset();
+        Quantities.Reset();
         old?.Dispose();
     }
 
@@ -116,7 +118,8 @@ public static class GameData
         var fxAll = store.LoadFxRules();
         var snapshot = new Snapshot(Interlocked.Increment(ref _revision), ranges, limits)
         {
-            FxRules = [.. fxAll.Where(r => r.Engine is null)]
+            FxRules = [.. fxAll.Where(r => r.Engine is null)],
+            FxQuantities = store.LoadFxQuantities(),
         };
         var effectRules = store.LoadEffectRules();
         var effectSkills = store.LoadEffectSkills();
@@ -129,8 +132,9 @@ public static class GameData
 
         // Build the catalogues and settings first: a bad payload leaves the previous ranges/limits and catalogues intact.
         foreach (var validate in Validating.All) validate(snapshot);
-        // The drop and weight tables are checked before anything is published, so a bad row changes nothing.
+        // The drop, weight, and active quantity tables are checked before anything is published, so a bad row changes nothing.
         DropDataValidation.Validate(store);
+        Quantities.Validate(snapshot.FxQuantities);
         GameDataCatalog.Reload(store);
         SystemSettings.Reload(store);
         GameDataWeights.Reload(store);
@@ -153,7 +157,7 @@ public static class GameData
         }
         Volatile.Write(ref _fxAreaPlayerStats, store.LoadFxAreaPlayerRows());
         QuantityHooks.Install();
-        Quantities.Load(store.LoadFxQuantityFormulas());
+        Quantities.Load(snapshot.FxQuantities);
         StatConditions.LoadTable(fxModifiers);
         ChargeEffects.LoadTable(fxPerRows);
         ModScaling.LoadTable(fxUnscalable.Stats, fxUnscalable.Lines);
@@ -226,6 +230,13 @@ public static class GameData
                 PublishFxOverlaysLocked();
             }
         }
+    }
+
+    internal static bool AppliesToOwner(string owner, LeagueRuntime league)
+    {
+        int rank = GameEventOwners.RankOf(owner);
+        return rank == GameEventOwners.LeagueRank ? league.Id.Equals(owner, StringComparison.OrdinalIgnoreCase)
+            : rank == GameEventOwners.ModRank || league.Modules.Contains(owner);
     }
 
     public static int Limit(string key, int baseValue) =>

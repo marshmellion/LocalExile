@@ -5,8 +5,6 @@
 -- The numbers that were in the code are now here: 12 life and 6 mana per level, 1 per 2 Strength and Intelligence,
 -- 2 accuracy per level, 2 per Dexterity (3 with the Accuracy Mastery's notable).
 
-ALTER TABLE fx_quantities ADD COLUMN expression TEXT;
-
 UPDATE fx_quantities SET formula = 'table',
   expression = 'chaos_inoculation ? 1 : clamp(floor((base + 12 * level + (no_life_from_strength ? 0 : trunc(strength / 2)) + flat) * (100 + increased) / 100 * (max(0, 100 + more) / 100) * (100 - clamp(to_energy_shield, 0, 100)) / 100), 1, 2147483647)',
   takes = 'code; base (the class''s life, Characters.dat), level, strength, no_life_from_strength (1 or 0), flat (+# life, per-level and attribute additions), increased, more, to_energy_shield (% of life converted), chaos_inoculation (1 or 0)'

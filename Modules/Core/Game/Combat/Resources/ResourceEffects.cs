@@ -244,6 +244,15 @@ public static partial class Game
         OnUniqueTriggerSkillUseLocked(player, effect, activated, raw, now);
         OnUniqueHitSkillUseLocked(player, effect, activated, raw, now);
         ApplySiphoningSkillUseLocked(player, now, raw);
+        if (activated && effect >= 0
+            && raw.GetValueOrDefault(Stat.RecoverPctOfMaximumManaOver1SecondOnGuardSkillUse) is > 0 and var manaPercent
+            && SkillsFor(player).IsGuard(effect))
+        {
+            var state = ResourceEffectsOf(player);
+            if (ResourceEffectsCurrent(player, state))
+                state.Mana.RecoverOver(ResourceEffectsTime(player),
+                    player.Pools.Mana * (decimal)manaPercent / 100m, 1, ManaRecoupRate(PlayerStatValues(player).GetValueOrDefault));
+        }
         // An effect rule live for the stat loses the mana itself (lose_mana_on_skill).
         long loss = activated && !EffectRules.LiveFor(player, Stat.LoseXManaWhenYouUseSkill)
             ? Math.Max(0, raw.GetValueOrDefault(Stat.LoseXManaWhenYouUseSkill)) : 0;

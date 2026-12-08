@@ -276,7 +276,7 @@ public static class QuantityHooks
     public static void Install()
     {
         if (Interlocked.Exchange(ref _installed, 1) == 1) return;
-        Quantities.Changed += Refresh;
+        Quantities.Changed.Add(nameof(QuantityHooks), Refresh);
         Refresh();
     }
 

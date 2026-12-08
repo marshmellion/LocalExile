@@ -40,6 +40,8 @@ public static class HeistTables
 
     public sealed record RevealerInfo(byte Row, int NpcRow, int DiscountPct);
     public sealed record EquipmentRequirement(int BaseItemTypeRow, int? RequiredJob, int RequiredLevel);
+    public sealed record BlueprintAreaInfo(int BaseRow, int[] Jobs);
+    public sealed record BlueprintRewardRoomInfo(int Row, int MinLevel, int MaxLevel, int Weight, HashSet<int> Jobs, bool HardModeOnly);
 
     public sealed record BiomeInfo(
         byte Row,
@@ -81,6 +83,8 @@ public static class HeistTables
     public static HashSet<string> MissionAreaIds { get; private set; } = new(StringComparer.Ordinal);
     public static HashSet<ushort> MissionAreaHashes { get; private set; } = [];
     public static byte EscapeRoomRow { get; private set; } = 0xff;
+    public static BlueprintAreaInfo[] BlueprintAreas { get; private set; } = [];
+    public static BlueprintRewardRoomInfo[] BlueprintRewardRooms { get; private set; } = [];
     public static int[] RogueUnlockFlags { get; private set; } = [];
     public static Dictionary<int, byte> RevealerByNpcRow { get; private set; } = [];
 
@@ -198,6 +202,20 @@ public static class HeistTables
         Jobs = [.. jobsList];
 
         byte escape = 0xff;
+        var rewardRooms = new List<BlueprintRewardRoomInfo>();
+        foreach (var r in ClientTables.TableOrEmpty("HeistChestRewardTypes"))
+        {
+            string rid = r.Text("Id") ?? "";
+            if (rid == "EscapeRoom" && r.Index <= byte.MaxValue) { escape = (byte)r.Index; continue; }
+            int weight = r.IntOrNull("Weight") ?? 0;
+            if (weight <= 0 || r.Index >= 128) continue;
+            rewardRooms.Add(new(r.Index, r.IntOrNull("MinLevel") ?? 0, r.IntOrNull("MaxLevel") ?? 100,
+                weight, r.Ints("HeistJobsKey").ToHashSet(),
+                rid.StartsWith("HardMode", StringComparison.OrdinalIgnoreCase)));
+        }
+        EscapeRoomRow = escape;
+        BlueprintRewardRooms = [.. rewardRooms];
+
         var rewardsList = new List<RewardTypeInfo>();
         var rewardsByRow = new Dictionary<byte, RewardTypeInfo>();
         foreach (var r in ClientTables.TableOrEmpty("HeistChestRewardTypes"))
@@ -226,6 +244,8 @@ public static class HeistTables
         var byBlueprint = new Dictionary<int, BiomeInfo>();
         var areaIds = new HashSet<string>(StringComparer.Ordinal);
         var areaHashes = new HashSet<ushort>();
+        var bpAreas = new List<BlueprintAreaInfo>();
+        var seenBpBases = new HashSet<int>();
         var worldAreas = ClientTables.TableOrEmpty("WorldAreas");
         foreach (var ha in ClientTables.TableOrEmpty("HeistAreas"))
         {
@@ -246,6 +266,9 @@ public static class HeistTables
             biomes.Add(biome);
             if (cRow >= 0) byContract[cRow] = biome;
             if (bpRow >= 0) byBlueprint[bpRow] = biome;
+            var bpJobs = ha.Ints("HeistJobsKeys").Where(j => j is >= 0 and < 255).ToArray();
+            if (bpRow >= 0 && bpJobs.Length > 0 && seenBpBases.Add(bpRow))
+                bpAreas.Add(new(bpRow, bpJobs));
             foreach (int waRow in ha.Ints("WorldAreasKeys"))
                 if (waRow >= 0 && waRow < worldAreas.Count)
                 {
@@ -257,6 +280,7 @@ public static class HeistTables
         Biomes = [.. biomes];
         BiomeByContractBaseRow = byContract;
         BiomeByBlueprintBaseRow = byBlueprint;
+        BlueprintAreas = [.. bpAreas];
         MissionAreaIds = areaIds;
         MissionAreaHashes = areaHashes;
 

@@ -15,17 +15,6 @@ public static partial class Game
             sources[Stat.BaseMovementVelocityPlusPct] = ActorScale.Saturate((long)sources.GetValueOrDefault(Stat.BaseMovementVelocityPlusPct) + movement);
         if (count >= 4 && sources.GetValueOrDefault(Stat.DefencesPlusPctWhileYouHaveFourLinkedTargets) is int defences and not 0)
             sources[Stat.GlobalDefencesPlusPct] = ActorScale.Saturate((long)sources.GetValueOrDefault(Stat.GlobalDefencesPlusPct) + defences);
-        // Link6 Mastery: "Your Movement Speed is equal to the highest Movement Speed among Linked Party Members".
-        if (count > 0 && sources.GetValueOrDefault(Stat.MovementSpeedIsEqualToHighestLinkedPartyMember) != 0)
-        {
-            int ownMovePct = sources.GetValueOrDefault(Stat.BaseMovementVelocityPlusPct);
-            int bestPeerMovePct = ownMovePct;
-            foreach (var link in player.Links.All)
-                if (link.PlayerTarget is { } peer && peer.PlayerLife > 0 && LinkPeerPresent(player, peer))
-                    bestPeerMovePct = Math.Max(bestPeerMovePct, PlayerStatValues(peer).GetValueOrDefault(Stat.BaseMovementVelocityPlusPct));
-            if (bestPeerMovePct > ownMovePct)
-                sources[Stat.BaseMovementVelocityPlusPct] = bestPeerMovePct;
-        }
         return WithPlayerLinkSources(player, sources);
     }
 
@@ -112,7 +101,7 @@ public static partial class Game
             LinkedManaWaiverEnds.Remove(player);
             player.Links.PaidAt = now; // the cost runs from the first link
         }
-        foreach (var old in player.Links.All.Where(l => l.SkillId == skillId || l.Target == target).ToArray())
+        foreach (var old in LinksToReplaceForCastLocked(player, skillId, target, playerStats))
         {
             if (Player(Stat.NoManaCost) == 0) player.Links.ManaCarry += LinkManaDue(player, old, player.Links.PaidAt, now);
             EndLinkLocked(player, old, bytes);
@@ -159,44 +148,7 @@ public static partial class Game
         uint? buffDuration = infinite ? null : Buff.Seconds(seconds);
         player.Area.Buffs.Set(player.Id, new(rows.Source, player.Id, skillId, U68: buffDuration, Tag: link.SourceBuff));
         player.Area.Buffs.Set(target, new(rows.Target, player.Id, skillId, U68: buffDuration, Tag: link.TargetBuff));
-        // Link4 Mastery: "Link Skills Link to X additional random targets".
-        int extraLinkCount = AdditionalLinkTargets(playerStats);
-        if (extraLinkCount > 0)
-        {
-            var extras = AdditionalLinkCandidatesLocked(player, target, Player, now);
-            var rng = AreaRng(player);
-            for (int e = 0; e < extraLinkCount && extras.Count > 0; e++)
-            {
-                int pickIdx = rng.Next(extras.Count);
-                var extraRecip = extras[pickIdx];
-                extras.RemoveAt(pickIdx);
-                var extraLink = new LinkSkills.Link(extraRecip.Id, skillId, effectId)
-                {
-                    SkillStats = gem.Stats,
-                    BreakGraceSeconds = link.BreakGraceSeconds,
-                    PlayerTarget = extraRecip.Peer,
-                    StartedAt = now,
-                    Until = link.Until,
-                    HalfAt = link.HalfAt,
-                    ManaPerMinute = 0,
-                    LifePerMinute = 0, LifePaidAt = now, ManaPaidAt = now,
-                    SourceBuff = player.NextBuff++, TargetBuff = player.NextBuff++, SourceRow = rows.Source, TargetRow = rows.Target,
-                };
-                if (extraRecip.Peer is { } extraPeer)
-                {
-                    if (extraPeer.Links.Incoming is { } prevInc) EndLinkLocked(prevInc.Source, prevInc.Link, bytes);
-                    extraPeer.Links.Incoming = (player, extraLink);
-                    RefreshPlayerLinkStats(player, extraPeer, extraLink, playerStats);
-                }
-                else if (player.Companion is { } eComp && eComp.EntityId == extraRecip.Id)
-                    LinkTargetTags.Add(extraLink, new(isCompanion: true, isPermanent: eComp.IsPermanent, eComp.Monster));
-                else if (extraRecip.Minion is { } eMinion)
-                    LinkTargetTags.Add(extraLink, new(isCompanion: false, isPermanent: false, eMinion.Monster, eMinion));
-                player.Links.Add(extraLink);
-                player.Area.Buffs.Set(player.Id, new(rows.Source, player.Id, skillId, U68: buffDuration, Tag: extraLink.SourceBuff));
-                player.Area.Buffs.Set(extraRecip.Id, new(rows.Target, player.Id, skillId, U68: buffDuration, Tag: extraLink.TargetBuff));
-            }
-        }
+        LinkAdditionalRandomAlliesLocked(player, skillId, effectId, gem, rows, playerStats, now, infinite, seconds, paysLife, costPerMinute, bytes);
         if (!SkillsFor(player).IsInstant(gem.Effect))
             RecordNonInstantSpellUseLocked(player, gem.Effect, now);
         LinksChangedLocked(player);
@@ -255,40 +207,6 @@ public static partial class Game
         if (valid.FirstOrDefault(m => m.Id == aimed) is { Id: not 0 } chosen) return chosen;
         return valid.OrderBy(m => m.Peer?.Links.Incoming is null && player.Links.On(m.Id) is null ? 0 : 1)
             .ThenBy(m => Dist(m.Position, here)).First();
-    }
-
-    static List<LinkCandidate> AdditionalLinkCandidatesLocked(Player player, uint primaryTarget, Func<uint, int> playerStats, double now)
-    {
-        var here = player.Walk.Position(now);
-        int range = LinkSkills.Range(playerStats(Stat.LinkSkillRangePlusPct));
-        var valid = new List<LinkCandidate>();
-        bool Reachable((int X, int Y) position) => Dist(position, here) <= range
-            && MinionHasClearShot(player, here, position, targetRadius: 0);
-        foreach (var peer in player.Frames.Players())
-        {
-            if (peer.Id == player.Id || peer.Id == primaryTarget || player.Links.On(peer.Id) is not null
-                || peer.PlayerLife == 0 || !LinkPeerPresent(player, peer)) continue;
-            var pos = peer.Walk.Position(now);
-            if (Reachable(pos)) valid.Add(new(peer.Id, pos, peer));
-        }
-        if (player.Companion is { } comp && comp.EntityId != primaryTarget && player.Links.On(comp.EntityId) is null
-            && CompanionAliveInArea(player, comp) && !comp.Monster.Invulnerable && comp.Monster.Effects[Stat.BaseCannotBeDamaged] == 0)
-        {
-            var pos = comp.Monster.Walk.Position(now);
-            if (Reachable(pos)) valid.Add(new(comp.EntityId, pos));
-        }
-        if (playerStats(Stat.LinkSkillsCanTargetMinions) != 0)
-        {
-            foreach (var m in player.Minions.All)
-            {
-                if (m.Id == primaryTarget || player.Links.On(m.Id) is not null || valid.Any(v => v.Id == m.Id)) continue;
-                if (!LinkTargetAliveLocked(player, m) || m.Monster.Invulnerable || m.Monster.Effects[Stat.BaseCannotBeDamaged] != 0
-                    || (OwnedFighter(player, m.Id) is { } fighter && GolemIgnoresDots(fighter))) continue;
-                var pos = m.Monster.Walk.Position(now);
-                if (Reachable(pos)) valid.Add(new(m.Id, pos, Minion: m));
-            }
-        }
-        return valid;
     }
 
     static bool LinkTargetAliveLocked(Player player, uint id)
@@ -471,6 +389,7 @@ public static partial class Game
     public static async Task LinkSkillsTick(Player player, double now)
     {
         if (!CurrentGameWork || player.Closed || player.LeavingArea) return;
+        StepGuardianNearbyChargesLocked(player, now);
         ExpireLinkedPeerFlasksLocked(player, now);
         if (player.Links.Count == 0 && player.Links.Flasks.Count == 0) { player.Links.PaidAt = now; return; }
         var playerStats = CharacterPlayerStats(player);
@@ -535,7 +454,6 @@ public static partial class Game
         }
         foreach (var link in links.All) link.ManaPaidAt = now;
         links.PaidAt = now;
-        if (all is null) ApplyLinkMasteryTickLocked(player, playerStats, now);
         foreach (var link in active)
         {
             string? why = all, expiryReason = null;
@@ -585,11 +503,13 @@ public static partial class Game
             EndLinkLocked(player, link, bytes);
             ended.Add($"{link.EffectId} on 0x{link.Target:x}: {why}");
         }
+        if (!died) TickLinkMasteryEffectsLocked(player, playerStats, now);
         if (died)
         {
             links.ManaCarry = 0;
             player.PlayerLife = 0;
             player.EnergyShield.Empty();
+            MarkLinkTargetDeathForXpWaiver(player);
         }
         if (ended.Count > 0) LinksChangedLocked(player);
         if (bytes.Count > 0) await Send(player, [.. bytes], $"0x01c2 links end: {string.Join("; ", ended)}");

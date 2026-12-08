@@ -12,6 +12,7 @@ public static partial class Game
         (Stat.GainOnslaughtWhileYouHaveFortify, "_while_you_have_fortify"),
         // "Onslaught" as a line of its own (Thrillsteel): no condition.
         (Stat.BaseShouldHaveOnslaughtFromStat, ""),
+        (Stat.GainOnslaughtDuringLifeFlaskEffect, "_during_life_flask_effect"),
     ];
 
     static IReadOnlyDictionary<string, bool> RequalifyChargeOnslaught(Player player,

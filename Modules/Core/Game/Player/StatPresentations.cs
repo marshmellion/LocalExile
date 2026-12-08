@@ -151,15 +151,17 @@ public static partial class Game
         else if (player.BladefallTrarthus is { } bladefall)
         {
             var gem = SupportedSkill(player, bladefall.Skill);
-            IReadOnlyDictionary<uint, int>? merged = null;
+            var charStats = CharacterPlayerStats(player);
             if (gem.Effect >= 0 && IsBladefallTrarthus(gem.Effect))
             {
-                merged = SupportedStats(player, bladefall.Skill);
-                bladefall.CostPerMinute = BladefallCostPerMinute(player, gem.Effect, gem.Stats, merged, bladefall.PaysLife);
+                int percent = gem.Stats.GetValueOrDefault(Stat.BaseManaCostPctPerMinute);
+                bladefall.CostPerMinute = TrarthusCostPerMinute(charStats, gem.Stats, percent,
+                    bladefall.PaysLife ? player.Pools.Life : player.Pools.Mana);
             }
             if (!bladefall.PaysLife)
             {
-                int noManaCost = (merged ?? CharacterPlayerStats(player)).GetValueOrDefault(Stat.NoManaCost);
+                int noManaCost = ActorScale.Saturate((long)charStats.GetValueOrDefault(Stat.NoManaCost)
+                    + (gem.Effect >= 0 ? gem.Stats.GetValueOrDefault(Stat.NoManaCost) : 0));
                 bool freeMana = bladefall.CostPerMinute <= 0 || NoManaCostFor(player, noManaCost);
                 if (!freeMana && player.PlayerMana == 0)
                     await EndBladefallTrarthus(player, "out of mana");

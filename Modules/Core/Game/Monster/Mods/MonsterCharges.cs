@@ -31,7 +31,7 @@ public static partial class Game
         public double PowerUntil = double.NegativeInfinity;
         public double LastEnduranceTickAt = double.NegativeInfinity;
         public double LastDaemonPulseAt = double.NegativeInfinity;
-        public double LastMapChargePulseAt = double.NegativeInfinity;
+        public double LastMapChargeTickAt = double.NegativeInfinity;
         public bool HasChargedMod, HasEnragingMod, ModFlagsChecked;
         public int AppliedEndurance, AppliedFrenzy, AppliedPower;
         public readonly Dictionary<uint, int> StatBuffer = new(6);
@@ -313,10 +313,9 @@ public static partial class Game
             if (!m.Hostile || m.Dead || m.Life == 0) continue;
 
             bool hasEnduranceGen = m.Effects[Stat.GainEnduranceChargePerSecondIfHaveBeenHitRecently] > 0;
-            int mapFrenzy = m.Effects[Stat.MapMonstersGainXFrenzyChargesEvery20Seconds];
-            int mapPower = m.Effects[Stat.MapMonstersGainXPowerChargesEvery20Seconds];
-            int mapEndurance = m.Effects[Stat.MapMonstersGainXEnduranceChargesEvery20Seconds];
-            bool hasMapChargeGen = mapFrenzy > 0 || mapPower > 0 || mapEndurance > 0;
+            bool hasMapChargeGen = m.Effects[Stat.MapMonstersGainXFrenzyChargesEvery20Seconds] > 0
+                || m.Effects[Stat.MapMonstersGainXEnduranceChargesEvery20Seconds] > 0
+                || m.Effects[Stat.MapMonstersGainXPowerChargesEvery20Seconds] > 0;
             bool hasState = MonsterCharges.TryGetValue(m, out var state);
             if (!hasState)
             {
@@ -334,7 +333,7 @@ public static partial class Game
                         }
                     }
                 }
-                if (!hasEnduranceGen && !hasDaemonMod && !hasMapChargeGen) continue;
+                if (!hasEnduranceGen && !hasMapChargeGen && !hasDaemonMod) continue;
                 state = GetOrCreateChargeState(m);
             }
 
@@ -377,13 +376,20 @@ public static partial class Game
                 }
             }
 
-            // Map mods: "Monsters gain N Frenzy/Power/Endurance Charge(s) every 20 seconds".
-            if (hasMapChargeGen && now - state.LastMapChargePulseAt >= MapMonsterChargeIntervalSeconds)
+            if (hasMapChargeGen)
             {
-                state.LastMapChargePulseAt = now;
-                for (int c = 0; c < mapEndurance; c++) GrantMonsterChargeLocked(area, id, m, ChargeType.Endurance, now);
-                for (int c = 0; c < mapFrenzy; c++) GrantMonsterChargeLocked(area, id, m, ChargeType.Frenzy, now);
-                for (int c = 0; c < mapPower; c++) GrantMonsterChargeLocked(area, id, m, ChargeType.Power, now);
+                if (double.IsNegativeInfinity(state.LastMapChargeTickAt))
+                    state.LastMapChargeTickAt = now;
+                else if (now - state.LastMapChargeTickAt >= 20.0)
+                {
+                    state.LastMapChargeTickAt = now;
+                    int frenzyGain = m.Effects[Stat.MapMonstersGainXFrenzyChargesEvery20Seconds];
+                    int enduranceGain = m.Effects[Stat.MapMonstersGainXEnduranceChargesEvery20Seconds];
+                    int powerGain = m.Effects[Stat.MapMonstersGainXPowerChargesEvery20Seconds];
+                    if (frenzyGain > 0) GrantMonsterChargeLocked(area, id, m, ChargeType.Frenzy, now, frenzyGain);
+                    if (enduranceGain > 0) GrantMonsterChargeLocked(area, id, m, ChargeType.Endurance, now, enduranceGain);
+                    if (powerGain > 0) GrantMonsterChargeLocked(area, id, m, ChargeType.Power, now, powerGain);
+                }
             }
 
             SyncMonsterChargeStatsLocked(area, id, m, state, now, refreshType: refreshed);
