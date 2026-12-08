@@ -48,7 +48,8 @@ public sealed class MonsterPoisons
             long chance = (long)get(Stat.BaseChanceToPoisonOnHitPct) + get(Stat.ChaosDamageChanceToPoisonPct);
             int projectileChance = projectileAttack
                 ? ComputeProjectileChanceClamped(get(Stat.ProjectileAttacksChanceToPoisonOnHitPctIfYouHaveBeastMinion)) : 0;
-            double seconds = ComputeEffectiveSeconds(BaseSeconds(get, additionalDurationPct), faster, MonsterIgnites.DurationMultiplier(get));
+            double seconds = ComputeEffectiveSeconds(BaseSeconds(get, additionalDurationPct), faster, MonsterIgnites.DurationMultiplier(get))
+                * Math.Max(0, 1 + get(Stat.ActiveSkillPoisonDurationPlusPctFinal) / 100.0);
             return new(ComputeChanceClamped(chance), Row("minimum", "non_critical"), Row("maximum", "non_critical"),
                 Row("minimum", "critical"), Row("maximum", "critical"), seconds,
                 // The weapon's own chance, and for an attack that is not a projectile "Melee Attacks have #% chance to

@@ -15,8 +15,6 @@ static partial class Game
     /// <summary>BuffDefinitions row 504 <c>contagion</c> ("You are taking Chaos Damage Over Time").</summary>
     internal const ushort ContagionBuffRow = 504;
 
-    /// <summary>Whether the debuff icon is shown on affected monsters (false: the damage and spread only).</summary>
-    const bool ContagionBuffShown = false;
     sealed record AreaChaosDot(SpawnedMonster Monster, MonsterContagion Damage);
 
     static DegenLootSource? EarliestChaosDebuffLootAt(GameArea area, SpawnedMonster monster, double at)
@@ -372,7 +370,7 @@ static partial class Game
                     PresentBlight(player.Area, id, state, living);
                     // Recovery steps less often than damage. Keep the last fraction of Atrophy's Hinder available.
                     double recoveryCursor = state.Regeneration == 0 ? now : now - MonsterRegeneration.IntervalSeconds;
-                    if (living && (state.Layers.Count != 0 || state.HinderUntil > recoveryCursor)) continue;
+                    if (living && (state.Layers.Count != 0 || state.HinderUntil > recoveryCursor || state.VaalHinderUntil > now)) continue;
                     blighted.Remove(id);
                     // A killing application must remain available for Contagion's death callback.
                     if (living || m.Contagion.Idle) BlightDebuffs.Remove(m);
@@ -484,10 +482,10 @@ static partial class Game
                 {
                     EndDot(player, id, ref dot.Buff, dot.BuffSource);
                 }
-                else if (ContagionBuffShown && dot.Buff is null)
+                else if (dot.Buff is null)
                 {
                     // One buff for the debuff's life: shown once with its remaining time, replaced only when it ends.
-                    ShowDot(player, id, ref dot.Buff, ref dot.BuffSource, new(ContagionBuffRow, player.Id,
+                    ShowDot(player, id, ref dot.Buff, ref dot.BuffSource, new(ContagionBuffRow, dot.Active.Caster?.Id ?? player.Id,
                         dot.Active.SkillId, U68: Buff.Seconds(dot.Until - now)));
                 }
             }

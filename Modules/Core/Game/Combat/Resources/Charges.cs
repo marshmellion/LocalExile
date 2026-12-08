@@ -27,7 +27,7 @@ public static partial class Game
         {
             Ruled = stat => EffectRules.LiveFor(player, stat),
             DegenerationDamageTime = () => GuardDamageOverTime(player, DamageType.Fire),
-            ShareCharges = (type, count, at) => ShareConduitChargesLocked(player, type, count, at),
+            ShareCharges = (type, count, at) => SharePlayerChargesOnGainLocked(player, type, count, at),
             OnslaughtFromFrenzy = (at, seconds) =>
             {
                 if (player.PlayerLife == 0 || !KillOnslaughtOf(player).Gain(at, seconds)) return;
@@ -37,17 +37,6 @@ public static partial class Game
         });
 
     const int ConduitRadius = 120;
-
-    static void ShareConduitChargesLocked(Player player, ChargeType type, int count, double now)
-    {
-        if (player.Closed || player.LeavingArea || player.PlayerLife == 0 || HumanPartyMembers(player) is not { } party) return;
-        var at = player.Walk.Position(now);
-        foreach (var member in party)
-            if (!ReferenceEquals(member, player) && ReferenceEquals(member.Instance, player.Instance)
-                && !member.Closed && !member.LeavingArea && member.Connection.PlayerSent && member.PlayerLife > 0
-                && Dist(at, member.Walk.Position(AreaTime(member))) <= ConduitRadius)
-                ChargesOf(member).Enqueue(new ChargeEvent.Grant(type, count, "Conduit") { Shared = true });
-    }
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SkillCatalog, System.Collections.Concurrent.ConcurrentDictionary<(int Effect, int Level, int Quality), Func<uint, int>>> ChargeHitSkillStats = new();
 

@@ -16,6 +16,8 @@ public static partial class Game
         MonsterModRolls = new MonsterModCatalog(Items.Mods);
         LoadMonsterChargesData();
         LoadMonsterAurasData();
+        LoadMonsterGroundAndMarkModData();
+        LoadMonsterPackBeaconModData();
     }
 
     static bool MonsterOnLowLife(SpawnedMonster monster) => !monster.Dead && monster.Life > 0
@@ -456,7 +458,7 @@ public static partial class Game
             && additionalElementalTakenPct == 0 ? common
             : MonsterDamageTaken(m, spell, now, elemental: true, hit: true, chaos: false,
                 increasedPct: (double)additionalTakenPct + additionalElementalTakenPct, mineAuraTaken: mineAuraTaken);
-        double withered = hasChaos ? WitheredTaken(m, now) + HinderChaosDamageTakenPct(m, now) : 0;
+        double withered = hasChaos ? WitheredTaken(m, now) + Math.Max(VaalBlightChaosTaken(m, now), HinderChaosDamageTakenPct(m, now)) : 0;
         double chaos = withered == 0 ? common : MonsterDamageTaken(m, spell, now, elemental: false, hit: true, chaos: false,
             increasedPct: additionalTakenPct + withered, mineAuraTaken: mineAuraTaken);
         double chill = hasCold ? m.Ailments.ColdDamageTakenFromChillPct(now) : 0;

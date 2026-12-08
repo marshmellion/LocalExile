@@ -245,6 +245,21 @@ public static class ManaRecoveryRules
             + stat(Stat.BaseLifeCostPlusPct) + stat(Stat.LifeCostPlusPct)) / 100m), stat),
             (long)stat(Stat.BaseSkillCostEfficiencyPlusPct) + stat(Stat.BaseLifeCostEfficiencyPlusPct));
 
+    /// <summary>A cost per minute (Bladefall of Trarthus's share of maximum mana): the same increases, reductions,
+    /// final multipliers and efficiency as a cost per use, without the flat per-use additions.</summary>
+    public static int CostPerMinute(int basePerMinute, Func<uint, int> player)
+    {
+        if (basePerMinute <= 0) return 0;
+        decimal scaled = ScaledCost(basePerMinute, player, channelled: null, more: 1, focusedPercent: 100);
+        if (!ConvertsManaToLife(player))
+        {
+            scaled = ApplyManaFinalMultipliers(scaled, player);
+            long efficiency = (long)player(Stat.BaseSkillCostEfficiencyPlusPct) + player(ItemChargeCosts.ManaEfficiency);
+            if (efficiency != 0) scaled = ApplyCostEfficiency(scaled, efficiency);
+        }
+        return (int)Math.Clamp(scaled, 0m, int.MaxValue);
+    }
+
     // Fanaticism multiplies each resource cost of a self-cast spell after its increases (ReminderText 229).
     internal static decimal FanaticismCost(decimal scaled, Func<uint, int> stat) =>
         stat(Stat.CastingSpell) != 0 && stat(Stat.IsNotHandCast) == 0
@@ -329,6 +344,15 @@ public sealed class ManaRecoupState(UtilityFlasks.Effects? manaRestrictions)
         decimal total = ComputeRecoupTotal(damage, percent, recoveryRate);
         if (total > 0)
             recoup.Add(new(now + seconds, ComputeRecoupRatePerSec(total, seconds), total));
+    }
+
+    internal void RecoverOver(double now, decimal amount, double seconds, double recoveryRate)
+    {
+        Integrate(now);
+        if (amount <= 0 || !(seconds > 0) || !double.IsFinite(seconds)
+            || !(recoveryRate > 0) || !double.IsFinite(recoveryRate)) return;
+        decimal total = amount * (decimal)recoveryRate;
+        if (total > 0) recoup.Add(new(now + seconds, total / (decimal)seconds, total));
     }
     void Integrate(double now)
     {

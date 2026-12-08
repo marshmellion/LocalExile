@@ -3,7 +3,7 @@
 -- it replaces across random cases.
 
 -- Impale (Impale.cs, ImpaleStats.cs).
-INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
+INSERT OR REPLACE INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
 ('impale_hits_per_stack', 'hits', 'table', '5', 'code', 1, 'Impale.cs', 'Base number of reflected hits per Impale stack.'),
 ('impale_duration_seconds', 's', 'table', '8', 'code', 1, 'Impale.cs', 'Base duration of an Impale stack.'),
 ('impale_stored_damage_%', '%', 'table', '10', 'code', 1, 'Impale.cs', 'Base percentage of physical hit damage stored by each Impale stack.'),
@@ -13,7 +13,7 @@ INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, 
  1, 'Impale.cs', 'Physical damage stored by one Impale stack.');
 
 -- Ward (WardState.cs).
-INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
+INSERT OR REPLACE INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
 ('ward_restoration_delay_seconds', 's', 'table',
  '(override_ms > 0 ? override_ms / 1000 : 2) / max(0.01, 1 + recovery_increased / 100)',
  'code; override_ms (base_ward_delay_override in ms, 0 for 2 s base), recovery_increased (ward_delay_recovery_+%)',
@@ -28,7 +28,7 @@ INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, 
  1, 'WardState.cs', 'Damage that bypasses Ward on a hit.');
 
 -- Flask charges and effect scaling (FlaskCharges.cs, FlaskEffectScaling.cs).
-INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
+INSERT OR REPLACE INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
 ('flask_charges_per_use', 'charges', 'table',
  'max(0, floor(floor(base_used * (100 + local_used) / 100) * (100 + character_used) / 100))',
  'code; base_used (Flasks.dat charges per use), local_used (local_charges_used_+%), character_used (flask_charges_used_+%)',
@@ -51,7 +51,7 @@ INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, 
  1, 'FlaskEffectScaling.cs', 'Combined flask effect multiplier.');
 
 -- Alternate elemental ailments: Scorch, Brittle, Sap (MonsterAlternateAilments.cs).
-INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
+INSERT OR REPLACE INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
 ('alternate_ailment_duration_seconds', 's', 'table', '4', 'code', 1, 'MonsterAlternateAilments.cs', 'Base duration of Scorch, Brittle and Sap.'),
 ('alternate_ailment_effect', '%', 'table',
  'damage <= 0 || threshold <= 0 ? 0 : min(cap, floor(base_value * pow(damage / threshold, 0.4) * max(0, modifiers)))',
@@ -63,7 +63,7 @@ INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, 
  1, 'MonsterAlternateAilments.cs', 'Scorch, Brittle and Sap magnitude from non-hit sources (e.g. on block).');
 
 -- Accuracy Rating and Skill Area (AccuracyRating.cs, SkillArea.cs).
-INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
+INSERT OR REPLACE INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
 ('accuracy_rating_final', '', 'table',
  'min(2147483647, trunc(max(0, basis) * max(0, 100 + increased) / 100))',
  'code; basis (unrounded base accuracy), increased (total increased accuracy %)',

@@ -113,6 +113,8 @@ public static partial class Game
             int spentCharges = 0;
             if (MagebloodBlocksFlaskUse(player, flask.Item, key => CharacterPlayerStats(player).GetValueOrDefault(key)))
                 return null;
+            if (IsFlaskSlotBlockedByAffix(slot, key => CharacterPlayerStats(player).GetValueOrDefault(key)))
+                return null;
             var done = items.Change(PlayerInventories.Flask, flask.Id, i =>
             {
                 if (i.Charges < charges.ChargesPerUse) return i;
@@ -132,15 +134,11 @@ public static partial class Game
                 accepted(done, spentCharges);
                 ApplyEquipmentFlaskUseEffectsLocked(player, now);
                 ApplyFlaskUseHinderLocked(player, now);
-                OnUniqueHitFlaskUsedLocked(player, done.Item, 4.0, CharacterPlayerStats(player), now);
-                OnUniqueKeystoneFlaskUsedLocked(player, done.Item, now);
                 if (player.PlayerLife > 0 && player.PlayerLife < player.PlayerMaxLife)
                 {
                     var stats = CharacterPlayerStats(player);
                     int Recover(uint key) => stats.GetValueOrDefault(key);
-                    // An effect rule live for the line (recover_life_on_flask_use) recovers by itself.
-                    int percent = EffectRules.LiveFor(player, Stat.RecoverPctMaximumLifeOnFlaskUse) ? 0
-                        : Recover(Stat.RecoverPctMaximumLifeOnFlaskUse);
+                    int percent = Recover(Stat.RecoverPctMaximumLifeOnFlaskUse);
                     if (percent > 0 && !LifeRecovery.NonLeechBlocked(Recover))
                     {
                         double carry = 0;
@@ -253,9 +251,25 @@ public static partial class Game
     static int BleedingKillFlaskChargesPct(Player player, bool inflictedBleed) => inflictedBleed
         ? PlayerStatValues(player).GetValueOrDefault(Stat.EnemiesYouBleedGrantFlaskChargesPlusPct) : 0;
 
-    static int MarkedKillFlaskGain(Player player, SpawnedMonster monster) =>
-        monster.MarkCastersAtDeath?.Contains(player.Id) == true
-            ? PlayerStatValues(player).GetValueOrDefault(Stat.FlaskChargesGainedFromMarkedEnemyPlusPct) : 0;
+    static bool MonsterHasElementalAilmentAtDeath(SpawnedMonster monster, double now) =>
+        monster.Ignites.Burning || monster.Ignites.DiedBurning
+        || monster.Ailments.Magnitude(MonsterElementalAilments.Kind.Chill, now) > 0
+        || monster.Ailments.Shattered || (monster.FrozenAtDeath ?? monster.Ailments.FrozenAtDeath(now))
+        || (monster.ShockedAtDeath ?? monster.Ailments.ShockedAtDeath(now))
+        || monster.RuleAilments.Magnitude((int)AlternateKind.Scorch, now) > 0
+        || monster.RuleAilments.Magnitude((int)AlternateKind.Brittle, now) > 0
+        || monster.RuleAilments.Magnitude((int)AlternateKind.Sap, now) > 0;
+
+    static int MarkedKillFlaskGain(Player player, SpawnedMonster monster)
+    {
+        bool marked = monster.MarkCastersAtDeath?.Contains(player.Id) == true;
+        bool elementalAilment = MonsterHasElementalAilmentAtDeath(monster, ProjectileWorldTime(player));
+        if (!marked && !elementalAilment) return 0;
+        var stats = PlayerStatValues(player);
+        long total = (marked ? stats.GetValueOrDefault(Stat.FlaskChargesGainedFromMarkedEnemyPlusPct) : 0L)
+            + (elementalAilment ? stats.GetValueOrDefault(Stat.FlaskChargesPlusPctFromEnemiesWithStatusAilments) : 0L);
+        return ActorScale.Saturate(total);
+    }
 
     static Task GainKillCharges(Player player, MonsterRarity rarity, string why, int grantedPct, int killIncrease = 0)
     {
@@ -264,10 +278,7 @@ public static partial class Game
         return GainFlaskCharges(player, (_, _) =>
         {
             if (killGain is double computed) return computed;
-            var stats = PlayerStatValues(player);
-            long finalPct = Math.Max(0, 100L + stats.GetValueOrDefault(Stat.FlaskChargesGainedFromKillsPlusPctFinalFromUnique)
-                + stats.GetValueOrDefault(Stat.UniqueJewelFlaskChargesGainedPlusPctFinalFromKills));
-            double gain = FlaskCharges.KillCharges(rarity, ItemsFor(player).Mods, grantedPct) * finalPct / 100d;
+            double gain = ScaledKillFlaskCharges(player, rarity, grantedPct);
             killGain = gain;
             return gain;
         }, why, killIncrease);
@@ -350,9 +361,8 @@ public static partial class Game
         bool lowLife = FlaskRecovery.LowLife(player.PlayerLife, player.PlayerMaxLife);
         int inactiveGain = Math.Max(0, Get(Stat.FlasksGainXChargesWhileInactiveEvery3Seconds));
         var catalog = ItemsFor(player);
-        var (mbLeft, mbRight) = MagebloodBounds(player);
-        IReadOnlyList<InventoryItem> permanent = inactiveGain > 0 && (mbLeft > 0 || mbRight > 0)
-            ? MagebloodFlasks(ItemsOf(player).Items(PlayerInventories.Flask), mbLeft, mbRight, catalog) : [];
+        IReadOnlyList<InventoryItem> permanent = inactiveGain > 0 && MagebloodBelt(player) is { } belt
+            ? MagebloodFlasks(ItemsOf(player).Items(PlayerInventories.Flask), MagebloodFlaskCount(belt, catalog), catalog) : [];
         double now = AreaTime(player);
         return GainFlaskCharges(player, (f, _) =>
         {
@@ -377,10 +387,31 @@ public static partial class Game
             "consumed ignited corpse");
     }
 
-    // A flask put on the flask bar in a hostile area has no charges (FlaskCharges.WhenEquipped).
+    // A flask put on the flask bar in a hostile area has no charges; in town or hideout it refills when league rules allow.
+    internal static Item FlaskWhenEquipped(Player player, Item flask)
+    {
+        bool safeArea = InTown(player) || HideoutCatalog.ByArea(player.Layout.Hash) is not null;
+        int maxCharges = 0;
+        bool refill = false;
+        if (safeArea && LeagueFor(player).Rules.TownRefillsFlasks
+            && ItemsFor(player).ByHash(flask.TypeHash) is { } type
+            && ItemsFor(player).FlaskChargesOf(type) is { } baseUse)
+        {
+            var local = ItemModStats.Local(flask, ItemsFor(player).Mods);
+            if (local.GetValueOrDefault(Stat.LocalFlaskLoseAllChargesOnEnteringNewArea) == 0)
+            {
+                maxCharges = FlaskCharges.Of(baseUse, local).MaxCharges;
+                refill = true;
+            }
+        }
+        return FlaskCharges.WhenEquipped(flask, safeArea, maxCharges, refill);
+    }
+
+    // A flask put on the flask bar in a hostile area has no charges (FlaskCharges.WhenEquipped); in a town or hideout
+    // it refills up to maximum charges when league rules allow and the flask does not empty on area entry.
     public static InventoryItem EmptyIfEquippedInHostileArea(Player player, PlayerInventories items, InventoryItem placed)
     {
-        var equipped = FlaskCharges.WhenEquipped(placed.Item, safeArea: InTown(player) || HideoutCatalog.ByArea(player.Layout.Hash) is not null);
+        var equipped = FlaskWhenEquipped(player, placed.Item);
         return equipped == placed.Item ? placed : items.Change(PlayerInventories.Flask, placed.Id, _ => equipped) ?? placed;
     }
 }

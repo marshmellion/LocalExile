@@ -55,7 +55,7 @@ public static partial class Game
             + GlacialCageTakenPct(m, now) + MistyReflectionDamageTaken(m, now) + (mineAuraTaken ?? StormblastDamageTaken(m, now))
             + (overTime ? maimTaken ?? (MaimDotTaken.TryGetValue(m, out var maim) ? maim.Strongest(now) : 0) : 0)
             + m.SpiderWebs.Taken(now)
-            + (chaos ? WitheredTaken(m, now) + HinderChaosDamageTakenPct(m, now) : 0)
+            + (chaos ? WitheredTaken(m, now) + Math.Max(VaalBlightChaosTaken(m, now), HinderChaosDamageTakenPct(m, now)) : 0)
             + m.Ignites.DamageTaken(now)
             + PerAilmentTypeTakenPct(m, now)
             + (m.HasCurses ? m.Curses.DamageTaken(now)
@@ -193,7 +193,7 @@ public static partial class Game
         InflictedLocked(player, m, effect, countAsInflicted: true, wasNotChilledBefore: false, playerStats: null);
 
     internal static void InflictedLocked(Player player, SpawnedMonster m, MonsterElementalAilments.Effect? effect, bool countAsInflicted,
-        bool wasNotChilledBefore = false, IReadOnlyDictionary<uint, int>? playerStats = null)
+        IReadOnlyDictionary<uint, int>? playerStats = null, bool recoverOnNewChill = true, bool wasNotChilledBefore = false)
     {
         if (effect is null) return;
         InflictedLocked(player, m, TypeOf(effect.Kind), effect.Until, countAsInflicted,
@@ -202,7 +202,30 @@ public static partial class Game
         {
             player.RecentEvents.Record(StatConditions.ChilledEnemy, effect.From);
             RecordGlacialCageChill(player, m, effect.From, effect.Until, playerStats);
+            if (countAsInflicted && recoverOnNewChill) RecoverLifeOnNewChillLocked(player, m, effect, playerStats);
         }
+    }
+
+    static void RecoverLifeOnNewChillLocked(Player player, SpawnedMonster monster, MonsterElementalAilments.Effect effect,
+        IReadOnlyDictionary<uint, int>? playerStats = null)
+    {
+        if (!effect.StartsChill) return;
+        RecoverLifeOnNewChillLocked(player, monster, playerStats);
+    }
+
+    static void RecoverLifeOnNewChillLocked(Player player, SpawnedMonster monster, IReadOnlyDictionary<uint, int>? playerStats = null)
+    {
+        if (!monster.Hostile || player.PlayerLife == 0) return;
+        var stats = playerStats ?? PlayerStatValues(player);
+        int percent = stats.GetValueOrDefault(Stat.RecoverPctLifeWhenYouChillANonChilledEnemy);
+        if (percent <= 0 || LifeRecovery.NonLeechBlocked(stats.GetValueOrDefault)) return;
+        var leech = LeechOf(player);
+        uint before = player.PlayerLife;
+        player.PlayerLife = PetrifiedBlood.RecoverLife(player, before,
+            player.PlayerMaxLife * (double)percent / 100, ref leech.LifeInstantCarry, minimum: 1);
+        if (player.PlayerLife == before) return;
+        leech.InstantLifeChanged = true;
+        TrimLeechLocked(player);
     }
 
     sealed class GlacialCageChill(double from, int perSecond)
@@ -589,6 +612,7 @@ public static partial class Game
         int onslaught = m.TemporaryStats.ContainsKey(EnemyOnslaughtKey) ? EnemyOnslaughtSpeed : 0;
         int basePct = m.Effects.MovementPct - onslaught;
         int maimPct = EnemyMaimed(m, now) ? -30 : 0;
+        if (StrongMaims.TryGetValue(m, out var maims)) maimPct = Math.Min(maimPct, -maims.Strongest(now));
         // The totem notable's local stat specifies 25%. The common 30% Hinder can expire independently.
         int timedHinder = Math.Max(m.HinderedUntil > now ? 30 : 0, m.TotemHinderedUntil > now ? 25 : 0);
         int hinderPct = Math.Max(Math.Max(groundHinder, Math.Max(SpiderHinder(m, now), timedHinder)),
@@ -749,6 +773,7 @@ public static partial class Game
             ItemMarksOnHitLocked(player, m, now);
             StealMonsterChargesOnHitLocked(player, m, now, Player(Stat.BaseStealPowerFrenzyEnduranceChargesOnHitPct), random);
             RemoveMonsterChargesOnHitLocked(player, m, now, Player(Stat.RemoveChargesOnHitPct), random);
+            TryApplyExtinguishOnHitLocked(player, m, playerStats, now, random);
             GameEvents.RunPlayerHitMonster(player, targetId, m, now);
         }
         if (!mitigated.IsZero && m.Hostile && !m.Dead && !m.Invulnerable)
@@ -871,9 +896,10 @@ public static partial class Game
             ? (long)Player(Stat.NonDamagingAilmentEffectPlusPctWithCriticalStrikes)
                 + Skill(Stat.NonDamagingAilmentEffectPlusPctWithCriticalStrikes) : 0;
         var galvanic = playerHit ? player.ProjectileRuntime?.GalvanicShockBonus() ?? default : default;
+        Func<uint, int> skillStat = Skill;
         int Attacker(uint name)
         {
-            int value = Player(name) + PanelStats.Of(name, Skill);
+            int value = Player(name) + PanelStats.Of(name, skillStat);
             if (name == Stat.ChillMinimumSlowPct)
                 value = Math.Max(value, Player(Stat.ChillMinimumSlowPctFromMastery) + Skill(Stat.ChillMinimumSlowPctFromMastery));
             long effect = name switch
@@ -972,8 +998,8 @@ public static partial class Game
         foreach (var effect in added)
         {
             froze |= effect.Kind == Kind.Freeze;
-            if (playerAilmentOwned) InflictedLocked(player, m, effect, countAsInflicted: true,
-                wasNotChilledBefore: effect.Kind == Kind.Chill && !chilledBeforeHit, playerStats: playerStats);
+            if (playerAilmentOwned) InflictedLocked(player, m, effect, countAsInflicted: true, playerStats: playerStats,
+                recoverOnNewChill: owned, wasNotChilledBefore: effect.Kind == Kind.Chill && !chilledBeforeHit);
             if ((ownHit ?? playerHit) && effect.Kind == Kind.Chill && Player(Stat.ChillsFromYourHitsCauseShattering) != 0)
                 m.MarkSource(player.Id, "shatter_from_hit_chill", effect.Until);
             if (playerHit && effect.Kind == Kind.Freeze)
@@ -1267,7 +1293,8 @@ public static partial class Game
             if ((m.Dead || m.Life <= 0)
                 && (m.CorpseConsumed || m.Ailments.Shattered
                     || (m.Ailments.Idle && m.RuleAilments.Idle && m.TemporaryAllyUntil <= 0
-                        && m.KnockbackPending is null && !BearTraps.TryGetValue(m, out _))))
+                        && m.KnockbackPending is null && !BearTraps.TryGetValue(m, out _)
+                        && !ExtinguishedMonsters.TryGetValue(m, out _))))
                 continue;
             ProcessMonsterAilmentLocked(player, id, m, now, ref changes);
         }
@@ -1305,6 +1332,7 @@ public static partial class Game
             var alternateBuffs = AlternateAilmentBuffs(id, $"monster 0x{id:x} ({m.Label})", m.RuleAilments, now);
             if (alternateBuffs.Count > 0) (packets ??= []).AddRange(alternateBuffs);
         }
+        StepExtinguishedBuffLocked(player.Area, id, m, now);
         int groundHinder = MonsterGroundHinder(player.Area, m, now);
         bool elementalIdle = a.Idle && now >= m.ReceivedActionUntil;
         bool lowLifeMove = MonsterOnLowLife(m) && m.Effects[Stat.MovementVelocityPlusPctWhenOnLowLife] != 0;

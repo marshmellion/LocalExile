@@ -212,7 +212,8 @@ public sealed partial class BestiaryEncounter
         {
             if (Monsters.All[row] is not { Supported: true } variety) return;
             uint id = await SpawnMonster(player, variety, area.Level, rarity, at.X, at.Y, bulk: true, extraMods: rageMods);
-            if (id != 0 && player.Area.Monsters.TryGetValue(id, out var body))
+            if (id != 0 && (player.Area.Monsters.TryGetValue(id, out var body)
+                || player.Area.DormantMonsters.TryGetValue(id, out body)))
             {
                 run.Add(id, body, red);
                 if (rageStacks > 0) player.Area.Buffs.Set(id, new(2426, id, Stacks: (ushort)rageStacks));
@@ -492,6 +493,7 @@ public sealed partial class BestiaryEncounter
         var random = AreaRng(player);
         var recipients = Clients(player).Where(peer => CharacterName(peer).Equals(owner, StringComparison.OrdinalIgnoreCase)
             || Distance(peer.Walk.Position(AreaTime(peer)), cell) <= 250).ToArray();
+        var updates = new List<(Player Peer, IReadOnlyList<BestiaryCaptures.Beast> Added, IReadOnlyList<BestiaryCaptures.Beast> Evicted)>();
         Saves.Atomically(() =>
         {
             foreach (var peer in recipients)
@@ -500,12 +502,25 @@ public sealed partial class BestiaryEncounter
                 if (!own && random.Next(100) >= 50) continue;
                 int copies = random.Next(100) < duplication ? 2 : 1;
                 var account = WorldOf(PlayerOf(peer)).AccountData;
-                var credited = BestiaryCaptures.Credit(account, key, definition, monster, capture.Beast.Red, copies);
+                var credited = BestiaryCaptures.Credit(account, key, definition, monster, capture.Beast.Red, copies, out var evicted);
                 if (credited.Count > 0)
+                {
+                    updates.Add((peer, credited, evicted));
                     Console.WriteLine($"[bestiary] captured {variety.Id} for {CharacterName(peer)}: {credited.Count} copy/copies, source={key}");
+                }
             }
             return true;
         });
+        if (updates.Count > 0) _ = PushCapturedAsync(updates);
+    }
+
+    static async Task PushCapturedAsync(List<(Player Peer, IReadOnlyList<BestiaryCaptures.Beast> Added, IReadOnlyList<BestiaryCaptures.Beast> Evicted)> updates)
+    {
+        foreach (var (peer, added, evicted) in updates)
+        {
+            try { await BestiaryAltar.Captured(peer, added, evicted); }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or System.Net.Sockets.SocketException) { }
+        }
     }
 
     static async Task SendCompleteDialogue(Player player, Live live)

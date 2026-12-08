@@ -50,11 +50,11 @@ public static partial class Game
     /// <summary>Whether a curse (a hex, not a mark) is running on the monster: "against Cursed Enemies".</summary>
     public static bool CursedNow(SpawnedMonster m, double now) => m.Curses.All.Count != 0 && m.Curses.All.Values.Any(c => !c.Mark && c.Until > now);
 
-    static readonly string[] RandomHexes = [.. CurseCatalog.All.Where(p => !p.Value.Mark).Select(p => p.Key).Order(StringComparer.Ordinal)];
+    static readonly string[] ItemRandomHexes = [.. CurseCatalog.All.Where(p => !p.Value.Mark).Select(p => p.Key).Order(StringComparer.Ordinal)];
 
     /// <summary>The hex an action names, or one of all hexes for "random".</summary>
     internal static string HexNamed(string? curse, Random random) =>
-        curse == "random" ? RandomHexes[random.Next(RandomHexes.Length)] : curse ?? "";
+        curse == "random" ? ItemRandomHexes[random.Next(ItemRandomHexes.Length)] : curse ?? "";
 
     /// <summary>A hit curses its monster with a hex at a gem level, as a cast of it would (curse limit, hexproof): what
     /// "Curse Enemies with X on Hit" does, and the effect rules' "curse". <paramref name="resend"/>: a hit within this

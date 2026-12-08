@@ -105,19 +105,28 @@ public static class FlaskRecovery
     public static Func<double, int, double, double, int, int, double, double>? SecondsFormula;
 
     public static Use For(Flasks.Flask type, Item flask, IReadOnlyDictionary<uint, int> local, Func<uint, int> character,
-        uint life, uint maxLife, int playerLevel, double finalMultiplier, double lifeAmountMultiplier)
+        uint life, uint maxLife, int playerLevel, double finalMultiplier, double lifeAmountMultiplier) =>
+        For(type, flask, local, character, life, maxLife, playerLevel, finalMultiplier, lifeAmountMultiplier,
+            mana: 0, maxMana: 0, countsAsLowLife: false);
+
+    public static Use For(Flasks.Flask type, Item flask, IReadOnlyDictionary<uint, int> local, Func<uint, int> character,
+        uint life, uint maxLife, int playerLevel, double finalMultiplier, double lifeAmountMultiplier,
+        uint mana, uint maxMana, bool countsAsLowLife = false)
     {
         int L(uint name) => local.GetValueOrDefault(name);
-        bool lowLife = LowLife(life, maxLife);
+        int lowLifeThreshold = global::LowLife.Threshold(
+            character(Stat.LowLifeThresholdPctOverride), character(Stat.LowLifeThresholdPct));
+        bool lowLife = global::LowLife.Is(life, maxLife, lowLifeThreshold, countsAsLowLife);
+        bool lowMana = maxMana > 0 && (long)mana * 2 <= maxMana;
         double quality = 1 + flask.Quality / 100.0;
         double lowLifeMore = ComputeLowLifeMore(lowLife, L(Stat.LocalFlaskAmountToRecoverPlusPctWhenOnLowLife));
         int baseInstant = Math.Min(100, L(Stat.LocalFlaskRecoveryAmountPctToRecoverInstantly)
             + (L(Stat.LocalFlaskRecoversInstantly) > 0 ? 100 : 0)
             + (lowLife && L(Stat.LocalFlaskRecoverInstantlyWhenOnLowLife) > 0 ? 100 : 0));
         int lifeInstant = Math.Min(100, baseInstant
-            + (type.LifePerUse > 0 && lowLife && character(Stat.LifeFlaskRecoveryIsInstantWhileOnLowLife) > 0 ? 100 : 0));
+            + (type.LifePerUse > 0 && lowLife && character(Stat.LifeFlaskRecoveryIsInstantWhileOnLowLife) != 0 ? 100 : 0));
         int manaInstant = Math.Min(100, baseInstant
-            + (type.ManaPerUse > 0 && character(Stat.ManaFlaskRecoveryIsInstantWhileOnLowMana) > 0 ? 100 : 0));
+            + (type.ManaPerUse > 0 && lowMana && character(Stat.ManaFlaskRecoveryIsInstantWhileOnLowMana) != 0 ? 100 : 0));
         double durationInc = PanelStats.FlaskDurationIncrease(character, playerLevel);
         double effect = FlaskEffectScaling.Multiplier(character, playerLevel, L(Stat.LocalFlaskEffectPlusPct), finalMultiplier: finalMultiplier);
         // The low-life more multiplier is not scaled by flask effect (Path of Building CalcPerform: "More life recovery

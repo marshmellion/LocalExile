@@ -331,7 +331,9 @@ public sealed class PlayerElementalAilments
             {
                 double fire = settings.AllDamageCanIgnite ? baseHit.MinTotal : baseHit[DamageType.Fire].Min;
                 Add(Kind.Ignite, ComputeIgniteDps(fire, critical, settings.IgniteDamageFinalPct,
-                    (int)Math.Clamp((settings.SourceStats?.Invoke(Stat.BurnDamagePlusPct) ?? 0) + (long)settings.IgniteDamageIncreasedPct, int.MinValue, int.MaxValue)),
+                    (int)Math.Clamp((settings.SourceStats?.Invoke(Stat.BurnDamagePlusPct) ?? 0)
+                        + (long)(settings.SourceStats?.Invoke(Stat.IgniteDamagePlusPct) ?? 0)
+                        + settings.IgniteDamageIncreasedPct, int.MinValue, int.MaxValue)),
                     4 * SourceFactor(Stat.ActiveSkillIgniteDurationPlusPctFinal));
             }
             if (maxLife == 0) return;

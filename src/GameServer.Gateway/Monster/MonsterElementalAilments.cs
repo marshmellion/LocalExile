@@ -16,6 +16,7 @@ public sealed class MonsterElementalAilments
         public bool ColdTaken { get; init; }
         public int LightningTakenPct { get; init; }
         public bool LessDealt { get; init; }
+        public bool StartsChill { get; init; }
         public int CastSpeedPct { get; init; }
         public int MovementSpeedPct { get; init; }
         internal double ThawChillMagnitude { get; init; }
@@ -446,9 +447,9 @@ public sealed class MonsterElementalAilments
         {
             int avoidance = effect.Kind switch
             {
-                Kind.Chill => target(Stat.BaseAvoidChillPct),
-                Kind.Freeze => target(Stat.BaseAvoidFreezePct),
-                Kind.Shock => target(Stat.BaseAvoidShockPct),
+                Kind.Chill => ActorScale.Saturate((long)target(Stat.BaseAvoidChillPct) + target(Stat.AvoidChillPct) + target(Stat.AvoidAllElementalStatusPct)),
+                Kind.Freeze => ActorScale.Saturate((long)target(Stat.BaseAvoidFreezePct) + target(Stat.AvoidFreezePct) + target(Stat.AvoidAllElementalStatusPct)),
+                Kind.Shock => ActorScale.Saturate((long)target(Stat.BaseAvoidShockPct) + target(Stat.AvoidShockPct) + target(Stat.AvoidAllElementalStatusPct)),
                 _ => 0,
             };
             if (effect.Magnitude <= 0 || RandomRolls.Chance(avoidance, 100, random)) return;
@@ -462,7 +463,8 @@ public sealed class MonsterElementalAilments
         // the one this hit is about to add.
         bool wasChilled = Magnitude(Kind.Chill, now) > 0;
         // The chill of the hit itself is not rolled in Add, so its avoidance rolls here, before the chill is applied.
-        if (!RandomRolls.Chance(target(Stat.BaseAvoidChillPct), 100, random)
+        if (!RandomRolls.Chance(ActorScale.Saturate((long)target(Stat.BaseAvoidChillPct) + target(Stat.AvoidChillPct)
+                + target(Stat.AvoidAllElementalStatusPct)), 100, random)
             && ChillFromHit(damage, critical, threshold, now, attacker, target, area, chillIncreasesColdTaken) is { } chilled)
             added.Add(chilled);
         // The chance rolls first, so a prohibition leaves the random sequence of the hits after it unchanged.
@@ -831,6 +833,8 @@ public sealed class MonsterElementalAilments
             Source = effect.Source != 0 ? effect.Source : Program.ActingPlayer.Value?.Id ?? 0 };
         // Keep independent stacks and source-specific chills when removing weaker effects.
         ExpireEffects(now);
+        if (kind == Kind.Chill)
+            effect = effect with { StartsChill = Magnitude(Kind.Chill, now) <= 0 };
         effects.RemoveAll(e => e.ShockStackLimit == 0 && effect.ShockStackLimit == 0
             && e.Kind == kind && e.Magnitude <= effect.Magnitude && e.Until <= effect.Until
             && e.ColdTaken == effect.ColdTaken && e.LightningTakenPct == effect.LightningTakenPct

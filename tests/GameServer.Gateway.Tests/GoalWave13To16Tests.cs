@@ -109,7 +109,6 @@ public sealed class GoalWave13To16Tests
             "local_display_tattoo_trigger_level_x_rakiata",
             "local_display_touched_by_tormented_illegal_fisherman",
             "always_shock_low_life_enemies",
-            "base_%_maximum_life_inflicted_as_aoe_fire_damage_when_hit",
             "affliction_monster_debuff_action_speed_+%_on_hit",
             "affliction_monster_debuff_damage_taken_+%_on_hit",
             "apply_X_random_curses_on_hit",
@@ -120,6 +119,11 @@ public sealed class GoalWave13To16Tests
             Assert.NotNull(key);
             Assert.True(EffectRules.Handles(key!.Value), $"Expected EffectRules to handle {statName}");
         }
+        // Now handled natively by EldritchCombatImplicits.TriggerMaxLifeAoeFireWhenHitLocked (deduped in 99zf).
+        uint? aoeFireKey = Program.Stats.Key("base_%_maximum_life_inflicted_as_aoe_fire_damage_when_hit");
+        Assert.NotNull(aoeFireKey);
+        Assert.False(EffectRules.Handles(aoeFireKey!.Value));
+        Assert.DoesNotContain(GameData.FxRules, r => r.Id == "wave14_aoe_fire_max_life_when_hit");
         // Interval-triggered rule loads into TimedRules (charges over time).
         Assert.Contains(GameData.FxRules, r => r.Id == "wave14_ancestral_defensive_charges");
     }

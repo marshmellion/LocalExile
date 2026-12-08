@@ -5,7 +5,7 @@
 -- Every formula is parity-verified against the code it replaces on 200,000 random cases.
 
 -- A. Ignite & Bleed (MonsterIgnites.cs, MonsterBleeds.cs)
-INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
+INSERT OR REPLACE INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
 ('ignite_base_duration_seconds', 's', 'table',
  'base_seconds * max(0, 1 + increased / 100)',
  'code; base_seconds (Ailments.IgniteDurationSeconds), increased (total increased ignite + ailment duration %)',
@@ -36,7 +36,7 @@ INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, 
  1, 'MonsterBleeds.cs', 'Moving or aggravated bleeding target damage multiplier (200% more = 3x).');
 
 -- B. Reservations (AuraCatalog.cs)
-INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
+INSERT OR REPLACE INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
 ('reservation_efficiency_factor', '', 'table',
  'fixed > 0 ? 1 : max(-99, global_efficiency + skill_efficiency) / 100 + 1',
  'code; fixed (1 if reservation cannot be modified by efficiency), global_efficiency (character efficiency %), skill_efficiency (skill/support efficiency %)',
@@ -51,7 +51,7 @@ INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, 
  1, 'AuraCatalog.cs', 'Total whole mana/life required by active reservations, rounded up.');
 
 -- C. Skill Pacing, Cooldowns, Traps, Mines & Totems (SingleUseCooldown.cs, CharacterStats.cs, PlacedSkills.cs, Totems.Rules.cs)
-INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
+INSERT OR REPLACE INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
 ('cooldown_recovery_rate', '', 'table',
  'max(0, 1 + recovery_percent / 100)',
  'code; recovery_percent (net cooldown recovery speed %)',
@@ -82,7 +82,7 @@ INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, 
  1, 'Totems.Rules.cs', 'Totem duration multiplier from increased totem duration %.');
 
 -- D. Defences, Suppression, Block, Overcap & Leech (DamageModel.cs, LeechLimits.cs)
-INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
+INSERT OR REPLACE INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
 ('overcap_resistance', '%', 'table',
  'max(0, resistance - min(max_resistance, 90))',
  'code; resistance (uncapped resistance %), max_resistance (per-type maximum resistance %)',
@@ -109,7 +109,7 @@ INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, 
  1, 'LeechLimits.cs', 'Maximum total recovery rate from leech in permyriad of maximum pool per minute.');
 
 -- E. Monster Scaling by Level (MonsterCatalog.cs)
-INSERT INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
+INSERT OR REPLACE INTO fx_quantities (id, unit, formula, expression, takes, built, origin, note) VALUES
 ('monster_base_evasion', '', 'table',
  'pct <= 0 ? base_evasion : (pct == 50 ? evasive_evasion : max(0, base_evasion + trunc((evasive_evasion - base_evasion) * pct / 50)))',
  'code; base_evasion (DefaultMonsterStats Evasion), evasive_evasion (DefaultMonsterStats EvasiveEvasion), pct (MonsterTypes.Evasion)',
