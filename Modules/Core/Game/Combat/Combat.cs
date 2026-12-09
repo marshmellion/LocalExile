@@ -4797,6 +4797,9 @@ public static partial class Game
             SporeguardOnKillLocked(player, at, now);
             await ExplodeOnKill(player, id, m, at, explosionEquipment, skillStats);
         }
+        else if (IsTotemKill(m)
+            && PlayerStatValues(player).GetValueOrDefault(Stat.ExplodeEnemiesFor500PctLifeAsFireOnKillPctChance) > 0)
+            await ExplodeOnKill(player, id, m, at, totemOnly: true);
         // Soul Eater eats the souls of anything killed nearby, the player's kill or not.
         SoulEaterSoul(player, id, at);
         if (HasAreaSummons(player))
