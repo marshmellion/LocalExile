@@ -182,7 +182,6 @@ public sealed class ExpandedCurrenciesMod : IMod, IDisposable
         "Metadata/Items/Currency/CurrencyItemisedSextantModifier",
         "Metadata/Items/Currency/CurrencyAddGemExperience",
         "Metadata/Items/Currency/CurrencySkillGemToken",
-        "Metadata/Items/Currency/CurrencyScryingOrb",
         "Metadata/Items/Currency/CurrencyIncursionCorrupt1",
         "Metadata/Items/Currency/CurrencyIncursionCorrupt2",
         "Metadata/Items/Currency/CurrencyIncursionCorruptGem",
@@ -211,6 +210,39 @@ public sealed class ExpandedCurrenciesMod : IMod, IDisposable
         "Metadata/Items/Currency/CurrencyHeistArmourEnchant",
         "Metadata/Items/Currency/CurrencyImprintOrb",
         "Metadata/Items/Currency/CurrencyLabyrinthEnchantCorrupt",
+        "Metadata/Items/Currency/CurrencyScryingOrb",
+        "Metadata/Items/MapFragments/VoidbornVaultKey",
+        "Metadata/Items/MapFragments/ClassicVaultKey",
+        "Metadata/Items/MapFragments/340VaultKey",
+        "Metadata/Items/MapFragments/VaalVaultKey",
+        "Metadata/Items/MapFragments/UberVenariusVaultKey",
+        "Metadata/Items/MapFragments/UberEaterOfWorldsVaultKey",
+        "Metadata/Items/MapFragments/UberMavenVaultKey",
+        "Metadata/Items/MapFragments/UberSearingExarchVaultKey",
+        "Metadata/Items/MapFragments/UberSirusVaultKey",
+        "Metadata/Items/MapFragments/UberShaperVaultKey",
+        "Metadata/Items/MapFragments/UberUberElderVaultKey",
+        "Metadata/Items/MapFragments/UberNeglectVaultKey",
+        "Metadata/Items/MapFragments/UberBenevolenceVaultKey",
+        "Metadata/Items/MapFragments/UberIgnoranceVaultKey",
+    };
+
+    static readonly Dictionary<string, string> VanillaDescriptions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Metadata/Items/MapFragments/VoidbornVaultKey"] = "Opens the Voidborn Reliquary in a personal Map Device (964 weighted foil uniques).",
+        ["Metadata/Items/MapFragments/ClassicVaultKey"] = "Opens the Ancient Reliquary in a personal Map Device (36 weighted foil uniques).",
+        ["Metadata/Items/MapFragments/340VaultKey"] = "Opens the Timeworn Reliquary in a personal Map Device (38 weighted foil uniques).",
+        ["Metadata/Items/MapFragments/VaalVaultKey"] = "Opens the Vaal Reliquary in a personal Map Device (34 weighted corrupted foil uniques).",
+        ["Metadata/Items/MapFragments/UberVenariusVaultKey"] = "Opens the Forgotten Reliquary (Uber Venarius) in a personal Map Device (14 weighted foil uniques).",
+        ["Metadata/Items/MapFragments/UberEaterOfWorldsVaultKey"] = "Opens the Visceral Reliquary (Uber Eater of Worlds) in a personal Map Device (7 weighted foil uniques).",
+        ["Metadata/Items/MapFragments/UberMavenVaultKey"] = "Opens the Shiny Reliquary (Uber Maven) in a personal Map Device (10 weighted foil uniques).",
+        ["Metadata/Items/MapFragments/UberSearingExarchVaultKey"] = "Opens the Archive Reliquary (Uber Searing Exarch) in a personal Map Device (8 weighted foil uniques).",
+        ["Metadata/Items/MapFragments/UberSirusVaultKey"] = "Opens the Oubliette Reliquary (Uber Sirus) in a personal Map Device (7 weighted foil uniques).",
+        ["Metadata/Items/MapFragments/UberShaperVaultKey"] = "Opens the Cosmic Reliquary (Uber Shaper) in a personal Map Device (9 weighted foil uniques).",
+        ["Metadata/Items/MapFragments/UberUberElderVaultKey"] = "Opens the Decaying Reliquary (Uber Elder) in a personal Map Device (11 weighted foil uniques).",
+        ["Metadata/Items/MapFragments/UberNeglectVaultKey"] = "Opens the Lonely Reliquary (Uber Incarnation of Neglect) in a personal Map Device (6 weighted foil uniques).",
+        ["Metadata/Items/MapFragments/UberBenevolenceVaultKey"] = "Opens the Reverent Reliquary (Uber Incarnation of Dread) in a personal Map Device (5 weighted foil uniques).",
+        ["Metadata/Items/MapFragments/UberIgnoranceVaultKey"] = "Opens the Traumatic Reliquary (Uber Incarnation of Fear) in a personal Map Device (3 weighted foil uniques).",
     };
 
     static HashSet<int> LoadVanillaSlottedBaseRows()
@@ -307,6 +339,11 @@ public sealed class ExpandedCurrenciesMod : IMod, IDisposable
             || id.Contains("HeistArmourEnchant", StringComparison.OrdinalIgnoreCase)
             || id.Contains("ImprintOrb", StringComparison.OrdinalIgnoreCase))
             return ("Special", 1200);
+        if (id.Equals("Metadata/Items/Currency/CurrencyScryingOrb", StringComparison.OrdinalIgnoreCase))
+            return ("Special", 1190);
+        if (id.StartsWith("Metadata/Items/MapFragments/", StringComparison.OrdinalIgnoreCase)
+            && id.EndsWith("VaultKey", StringComparison.OrdinalIgnoreCase))
+            return ("Special", 1220);
         return ("Special", 1250);
     }
 
@@ -414,7 +451,7 @@ public sealed class ExpandedCurrenciesMod : IMod, IDisposable
                 }
 
                 var (cat, order) = ClassifyVanillaCurrency(bt.Id);
-                AddSlot(bt, "vanilla", bt.Name, cat, "", order);
+                AddSlot(bt, "vanilla", bt.Name, cat, VanillaDescriptions.GetValueOrDefault(bt.Id, ""), order);
             }
 
             slots.Sort((a, b) =>
@@ -449,6 +486,7 @@ public sealed class ExpandedCurrenciesMod : IMod, IDisposable
         && !item.Mirrored
         && item.Mods.Count == 0
         && item.Sockets.Count == 0
+        && (item.ScryingAreaHash is null or 0)
         && string.IsNullOrEmpty(item.Note);
 
     static bool CanUseStash(Player player) =>
