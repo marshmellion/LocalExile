@@ -63,7 +63,7 @@ The rest of this page is the same thing by hand, and what to do when something g
 | [.NET 10 SDK](https://dotnet.microsoft.com/download) | builds and runs the servers | `dotnet --list-sdks` shows `10.x` |
 | [Node.js](https://nodejs.org) (LTS) | unpacks the game's files | `node --version` |
 | Path of Exile in your Steam library (free) | `get-client.cmd` downloads version 3.29.3d from it | |
-| [Python 3](https://www.python.org/downloads/windows/) (optional, tick "Add python.exe to PATH") and Pillow (`py -m pip install pillow`) | makes Body Auras' effects and the new orbs' art from your client | `py --version` |
+| [Python 3](https://www.python.org/downloads/windows/) (optional, tick "Add python.exe to PATH") | makes Body Auras' effects from your client (add Pillow `py -m pip install pillow` only if using the optional local orb recolour script) | `py --version` |
 
 Install the three programs with their installers (defaults are fine), then open a new PowerShell window.
 
@@ -91,7 +91,7 @@ LocalExile runs only the client versions it knows (3.29.3c and 3.29.3d); your no
    - checks Git, .NET and Node, and prepares the file unpacker (`Tools\ooz`);
    - asks for your 3.29.3d client folder and copies it into `Client\` (your own install is only read);
    - makes your own login keys and a patched copy of the client that trusts them (`Client\Game.patched.exe`);
-   - copies the mods into `Mods\Binaries\`, and with Python makes the orbs' art from your client (`Exciting\client-art.ps1`);
+   - copies the mods into `Mods\Binaries\` (Exciting Items ships original orb art out of the box; `Exciting\client-art.ps1` only runs an optional local orb override if present);
    - offers to make your login account.
 
 3. Double-click **`Exciting\play.cmd`** (**`Exciting\stop.cmd`** stops the game and the servers). The first start builds the servers and the game data (a few minutes), puts the
@@ -140,7 +140,7 @@ the first two). Your characters, accounts, keys and mod settings stay (they are 
   (older builds used `Mods\Client\`: setup moves them and keeps their settings). `Exciting\setup.cmd -NoLece` turns
   them off (updates keep it off), `-Lece` on again. Their places and sizes: `Client\Mods\qol\settings.json`
   ("buttons").
-- **Exciting Items**: `/exciting` lists its commands. Its README is in `Mods\Binaries\excitingitems\README.md`.
+- **Exciting Items**: `/exciting` lists its commands. Its README is in `Mods\Binaries\excitingitems\README.md`. All 27 custom orbs ship with 100% original custom icons; if you prefer client-recoloured orb art built locally from your own client's `.dds` textures (via Python + Pillow), use [`tools/generators/excitingitems/make_orb_art.py`](https://github.com/marshmellion/EXile-Mods-Repository/blob/main/tools/generators/excitingitems/make_orb_art.py) in the mods repository.
 
 ## When something goes wrong
 

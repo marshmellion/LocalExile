@@ -1,7 +1,7 @@
 {
   "id": "excitingitems",
   "name": "Exciting Items",
-  "description": "Massive loot & crafting expansion: unique-style implicits, Empowered affixes, 850+ Custom Implicits, 20+ new crafting orbs, Twisted Replicas, Symbiotic pairs, Volatile items, Legacy affixes/uniques/currencies, Ascendant jewels, Idols, and Mirage boss drops. Use /exciting resetsettings in-game to reset settings to the current defaults.",
+  "description": "Massive loot & crafting expansion: unique-style implicits, Empowered affixes, 850+ Custom Implicits, 20+ new crafting orbs (original art built in; optional local client-recolour script at tools/generators/excitingitems/make_orb_art.py in EXile-Mods-Repository), Twisted Replicas, Symbiotic pairs, Volatile items, Legacy affixes/uniques/currencies, Ascendant jewels, Idols, and Mirage boss drops. Use /exciting resetsettings in-game to reset settings to the current defaults.",
   "author": "marshmellion",
   "version": "1.27.14",
   "compatibleClientVersions": [

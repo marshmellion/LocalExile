@@ -64,6 +64,20 @@ A massive endgame loot, unique, and crafting expansion designed to make ground d
 
 ---
 
+## Custom Orb Art & Optional Recolour Script
+
+All **27 custom orbs** (plus the `Exciting` sun item emblem) ship out of the box with **100% original custom icons** — no base-game client assets are distributed with the mod and Python is not required.
+
+If you prefer orbs styled as tinted/glowing recolours of the game's own currency art (generated strictly locally on your own PC from your own client files), you can run the optional generator script in the mods repository:
+
+- **Where to find it:** [`tools/generators/excitingitems/make_orb_art.py`](https://github.com/marshmellion/EXile-Mods-Repository/blob/main/tools/generators/excitingitems/make_orb_art.py) in `EXile-Mods-Repository`.
+- **What it does:** Exports the base currency `.dds` textures from your local `Client\` using `tools/ContentPatch`, tints and composites glows onto them in memory on your PC (using Python 3 + Pillow), and writes the resulting PNGs into `Mods/Binaries/excitingitems/content/*.json` (`imageBase64`) so the next launch patches them into your client.
+- **How to run it:**
+  1. Install Python 3 + Pillow (`py -m pip install pillow`).
+  2. Run: `py make_orb_art.py --client "<path-to-your-LocalExile-folder>"` (or place `make_orb_art.py` at `Mods\Binaries\excitingitems\tools\make_orb_art.py` and run `Exciting\setup.cmd`).
+
+---
+
 ## Settings
 
 Every drop chance, orb rate, jackpot tier, legacy pool, divination card multiplier, and feature toggle is configurable in Waypoint's Mods panel (`data/mods/excitingitems.json`). Run `/exciting resetsettings` in-game at any time to reset your settings to the current recommended defaults immediately.
