@@ -61,6 +61,74 @@ public static class ClientHooks
         return $"item symbols: {symbols.Count} ({string.Join(", ", symbols.Select(x => x.Mod))}){(added ? "; hook section added to " + exePath : "")}";
     }
 
+    static readonly (string Name, long Site, byte[] Original, byte[] Patched)[] GemLevelSites =
+    [
+        (
+            "SkillGem_read",
+            0x14247565EL,
+            [0x83, 0xFE, 0xFF, 0x75, 0x1F, 0x48, 0x8B, 0x43, 0x20, 0x48, 0x8B, 0x74, 0x24, 0x60, 0x8B, 0x48, 0x28, 0xFF, 0xC1],
+            [0x85, 0xF6, 0x79, 0x20, 0x48, 0x8B, 0x43, 0x20, 0x8B, 0x48, 0x28, 0x29, 0xF1, 0x48, 0x8B, 0x74, 0x24, 0x60, 0x90]
+        ),
+        (
+            "SkillGem_copy",
+            0x14247654BL,
+            [
+                0x44, 0x39, 0x41, 0x2C, 0x76, 0x0A, 0x4C, 0x89, 0x72, 0x2C, 0x44, 0x89, 0x72, 0x34, 0xEB, 0x10,
+                0x8B, 0x41, 0x28, 0x4C, 0x89, 0x72, 0x2C, 0x44, 0x89, 0x72, 0x34, 0x83, 0xF8, 0xFF, 0x75, 0x12,
+                0x48, 0x8B, 0x42, 0x20, 0x8B, 0x48, 0x28, 0xFF, 0xC1, 0x89, 0x4A, 0x2C, 0x44, 0x89, 0x72, 0x28,
+                0xEB, 0x0B
+            ],
+            [
+                0x44, 0x39, 0x41, 0x2C, 0x76, 0x10, 0x8B, 0x41, 0x2C, 0x44, 0x89, 0x72, 0x28, 0x89, 0x42, 0x2C,
+                0x4C, 0x89, 0x72, 0x30, 0xEB, 0x27, 0x8B, 0x41, 0x28, 0x4C, 0x89, 0x72, 0x2C, 0x44, 0x89, 0x72,
+                0x34, 0x85, 0xC0, 0x79, 0x0D, 0x41, 0x29, 0xC0, 0x44, 0x89, 0x42, 0x2C, 0x44, 0x89, 0x72, 0x28,
+                0xEB, 0x0B
+            ]
+        ),
+        (
+            "SkillGem_write",
+            0x142475529L,
+            [0xBE, 0xFF, 0xFF, 0xFF, 0xFF, 0x44, 0x8B, 0x40, 0x28, 0x44, 0x39, 0x41, 0x2C, 0x77, 0x03, 0x8B, 0x71, 0x28],
+            [0x8B, 0x70, 0x28, 0x39, 0x71, 0x2C, 0x76, 0x05, 0x2B, 0x71, 0x2C, 0xEB, 0x03, 0x8B, 0x71, 0x28, 0x90, 0x90]
+        ),
+    ];
+
+    /// <summary>Patches (or restores) 3.29.3d <c>SkillGem</c> read/copy/write sites so negative <c>GemExperience</c>
+    /// values (<c>-n</c>) represent <c>MaxLevel + n</c> instead of only <c>-1</c>.</summary>
+    public static string ApplyGemLevels(string exePath, bool enable = true)
+    {
+        if (!File.Exists(exePath)) return $"no {exePath}: over-cap gem levels not installed (patch the client first)";
+        byte[] exe = File.ReadAllBytes(exePath);
+        var pe = Pe.Parse(exe);
+        bool allTarget = true;
+        var offsets = new int[GemLevelSites.Length];
+        for (int i = 0; i < GemLevelSites.Length; i++)
+        {
+            var (name, site, original, patched) = GemLevelSites[i];
+            int offset = pe.FileOffset(site);
+            offsets[i] = offset;
+            if (offset + original.Length > exe.Length)
+                return $"over-cap gem levels not installed: {name} at 0x{site:X} is out of bounds (another build?)";
+            var span = exe.AsSpan(offset, original.Length);
+            bool isOrig = span.SequenceEqual(original);
+            bool isPatched = span.SequenceEqual(patched);
+            if (!isOrig && !isPatched)
+                return $"over-cap gem levels not installed: {name} at 0x{site:X} does not match 3.29.3d bytes (another build?)";
+            if (enable ? !isPatched : !isOrig) allTarget = false;
+        }
+        if (allTarget) return "over-cap gem levels unchanged";
+        for (int i = 0; i < GemLevelSites.Length; i++)
+        {
+            var (_, _, original, patched) = GemLevelSites[i];
+            byte[] target = enable ? patched : original;
+            target.CopyTo(exe, offsets[i]);
+        }
+        File.WriteAllBytes(exePath, exe);
+        return enable
+            ? $"over-cap gem levels: patched {GemLevelSites.Length} sites in {exePath}"
+            : $"over-cap gem levels: restored {GemLevelSites.Length} sites in {exePath}";
+    }
+
     static IEnumerable<(long Site, byte[] Original)> Sites =>
     [
         (ItemSymbolsCode.BuilderSite, ItemSymbolsCode.BuilderOriginal),
