@@ -150,6 +150,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
     sealed class Watch { public uint Next; public bool Started; public int Dirty; public readonly HashSet<uint> Ours = []; }
     sealed record Forced(int Implicits, bool Empowered, bool Extra, bool Custom = false);
     int _nextJackpot;
+    int _nextGemOver;
     sealed record JackpotChoices(bool Enabled = true, int Two = 20000, int Three = 200000, int Four = 2000000);
 
     readonly ConditionalWeakTable<ItemCatalog, List<Source>> _pools = new();
@@ -328,6 +329,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         GameEvents.ChestDrops.Add(id, _legacyCurrencies.Chests);
         GameEvents.ChestDrops.Add(id, SymbioticChests);
         GameEvents.ChestDrops.Add(id, IdolChests);
+        GameEvents.ChestDrops.Add(id, GemChests);
         GameEvents.ChestDrops.Add(id, MirageChests);
         GameEvents.ChestDrops.Add(id, UnobtainableChests);
         GameEvents.ChestDrops.Add(id, CardRateChests);
@@ -349,7 +351,7 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                 return Task.CompletedTask;
             });
         GameEvents.Command(id, "exciting",
-            "/exciting (Exciting Items: the chances) | /exciting resetsettings (reset all Exciting Items settings to the current defaults) | /exciting twisted [unique] [rare1|rare2] (forge a Twisted Replica at your feet) | /exciting socket <1-6> [slot] | unsocket <1-6> [slot] (a gem to or from a socket the game cannot click) | /exciting next implicit [1-3] | empowered | extra | custom | all | legacy | jackpot [2-4] (the next magic, rare or unique drop gets it) | /exciting orb [limit|krangle|defiled|mist|armour|weapon|jewellery] [n] (this mod's currencies at your feet) | /exciting idol [n] [scarab] | /exciting barya [n] | /exciting mirageunique [name] | /exciting unobtainable [name|list] | /exciting ascendant [node|ascendancy|list [filter]] [1-3] | /exciting legacyunique [name] [version] | legacyuniques <name> | /exciting legacy | gems | imprints | restore <n> | forget <n> | use <currency> | give ... (the legacy part)",
+            "/exciting (Exciting Items: the chances) | /exciting resetsettings (reset all Exciting Items settings to the current defaults) | /exciting twisted [unique] [rare1|rare2] (forge a Twisted Replica at your feet) | /exciting socket <1-6> [slot] | unsocket <1-6> [slot] (a gem to or from a socket the game cannot click) | /exciting next implicit [1-3] | empowered | extra | custom | all | legacy | gem [1-10] | jackpot [2-4] (the next drop gets it) | /exciting gem [1-10] [name] (drop an over-cap gem at your feet) | /exciting orb [limit|krangle|defiled|mist|armour|weapon|jewellery] [n] (this mod's currencies at your feet) | /exciting idol [n] [scarab] | /exciting barya [n] | /exciting mirageunique [name] | /exciting unobtainable [name|list] | /exciting ascendant [node|ascendancy|list [filter]] [1-3] | /exciting legacyunique [name] [version] | legacyuniques <name> | /exciting legacy | gems | imprints | restore <n> | forget <n> | use <currency> | give ... (the legacy part)",
             async (player, args) =>
             {
                 var who = Program.PlayerOf(player);
@@ -553,9 +555,34 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
                     await who.Tell($"Exciting Items: {count} {orb.Name}{(count == 1 ? "" : " ×" + count)} at your feet.");
                     return;
                 }
+                if (args.Length > 0 && args[0].Equals("gem", StringComparison.OrdinalIgnoreCase))
+                {
+                    int defaultOver = Math.Clamp(_choices.Empowered.GemLevels, 1, 10);
+                    int over = args.Length > 1 && int.TryParse(args[1], out int parsedOver) ? Math.Clamp(parsedOver, 1, 10) : defaultOver;
+                    int nameStart = args.Length > 1 && int.TryParse(args[1], out _) ? 2 : 1;
+                    string query = args.Length > nameStart ? string.Join(" ", args.Skip(nameStart)) : "Fireball";
+                    var catalog = Game.ItemsFor(player);
+                    if (catalog.FindGem(query) is not { } hit || catalog.Gem(hit.Type) is not { MaxLevel: > 0 } gemInfo)
+                    { await who.Tell($"Exciting Items: no gem matching \"{query}\"."); return; }
+                    var gemItem = ItemCatalog.Create(hit.Type) with { GemVariant = hit.Variant.Index, GemExperience = -over };
+                    var (x, y) = who.Position;
+                    var lying = new WorldItemObject(x, y, gemItem);
+                    uint dropId = player.Instance.Ground.Add(lying, player);
+                    await Game.SendGroundItem(player, dropId, lying, $"excitingitems: 0x02bb create world item 0x{dropId:x} ({hit.Variant.Name} L{gemInfo.Level(gemItem.GemExperience)})", justDropped: true);
+                    await who.Tell($"Exciting Items: {hit.Variant.Name} (level {gemInfo.Level(gemItem.GemExperience)}, +{over} over cap) at your feet.");
+                    return;
+                }
                 if (args.Length > 0 && args[0].Equals("next", StringComparison.OrdinalIgnoreCase))
                 {
                     string what = args.Length > 1 ? args[1].ToLowerInvariant() : "all";
+                    if (what == "gem")
+                    {
+                        int defaultOver = Math.Clamp(_choices.Empowered.GemLevels, 1, 10);
+                        int over = args.Length > 2 && int.TryParse(args[2], out int g) ? Math.Clamp(g, 1, 10) : defaultOver;
+                        Volatile.Write(ref _nextGemOver, over);
+                        await who.Tell($"Exciting Items: the next dropped gem is +{over} level(s) over its cap.");
+                        return;
+                    }
                     if (what == "jackpot")
                     {
                         int size = args.Length > 2 && int.TryParse(args[2], out int j) ? Math.Clamp(j, 2, 4) : 4;
@@ -630,24 +657,65 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         return c.Mark ? Marked(Game.ItemsFor(player), now) : now;
     }
 
-    /// <summary>A dropped gem, very rarely: one level more than its cap allows (as a Vaal Orb's) or quality above 20%.</summary>
+    /// <summary>Empowers a dropped gem: +1..GemLevels over its cap (negative GemExperience), or quality above 20%.</summary>
+    Item? EmpowerGem(Player player, ItemCatalog.BaseType type, Item item, Random rng, int forceOver = 0)
+    {
+        var e = _choices.Empowered;
+        if (Game.ItemsFor(player).Gem(type) is not { MaxLevel: > 0 } gem) return null;
+        Item changed;
+        if (forceOver > 0 || (rng.Next(2) == 0 && e.GemLevels > 0))
+        {
+            int over = forceOver > 0 ? Math.Clamp(forceOver, 1, 10) : rng.Next(1, Math.Clamp(e.GemLevels, 1, 10) + 1);
+            int currentOver = item.GemExperience < 0 ? -item.GemExperience : 0;
+            changed = item with { GemExperience = -Math.Max(over, currentOver) };
+        }
+        else
+        {
+            int quality = rng.Next(21, Math.Max(21, e.GemQualityMax) + 1);
+            changed = item with { Quality = (byte)Math.Max((int)item.Quality, quality) };
+        }
+        if (_choices.Announce) Tell(player, $"* An empowered gem dropped: {Game.ItemsFor(player).GemName(changed)} (level {gem.Level(changed.GemExperience)}, {changed.Quality}% quality).");
+        return changed;
+    }
+
+    /// <summary>A dropped gem, very rarely: +1..GemLevels over its cap or quality above 20%.</summary>
     void GemDrops(DropRoll d)
     {
         var e = _choices.Empowered;
-        if (e.GemChance <= 0) return;
+        if (e.GemChance <= 0 && Volatile.Read(ref _nextGemOver) <= 0) return;
         var player = d.Player;
         d.Changes.Add((drop, rng) =>
         {
-            if (!drop.Item.Components.Contains("SkillGem") || rng.Next(e.GemChance) != 0 || Game.ItemsFor(player).Gem(drop.Type) is not { MaxLevel: > 0 } gem)
+            if (!drop.Item.Components.Contains("SkillGem")) return [drop];
+            int forced = Interlocked.Exchange(ref _nextGemOver, 0);
+            if (forced <= 0 && (e.GemChance <= 0 || rng.Next(e.GemChance) != 0))
                 return [drop];
-            Item changed;
-            if (rng.Next(2) == 0 && e.GemLevels > 0)
-                changed = drop.Item with { GemExperience = -Math.Clamp(e.GemLevels, 1, 10) };
-            else
-                changed = drop.Item with { Quality = (byte)rng.Next(21, Math.Max(21, e.GemQualityMax) + 1) };
-            if (_choices.Announce) Tell(player, $"* An empowered gem dropped: {Game.ItemsFor(player).GemName(changed)} (level {gem.Level(changed.GemExperience)}, {changed.Quality}% quality).");
+            if (EmpowerGem(player, drop.Type, drop.Item, rng, forced) is not { } changed)
+            {
+                if (forced > 0) Interlocked.CompareExchange(ref _nextGemOver, forced, 0);
+                return [drop];
+            }
             return [drop with { Item = changed }];
         });
+    }
+
+    /// <summary>A gem from a chest or strongbox, very rarely: +1..GemLevels over its cap or quality above 20%.</summary>
+    void GemChests(Player player, string kind, string id, List<ItemDrops.Drop> drops)
+    {
+        var e = _choices.Empowered;
+        if (e.GemChance <= 0 && Volatile.Read(ref _nextGemOver) <= 0) return;
+        for (int i = 0; i < drops.Count; i++)
+        {
+            var drop = drops[i];
+            if (!drop.Item.Components.Contains("SkillGem")) continue;
+            int forced = Interlocked.Exchange(ref _nextGemOver, 0);
+            if (forced <= 0 && (e.GemChance <= 0 || Random.Shared.Next(e.GemChance) != 0))
+                continue;
+            if (EmpowerGem(player, drop.Type, drop.Item, Random.Shared, forced) is { } changed)
+                drops[i] = drop with { Item = changed };
+            else if (forced > 0)
+                Interlocked.CompareExchange(ref _nextGemOver, forced, 0);
+        }
     }
 
     static bool Target(ItemCatalog.BaseType type) => type.Components.Contains("Mods") && !type.Components.Contains("Flask")
