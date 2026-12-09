@@ -301,6 +301,8 @@ public sealed partial class QolMod
             return false;
         return type.Class is
             "StackableCurrency"
+            or "Currency"
+            or "CursedDucat"
             or "DelveStackableSocketableCurrency"
             or "DelveSocketableCurrency"
             or "MapFragment"
