@@ -153,7 +153,7 @@
           "min": 0,
           "max": 10,
           "label": "Gems: levels over the cap",
-          "description": "1: a level 20 gem drops at 21. 2 or more needs the private build."
+          "description": "Maximum levels over the cap (rolls +1 to this value). 1: level 21. 3: rolls level 21 to 23 (needs EX-citing Build)."
         },
         "gemQualityMax": {
           "type": "integer",
