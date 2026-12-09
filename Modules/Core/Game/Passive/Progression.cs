@@ -136,11 +136,12 @@ public static partial class Game
         player.Character.PantheonMajor = save?.PantheonMajor;
         player.Character.PantheonMinor = save?.PantheonMinor;
         RestoreGod(player);
-        // The cluster jewel nodes are the client's own layout ids, so they come back only as far as the socketed
-        // jewels still have room for them; with no cluster jewel they are dropped rather than listed for nodes the
-        // client cannot resolve.
-        int clusterBudget = ClusterNodeBudget(player);
-        player.Character.ClusterPassives = clusterBudget > 0 ? [.. (save?.ClusterPassives ?? []).Take(clusterBudget)] : [];
+        // Restore the saved cluster passives before TrimPassives -> NormalizePassiveJewels checks ClusterSlotOpen
+        // (which checks whether the parent cluster's child-socket node is allocated in ClusterPassives). Computing
+        // ClusterNodeBudget while ClusterPassives is still empty misses nested cluster jewels and truncates valid
+        // cluster socket IDs at the end of the list, causing NormalizePassiveJewels to eject jewels from open
+        // cluster sockets into the main inventory on every login/area change.
+        player.Character.ClusterPassives = [.. save?.ClusterPassives ?? []];
         player.Character.Experience = save?.Experience ?? CharacterStats.ExperienceFor(level);
         TrimPassives(player, level);
         // Only the passives the socketed cluster jewels still have, as far as they have room (listing ids for a slot
@@ -153,6 +154,10 @@ public static partial class Game
             HashSet<ushort> kept = [.. saved.Where(id => ClusterNodeExists(player, id)).Take(ClusterNodeBudget(player))];
             if (!kept.SetEquals(saved)) CharacterSaves.SetClusterPassives(CharacterName(player), kept);
             player.Character.ClusterPassives = kept;
+        }
+        else
+        {
+            player.Character.ClusterPassives = [];
         }
         player.Character.MasteryEffects = (save?.MasteryEffects ?? []).Where(kv => player.Character.Passives.Contains(kv.Key)
             && PassivesFor(player).FindEffect(kv.Value) is { } effect && PassivesFor(player).IsEffectFor(kv.Key, effect))
@@ -3491,7 +3496,7 @@ public static partial class Game
         foreach (var jewel in ItemsOf(player).Items(PlayerInventories.PassiveJewels))
         {
             if (ClusterSize(jewel.Item) is null) continue;
-            if (Passives.JewelNodeForSlot(jewel.X) is null && !ClusterSlotOpen(player, jewel.X)) continue;
+            if (Passives.JewelNodeForSlot(jewel.X) is ushort treeNode ? !player.Character.Passives.Contains(treeNode) : !ClusterSlotOpen(player, jewel.X)) continue;
             // An unmeasured layout still uses the existing point and jewel budget checks.
             if (ClusterJewelLayout.For(jewel.X, jewel.Item) is not { } layout
                 || layout.ByOffset.ContainsKey(node - layout.Base)) return true;
