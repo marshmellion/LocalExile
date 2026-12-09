@@ -6,7 +6,7 @@ Written by the publish step: what `EXile-Testing-Grounds` / `EXile-Release` was 
 |---|---|
 | LocalExile `main` | `3919e2ca7` |
 | `modding-api` | `40f31b428` |
-| `effect-rules-tables` | `7ec1dff77` |
+| `effect-rules-tables` | `30ae2edc2` |
 | `private-hooks` | `2e939db68` |
 | `local-hooks` (6-param `Account` compat ctor; PR #1854 hooks now in `main`) | `apply-local-hooks.ps1` |
 | `jewel-allocates` | `edb33c1ea` |
@@ -22,6 +22,6 @@ Written by the publish step: what `EXile-Testing-Grounds` / `EXile-Release` was 
 | `feat/heist-full` | `a56d3cddb` |
 | `fix/shield-skills-and-combat-stutter` | `1561d79ec` |
 | `fix/cost-over-time-mana-reduction` | `2c3cd862b` |
-| `exciting-kit` | `65bfb6324` |
+| `exciting-kit` | `7de367ae7` |
 
 Published 2026-12-08.
