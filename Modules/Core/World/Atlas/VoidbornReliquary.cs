@@ -18,6 +18,8 @@ public static class VoidbornReliquary
 
     sealed record Outcome(string Reward, byte Foil, double Weight);
 
+    internal sealed record WeightedReward(string Reward, double Weight);
+
     internal sealed record VaultSpec(
         string AreaId,
         string ChestPath,
@@ -25,7 +27,7 @@ public static class VoidbornReliquary
         byte[] Foils,
         bool Corrupted,
         bool UseVoidbornTable,
-        string[] Pool);
+        WeightedReward[] Pool);
 
     static Dictionary<string, VaultSpec> _vaults = new(StringComparer.Ordinal);
     static IReadOnlyList<Outcome> _outcomes = [];
@@ -54,7 +56,14 @@ public static class VoidbornReliquary
             (string)r["reward"]!, (byte)Convert.ToInt64(r["foil"]), Convert.ToDouble(r["weight"])))];
         var rewards = store.LoadRows("reliquary_vault_rewards", "area_id, reward")
             .GroupBy(r => (string)r["area_id"]!, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.Select(r => (string)r["reward"]!).ToArray(), StringComparer.Ordinal);
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(r => new WeightedReward(
+                        (string)r["reward"]!,
+                        r.TryGetValue("weight", out var w) && w is not null ? Math.Max(0.0, Convert.ToDouble(w)) : 1.0))
+                    .Where(x => x.Weight > 0)
+                    .ToArray(),
+                StringComparer.Ordinal);
         _vaults = store.LoadRows("reliquary_vaults", "area_id").Select(r =>
         {
             string areaId = (string)r["area_id"]!;
@@ -211,13 +220,25 @@ public static class VoidbornReliquary
         {
             for (int attempt = 0; attempt < 12; attempt++)
             {
-                string name = vault.Pool[random.Next(vault.Pool.Length)];
+                if (RollWeighted(vault.Pool, random) is not { } picked) break;
+                string name = picked.Reward;
                 byte foil = vault.Foils.Length > 0 ? vault.Foils[random.Next(vault.Foils.Length)] : (byte)2;
                 if (Create(player, name, foil, vault.ItemLevel, vault.Corrupted, random) is { } item)
                     return (name, foil, item);
             }
         }
         return null;
+    }
+
+    static WeightedReward? RollWeighted(WeightedReward[] pool, Random random)
+    {
+        double total = 0;
+        for (int i = 0; i < pool.Length; i++) total += pool[i].Weight;
+        if (total <= 0) return null;
+        double pick = random.NextDouble() * total;
+        for (int i = 0; i < pool.Length; i++)
+            if ((pick -= pool[i].Weight) < 0) return pool[i];
+        return pool[^1];
     }
 
     static Outcome? RollVoidborn(Random random)
