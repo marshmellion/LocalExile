@@ -142,7 +142,7 @@ public static class VaalCorruption
             case 1:
                 int next = Math.Max(1, level + (random.Next(2) == 0 ? -1 : 1));
                 return next == level ? corrupted
-                    : corrupted with { GemExperience = next > gem.MaxLevel ? -1 : gem.ExperienceFor(next) };
+                    : corrupted with { GemExperience = next > gem.MaxLevel ? gem.MaxLevel - next : gem.ExperienceFor(next) };
             case 2:
                 int quality = random.Next(1, 11) * (random.Next(2) == 0 ? -1 : 1);
                 return corrupted with { Quality = (byte)Math.Clamp(item.Quality + quality, 0, 23) };
