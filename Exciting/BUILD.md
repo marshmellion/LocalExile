@@ -6,7 +6,7 @@ Written by the publish step: what `EXile-Testing-Grounds` / `EXile-Release` was 
 |---|---|
 | LocalExile `main` | `3919e2ca7` |
 | `modding-api` | `40f31b428` |
-| `effect-rules-tables` | `f6becfc75` |
+| `effect-rules-tables` | `26e2ab4fa` |
 | `private-hooks` | `2e939db68` |
 | `local-hooks` (6-param `Account` compat ctor; PR #1854 hooks now in `main`) | `apply-local-hooks.ps1` |
 | `jewel-allocates` | `edb33c1ea` |
