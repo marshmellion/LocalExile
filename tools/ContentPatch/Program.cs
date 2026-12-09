@@ -71,6 +71,7 @@ try
             string mods = m >= 0 ? rest[m + 1] : "Mods";
             var packs = ContentPack.FromMods(mods);
             Log(ClientHooks.Apply(PatchedExe(), ItemSymbols(packs)));
+            Log(ClientHooks.ApplyGemLevels(PatchedExe(), enable: true));
             string stamp = Path.Combine(Backup, "applied.txt");
             string print = Fingerprint(packs);
             if (rest.Contains("--if-changed"))
@@ -112,6 +113,7 @@ try
         case "restore":
             if (File.Exists(Path.Combine(Backup, "applied.txt"))) File.Delete(Path.Combine(Backup, "applied.txt"));
             Log(ClientHooks.Apply(PatchedExe(), []));
+            Log(ClientHooks.ApplyGemLevels(PatchedExe(), enable: false));
             if (File.Exists(ClientDb)) new ServerMirror(ClientDb).Restore(Log);
             if (steam) Patcher.RestoreSteam(clientFolder, Backup, Log);
             else if (Patcher.Restore(ggpk, Backup, Log) is { } restored) SaveRootHash(restored);
