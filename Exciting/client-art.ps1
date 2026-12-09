@@ -1,5 +1,6 @@
-# Makes what our mods take from your own copy of the game (it is not ours to share, so it is not in the download):
-# the new orbs' art (Exciting Items) and the Body Auras' effects. Needs Python 3 (and Pillow for the orbs).
+# Makes what Body Auras takes from your own copy of the game (game effects are not ours to share):
+# Exciting Items ships its own original orb art out of the box (an optional local make_orb_art.py in tools\ still runs if present).
+# Body Auras' effects need Python 3 (and an optional local orb override needs Pillow too).
 #   setup.cmd runs it every time; play.cmd runs it with -IfMissing, which makes the Body Auras once data\client.db
 #   exists (the first start makes it), so the second start has them.
 param([switch]$IfMissing)
@@ -27,20 +28,20 @@ foreach ($try in @(@('py', '-3'), @('python'))) {
 }
 
 Write-Host ''
-Write-Host '== Made from your own client: the orbs'' art and the Body Auras' -ForegroundColor Cyan
+Write-Host '== Made from your own client: Body Auras'' effects' -ForegroundColor Cyan
 if (-not $python) {
     Note 'skipped: needs Python 3 (https://www.python.org/downloads/windows/, tick "Add python.exe to PATH"), then run setup.cmd again.'
-    Note 'Without it Body Auras has no auras and the new orbs keep simple art; everything else works.'
+    Note 'Without it Body Auras has no auras; everything else (including custom orbs) works.'
     exit 0
 }
 $py = $python[0]; $pyArgs = @($python | Select-Object -Skip 1)
 
 if (-not $IfMissing -and (Test-Path $orbs)) {
     Quiet { & $py @pyArgs -c 'import PIL' }
-    if ($LASTEXITCODE -ne 0) { Note 'the orbs keep simple art: Python''s Pillow is missing (get it with: py -m pip install pillow, then run setup.cmd again)' }
+    if ($LASTEXITCODE -ne 0) { Note 'orbs keep their built-in custom art (Pillow missing for optional local override)' }
     else {
         & $py @pyArgs $orbs --client .
-        if ($LASTEXITCODE -eq 0) { Ok 'the orbs'' art' } else { Note 'the orbs keep simple art (read what it printed above)' }
+        if ($LASTEXITCODE -eq 0) { Ok 'the orbs'' art (local override)' } else { Note 'orbs keep their built-in custom art (read what it printed above)' }
     }
 }
 
