@@ -84,6 +84,8 @@ public sealed class SaveRowsRoundTripTests : IDisposable
             SkillBarGemId = Guid.Parse("0123456789abcdef0123456789abcdef"),
             ContentData = new Dictionary<string, string> { ["k"] = "v" },
             MapKey = new MapKeyData(123u, 456, 7),
+            HeistContract = new HeistContractState(999u, 78, 2, [new HeistJob(1, 3)], [4]),
+            HeistObjective = new HeistObjectiveState(78, 125),
         };
 
         var startWeapon = new CharacterSaves.SavedItem(0x55556666u, ItemLevel: 2);

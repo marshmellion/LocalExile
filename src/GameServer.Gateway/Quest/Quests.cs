@@ -710,7 +710,8 @@ public static partial class Quests
     /// <summary>Hideout session/progression QuestFlags (21-hideouts.md §1): projected dynamically once the account has a hideout.</summary>
     public const string HideoutUnlocked = "HideoutUnlocked", HideoutJukeboxEnabled = "HideoutJukeboxEnabled",
         CanEditHideout = "CanEditHideout", HideoutFound = "HideoutFound", HideoutMissionReceived = "HideoutMissionReceived",
-        HideoutCleared = "HideoutCleared", UsedHeistCoin = "UsedHeistCoin";
+        HideoutCleared = "HideoutCleared", UsedHeistCoin = "UsedHeistCoin",
+        HeistTrinketSlotUnlocked = "HeistTrinketSlotUnlocked";
 
     /// <summary>QuestFlags row 367 (Tutorial.dat row 17 AllTutorials): the tutorials are skipped or disabled. Quest states
     /// that teach (a1q1 after Hillock: "Open the Passive Skill Screen …", FlagsMissing 280/367) give way to the next step

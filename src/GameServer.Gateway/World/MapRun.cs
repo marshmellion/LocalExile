@@ -369,7 +369,7 @@ public sealed class MapRunCatalog
                 AddItemMods(own, [mod], catalog);
                 if (own.Count > 0) explicitMods.Add(own);
             }
-            AddItemMods(implicitStats, [.. slot.Mods.Where(m => m.Section != ModSection.Explicit)], mods: catalog);
+            AddItemMods(implicitStats, [.. slot.Mods.Where(m => m.Section != ModSection.Explicit)], catalog);
             AddQuality(implicitStats, slot.Quality, slot.AlternateQualityType);
         }
         var sum = new Dictionary<uint, int>();

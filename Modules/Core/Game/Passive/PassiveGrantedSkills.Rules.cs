@@ -151,7 +151,7 @@ public static partial class Game
         ushort forbidden = ForbiddenPassives.GrantedFor(player) ?? 0;
         if (passives.Count == 0 && ascendancy.Count == 0 && forbidden == 0) return false;
         bool hardMode = LeagueFor(player).HardMode;
-        int hash = unchecked(PassiveNodesHash(passives, ascendancy) * 31 + forbidden);
+        int hash = unchecked(PassiveNodesHash(passives, ascendancy is IReadOnlyList<ushort> list ? list : [.. ascendancy]) * 31 + forbidden);
         var cache = PassiveSpiderGrantCaches.GetOrCreateValue(player);
         if (cache.PassivesCount == passives.Count && cache.AscendancyCount == ascendancy.Count
             && cache.NodeHash == hash && cache.HardMode == hardMode)
