@@ -2,17 +2,12 @@ using System.Collections.Frozen;
 using GameServer.Core;
 
 /// <summary>
-/// Whether a number on an item line is unscalable: set in stone once rolled, so nothing that changes a line's numbers
-/// afterwards touches it (increased effect of modifiers, catalyst quality, enchantment magnitudes, a bundle given at
-/// less than its full effect, and whatever is built later that rewrites an item: a Reflecting Mist, a reroll).
-///
-/// The game's own data says it per stat (Stats IsScalable) and per line (Mods IsUnscalable). The fx tables hold the
-/// same flags as rows of their own (fx_stats.unscalable for a stat, fx_lines for one line, a Mods Id), seeded from the
-/// game's and read here instead, so a new unique's line can be made unscalable, or a line that is can be opened up,
-/// by changing a row. A mod does the same while it is loaded with <see cref="Override"/>.
-///
-/// What decides, first that says anything: a mod's override for the line, a mod's override for the stat, the line's
-/// row, the stat's row, the game's data.
+/// Whether a number on a stat or item line is unscalable according to the client's <c>Stats.IsScalable</c> and
+/// <c>Mods.IsUnscalable</c> flags, the <c>fx_stats.unscalable</c> / <c>fx_lines</c> tables, or mod overrides.
+/// <para>
+/// Precedence: a mod's override for the line, a mod's override for the stat, the <c>fx_lines</c> row, the
+/// <c>fx_stats</c> row, and finally the client game data.
+/// </para>
 /// </summary>
 public static class ModScaling
 {
@@ -20,18 +15,30 @@ public static class ModScaling
     static readonly Flags None = new(FrozenDictionary<uint, bool>.Empty, FrozenDictionary<string, bool>.Empty);
     static Flags _table = None, _overrides = None;
     static readonly List<(object Owner, string? Line, uint Stat, bool Unscalable)> Overrides = [];
-    static FrozenSet<uint>? _client;
+    static FrozenSet<uint> _client = FrozenSet<uint>.Empty;
     static int _version;
 
-    /// <summary>Changes whenever the flags do: what a caller keys a remembered answer by.</summary>
+    /// <summary>Changes whenever the table or overrides change.</summary>
     public static int Version => Volatile.Read(ref _version);
 
-    /// <summary>Takes the fx tables' flags when the game data loads.</summary>
+    /// <summary>Captures the unscalable stat set from <c>client.db</c> at module load time.</summary>
+    public static void LoadClientTable()
+    {
+        if (Program.Stats is null) return;
+        var unscalable = !ClientTables.Has("Stats") ? FrozenSet<uint>.Empty
+            : ClientTables.Table("Stats").Where(r => r.BoolOrNull("IsScalable") == false)
+                .Select(r => Program.Stats.Key(r.Text("Id") ?? "")).OfType<uint>().ToFrozenSet();
+        Volatile.Write(ref _client, unscalable);
+        Interlocked.Increment(ref _version);
+    }
+
+    /// <summary>Takes the <c>fx_stats.unscalable</c> and <c>fx_lines</c> flags when game data loads.</summary>
     public static void LoadTable(IReadOnlyDictionary<string, bool> stats, IReadOnlyDictionary<string, bool> lines)
     {
         var byKey = new Dictionary<uint, bool>();
-        foreach (var (name, unscalable) in stats)
-            if (Program.Stats.Key(name) is uint key) byKey[key] = unscalable;
+        if (Program.Stats is not null)
+            foreach (var (name, unscalable) in stats)
+                if (Program.Stats.Key(name) is uint key) byKey[key] = unscalable;
         Volatile.Write(ref _table, new(byKey.ToFrozenDictionary(), lines.ToFrozenDictionary(StringComparer.Ordinal)));
         Interlocked.Increment(ref _version);
         if (byKey.Count + lines.Count > 0)
@@ -54,20 +61,18 @@ public static class ModScaling
         return row.Unscalable || !stat.Scalable;
     }
 
-    /// <summary>Whether a stat's number is unscalable where there is no line to ask (a stat listed by hand).</summary>
+    /// <summary>Whether a stat's number is unscalable where there is no line to ask.</summary>
     public static bool Unscalable(uint stat)
     {
         if (Volatile.Read(ref _overrides).Stats.TryGetValue(stat, out bool byMod)) return byMod;
         if (Volatile.Read(ref _table).Stats.TryGetValue(stat, out bool own)) return own;
-        return (_client ??= ClientUnscalable()).Contains(stat);
+        return Volatile.Read(ref _client).Contains(stat);
     }
 
-    static FrozenSet<uint> ClientUnscalable() => !ClientTables.Has("Stats") ? FrozenSet<uint>.Empty
-        : ClientTables.Table("Stats").Where(r => r.BoolOrNull("IsScalable") == false)
-            .Select(r => Program.Stats.Key(r.Text("Id") ?? "")).OfType<uint>().ToFrozenSet();
-
-    /// <summary>A hand-over for mods: while the result is not disposed, the line (a Mods Id) or the stat (a Stats Id)
-    /// is unscalable or not as given here, whatever the tables and the game's data say. Give one of the two names.</summary>
+    /// <summary>
+    /// Mod override: while the result is not disposed, the line (a <c>Mods.Id</c>) or the stat (a <c>Stats.Id</c>)
+    /// is forced unscalable or scalable regardless of the tables and client data. Give exactly one of the two names.
+    /// </summary>
     public static IDisposable Override(string? line, string? stat, bool unscalable)
     {
         if ((line is null) == (stat is null)) throw new ArgumentException("name a line or a stat, not both");
@@ -81,8 +86,8 @@ public static class ModScaling
     {
         Interlocked.Increment(ref _version);
         Volatile.Write(ref _overrides, Overrides.Count == 0 ? None : new(
-        Overrides.Where(o => o.Line is null).GroupBy(o => o.Stat).ToFrozenDictionary(g => g.Key, g => g.Last().Unscalable),
-        Overrides.Where(o => o.Line is not null).GroupBy(o => o.Line!).ToFrozenDictionary(g => g.Key, g => g.Last().Unscalable, StringComparer.Ordinal)));
+            Overrides.Where(o => o.Line is null).GroupBy(o => o.Stat).ToFrozenDictionary(g => g.Key, g => g.Last().Unscalable),
+            Overrides.Where(o => o.Line is not null).GroupBy(o => o.Line!).ToFrozenDictionary(g => g.Key, g => g.Last().Unscalable, StringComparer.Ordinal)));
     }
 
     sealed class Taken(object owner) : IDisposable

@@ -97,13 +97,7 @@ public sealed class SpiderWebState
         return min;
     }
 
-    public static Func<double, double, double, double, double>? UntilFormula;
-
-    public static double ComputeUntil(double now, double seconds, double expiryRate)
-    {
-        double code = now + seconds / expiryRate;
-        return UntilFormula is { } f ? f(now, seconds, expiryRate, code) : code;
-    }
+    static readonly string[] s_spiderWebUntilInputs = ["now", "seconds", "expiry_rate"];
 
     public void Apply(uint caster, double now, double seconds, int maximum, int taken, int resistance, int damage)
     {
@@ -127,7 +121,10 @@ public sealed class SpiderWebState
             if (casterCount < maximum) break;
             Webs.RemoveAt(earliest);
         }
-        Webs.Add(new(caster, now, ComputeUntil(now, seconds, ExpiryRate), taken, resistance, damage));
+        double until = now + seconds / ExpiryRate;
+        if (Quantities.HasOverrides)
+            until = Quantities.OfDouble("spider_web_until", until, s_spiderWebUntilInputs, [now, seconds, ExpiryRate]);
+        Webs.Add(new(caster, now, until, taken, resistance, damage));
     }
 
     public void Expire(double now)

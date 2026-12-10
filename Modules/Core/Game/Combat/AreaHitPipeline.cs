@@ -901,9 +901,7 @@ public static partial class Game
                 && SkillsFor(player).IsStrike(gem.Effect) && MeleeAttack(player, gem.Effect))
             {
                 var merged = SkillAreaStats(player, SupportedSkill(player, skillId).Stats, gem.Effect);
-                bool glacialHammerSplash = state.EffectId is not null && state.EffectId.StartsWith("GlacialHammer", StringComparison.Ordinal)
-                    && merged.GetValueOrDefault(global::Stat.GlacialHammerMeleeSplashWithColdDamage) != 0;
-                int SplashStat(uint key) => glacialHammerSplash && key == global::Stat.MeleeSplash ? 1 : merged.GetValueOrDefault(key);
+                int SplashStat(uint key) => merged.GetValueOrDefault(key);
                 if (state.ElementalHit) state.ElementalHitSplash = MeleeSplash.Settings(SplashStat);
                 else if (MeleeSplash.Settings(SplashStat) is { } splash)
                     foreach (var (strikeId, m) in state.Targets.ToArray())

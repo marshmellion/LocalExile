@@ -20,7 +20,6 @@ public sealed class PlacedSkills
         public double EffectDurationSeconds { get; init; }
         public double DetonateAt = double.PositiveInfinity;
         public bool SkitterTriggered;
-        public bool ArmHinderApplied;
         public bool VaalPayloadUsed;
         public double VaalPreventionSeconds { get; init; }
         public int VaalTemptationPerMinute { get; init; }
@@ -32,7 +31,6 @@ public sealed class PlacedSkills
         public bool Landed = true;
         // How near a hostile monster sets a trap off, in cells (the Game module's TrapTriggerRadius).
         public double TriggerRadius = 10;
-        public bool Invulnerable { get; init; }
     }
     public readonly Dictionary<uint, Placed> All = [];
     public sealed record Ground(uint Object, ushort Source, (int X, int Y) At, double Radius,

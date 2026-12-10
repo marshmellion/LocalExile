@@ -291,10 +291,6 @@ public static class GatewayProjectileSkillProfiles
                 => get(Stat.FreezingPulseNumberOfAdditionalProjectiles),
             "FrostBolt" or "FrostBoltAltX" or "FrostBoltAltY" or "FrostBoltRoyale"
                 => get(Stat.FrostboltNumberOfAdditionalProjectiles),
-            "Spark" or "SparkAltX" or "SparkAltY" or "VaalSpark"
-                => get(Stat.SparkNumberOfAdditionalProjectiles) + get(Stat.SparkNumOfAdditionalProjectiles),
-            "EtherealKnives" or "EtherealKnivesAltX" or "EtherealKnivesAltY" or "EtherealKnivesRoyale"
-                => get(Stat.EtherealKnivesNumberOfAdditionalProjectiles),
             "BlazingSalvo" or "BlazingSalvoRoyale" => get(Stat.BlazingSalvoNumberOfAdditionalProjectiles),
             "ForbiddenRite" or "ForbiddenRiteAltX" => get(Stat.ForbiddenRiteNumberOfAdditionalProjectiles),
             "SoulrendAltY" => Math.Max(0, get(Stat.BaseNumberOfProjectilesInSpiralNova) - 1),
@@ -302,6 +298,8 @@ public static class GatewayProjectileSkillProfiles
             // Split Arrow of Splitting converts the same count into split targets through the pass below.
             "SplitArrow" or "SplitArrowAltX" or "SplitArrowAltY" or "VaalSplitArrow"
                 => get(Stat.SplitArrowNumOfAdditionalProjectiles),
+            "Spark" or "SparkAltX" or "SparkAltY" or "VaalSpark"
+                => get(Stat.SparkNumOfAdditionalProjectiles),
             _ => 0
         };
         int pierce = IsIceShot(effect) ? get(Stat.IceShotPiercePlus) : 0;
@@ -315,9 +313,6 @@ public static class GatewayProjectileSkillProfiles
         if (nova && get(Stat.SupportParallelProjectileNumberOfPointsPerSide) == 0)
             p = p with { NativeVolley = new() { Nova = true } };
         p = GatewayProjectileModifiers.Resolve(p, get, attack, arrows, skillExtraProjectiles: extraProjectiles, skillPierce: pierce);
-        if (effect is "FrostBolt" or "FrostBoltAltX" or "FrostBoltAltY" or "FrostBoltRoyale"
-            && get(Stat.FrostboltProjectileAcceleration) is int frostAccel and not 0)
-            p = p with { Speed = p.Speed * Math.Max(0.1, 1 + frostAccel / 100d) };
         if (effect == Game.VaalSplitArrowEffect)
             p = p with { ForkAfterDistance = Math.Max(0, get(Stat.ProjectilesForkAfterTravelingXUnitsDistance)) };
         if (Game.IsSpectralHelix(effect)) p = Game.SpectralHelixProfile(p, get);

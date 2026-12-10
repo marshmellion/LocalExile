@@ -93,8 +93,7 @@ public static class VaalCorruption
     public static Item? Apply(ItemCatalog catalog, ItemRolls rolls, UniqueCatalog uniques,
         MapDevice? maps, Func<string, double>? uniqueWeight, Item item, Random random, bool ignoreUnmodifiable)
     {
-        bool allowCorrupted = item.Corrupted && ItemModStats.Local(item, catalog.Mods).GetValueOrDefault(Stat.LocalItemAllowModificationWhileCorrupted) != 0;
-        if ((item.Corrupted && !allowCorrupted) || item.Mirrored || item.Vestigial) return null;
+        if (item.Corrupted || item.Mirrored || item.Vestigial) return null;
         if (catalog.ByHash(item.TypeHash) is not { Supported: true } type) return null;
 
         if (item.Components.Contains("SkillGem"))
@@ -112,6 +111,9 @@ public static class VaalCorruption
 
         if (CurrencyEffects.IsMap(item, type))
             return CorruptMap(catalog, rolls, maps, type, item, random);
+
+        if (CurrencyEffects.IsExpeditionLogbook(item, type))
+            return type.CanBeCorrupted ? rolls.CorruptExpeditionLogbook(type, item, random) : null;
 
         if (type.Class is "Jewel" or "AbyssJewel")
             return type.CanBeCorrupted ? CorruptJewel(rolls, uniques, uniqueWeight, type, item, random) : null;
@@ -485,25 +487,6 @@ public static class VaalCorruption
     {
         if (rolls.RollCorruptedImplicit(type, item.ItemLevel, random) is not { } chosen)
             return item with { Corrupted = true };
-
-        // Hands of the High Templar / Glimpse of Chaos: append corrupted implicits up to local_item_implicit_modifier_limit.
-        int implicitLimit = ItemModStats.Local(item, catalog.Mods).GetValueOrDefault(Stat.LocalItemImplicitModifierLimit);
-        if (implicitLimit > 1)
-        {
-            var mods = item.Mods.ToList();
-            int currentImplicits = mods.Count(m => m.Section == ModSection.Implicit);
-            if (!mods.Any(m => m.Section == ModSection.Implicit && m.Hash == chosen.Hash))
-            {
-                if (currentImplicits < implicitLimit) mods.Insert(currentImplicits, chosen);
-                else
-                {
-                    var indices = Enumerable.Range(0, mods.Count).Where(i => mods[i].Section == ModSection.Implicit).ToList();
-                    if (indices.Count > 0) mods[indices[random.Next(indices.Count)]] = chosen;
-                }
-            }
-            return WithoutLostImplicitSockets(catalog, type, item with { Mods = mods, Corrupted = true });
-        }
-
         if (rolls.HasEldritchImplicit(item) || item.Mods.Count(m => m.Section == ModSection.Implicit) > 1)
         {
             // Retail: an item with several implicits (Eldritch, synthesised, Gilded Fossil) has one random implicit

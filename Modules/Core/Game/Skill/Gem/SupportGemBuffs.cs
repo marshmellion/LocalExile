@@ -175,11 +175,15 @@ public static partial class Game
         Add(SkillArea.BaseIncreased, Get(Stat.AreaOfEffectPlusPctWhileYouHaveArcaneSurge));
         Add(Stat.BaseLifeLeechFromSpellDamagePermyriad, Get(Stat.LifeLeechFromSpellDamagePermyriadWhileYouHaveArcaneSurge));
         Add(Stat.NonDamagingAilmentEffectPlusPctOnSelf, Get(Stat.NonDamagingAilmentEffectPlusPctOnSelfWhileYouHaveArcaneSurge));
-        if (Get(Stat.AbyssalGazeCasterAbyssJewelsNeeded) is int casterNeed and > 0
-            && Get(Stat.NumberOfCasterAbyssJewels) >= casterNeed)
+        // Abyssal Bloodline gaze (Hypnotic): with enough caster Abyss Jewels, Arcane Surge also recoups damage taken as mana
+        // and raises mana cost efficiency; both are values of the buff, so its effect scales them.
+        if (Get(Stat.AbyssalGazeCasterAbyssJewelsNeeded) is > 0 and var casterJewels
+            && Get(Stat.NumberOfCasterAbyssJewels) >= casterJewels)
         {
-            Add(Stat.DamageTakenGoesToManaPct, Get(Stat.AbyssalGazeArcaneSurgeOnYouDamageTakenGoesToManaPctIfEnoughCasterAbyssJewels));
-            Add(Stat.BaseManaCostEfficiencyPlusPct, Get(Stat.AbyssalGazeArcaneSurgeOnYouManaCostEfficiencyPlusPctIfEnoughCasterAbyssJewels));
+            Add(Stat.DamageTakenGoesToManaPct,
+                Buff(Get(Stat.AbyssalGazeArcaneSurgeOnYouDamageTakenGoesToManaPctIfEnoughCasterAbyssJewels)));
+            Add(Stat.BaseManaCostEfficiencyPlusPct,
+                Buff(Get(Stat.AbyssalGazeArcaneSurgeOnYouManaCostEfficiencyPlusPctIfEnoughCasterAbyssJewels)));
         }
         return stats;
     }

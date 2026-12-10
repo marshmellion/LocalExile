@@ -33,10 +33,24 @@ public static partial class Game
     static TriggeredSkillExecutor[] _triggeredSkillExecutors = [];
     static readonly object TriggeredSkillGate = new();
 
-    public static void RegisterTriggeredSkillExecutor(TriggeredSkillExecutor executor)
+    public static IDisposable RegisterTriggeredSkillExecutor(TriggeredSkillExecutor executor)
     {
         lock (TriggeredSkillGate)
             _triggeredSkillExecutors = [.. _triggeredSkillExecutors.Where(e => e.Name != executor.Name), executor];
+        return new TriggeredSkillHandle(() =>
+        {
+            lock (TriggeredSkillGate)
+                _triggeredSkillExecutors = [.. _triggeredSkillExecutors.Where(e => !ReferenceEquals(e, executor))];
+        });
+    }
+
+    sealed class TriggeredSkillHandle(Action dispose) : IDisposable
+    {
+        int _disposed;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0) dispose();
+        }
     }
 
     static TriggeredSkillExecutor? TriggeredSkillExecutorFor(Player player, WornGrantedSkills.Grant grant)
@@ -62,24 +76,24 @@ public static partial class Game
     /// triggered marks too.)</summary>
     public static bool RuleTriggeredGrant(Player player, WornGrantedSkills.Grant grant)
     {
-        if (grant.Support || !EffectRules.HasCarrierRules(SkillCarrier)
+        if (grant.Support || !EffectRules.HasCarrierRules(player, SkillCarrier)
             || TriggeredSkillExecutorFor(player, grant) is null) return false;
         // Asked for every worn grant whenever the skill list is read: the rule lookup is remembered for the loaded rules.
-        var key = (SkillsFor(player), grant.Effect, grant.Level, EffectRules.Revision);
+        var key = (SkillsFor(player), grant.Effect, grant.Level, EffectRules.CarrierRulesKey(player));
         if (RuleTriggered.TryGetValue(key, out bool known)) return known;
         var stats = GrantedSkillStatsOf(player, grant);
-        bool triggered = EffectRules.CarrierRuleFor(SkillCarrier, stat => stats.GetValueOrDefault(stat), grant.EffectId);
+        bool triggered = EffectRules.CarrierRuleFor(player, SkillCarrier, stat => stats.GetValueOrDefault(stat), grant.EffectId);
         if (RuleTriggered.Count > 4096) RuleTriggered.Clear();
         RuleTriggered[key] = triggered;
         return triggered;
     }
-    static readonly ConcurrentDictionary<(SkillCatalog Skills, int Effect, int Level, int Revision), bool> RuleTriggered = new();
+    static readonly ConcurrentDictionary<(SkillCatalog Skills, int Effect, int Level, int Rules), bool> RuleTriggered = new();
 
     /// <summary>The worn, active, rule-triggered granted skills as carriers of the effect rules. Empty, and nothing
     /// read, while no loaded rule names the carrier.</summary>
     public static IReadOnlyList<EffectRules.Source> TriggeredSkillSources(Player player)
     {
-        if (!EffectRules.HasCarrierRules(SkillCarrier)) return [];
+        if (!EffectRules.HasCarrierRules(player, SkillCarrier)) return [];
         var grants = AllWornGrantedSkillsOf(player);
         if (grants.Count == 0) return [];
         List<EffectRules.Source>? sources = null;
@@ -124,7 +138,7 @@ public static partial class Game
     {
         var skills = TriggeredSkillSources(player);
         List<EffectRules.Source>? all = null;
-        if (EffectRules.HasCarrierRules(ItemCarrier))
+        if (EffectRules.HasCarrierRules(player, ItemCarrier))
         {
             var mods = ItemsFor(player).Mods;
             foreach (var (slot, worn) in ItemsOf(player).EquipmentSnapshot())
@@ -134,7 +148,7 @@ public static partial class Game
                 var lines = OwnLines.GetValue(item, i => OwnLinesOf(i, mods));
                 if (lines.Count == 0) continue;
                 int Get(uint key) => lines.GetValueOrDefault(key);
-                if (!EffectRules.CarrierRuleFor(ItemCarrier, Get)) continue;
+                if (!EffectRules.CarrierRuleFor(player, ItemCarrier, Get)) continue;
                 // The key tells two worn items apart and changes when the item itself does (a new roll is a new item).
                 (all ??= [.. skills]).Add(new(ItemCarrier, (worn.Id, System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(item)),
                     Get, NoSourceData, item, $"worn item 0x{worn.Id:x}") { ItemId = worn.Id, Slot = slot });
@@ -143,13 +157,14 @@ public static partial class Game
             // active (both utility flasks and recovering life/mana/hybrid flasks), scaled by flask effect.
             var playerStats = CurrentFrameStatSources(player);
             int playerLevel = Math.Max(1, player.Pools.Level);
+            double now = AreaTime(player);
             foreach (var flask in ItemsOf(player).Items(PlayerInventories.Flask))
             {
                 var item = flask.Item;
                 var lines = OwnLines.GetValue(item, i => OwnLinesOf(i, mods));
                 if (lines.Count == 0) continue;
-                bool isUtilityActive = player.UtilityFlaskEffects.Of(flask.Id) is not null;
-                bool active = isUtilityActive || player.FlaskEffects.ActiveInSlot((byte)flask.X);
+                bool isUtilityActive = player.UtilityFlaskEffects.Of(flask.Id) is not null || player.MagebloodBuffs.ContainsKey(flask.Id);
+                bool active = isUtilityActive || player.FlaskEffects.IsActive(flask.Id, now);
                 double scale = 1;
                 if (active && playerStats is not null)
                     scale = FlaskEffectScaling.Multiplier(k => playerStats.GetValueOrDefault(k), playerLevel,
@@ -161,7 +176,7 @@ public static partial class Game
                     if (raw == 0 || scale == 1 || ModScaling.Unscalable(key)) return raw;
                     return (int)Math.Truncate(raw * scale);
                 }
-                if (!EffectRules.CarrierRuleFor(ItemCarrier, Get)) continue;
+                if (!EffectRules.CarrierRuleFor(player, ItemCarrier, Get)) continue;
                 IReadOnlyDictionary<string, double> flaskData = scale == 1
                     ? NoSourceData
                     : new Dictionary<string, double> { ["effect"] = scale * 100 };
@@ -224,18 +239,18 @@ public static partial class Game
 
         // A skill that is only a carrier for other effects of a "worn" rule (effect_skills how "worn": Blinding Aura,
         // whose rule gives a stat): nothing to release.
-        RegisterTriggeredSkillExecutor(new("worn", (_, grant) => EffectSkillRowOf(grant.EffectId)?.How == "worn", (_, _) => { })
+        RegisterTriggeredSkillExecutor(new("worn", (p, grant) => EffectSkillRowOf(grant.EffectId, LeagueFor(p))?.How == "worn", (_, _) => { })
         { Stand = (_, _) => { } });
 
         // A damage-over-time aura that is on while its item is worn (effect_skills how "aura": Death Aura): the skill's
         // own "<type> damage to deal per minute" to the hostile monsters within the row's radius, each wearing the row's
         // buff (art: a BuffDefinitions Id). A DamageAura, as Righteous Fire's burn is.
-        RegisterTriggeredSkillExecutor(new("aura", (_, grant) => EffectSkillRowOf(grant.EffectId)?.How == "aura", (_, _) => { })
+        RegisterTriggeredSkillExecutor(new("aura", (p, grant) => EffectSkillRowOf(grant.EffectId, LeagueFor(p))?.How == "aura", (_, _) => { })
         {
             Stand = (standing, grant) =>
             {
                 var player = standing.Conn;
-                if (EffectSkillRowOf(grant.EffectId) is not { } row) return;
+                if (EffectSkillRowOf(grant.EffectId, LeagueFor(player)) is not { } row) return;
                 var own = GrantedSkillStatsOf(player, grant);
                 var perMinute = new[]
                 {
@@ -258,34 +273,56 @@ public static partial class Game
                 // MiscAnimated Id or an .ao path), so the player sees where it ends. The buff's own aura effect is only a
                 // small swirl on the character (seen 2026-11-23).
                 string? ringAo = buffs.Length > 2 && buffs[2].Length > 0 ? EffectArtAo(buffs[2]) : null;
-                uint ring = 0;
-                bool shown = false;
                 int radius = row.Radius ?? 30;
                 ushort skill = ActorSkillOf(player, grant)?.Id ?? 0;
+                var auraArea = player.Area;
+                var tracked = new TrackedDamageAura(player, auraArea, ownRow, grant.EffectId);
+                void RemoveRingAndBuff()
+                {
+                    if (tracked.Shown && auraArea is not null)
+                    {
+                        auraArea.Buffs.Clear(player.Id, ownRow, player.Id, auraSource: true);
+                        tracked.Shown = false;
+                    }
+                    if (tracked.RingId != 0 && auraArea is not null)
+                    {
+                        uint gone = tracked.RingId;
+                        tracked.RingId = 0;
+                        PurgeAuraRing(player, auraArea, gone, grant.EffectId);
+                    }
+                }
+                lock (TrackedDamageAuraGate)
+                {
+                    PruneTrackedAurasLocked();
+                    TrackedDamageAuras.Add((tracked, RemoveRingAndBuff));
+                }
                 Console.WriteLine($"[gateway] {player.Connection.Remote} {grant.EffectId} is on while worn: {perMinute.PerSecond:0.#} {perMinute.Type} damage a second within {radius} cells");
                 StartDamageAura(player, new DamageAura
                 {
                     Name = grant.EffectId, Radius = () => radius, BuffRow = buffRow, Skill = skill, Marks = [],
                     Running = () =>
                     {
-                        if (standing.On()) return true;
-                        if (shown) { player.Area.Buffs.Clear(player.Id, ownRow, player.Id, auraSource: true); shown = false; }
-                        if (ring != 0)
-                        {
-                            uint gone = ring;
-                            ring = 0;
-                            if (!player.Closed && !player.LeavingArea)
-                                _ = SendWorldRemoval(player, gone, $"0x02bd {grant.EffectId}'s circle 0x{gone:x} leaves: the skill is no longer worn");
-                        }
+                        if (standing.On() && !player.Closed && !player.LeavingArea) return true;
+                        RemoveRingAndBuff();
+                        UntrackDamageAura(tracked);
                         return false;
                     },
                     // In the area's frame: the wearer's own buff is stated once the aura runs.
                     Valid = () =>
                     {
-                        if (!shown && ownRow != 0) { player.Area.Buffs.Set(player.Id, new(ownRow, player.Id, skill, AuraSource: true, DisplayState: 0)); shown = true; }
-                        if (ring == 0 && ringAo is not null)
+                        if (player.PlayerLife <= 0 || InTown(player) || player.Closed || player.LeavingArea)
                         {
-                            uint id = ring = player.TakeObjectId();
+                            RemoveRingAndBuff();
+                            return true;
+                        }
+                        if (!tracked.Shown && ownRow != 0)
+                        {
+                            auraArea.Buffs.Set(player.Id, new(ownRow, player.Id, skill, AuraSource: true, DisplayState: 0));
+                            tracked.Shown = true;
+                        }
+                        if (tracked.RingId == 0 && ringAo is not null)
+                        {
+                            uint id = tracked.RingId = player.TakeObjectId();
                             var at = player.Walk.Position(AreaTime(player));
                             float scale = AreaArtScale(radius, ringAo);
                             // Its parent is the wearer: the circle goes where the character goes.
@@ -300,8 +337,7 @@ public static partial class Game
                     SourceCurrent = () => standing.On() && !player.Closed && !player.LeavingArea && player.PlayerLife > 0,
                     Damage = seconds =>
                     {
-                        using var scope = new PlayerStatScope(player, fresh: true);
-                        var stats = new Dictionary<uint, int>(CharacterPlayerStats(player));
+                        var stats = CharacterPlayerStats(player);
                         return (new SkillDamageContext(SkillHitKind.Spell, stats).OverTime(new DamageOverTime(perMinute.Type, perMinute.PerSecond, seconds)), stats, default(KillLootSupport));
                     },
                 });
@@ -318,8 +354,10 @@ public static partial class Game
                 {
                     if (monster.Dead || monster.Life == 0 || !monster.Hostile || player.PlayerLife == 0
                         || ActorSkillOf(player, grant) is not var (id, gem) || !gem.RequirementsMet
-                        || !PayMana(player, id, out _, out _)) return;
+                        || !PayMana(player, id, out uint mana, out uint life, 100, triggered: true)) return;
                     ApplyCurseLocked(player, monster, id, AreaTime(player), false, gem, CharacterPlayerStats(player));
+                    if (mana > 0 || life > 0)
+                        ProjectilesFor(player).Enqueue(() => SendSkillCost(player, life, $"{grant.EffectId} cost"));
                 }
             }));
 
@@ -341,7 +379,7 @@ public static partial class Game
                         : fire.Word("at") == "self" ? player.Walk.Position(now)
                         : fire.Event.Monster is { } monster ? monster.Walk.Position(now)
                         : fire.Event is ChargeEvent.SkillUse { At: { } spot } ? spot : player.Walk.Position(now);
-                    if (!PayMana(player, actor, out mana, out life)) return;
+                    if (!PayMana(player, actor, out mana, out life, 100, triggered: true)) return;
                     id = actor;
                 }
                 int depth = fire.Event.Depth + 1;
@@ -362,11 +400,11 @@ public static partial class Game
         // A skill that makes a ground effect (effect_skills how "ground", art: the ground's kind): consecrated ground
         // where a critical strike landed (Gifts from Above), shocked ground under the character when hit (Ylfeban's
         // Trickery). The ground is one of the flask grounds, so it acts and is drawn as those are.
-        RegisterTriggeredSkillExecutor(new("ground", (_, grant) => TriggeredGroundOf(grant.EffectId) is not null,
+        RegisterTriggeredSkillExecutor(new("ground", (p, grant) => TriggeredGroundOf(grant.EffectId, LeagueFor(p)) is not null,
             (fire, grant) =>
             {
                 var player = fire.Conn;
-                if (TriggeredGroundOf(grant.EffectId) is not var (kind, row)) return;
+                if (TriggeredGroundOf(grant.EffectId, LeagueFor(player)) is not var (kind, row)) return;
                 if (player.PlayerLife == 0 || player.Paused || player.Closed || player.LeavingArea || InTown(player)
                     || ActorSkillOf(player, grant) is not var (actor, gem) || !gem.RequirementsMet
                     || GemSkillInstanceDisabled(player, gem.Effect, actor, triggered: true) is not null) return;
@@ -382,7 +420,7 @@ public static partial class Game
                         single = monster.Walk.Position(now);
                     points = [single];
                 }
-                if (!PayMana(player, actor, out _, out _)) return;
+                if (!PayMana(player, actor, out uint mana, out uint life, 100, triggered: true)) return;
                 var own = SupportedSkill(player, actor).Stats;
                 var playerStats = CharacterPlayerStats(player);
                 double seconds = SkillDurationModifiers.Seconds(GolemStat(own, Stat.BaseSkillEffectDuration), key => GolemStat(playerStats, key), key => GolemStat(own, key));
@@ -394,19 +432,21 @@ public static partial class Game
                         ? CreateOwnConsecratedGroundLocked(player, at, radius, now + seconds, playerStats)
                         : new(kind, at.X, at.Y, radius, now + seconds, QueueGroundArtLocked(player, kind, at, radius), 0));
                 PresentNearby(player);
+                if (mana > 0 || life > 0)
+                    ProjectilesFor(player).Enqueue(() => SendSkillCost(player, life, $"{grant.EffectId} cost"));
                 Console.WriteLine($"[gateway] {grant.EffectId}: {kind} at ({points[0].X}, {points[0].Y}){(points.Length > 1 ? $" x{points.Length}" : "")} radius {radius} for {seconds:0.##} s");
             }));
         // A skill that gives its user a buff (effect_buffs): the skill's own routine (Blood Rage's, with its degeneration
         // and its refresh on kill), or a timed buff with the row's values for the skill's duration.
-        RegisterTriggeredSkillExecutor(new("buff", (_, grant) => TriggeredBuffOf(grant.EffectId) is not null,
+        RegisterTriggeredSkillExecutor(new("buff", (p, grant) => TriggeredBuffOf(grant.EffectId, LeagueFor(p)) is not null,
             (fire, grant) =>
             {
                 var player = fire.Conn;
-                if (TriggeredBuffOf(grant.EffectId) is not { } row) return;
+                if (TriggeredBuffOf(grant.EffectId, LeagueFor(player)) is not { } row) return;
                 if (player.PlayerLife == 0 || player.Paused || player.Closed || player.LeavingArea || InTown(player)
                     || ActorSkillOf(player, grant) is not var (actor, gem) || !gem.RequirementsMet
                     || GemSkillInstanceDisabled(player, gem.Effect, actor, triggered: true) is not null) return;
-                if (!PayMana(player, actor, out uint mana, out uint life)) return;
+                if (!PayMana(player, actor, out uint mana, out uint life, 100, triggered: true)) return;
                 var own = SupportedSkill(player, actor).Stats;
                 int Own(uint key) => GolemStat(own, key);
                 Func<Player, ushort, Task>? routine = null;
@@ -445,11 +485,11 @@ public static partial class Game
         // effect_skills table (how "area"): a ground effect, a chain or a storm is not one hit because its stat set
         // has damage. A row may ask for several hits (hits, every, spread): a storm's bolts around the spot.
         TriggeredSkillExecutor area = null!;
-        area = new("area", (_, grant) => grant.EffectId != ShieldShatterEffect && TriggeredAreaOf(grant.EffectId) is not null,
+        area = new("area", (p, grant) => grant.EffectId != ShieldShatterEffect && TriggeredAreaOf(grant.EffectId, LeagueFor(p)) is not null,
             (fire, grant) =>
             {
                 var player = fire.Conn;
-                if (TriggeredAreaOf(grant.EffectId) is not { } area) return;
+                if (TriggeredAreaOf(grant.EffectId, LeagueFor(player)) is not { } area) return;
                 ushort id; (int X, int Y) from, aim; uint mana, life; uint? targetId = null; int? radius = null; DamagePacket? baseExtra;
                 
                 {
@@ -476,7 +516,7 @@ public static partial class Game
                     // A row's radius is a base radius: the character's area stats grow it as they do the skill's own.
                     if (area.Radius is int baseRadius)
                         radius = SkillRadius(player, baseRadius, gem.Stats, SkillsFor(player).IsSpell(gem.Effect), gem.Effect);
-                    if (!PayMana(player, actor, out mana, out life)) return;
+                    if (!PayMana(player, actor, out mana, out life, 100, triggered: true)) return;
                     id = actor;
                 }
                 var skill = GemSkillEffects(player).FirstOrDefault(s => s.Id == id);
@@ -541,15 +581,24 @@ public static partial class Game
                         await PresentEffectArt(player, art, at,
                             area.Scale > 0 ? area.Scale : AreaArtScale(radius ?? area.Radius ?? 12, EffectArtAo(art) ?? art), area.Seconds);
                     // from and to are the same spot, so the hit lands there whatever the skill's own targeting is.
-                    await AreaSkillHit(player, id, skill, at, at, immediate: true,
-                        radiusOverride: radius, triggeredCurrent: Current, baseExtra: baseExtra);
+                    await ExecuteAreaSkillHitAsync(new SkillCastContext
+                    {
+                        Player = player,
+                        SkillId = id,
+                        Gem = skill,
+                        From = at,
+                        To = at,
+                        Immediate = true,
+                        TriggeredCurrent = Current,
+                        UseOverlay = new SkillUseModifiers { RadiusOverride = radius, BaseExtra = baseExtra },
+                    });
                 }
             })
         {
             // A "worn" rule: a pulse row goes off around the character while it moves (StartTriggeredPulse).
             Stand = (standing, grant) =>
             {
-                if (EffectSkillRowOf(grant.EffectId)?.How == "pulse") StartTriggeredPulse(standing, grant, area);
+                if (EffectSkillRowOf(grant.EffectId, LeagueFor(standing.Conn))?.How == "pulse") StartTriggeredPulse(standing, grant, area);
             },
         };
         RegisterTriggeredSkillExecutor(area);
@@ -587,17 +636,21 @@ public static partial class Game
 
     static EffectRules.Kind? skillKind;
 
-    sealed record EffectSkillRows(int Revision, Dictionary<string, GameServer.Storage.GameDataStore.EffectSkillRow> Rows);
-    static EffectSkillRows effectSkillRows = new(-1, []);
+    static readonly RuleTable<IReadOnlyList<GameServer.Storage.GameDataStore.EffectSkillRow>, Dictionary<string, GameServer.Storage.GameDataStore.EffectSkillRow>> EffectSkillRowCache = new();
 
     /// <summary>A skill's enabled row of world.db's <c>effect_skills</c>, whatever its "how", or null.</summary>
-    public static GameServer.Storage.GameDataStore.EffectSkillRow? EffectSkillRowOf(string effectId)
+    public static GameServer.Storage.GameDataStore.EffectSkillRow? EffectSkillRowOf(string effectId) =>
+        EffectSkillRowOf(effectId, null);
+
+    internal static GameServer.Storage.GameDataStore.EffectSkillRow? EffectSkillRowOf(string effectId, LeagueRuntime? league)
     {
-        var table = Volatile.Read(ref effectSkillRows);
-        int revision = GameData.Current.Revision;
-        if (table.Revision != revision)
-            Volatile.Write(ref effectSkillRows, table = new(revision, GameData.EffectSkills.ToDictionary(r => r.Effect, StringComparer.Ordinal)));
-        return table.Rows.GetValueOrDefault(effectId);
+        var map = EffectSkillRowCache.GetValue(EffectRules.EffectSkillsFor(league), static rows =>
+        {
+            var dict = new Dictionary<string, GameServer.Storage.GameDataStore.EffectSkillRow>(StringComparer.Ordinal);
+            foreach (var row in rows) dict[row.Effect] = row;
+            return dict;
+        });
+        return map.GetValueOrDefault(effectId);
     }
 
     /// <summary>A pulse (effect_skills how "pulse": Abberath's Fury): while the rule stands and the character moves,
@@ -605,7 +658,7 @@ public static partial class Game
     static void StartTriggeredPulse(EffectRules.Standing standing, WornGrantedSkills.Grant grant, TriggeredSkillExecutor area)
     {
         var player = standing.Conn;
-        double every = Math.Max(.2, EffectSkillRowOf(grant.EffectId)?.Every ?? 1), next = 0;
+        double every = Math.Max(.2, EffectSkillRowOf(grant.EffectId, LeagueFor(player))?.Every ?? 1), next = 0;
         Console.WriteLine($"[gateway] {player.Connection.Remote} {grant.EffectId} is on while worn: goes off every {every:0.##} s while moving");
         EveryFrameAsPlayer(player, standing.On, p =>
         {
@@ -613,99 +666,203 @@ public static partial class Game
             if (now < next || p.PlayerLife == 0 || InTown(p) || InGracePeriod(p) || !p.Walk.Moving(now)) return Task.CompletedTask;
             next = now + every;
             var here = p.Walk.Position(now);
-            area.Run(new EffectRules.Fire(p, new ChargeEvent.SkillUse(false, false, false, Effect: grant.Effect, At: here), now, skillKind!, [], ["self"], null)
+            area.Run(new EffectRules.Fire(p, new ChargeEvent.SkillUse(false, false, false) { Effect = grant.Effect, At = here }, now, skillKind!, [], ["self"], null)
                 { Source = standing.Source }, grant);
             return Task.CompletedTask;
         });
     }
 
-    sealed record TriggeredAreaTable(int Revision, Dictionary<string, TriggeredArea> Skills);
-    static TriggeredAreaTable triggeredAreas = new(-1, []);
+    sealed record TriggeredAreaTable(IReadOnlyList<GameServer.Storage.GameDataStore.EffectSkillRow> Rows, int AddedVersion, Dictionary<string, TriggeredArea> Skills);
+    static readonly object TrackedDamageAuraGate = new();
+    static readonly List<(TrackedDamageAura Entry, Action Cleanup)> TrackedDamageAuras = [];
+
+    sealed class TrackedDamageAura(Player owner, GameArea area, ushort ownRow, string effectId)
+    {
+        public readonly WeakReference<Player> Owner = new(owner);
+        public readonly GameArea Area = area;
+        public readonly ushort OwnRow = ownRow;
+        public readonly string EffectId = effectId;
+        public uint RingId;
+        public bool Shown;
+    }
+
+    static void PruneTrackedAurasLocked()
+    {
+        for (int i = TrackedDamageAuras.Count - 1; i >= 0; i--)
+            if (!TrackedDamageAuras[i].Entry.Owner.TryGetTarget(out _))
+                TrackedDamageAuras.RemoveAt(i);
+    }
+
+    static void UntrackDamageAura(TrackedDamageAura entry)
+    {
+        lock (TrackedDamageAuraGate)
+            for (int i = TrackedDamageAuras.Count - 1; i >= 0; i--)
+                if (ReferenceEquals(TrackedDamageAuras[i].Entry, entry)) TrackedDamageAuras.RemoveAt(i);
+    }
+
+    static void PurgeAuraRing(Player player, GameArea area, uint ringId, string effectId)
+    {
+        string log = $"0x02bd {effectId}'s circle 0x{ringId:x} leaves";
+        if (!player.Closed && !player.LeavingArea && ReferenceEquals(player.Area, area))
+        {
+            _ = SendWorldRemoval(player, ringId, log);
+            return;
+        }
+        var bytes = InstanceProtocol.RemoveObject(ringId);
+        if (area.Owned)
+        {
+            area.Delta.RemoveSharedObject(ringId, bytes, log);
+            return;
+        }
+        area.Objects.RecordDirect(ringId, bytes, AreaDelta.Kind.Remove, player);
+        if (area.Driven) area.Defer(a => a.Delta.RemoveSharedObject(ringId, bytes, log));
+    }
+
+    internal static void ClearGrantedSkillAuras(Player player)
+    {
+        List<Action>? cleanups = null;
+        lock (TrackedDamageAuraGate)
+        {
+            for (int i = TrackedDamageAuras.Count - 1; i >= 0; i--)
+            {
+                var (entry, cleanup) = TrackedDamageAuras[i];
+                if (!entry.Owner.TryGetTarget(out var target) || ReferenceEquals(target, player))
+                {
+                    if (target is not null) (cleanups ??= []).Add(cleanup);
+                    TrackedDamageAuras.RemoveAt(i);
+                }
+            }
+        }
+        if (cleanups is null) return;
+        foreach (var cleanup in cleanups) cleanup();
+    }
+
+    internal static IDisposable CleanupGrantedSkillAurasOnUnload() => new GrantedSkillAuraCleanup();
+
+    sealed class GrantedSkillAuraCleanup : IDisposable
+    {
+        public void Dispose()
+        {
+            (TrackedDamageAura Entry, Action Cleanup)[] items;
+            lock (TrackedDamageAuraGate)
+            {
+                items = [.. TrackedDamageAuras];
+                TrackedDamageAuras.Clear();
+            }
+            foreach (var (entry, cleanup) in items)
+            {
+                if (!entry.Owner.TryGetTarget(out _)) continue;
+                if (entry.Area.Owned || !entry.Area.Driven) cleanup();
+                else entry.Area.Defer(_ => cleanup());
+            }
+        }
+    }
+
+    static readonly RuleTable<IReadOnlyList<GameServer.Storage.GameDataStore.EffectSkillRow>, TriggeredAreaTable> TriggeredAreaCache = new();
     static Dictionary<string, TriggeredArea> addedTriggeredAreas = [];
+    static int _addedTriggeredAreaVersion;
 
     /// <summary>A row of <c>effect_buffs</c> ready to use: the buff's BuffDefinitions row and its stats, each a fixed
     /// value or read from one of the skill's own stats.</summary>
     public sealed record TriggeredBuff(string? Buff, ushort Row, string? Routine, double? Seconds,
         (uint Key, int Value, uint? From)[] Stats);
 
-    sealed record TriggeredBuffTable(int Revision, Dictionary<string, TriggeredBuff> Buffs);
-    static TriggeredBuffTable triggeredBuffs = new(-1, new());
+    static readonly RuleTable<IReadOnlyList<GameServer.Storage.GameDataStore.EffectBuffRow>, Dictionary<string, TriggeredBuff>> TriggeredBuffCache = new();
     static readonly Dictionary<string, Func<Player, ushort, Task>> buffRoutines = new(StringComparer.Ordinal);
 
     /// <summary>Names a skill's own buff routine for <c>effect_buffs.routine</c>: it is given the player and the
     /// granted skill's id, and reads the skill's numbers from that skill.</summary>
-    public static void RegisterBuffRoutine(string name, Func<Player, ushort, Task> routine)
+    public static IDisposable RegisterBuffRoutine(string name, Func<Player, ushort, Task> routine)
     {
         lock (TriggeredSkillGate) buffRoutines[name] = routine;
+        return new TriggeredSkillHandle(() =>
+        {
+            lock (TriggeredSkillGate)
+                if (buffRoutines.TryGetValue(name, out var existing) && ReferenceEquals(existing, routine))
+                    buffRoutines.Remove(name);
+        });
     }
 
     /// <summary>The buff the "buff" executor gives for a released skill (world.db's <c>effect_buffs</c>), or null. A row
     /// that names an unknown buff or stat is left out and logged.</summary>
-    public static TriggeredBuff? TriggeredBuffOf(string effectId)
+    public static TriggeredBuff? TriggeredBuffOf(string effectId) =>
+        TriggeredBuffOf(effectId, null);
+
+    internal static TriggeredBuff? TriggeredBuffOf(string effectId, LeagueRuntime? league)
     {
-        var table = Volatile.Read(ref triggeredBuffs);
-        int revision = GameData.Current.Revision;
-        if (table.Revision != revision)
-            lock (TriggeredSkillGate)
-            {
-                var buffs = new Dictionary<string, TriggeredBuff>(StringComparer.Ordinal);
-                foreach (var row in GameData.EffectBuffs)
-                    try
+        var map = TriggeredBuffCache.GetValue(EffectRules.EffectBuffsFor(league), static rows =>
+        {
+            var buffs = new Dictionary<string, TriggeredBuff>(StringComparer.Ordinal);
+            foreach (var row in rows)
+                try
+                {
+                    ushort buffRow = 0;
+                    if (row.Buff is { } buff)
                     {
-                        ushort buffRow = 0;
-                        if (row.Buff is { } buff)
-                        {
-                            int found = -1;
-                            foreach (var definition in ClientTables.Table("BuffDefinitions"))
-                                if (definition.Text("Id") == buff) { found = definition.Index; break; }
-                            if (found < 0) throw new FormatException($"unknown buff \"{buff}\"");
-                            buffRow = (ushort)found;
-                        }
-                        List<(uint, int, uint?)> stats = [];
-                        using var json = JsonDocument.Parse(row.Stats);
-                        foreach (var stat in json.RootElement.EnumerateObject())
-                        {
-                            uint key = Program.Stats.Key(stat.Name) ?? throw new FormatException($"unknown stat \"{stat.Name}\"");
-                            if (stat.Value.ValueKind == JsonValueKind.String)
-                                stats.Add((key, 0, Program.Stats.Key(stat.Value.GetString() ?? "")
-                                    ?? throw new FormatException($"unknown stat \"{stat.Value.GetString()}\"")));
-                            else stats.Add((key, stat.Value.GetInt32(), null));
-                        }
-                        buffs[row.Effect] = new(row.Buff, buffRow, row.Routine, row.Seconds, [.. stats]);
+                        int found = -1;
+                        foreach (var definition in ClientTables.Table("BuffDefinitions"))
+                            if (definition.Text("Id") == buff) { found = definition.Index; break; }
+                        if (found < 0) throw new FormatException($"unknown buff \"{buff}\"");
+                        buffRow = (ushort)found;
                     }
-                    catch (Exception e) when (e is FormatException or JsonException or InvalidOperationException)
+                    List<(uint, int, uint?)> stats = [];
+                    using var json = JsonDocument.Parse(row.Stats);
+                    foreach (var stat in json.RootElement.EnumerateObject())
                     {
-                        Console.WriteLine($"[gateway] effect_buffs row \"{row.Effect}\" is left out: {e.Message}");
+                        uint key = Program.Stats.Key(stat.Name) ?? throw new FormatException($"unknown stat \"{stat.Name}\"");
+                        if (stat.Value.ValueKind == JsonValueKind.String)
+                            stats.Add((key, 0, Program.Stats.Key(stat.Value.GetString() ?? "")
+                                ?? throw new FormatException($"unknown stat \"{stat.Value.GetString()}\"")));
+                        else stats.Add((key, stat.Value.GetInt32(), null));
                     }
-                Volatile.Write(ref triggeredBuffs, table = new(revision, buffs));
-            }
-        return table.Buffs.GetValueOrDefault(effectId);
+                    buffs[row.Effect] = new(row.Buff, buffRow, row.Routine, row.Seconds, [.. stats]);
+                }
+                catch (Exception e) when (e is FormatException or JsonException or InvalidOperationException)
+                {
+                    Console.WriteLine($"[gateway] effect_buffs row \"{row.Effect}\" is left out: {e.Message}");
+                }
+            return buffs;
+        });
+        return map.GetValueOrDefault(effectId);
     }
 
     /// <summary>A skill the "ground" executor carries out: its effect_skills row with how "ground", whose art names
     /// the ground's kind (ConsecratedGround, ShockedGround, ChilledGround, SmokeCloud).</summary>
     public static (FlaskGrounds.Kind Kind, GameServer.Storage.GameDataStore.EffectSkillRow Row)? TriggeredGroundOf(string effectId) =>
-        EffectSkillRowOf(effectId) is { How: "ground", Art: { } art } row && Enum.TryParse<FlaskGrounds.Kind>(art, out var kind)
+        TriggeredGroundOf(effectId, null);
+
+    internal static (FlaskGrounds.Kind Kind, GameServer.Storage.GameDataStore.EffectSkillRow Row)? TriggeredGroundOf(string effectId, LeagueRuntime? league) =>
+        EffectSkillRowOf(effectId, league) is { How: "ground", Art: { } art } row && Enum.TryParse<FlaskGrounds.Kind>(art, out var kind)
             && kind != FlaskGrounds.Kind.Taunt ? (kind, row) : null;
 
     /// <summary>The skills the "area" executor releases: world.db's <c>effect_skills</c> rows with how "area" (the
     /// art of most is a best guess until its row is checked against the game), and those a module or mod added
     /// with <see cref="AllowTriggeredAreaSkill"/>. A row wins over an added one: the table is the user's.</summary>
-    public static TriggeredArea? TriggeredAreaOf(string effectId)
+    public static TriggeredArea? TriggeredAreaOf(string effectId) =>
+        TriggeredAreaOf(effectId, null);
+
+    internal static TriggeredArea? TriggeredAreaOf(string effectId, LeagueRuntime? league)
     {
-        var table = Volatile.Read(ref triggeredAreas);
-        int revision = GameData.Current.Revision;
-        if (table.Revision != revision)
+        var rows = EffectRules.EffectSkillsFor(league);
+        int addedVersion = Volatile.Read(ref _addedTriggeredAreaVersion);
+        var table = TriggeredAreaCache.GetValue(rows, static r => new(r, -1, []));
+        if (table.AddedVersion != addedVersion)
             lock (TriggeredSkillGate)
             {
-                var skills = new Dictionary<string, TriggeredArea>(addedTriggeredAreas, StringComparer.Ordinal);
-                foreach (var row in GameData.EffectSkills)
-                    if (row.How == "area")
-                        skills[row.Effect] = new(row.Art, (float)row.Scale, row.Seconds, row.Radius, row.Hits, row.Every, row.Spread);
-                    // A pulse is one area hit each time: its "every" is the time between pulses, not a storm's.
-                    else if (row.How == "pulse")
-                        skills[row.Effect] = new(row.Art, (float)row.Scale, row.Seconds, row.Radius, 1, 0, 0);
-                Volatile.Write(ref triggeredAreas, table = new(revision, skills));
+                addedVersion = Volatile.Read(ref _addedTriggeredAreaVersion);
+                table = TriggeredAreaCache.GetValue(rows, static r => new(r, -1, []));
+                if (table.AddedVersion != addedVersion)
+                {
+                    var skills = new Dictionary<string, TriggeredArea>(addedTriggeredAreas, StringComparer.Ordinal);
+                    foreach (var row in rows)
+                        if (row.How == "area")
+                            skills[row.Effect] = new(row.Art, (float)row.Scale, row.Seconds, row.Radius, row.Hits, row.Every, row.Spread);
+                        // A pulse is one area hit each time: its "every" is the time between pulses, not a storm's.
+                        else if (row.How == "pulse")
+                            skills[row.Effect] = new(row.Art, (float)row.Scale, row.Seconds, row.Radius, 1, 0, 0);
+                    table = new(rows, addedVersion, skills);
+                    TriggeredAreaCache.AddOrUpdate(rows, table);
+                }
             }
         return table.Skills.GetValueOrDefault(effectId);
     }
@@ -718,16 +875,45 @@ public static partial class Game
     /// "instant-target" (the same with the monster as the action's target), or "none".</summary>
     public static volatile string TriggeredAreaDraw = "triggered";
 
-    public static void AllowTriggeredAreaSkill(string effectId, string? art = null) =>
+    public static IDisposable AllowTriggeredAreaSkill(string effectId, string? art = null) =>
         AllowTriggeredAreaSkill(effectId, new TriggeredArea(art));
 
-    public static void AllowTriggeredAreaSkill(string effectId, TriggeredArea area)
+    public static IDisposable AllowTriggeredAreaSkill(string effectId, TriggeredArea area)
     {
         lock (TriggeredSkillGate)
         {
             addedTriggeredAreas = new(addedTriggeredAreas) { [effectId] = area };
-            Volatile.Write(ref triggeredAreas, new(-1, []));
+            Interlocked.Increment(ref _addedTriggeredAreaVersion);
         }
+        return new TriggeredSkillHandle(() =>
+        {
+            lock (TriggeredSkillGate)
+                if (addedTriggeredAreas.TryGetValue(effectId, out var existing) && ReferenceEquals(existing, area))
+                {
+                    var next = new Dictionary<string, TriggeredArea>(addedTriggeredAreas, StringComparer.Ordinal);
+                    next.Remove(effectId);
+                    addedTriggeredAreas = next;
+                    Interlocked.Increment(ref _addedTriggeredAreaVersion);
+                }
+        });
+    }
+
+    static readonly RuleTable<IReadOnlyList<ClientRow>, Dictionary<string, string>> MiscAnimatedAoCache = new();
+
+    static Dictionary<string, string> MiscAnimatedAoMap() =>
+        MiscAnimatedAoCache.GetValue(ClientTables.Table("MiscAnimated"), static rows =>
+        {
+            var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var row in rows)
+                if (row.Text("Id") is { Length: > 0 } id && row.Text("AOFile") is { Length: > 0 } ao)
+                    dict.TryAdd(id, ao);
+            return dict;
+        });
+
+    /// <summary>Eagerly builds the <c>MiscAnimated</c> .ao lookup map from <c>ClientTables</c> inside <c>LoadData</c>.</summary>
+    internal static void LoadEffectArtData()
+    {
+        if (ClientTables.Has("MiscAnimated")) _ = MiscAnimatedAoMap();
     }
 
     /// <summary>The .ao file of one of the client's MiscAnimated effects by its Id, or the text itself when it already
@@ -735,14 +921,14 @@ public static partial class Game
     public static string? EffectArtAo(string art)
     {
         if (art.EndsWith(".ao", StringComparison.OrdinalIgnoreCase)) return art;
-        foreach (var row in ClientTables.Table("MiscAnimated"))
-            if (string.Equals(row.Text("Id"), art, StringComparison.OrdinalIgnoreCase)) return row.Text("AOFile");
-        return null;
+        if (!ClientTables.Has("MiscAnimated")) return null;
+        return MiscAnimatedAoMap().GetValueOrDefault(art);
     }
 
     /// <summary>The Ids of the client's MiscAnimated effects that contain this text: for a tool that lets a person pick one.</summary>
     public static IReadOnlyList<string> EffectArtIds(string part, int most = 20)
     {
+        if (!ClientTables.Has("MiscAnimated")) return [];
         var found = new List<string>();
         foreach (var row in ClientTables.Table("MiscAnimated"))
             if (row.Text("Id") is { } id && id.Contains(part, StringComparison.OrdinalIgnoreCase))

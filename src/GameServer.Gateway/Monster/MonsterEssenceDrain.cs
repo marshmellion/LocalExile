@@ -87,27 +87,15 @@ public sealed class MonsterEssenceDrain
         Func<double, double, double>? factorBetween) =>
         Advance(now, factor, dealt, factorBetween, double.PositiveInfinity);
 
-    public static Func<double, int, double, double>? SegmentLeechFormula;
-    public static Func<double, double, double, double, double, double, double>? KillTimeFormula;
-
-    public static double ComputeSegmentLeech(double segment, int leechPermyriad)
-    {
-        double code = segment * leechPermyriad / 10000.0;
-        return SegmentLeechFormula is { } f ? f(segment, leechPermyriad, code) : code;
-    }
-
-    public static double ComputeKillTime(double t, double next, double damageToKill, double damage, double segment)
-    {
-        if (!double.IsFinite(damageToKill)) return t + (next - t);
-        double code = t + (next - t) * Math.Min(1, (damageToKill - damage) / segment);
-        return KillTimeFormula is { } f ? f(t, next, damageToKill, damage, segment, code) : code;
-    }
+    static readonly string[] s_essenceDrainKillTimeInputs = ["t", "next", "damage_to_kill", "damage", "segment"];
+    static readonly string[] s_essenceDrainSegmentLeechInputs = ["segment", "leech_pm"];
 
     public (int Damage, double Leech) Advance(double now, double factor, Action<Cast, double, double>? dealt,
         Func<double, double, double>? factorBetween, double damageToKill)
     {
         DamageLoot = null;
         if (instances.Count == 0 || !(now > last)) return (0, 0);
+        bool hasOverrides = Quantities.HasOverrides;
         double damage = carry, leech = 0, t = last;
         while (t < now)
         {
@@ -125,9 +113,15 @@ public sealed class MonsterEssenceDrain
                 if (segment > 0 && damage < damageToKill)
                 {
                     DamageLoot = EarliestLootAt(t);
-                    DamageLootAt = ComputeKillTime(t, next, damageToKill, damage, segment);
+                    double killAt = t + (next - t) * Math.Min(1, (damageToKill - damage) / segment);
+                    DamageLootAt = !hasOverrides ? killAt
+                        : Quantities.OfDouble("essence_drain_kill_time", killAt, s_essenceDrainKillTimeInputs,
+                            [t, next, damageToKill, damage, segment]);
                 }
-                double share = ComputeSegmentLeech(segment, strongest.Cast.LeechPermyriad);
+                double share = segment * strongest.Cast.LeechPermyriad / 10000.0;
+                if (hasOverrides)
+                    share = Quantities.OfDouble("essence_drain_segment_leech", share, s_essenceDrainSegmentLeechInputs,
+                        [segment, strongest.Cast.LeechPermyriad]);
                 damage += segment;
                 leech += share;
                 dealt?.Invoke(strongest.Cast, segment, share);

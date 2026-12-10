@@ -107,37 +107,22 @@ public static partial class Game
         int Get(uint name) => Player(name) + Skill(name);
         bool allDamage = poisonSkill.AllDamage || settings.AllDamageWithTriggeredSpell
             || Get(Stat.AllDamageCanPoison) != 0 || !spell && !settings.Secondary && settings.AllDamageWithWeapon;
-        double lightning = Get(Stat.BaseLightningDamageCanPoison) != 0 ? mitigated[DamageType.Lightning].Min : 0;
-        if ((allDamage ? mitigated.MinTotal : phys + chaos + lightning) <= 0) return false;
+        if ((allDamage ? mitigated.MinTotal : phys + chaos) <= 0) return false;
 
         if (MonsterPoisons.Prohibited(Get)) return false;
         if (Get(Stat.CannotPoisonPoisonedEnemies) != 0 && target.Poisons.Stacks(now) > 0) return false;
-        if (Get(Stat.CannotPoisonEnemiesWithXPoisons) is int maxPoisons and > 0 && target.Poisons.Stacks(now) >= maxPoisons) return false;
 
         long chance = (long)Get(Stat.BaseChanceToPoisonOnHitPct) + settings.PlacedChance
             + (spell
                 ? Get(Stat.SpellsChanceToPoisonOnHitPct)
                 : settings.Secondary ? 0
                 : Get(Stat.ChanceToPoisonOnHitWithAttacksPct) + settings.WeaponChance + settings.ProjectileChance);
-        if (Skill(Stat.IsTrap) != 0 || Skill(Stat.IsRemoteMine) != 0
-            || Skill(Stat.BaseSkillIsTrapped) != 0 || Skill(Stat.BaseSkillIsMined) != 0)
-            chance += Get(Stat.TrapsAndMinesPctChanceToPoison);
-        if (!spell && !settings.Secondary && critical)
-        {
-            chance += settings.WeaponCriticalChance;
-            if (Player(Stat.MainHandWeaponType) is 10 or 16 || Player(Stat.OffHandWeaponType) is 10 or 16
-                || Player(WeaponIdentity.MainAllOneHandMelee) != 0 || Player(WeaponIdentity.OffAllOneHandMelee) != 0)
-                chance += Get(Stat.ChanceToPoisonOnCriticalStrikeWithDaggerPct);
-        }
+        if (!spell && !settings.Secondary && critical) chance += settings.WeaponCriticalChance;
         if (chaos > 0) chance += Get(Stat.ChaosDamageChanceToPoisonPct);
-        if (mitigated[DamageType.Lightning].Min > 0) chance += Get(Stat.LightningSkillsChanceToPoisonOnHitPct);
         bool cursed = cursedBeforeHit ?? (target.HasCurses && target.Curses.HasActive(now));
         if (cursed)
             chance += (long)Get(Stat.ChanceToPoisonPctVsCursedEnemies)
                 + Get(Stat.ChanceToIgniteFreezeShockAndPoisonPlusPctVsCursedEnemies);
-        if (!spell && !settings.Secondary && Player(Stat.AttacksChanceToPoisonPctOnMaxFrenzyCharges) is int atMaxFrenzy and not 0
-            && Player(Stat.VirtualMaximumFrenzyCharges) is > 0 and var maximumFrenzy && Player(Stat.CurrentFrenzyCharges) >= maximumFrenzy)
-            chance += atMaxFrenzy;
 
         if (!settings.TriggeredSpellPoisonsOnHit
             && (chance <= 0 || !RandomRolls.Chance((int)Math.Clamp(chance, 0, 100), 100, random))) return false;
@@ -152,9 +137,6 @@ public static partial class Game
         // each poison applied.
         int doubleChance = Get(Stat.PathfinderPoisonDamagePlus100PctFinalChanceDuringFlaskEffect) is var finalChance and > 0 && AnyFlaskEffect(player)
             ? Math.Min(finalChance, 100) : 0;
-        if (settings.Weapon300MoreChance > 0 && !spell && !settings.Secondary
-            && RandomRolls.Chance(settings.Weapon300MoreChance, 100, random))
-            perSecond *= 4.0;
         bool additionalAllowed = Get(Stat.CannotInflictAdditionalPoisons) == 0;
         int extraOnFreshTarget = additionalAllowed ? Get(Stat.AdditionalPoisonsPlusToApplyVsNonPoisonedEnemies) : 0;
         int extraWithWeapon = additionalAllowed && !spell && !settings.Secondary ? settings.AdditionalWithWeapon : 0;
@@ -251,6 +233,8 @@ public static partial class Game
                 }
                 if (damage > 0)
                 {
+                    uint lifeBefore = m.Life;
+                    uint shieldBefore = CaptureMonsterShieldForDotLocked(player.Area, m);
                     int lifeDamage = ApplyMonsterDotEnergyShieldLocked(player.Area, m, damage, chaos: true, AreaTime(player));
                     bool stageStarts = false;
                     var source = m.Poisons.LethalPoisonOwner;
@@ -269,6 +253,7 @@ public static partial class Game
                         m.Poisons.ClearAtDeath(now, poisonDeath: true);
                         RecordDegenLoot(player.Area, m, m.Poisons.DeathLootAt ?? now, m.Poisons.DeathLoot);
                     }
+                    ReportMonsterDotLocked(credited ?? player, id, m, DamageType.Chaos, damage, lifeBefore, shieldBefore, now);
                     hits.Add((id, m, m.Life, source));
                     if (stageStarts) CommitBossStage(player, id, m, now);
                 }

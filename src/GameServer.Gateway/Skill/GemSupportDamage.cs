@@ -42,13 +42,7 @@ public static class GemSupportDamage
         Stat.SupportBrandDamagePlusPctFinal, Stat.UniqueRingSupportEffectDamagePlusPctFinal
     ];
 
-    public static Func<int, double, double>? MoreFactorFormula;
-
-    public static double ComputeMoreFactor(int value)
-    {
-        double code = Math.Max(0, 1 + value / 100.0);
-        return MoreFactorFormula is { } f ? f(value, code) : code;
-    }
+    static readonly string[] s_supportMoreDamageFactorInputs = ["value"];
 
     /// <summary>Each matching support modifier applies once to the portion's complete visited-type set.
     /// Retain the existing two product groups for floating projection, while qualifying both against full history.</summary>
@@ -56,6 +50,7 @@ public static class GemSupportDamage
         IEnumerable<(uint Id, int Value)> stats,
         IReadOnlySet<int> types, bool fullEnergyShield = false, bool leechingEnergyShield = false)
     {
+        bool hasOverrides = Quantities.HasOverrides;
         double general = 1, typed = 1;
         foreach (var (id, value) in stats)
             if ((Unconditional.Contains(id)
@@ -63,7 +58,9 @@ public static class GemSupportDamage
                 || leechingEnergyShield && id == Stat.SupportEnergyShieldLeechDamagePlusPctWhileLeechingEnergyShieldFinal)
                 && Program.Stats.Name(id) is var name && Applies(name, history, types))
             {
-                double factor = ComputeMoreFactor(value);
+                double factor = Math.Max(0, 1 + value / 100.0);
+                if (hasOverrides)
+                    factor = Quantities.OfDouble("support_more_damage_factor", factor, s_supportMoreDamageFactorInputs, [value]);
                 if (name.Contains("elemental", StringComparison.Ordinal) || name.Contains("_chaos_", StringComparison.Ordinal)
                     || name.Contains("_fire_", StringComparison.Ordinal) || name.Contains("_cold_", StringComparison.Ordinal)
                     || name.Contains("_lightning_", StringComparison.Ordinal)) typed *= factor;

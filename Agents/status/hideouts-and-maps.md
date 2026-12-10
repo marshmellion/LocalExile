@@ -150,6 +150,8 @@ Part of [Status](../Status.md); what to build next in this area is in
   Live in a Chinese client: after the boss died the standing portals read "<area name> (已完成)", and the logged
   message began `008F02`. See [21](../docs/protocol/21-hideouts.md) §5.
 
+- Olmec's Sanctum wing gates and central totems work ([maps](../docs/game/maps.md#in-this-server-today)).
+
 ## Partly working
 
 - Ultimatum: trials, hazards and Inscription; [calibration](../docs/game/league-encounters.md#ultimatum).
@@ -166,6 +168,7 @@ Part of [Status](../Status.md); what to build next in this area is in
   encounters, Lost Shipments, Kalguuran Scarabs, Refiner's Bargain, Prospecting Astrolabe integration, 3 boss arenas
   (Black Knight, Admiral Valerius, Sasan), SQLite persistence (`settlers_village.sql`), and Waypoint tunables
   (`settings.json`, retail `1.0` defaults); see [30](../docs/protocol/30-settlers-kingsmarch.md).
+  The recombinator keeps fractured mods only from the base item and clears intangibility.
   Production finishes input boundaries, preserves unprocessed time across saves, and suppresses unchanged snapshots.
   Worker, farm and treasury commands settle older production in bounded batches before applying their changes.
   Ctrl+click moves items into and out of Rog's disenchanting (`0x0109`) and the map devices (`0x010a`).
@@ -196,6 +199,13 @@ Part of [Status](../Status.md); what to build next in this area is in
 - Map Delirium Mirror: native fog, reward bars, extra Atlas completion reward types, all five scarabs, Mania
   depth/counter growth, Paranoia types, Neuroses bosses/kill types, Delusions found-map enchants, shared reload/reentry
   and single payout ([boundaries](../docs/game/league-encounters.md#delirium-scarabs)).
+- Delirium 3.29: Omniphobia/Kosis scale with deliriousness (not checked in the client).
+- Simulacrum and mirror rewards include Labyrinth and leave out Legion and Abyss (not checked in the client).
+- One rule keeps retired Delirium Orbs out of the mirror, Simulacrum and Harvest; none drop in delirious maps.
+- The fog pauses for strongboxes, Essence fights and hurt red beasts near any living party member.
+- Fog monsters' less damage taken = deliriousness x0.8 unique, x0.9 rare, x0.96 normal, x1 magic up to 96% (poewiki).
+- The mirror's living fog monsters leave the area when the encounter ends (robot-checked).
+- Campaign Delirium Mirrors from act 5, not for level 72+ below area level 65; no cluster jewels or Splinters there.
 - Nightmare maps apply their levelled hexes while the player is in the map.
 - Nightmare-only mods applied: Elder nova from Unstable Tentacle Fiends, player auras that also hit enemies,
   Grasping Vines, Drowning Orbs, Marked Ground, Final Gasp rares and Bloodstained Sawblades; sizes estimated
@@ -304,13 +314,17 @@ Part of [Status](../Status.md); what to build next in this area is in
   hits once instead of zapping as it flies, The Beachhead unique map portal encounter and Harbinger unique piece
   assembly.
 
-- Expedition in maps and Acts 6-10 supports placing explosives, detonating markers and opening excavated chests.
-  Chests and unearthed monsters credit artifacts to the account in the current league. Vendor refresh currency and
-  logbooks drop on the ground. Expedition vendor purchases and the locker's artifact display are still pending.
-  The installed client produced chest loot in Forbidden Woods in Lockstep and on the Act 6 Coast in Predictive.
-- Expedition's faction leader (Tujen, Dannig) stands at an encounter and can be talked to; the other factions place
-  none yet (ExpeditionEncounter.cs).
-- Incursion (Alva, map master mission): per-instance spots, portal, timed room run; temple area pending.
+- Expedition in maps, Acts 6-10 and Logbooks supports explosive placement/undo (`0x02ca` `0x02`), detonation,
+  biome remnants, all four wild faction leaders, co-op artifact sharing, Astrolabe/Ruthless scaling, and Locker sync
+  ([league encounters](../docs/game/league-encounters.md#expedition-incursion-betrayal-and-pandemonium-scarabs)).
+  Logbooks (`WA 1810..1824`) activate via Dannig (`0x00d9`, `PortalVariation = 169`, `0x086a` Logbook mode) or the
+  `RandomContentLogbook` Atlas anomaly, with 10 subterranean areas, 35 lore entries, Medved/Vorana/Uhtred/Olroth
+  bosses, and the Olroth Bloodline Verisium Altar.
+  Gwennen (Ward gambles), Tujen (haggling `0x0176`/`0x0177`/`0x0178`), Rog (82-deal crafting `0x0172`/`0x00da`),
+  and Dannig (discounted exchanges `0x0173`) persist stock across restarts and refresh via `0x0171`
+  ([protocol](../docs/protocol/21-hideouts.md#expedition-logbooks-explosives-and-vendors-3293cd)).
+  Map and Act 6 Coast encounters are client-verified; Logbook, subarea, boss and vendor flows need live checks.
+- Incursion (Alva, map master mission): per-instance spots, IncursionPastPlugin sub-area rooms, portal; temple pending.
 - Betrayal (Jun, map master mission): Transportation or Intervention, kneel, MakeChoice; board pending.
   A completed mission sets LQF 592 (Jun's Invite to Hideout); Jun stands in the Oasis vault, Highgate, Karui Shores.
 
@@ -326,6 +340,7 @@ Part of [Status](../Status.md); what to build next in this area is in
   (`map_harvest_scarab_more_likely_%`) and Refiner's Bargain's crops (its monsters drop no lifeforce and nothing else).
   The memory-line grove (`HarvestLeagueMemoryLine`, or its room in a map) has five single crops of 45-47 mixed-colour
   seeds; Corpse-Grown (Faridun) seeds replace Tier 3 seeds wherever `map_harvest_%_chance_for_faridun_seed` is granted.
+  Tier 4 bosses in the Overgrown Grove also drop Crystallised Rancour (80% ESTIMATED; not checked in the client).
   Tier 4 bosses drop the Sacred Blossom, which opens `HarvestLeagueBoss`: the soul tree starts Oshabi's four colour
   phases (Sacred first) and their adds, the Root Wall cage held by the walls' bodies (sent unblocked); her death sets
   `HarvestOshabiDefeated`, opens the Groveseed Altar (Oshabi Bloodline) and drops her world.db rewards. The 3.13 Heart of the Grove, which rarely puts her in a map's grove, is the mod `harvestheartofthegrove` in LocalExile-Mods.
@@ -342,6 +357,9 @@ Part of [Status](../Status.md); what to build next in this area is in
   fills the arena; Aukuna fights mounted and dismounts on the mount's death; Hyrri is her Fish with the rider and water clones;
   Generals and Sergeants use the S6 combo hooks. Scarab inputs, repeated breakouts and reward drops have native verification;
   the rest is not checked in the client, and retail reward weights and difficulty need calibration.
+  3.29: Timeless Splinters only from Legion, no Incubators, no Abyss reward icon (not checked in the client).
+  3.29: each General can drop its Exceptional gem (3% ESTIMATED); Enshrouding Crystals only from Generals in maps.
+  An Enshrouding Crystal makes a unique of its class Enshrouded (checked in the client; Permutation not built).
   Docs: [Legion](../docs/game/legion.md).
 
 - Blight: pump, lanes, Fast-Forward (`0x0264`), Blight HUD (`0x0266`–`0x0269`, decoded from 3.29.3d readers), all 30
@@ -359,6 +377,7 @@ Part of [Status](../Status.md); what to build next in this area is in
   Its arenas use their encounter rules independently of the owner's Atlas preset.
   Scheduled bosses spawn before a scaled wave can award its rewards.
 - Simulacrum waves apply their rolled hit and defence modifiers.
+  Wave mods act when a monster effect is behind them (ailments, penetration, area, sap); the rest stay out.
   See [map hits](../docs/game/maps.md#monster-hit-modifiers).
 
 - **Waypoint arrival.** Hideout entry uses the exact saved waypoint cell for spawn and movement origin,
@@ -523,7 +542,7 @@ Part of [Status](../Status.md); what to build next in this area is in
   Verified live (3.29.3d, 2026-11-30, one client, sound off): the hub, a Chart and a Voyage, the three encounters,
   Fairgraves and Kishara's Rest; not seen: Cressie's pool leap, the party cases, Fairgraves' waves 2–3, "Keep
   Charting" and "Velka's Barrier", music and beams (sent only).
-  Deferred crafting orbs: Resonators, Veiled, Conflict/Dominance, Tempering/Tailoring, Memory orbs.
+  Deferred crafting orbs: Resonator leftovers, Orb of Intention, Reflecting Mist, Memory orbs.
 - **Allflame encounters in ordinary areas:** an Allflame character meets the Coral Nest, Cursed Treasure and Brinerot
   Plunder rooms the level generator places: their guards (golems and crabs, Drowned Crawlers, Brinerots), a chest that
   opens once they are dead for one Chart and ordinary chest loot, Ducats from Brinerot guards, and the opener's

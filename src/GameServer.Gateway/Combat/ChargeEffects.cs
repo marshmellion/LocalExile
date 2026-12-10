@@ -40,7 +40,10 @@ public static class ChargeEffects
     /// the type's charges only while they are converted (<see cref="Charges.ConversionFlag"/>). <paramref name="PerMaximum"/>:
     /// × the type's maximum instead of the charges held ("per maximum Power Charge").</summary>
     public sealed record Rule(uint Stat, ChargeType? Type, uint[] Targets, int? Cap = null, bool Special = false,
-        bool PerMaximum = false);
+        bool PerMaximum = false)
+    {
+        public double Scale { get; init; } = 1;
+    }
 
     // The physical one goes into the passives' base form, which the virtual total and the hits read; the elemental one has
     // no base form.
@@ -167,67 +170,101 @@ public static class ChargeEffects
 
     static readonly HashSet<uint> Expanded = [.. PerCharge.Select(r => r.Stat)];
 
-    /// <summary>Whether a per-charge stat is one <see cref="Expand"/> turns into a stat the server calculates with (so a
-    /// consumer gating on unsupported stats must not refuse it: PlayerHitRecovery's stun threshold and recovery).</summary>
-    public static bool Expands(uint stat) => Expanded.Contains(stat) || Volatile.Read(ref _table) is { } table && table.Stats.Contains(stat);
-
-    // The same two lists as the fx tables give them (fx_modifiers rows with a "per"): what Expand reads while the
-    // tables are the source (StatConditions.UseTable, the effect rules' switch). Null until they load, or when they
-    // have no such row.
-    sealed record Table(Rule[] PerCharge, Condition[] Conditional, HashSet<uint> Stats);
+    internal sealed record Table(IReadOnlyList<GameServer.Storage.GameDataStore.FxPerRow> Rows,
+        Rule[] PerCharge, Condition[] Conditional, HashSet<uint> AllStats);
     static Table? _table;
 
-    /// <summary>The per-charge rules in use: the fx tables' while they are the source, the list above otherwise.</summary>
-    public static IReadOnlyList<Rule> ActivePerCharge => StatConditions.UseTable && Volatile.Read(ref _table) is { } table ? table.PerCharge : PerCharge;
+    /// <summary>The active per-charge rules (base <see cref="PerCharge"/> overlaid with loaded <c>fx_modifiers</c> rows).</summary>
+    public static IReadOnlyList<Rule> ActivePerCharge => Volatile.Read(ref _table) is { } table ? table.PerCharge : PerCharge;
 
-    /// <summary>The "no charges" / "any charges" stats in use, the same way.</summary>
-    public static IReadOnlyList<Condition> ActiveConditional => StatConditions.UseTable && Volatile.Read(ref _table) is { } table ? table.Conditional : Conditional;
+    /// <summary>The active conditional charge rules (base <see cref="Conditional"/> overlaid with loaded <c>fx_modifiers</c> rows).</summary>
+    public static IReadOnlyList<Condition> ActiveConditional => Volatile.Read(ref _table) is { } table ? table.Conditional : Conditional;
 
-    /// <summary>
-    /// Takes the per-charge stats the fx tables describe, when the game data loads. A stat's rows name the stats it adds
-    /// to (one row each); "per" says what it counts: {"of":"power_charge"} (endurance_charge, frenzy_charge, or
-    /// "charge" for all three), "special": true for the type's converted charges (Brutal, Affliction, Absorption),
-    /// "maximum": true for the type's maximum, "cap": the most the total can be, and "when": "none" or "any" for a stat
-    /// that counts once while the character has none, or at least one, of them. A row that cannot be read is left out
-    /// and logged.
-    /// </summary>
+    internal sealed record CompiledTable(Table? Table, int LoadedRules, int LoadedConditions);
+
+    /// <summary>Loads the per-charge rows from <c>fx_modifiers</c>, merging on top of built-in rules.</summary>
     public static void LoadTable(IReadOnlyList<GameServer.Storage.GameDataStore.FxPerRow> rows)
     {
-        var rules = new List<Rule>();
-        var conditions = new List<Condition>();
+        if (rows.Count > 0 && Volatile.Read(ref _table) is { } existing && ReferenceEquals(existing.Rows, rows))
+            return;
+        ApplyCompiledTable(ValidateAndCompile(rows, strict: false));
+    }
+
+    internal static CompiledTable ValidateAndCompile(IReadOnlyList<GameServer.Storage.GameDataStore.FxPerRow> rows, bool strict = true)
+    {
+        if (rows.Count == 0 || Program.Stats is null || Program.Stats.Names.Count == 0)
+            return new(null, 0, 0);
+        var ruleMap = PerCharge.ToDictionary(r => r.Stat);
+        var condMap = Conditional.ToDictionary(c => c.Stat);
+        var ruleOrder = PerCharge.Select(r => r.Stat).ToList();
+        var condOrder = Conditional.Select(c => c.Stat).ToList();
+        int loadedRules = 0, loadedConditions = 0;
         foreach (var group in rows.GroupBy(r => r.Stat, StringComparer.Ordinal))
         {
             try
             {
-                uint stat = Program.Stats.Key(group.Key) ?? throw new FormatException("unknown stat");
-                uint[] targets = [.. group.Select(r => Program.Stats.Key(r.Target) ?? throw new FormatException($"unknown stat \"{r.Target}\""))];
-                using var document = System.Text.Json.JsonDocument.Parse(group.First().Per);
+                uint stat = Program.Stats.Key(group.Key) ?? throw new FormatException($"fx_modifiers {group.Key}: unknown stat");
+                var first = group.First();
+                var targetList = new List<uint>();
+                foreach (var row in group)
+                {
+                    if (!double.IsFinite(row.Scale))
+                        throw new FormatException($"fx_modifiers {group.Key}: non-finite scale");
+                    if (row.Scale != first.Scale)
+                        throw new FormatException($"fx_modifiers {group.Key}: inconsistent scale across ord rows");
+                    if (!string.Equals(row.Per, first.Per, StringComparison.Ordinal))
+                        throw new FormatException($"fx_modifiers {group.Key}: inconsistent \"per\" across ord rows");
+                    targetList.Add(Program.Stats.Key(row.Target) ?? throw new FormatException($"fx_modifiers {group.Key}: unknown stat \"{row.Target}\""));
+                }
+                uint[] targets = [.. targetList];
+                using var document = System.Text.Json.JsonDocument.Parse(first.Per);
                 var per = document.RootElement;
                 string of = per.GetProperty("of").GetString() ?? "";
                 ChargeType? type = of switch
                 {
                     "endurance_charge" => ChargeType.Endurance, "frenzy_charge" => ChargeType.Frenzy, "power_charge" => ChargeType.Power,
-                    "charge" => null, _ => throw new FormatException($"\"per\" of \"{of}\" has no code yet"),
+                    "charge" => null, _ => throw new FormatException($"fx_modifiers {group.Key}: \"per\" of \"{of}\" has no code yet"),
                 };
                 bool Flag(string name) => per.TryGetProperty(name, out var flag) && flag.GetBoolean();
                 if (per.TryGetProperty("when", out var when))
                 {
-                    if (type is not { } counted) throw new FormatException("\"when\" needs one charge type");
-                    bool none = when.GetString() switch { "none" => true, "any" => false, var other => throw new FormatException($"unknown \"when\": {other}") };
-                    conditions.Add(new(stat, counted, none, targets));
+                    if (type is not { } counted) throw new FormatException($"fx_modifiers {group.Key}: \"when\" needs one charge type");
+                    bool none = when.GetString() switch { "none" => true, "any" => false, var other => throw new FormatException($"fx_modifiers {group.Key}: unknown \"when\": {other}") };
+                    if (!condMap.ContainsKey(stat)) condOrder.Add(stat);
+                    condMap[stat] = new(stat, counted, none, targets);
+                    loadedConditions++;
                 }
-                else rules.Add(new(stat, type, targets, per.TryGetProperty("cap", out var cap) ? cap.GetInt32() : null, Flag("special"), Flag("maximum")));
+                else
+                {
+                    if (!ruleMap.ContainsKey(stat)) ruleOrder.Add(stat);
+                    ruleMap[stat] = new(stat, type, targets, per.TryGetProperty("cap", out var cap) ? cap.GetInt32() : null, Flag("special"), Flag("maximum"))
+                    {
+                        Scale = first.Scale,
+                    };
+                    loadedRules++;
+                }
             }
-            catch (Exception e) when (e is FormatException or System.Text.Json.JsonException or InvalidOperationException or KeyNotFoundException)
+            catch (Exception e) when (!strict && e is FormatException or System.Text.Json.JsonException or InvalidOperationException or KeyNotFoundException)
             {
                 Console.WriteLine($"[rules] fx_modifiers {group.Key}: {e.Message}; its \"per\" is left out");
             }
         }
-        Volatile.Write(ref _table, rules.Count + conditions.Count == 0 ? null
-            : new([.. rules], [.. conditions], [.. rules.Select(r => r.Stat)]));
-        if (rules.Count + conditions.Count > 0)
-            Console.WriteLine($"[rules] {rules.Count} per-charge stat(s) and {conditions.Count} charge condition(s) from the fx tables");
+        var mergedRules = ruleOrder.Select(s => ruleMap[s]).ToArray();
+        var mergedConds = condOrder.Select(s => condMap[s]).ToArray();
+        var allStats = new HashSet<uint>(mergedRules.Select(r => r.Stat).Concat(mergedConds.Select(c => c.Stat)));
+        return new(loadedRules + loadedConditions == 0 ? null : new(rows, mergedRules, mergedConds, allStats), loadedRules, loadedConditions);
     }
+
+    internal static void ApplyCompiledTable(CompiledTable compiled)
+    {
+        Volatile.Write(ref _table, compiled.Table);
+        if (compiled.LoadedRules + compiled.LoadedConditions > 0)
+            Console.WriteLine($"[rules] {compiled.LoadedRules} per-charge stat(s) and {compiled.LoadedConditions} charge condition(s) from the fx tables");
+    }
+
+    /// <summary>Whether a per-charge stat is one <see cref="Expand"/> turns into a stat the server calculates with (so a
+    /// consumer gating on unsupported stats must not refuse it: PlayerHitRecovery's stun threshold and recovery).</summary>
+    public static bool Expands(uint stat) => Expanded.Contains(stat) || (Volatile.Read(ref _table) is { } table && table.AllStats.Contains(stat));
 
     /// <summary>Stats that apply while the character has none of a type, or at least one.</summary>
     public sealed record Condition(uint Stat, ChargeType Type, bool WhenNone, uint[] Targets);
@@ -247,8 +284,10 @@ public static class ChargeEffects
     /// <summary>True if <paramref name="stats"/> contains any expandable per-charge or conditional charge stat.</summary>
     public static bool HasAny(IReadOnlyDictionary<uint, int> stats, IReadOnlySet<uint>? extra = null)
     {
+        var tableStats = Volatile.Read(ref _table)?.AllStats;
         foreach (uint key in stats.Keys)
-            if (Expanded.Contains(key) || ConditionalStats.Contains(key) || (extra?.Contains(key) ?? false))
+            if (Expanded.Contains(key) || ConditionalStats.Contains(key)
+                || (tableStats?.Contains(key) ?? false) || (extra?.Contains(key) ?? false))
                 return true;
         return false;
     }
@@ -289,8 +328,11 @@ public static class ChargeEffects
         {
             int perCharge = get(rule.Stat);
             if (perCharge == 0) continue;
-            long value = (long)perCharge * (rule.PerMaximum ? rule.Type is { } m ? maximum?.Invoke(m) ?? 0 : 0
-                : rule.Type is { } t ? rule.Special ? Special(t) : Standard(t) : total);
+            int count = rule.PerMaximum ? rule.Type is { } m ? maximum?.Invoke(m) ?? 0 : 0
+                : rule.Type is { } t ? rule.Special ? Special(t) : Standard(t) : total;
+            long value = rule.Scale == 1
+                ? (long)perCharge * count
+                : (long)Math.Round(perCharge * rule.Scale * count, MidpointRounding.AwayFromZero);
             if (rule.Cap is int cap) value = Math.Min(value, cap);
             foreach (uint target in rule.Targets) Add(target, value);
         }
@@ -310,6 +352,11 @@ public static class ChargeEffects
     /// type's rows instead: <c>current_brutal_charges</c> (the Charges tab's row and the buff's <c>Current_StatsKey</c>)
     /// and <c>minimum_brutal_charges</c> (when <paramref name="minimumConverted"/>, the "modifiers to minimum … instead
     /// apply" flag), and zero on its own. The special rows are always sent, so a removed flag clears them.</summary>
+    static readonly string[] RemovableInputs = ["count", "minimum"];
+    static readonly string[] DamageMoreInputs = ["per_charge", "charges"];
+    static readonly string[] PhysReductionInputs = ["no_pdr", "flat_pdr"];
+    static readonly string[] EleReductionInputs = ["flat_ele"];
+
     public static IEnumerable<(uint Stat, int Value)> Display(Func<ChargeType, int> held, Func<ChargeType, Charges.Limits> limits,
         Func<ChargeType, bool>? converted = null, Func<ChargeType, bool>? minimumConverted = null)
     {
@@ -318,10 +365,13 @@ public static class ChargeEffects
             var names = DisplayNames[(int)type];
             bool isConverted = converted?.Invoke(type) == true;
             int count = isConverted ? 0 : held(type), minimum = limits(type).Minimum;
+            int removable = Math.Max(0, count - minimum);
+            if (Quantities.HasOverrides)
+                removable = (int)Math.Clamp(Quantities.Of("charge_removable_count", removable, RemovableInputs, [count, minimum]), 0, int.MaxValue);
             yield return (names.Current, count);
             yield return (names.ActualCurrent, count);
             yield return (names.Minimum, minimum);
-            yield return (names.CurrentRemovable, ComputeRemovableCount(count, minimum));
+            yield return (names.CurrentRemovable, removable);
             yield return (names.CurrentSpecial, isConverted ? held(type) : 0);
             yield return (names.MinimumSpecial, isConverted && minimumConverted?.Invoke(type) == true ? minimum : 0);
         }
@@ -348,48 +398,23 @@ public static class ChargeEffects
     /// CalcPerform's Damage MORE with KeywordFlag.Ailment).
     /// <paramref name="get"/> reads the character's final stats, which hold both the per-charge values and the counts.
     /// </summary>
-    public static Func<int, int, double, double>? DamageMoreFormula;
-
-    public static double MoreFactor(int perCharge, int charges)
-    {
-        double code = Math.Max(0L, 100L + (long)perCharge * charges) / 100.0;
-        return DamageMoreFormula is { } f ? f(perCharge, charges, code) : code;
-    }
-
     public static double DamageMore(Func<uint, int> get, bool spell = false, bool ailment = false)
     {
-        double more = MoreFactor(get(Stat.ObjectInherentDamagePlusPctFinalPerFrenzyCharge), get(Stat.CurrentFrenzyCharges));
+        static double More(long perCharge, int charges)
+        {
+            double code = Math.Max(0, 100 + perCharge * charges) / 100.0;
+            return !Quantities.HasOverrides ? code : Quantities.OfDouble("charge_damage_more_factor", code, DamageMoreInputs, [perCharge, charges]);
+        }
+        double more = More(get(Stat.ObjectInherentDamagePlusPctFinalPerFrenzyCharge), get(Stat.CurrentFrenzyCharges));
         if (spell)
         {
             int power = get(Stat.CurrentPowerCharges);
-            more *= MoreFactor(get(Stat.ObjectInherentSpellDamagePlusPctFinalPerPowerCharge), power)
-                * MoreFactor(get(Stat.QuietMightKeystoneSpellDamagePlusPctFinalPerPowerCharge), power);
+            more *= More(get(Stat.ObjectInherentSpellDamagePlusPctFinalPerPowerCharge), power)
+                * More(get(Stat.QuietMightKeystoneSpellDamagePlusPctFinalPerPowerCharge), power);
         }
         if (ailment)
-            more *= MoreFactor(get(Stat.AilmentDamagePlusPctFinalPerAfflictionCharge), get(Stat.CurrentAfflictionCharges));
+            more *= More(get(Stat.AilmentDamagePlusPctFinalPerAfflictionCharge), get(Stat.CurrentAfflictionCharges));
         return more;
-    }
-
-    public static Func<bool, int, int, int>? PhysicalReductionFormula;
-    public static Func<int, int, int>? ElementalReductionFormula;
-    public static Func<int, int, int, int>? RemovableCountFormula;
-
-    public static int ComputeRemovableCount(int count, int minimum)
-    {
-        int code = Math.Max(0, count - minimum);
-        return RemovableCountFormula is { } f ? f(count, minimum, code) : code;
-    }
-
-    public static int ComputePhysicalReduction(bool noPhysicalReduction, int flatPdr)
-    {
-        int code = noPhysicalReduction ? 0 : Math.Clamp(flatPdr, 0, GameServer.Core.World.DamageModel.DamageReductionCap);
-        return PhysicalReductionFormula is { } f ? f(noPhysicalReduction, flatPdr, code) : code;
-    }
-
-    public static int ComputeElementalReduction(int flatEle)
-    {
-        int code = Math.Clamp(flatEle, 0, GameServer.Core.World.DamageModel.DamageReductionCap);
-        return ElementalReductionFormula is { } f ? f(flatEle, code) : code;
     }
 
     /// <summary>
@@ -399,7 +424,16 @@ public static class ChargeEffects
     /// Path of Building's CalcDefence adds the physical one to armour's reduction and applies the elemental one after
     /// resistance (DamageModel.MitigatePhysical, DamageModel.Reduce).
     /// </summary>
-    public static (int Physical, int Elemental) Reduction(Func<uint, int> get) =>
-        (ComputePhysicalReduction(get(Stat.NoPhysicalDamageReduction) != 0, get(PhysicalReduction)),
-         ComputeElementalReduction(get(AdditionalElementalReduction)));
+    public static (int Physical, int Elemental) Reduction(Func<uint, int> get)
+    {
+        int noPdr = get(Stat.NoPhysicalDamageReduction), flatPdr = get(PhysicalReduction), flatEle = get(AdditionalElementalReduction);
+        int phys = noPdr != 0 ? 0 : Math.Clamp(flatPdr, 0, GameServer.Core.World.DamageModel.DamageReductionCap);
+        int ele = Math.Clamp(flatEle, 0, GameServer.Core.World.DamageModel.DamageReductionCap);
+        if (Quantities.HasOverrides)
+        {
+            phys = (int)Math.Clamp(Quantities.Of("charge_physical_reduction_capped", phys, PhysReductionInputs, [noPdr, flatPdr]), 0, 90);
+            ele = (int)Math.Clamp(Quantities.Of("charge_elemental_reduction_capped", ele, EleReductionInputs, [flatEle]), 0, 90);
+        }
+        return (phys, ele);
+    }
 }

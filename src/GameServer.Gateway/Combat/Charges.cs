@@ -85,22 +85,6 @@ public static class Charges
 
     /// <summary>What a type allows now: its maximum, its minimum (already capped by the maximum) and how long a gained
     /// charge lasts, in milliseconds.</summary>
-    public static Func<int, int, double, double>? DurationMsFormula;
-    public static Func<int, int, int, int, int>? MinimumClampedFormula;
-
-    public static double ComputeDurationMs(int increased, int more)
-    {
-        double code = BaseDurationMs * Math.Max(0, 100 + increased) / 100.0 * Math.Max(0, 100 + more) / 100.0;
-        return DurationMsFormula is { } f ? f(increased, more, code) : code;
-    }
-
-    public static int ComputeMinimumClamped(int baseMin, int allMin, int maximum)
-    {
-        int cap = Math.Max(0, maximum);
-        int code = Math.Clamp(baseMin + allMin, 0, cap);
-        return MinimumClampedFormula is { } f ? f(baseMin, allMin, cap, code) : code;
-    }
-
     public readonly record struct Limits(int Maximum, int Minimum, int DurationMs);
 
     /// <summary>
@@ -115,10 +99,16 @@ public static class Charges
     /// floors to milliseconds. <paramref name="maximum"/>: the caller's maximum instead of the panel's (a module that
     /// completes the maxima further).
     /// </summary>
+    static readonly string[] MinimumInputs = ["base_min", "all_min", "maximum"];
+    static readonly string[] DurationInputs = ["increased", "more"];
+
     public static Limits LimitsOf(ChargeType type, Func<uint, int> get, int held = 0, int? maximum = null)
     {
         maximum ??= PanelMaximum(type, get);
-        int minimum = ComputeMinimumClamped(get(BaseMinimums[Index(type)]), get(Stat.MinimumFrenzyPowerEnduranceCharges), maximum.Value);
+        int baseMin = get(BaseMinimums[Index(type)]), allMin = get(Stat.MinimumFrenzyPowerEnduranceCharges);
+        int minimum = Math.Clamp(baseMin + allMin, 0, maximum.Value);
+        if (Quantities.HasOverrides)
+            minimum = (int)Math.Clamp(Quantities.Of("charge_minimum_clamped", minimum, MinimumInputs, [baseMin, allMin, maximum.Value]), 0, maximum.Value);
         int increased = get(Stat.ChargeDurationPlusPct) + get(Stat.BaseChargeDurationPlusPct) + type switch
         {
             ChargeType.Endurance => get(Stat.EnduranceChargeDurationPlusPct),
@@ -126,7 +116,8 @@ public static class Charges
             _ => get(Stat.PowerChargeDurationPlusPct),
         };
         int more = type == ChargeType.Power ? get(Stat.PowerChargeDurationPlusPctFinal) : 0;
-        double ms = ComputeDurationMs(increased, more);
+        double ms = BaseDurationMs * Math.Max(0, 100 + increased) / 100.0 * Math.Max(0, 100 + more) / 100.0;
+        if (Quantities.HasOverrides) ms = Quantities.OfDouble("charge_duration_ms", ms, DurationInputs, [increased, more]);
         return new(maximum.Value, minimum, (int)Math.Floor(ms));
     }
 

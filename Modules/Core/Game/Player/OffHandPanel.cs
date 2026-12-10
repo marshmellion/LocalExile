@@ -38,6 +38,8 @@ public static partial class Game
         // Accuracy: the pools' unrounded basis carries the main weapon's local accuracy; swap in the off hand's. As
         // the selected main hand does, keep the pools' final rating when no input differs from the main hand.
         long localDifference = (long)offLocal.GetValueOrDefault(Stat.LocalAccuracyRating) - mainLocal.GetValueOrDefault(Stat.LocalAccuracyRating);
+        // Sword Mastery: Off Hand Accuracy equals Main Hand Accuracy while wielding a Sword.
+        if (Player(Stat.OffHandAccuracyEqualToMainHandAccuracyWhileWieldingSword) != 0 && profile.Sword) localDifference = 0;
         int rating = PlayerAccuracyModifiers.Selected(pools, profile, n => Own(n),
             Player(PlayerAccuracyModifiers.BootsMore), localDifference, blindLess);
         var accuracy = AttackAccuracyProfile.From(pools, player, Stats, own, offLocal) with { Rating = rating };
@@ -57,11 +59,8 @@ public static partial class Game
             pools.CriticalStrikeChancePct + (own is null ? 0 : AttackBaseCriticalStrike.IncreasedSum(profile, n => Own(n))),
             Player, own is null ? null : Own);
         chance = TimelessAndRageMasteryMechanics.ApplySecondSightMeleeCritChance(chance, profile.Melee, Player);
-        long tecrodOffHandMult = Math.Min(100L, Math.Max(0L,
-            (long)Player(Stat.OffHandCriticalStrikeMultiplierPlusPerMeleeAbyssJewelUpToPlus100)
-            * Player(Stat.NumberOfMeleeAbyssJewels)));
         int multiplier = CriticalHitMultiplier((long)attackCriticalMultiplier()
-            + Own(Stat.BaseCriticalStrikeMultiplierPlus) + extraCriticalMultiplier + tecrodOffHandMult
+            + Own(Stat.BaseCriticalStrikeMultiplierPlus) + extraCriticalMultiplier
             + JewelRound5HandCriticalMultiplierBonus(player, AttackHand.Off), player, own);
         return
         [

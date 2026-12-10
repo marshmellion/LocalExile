@@ -510,7 +510,8 @@ public sealed class SanctumEncounter
 
     static void RevealAhead(SanctumRun run, int floorIdx, int fromStage, int depth)
     {
-        if (floorIdx < 0 || floorIdx >= run.Floors.Count) return;
+        if (floorIdx < 0 || floorIdx >= run.Floors.Count
+            || run.HasHideRoomAll || run.HasEffect("AfflictionHideRoomAll")) return;
         var floor = run.Floors[floorIdx];
         for (int s = fromStage; s <= Math.Min(floor.Stages.Count - 1, fromStage + depth); s++)
             foreach (var n in floor.Stages[s])
@@ -1837,8 +1838,7 @@ e.Object.Type == BeyondTransitionType || e.Object.Model.Contains(BeyondTransitio
 
         // The boss uniques (Sandstorm Visage, Eternal Damnation, ...) and extra tomes come only from the run's Unique Relic.
         var relicMods = SanctumRelics.ActiveRelicMods(run);
-        int relicMinLevel = run.UniqueRelicMinAreaLevel;
-        if (run.AreaLevel >= relicMinLevel)
+        if (run.AreaLevel >= run.UniqueRelicMinAreaLevel)
         {
             foreach (var (mod, unique, minLevel) in SanctumTables.LyciaRelicUniqueDrops)
                 if (relicMods.Contains(mod) && run.AreaLevel >= minLevel && SanctumRelics.CreateNamedUnique(unique, rng) is { } relicUnique)
@@ -1847,25 +1847,6 @@ e.Object.Type == BeyondTransitionType || e.Object.Model.Contains(BeyondTransitio
                 if (relicMods.Contains(mod) && Items.Find(SanctumTables.ForbiddenTomeBaseId) is { Supported: true } tomeBase)
                     for (int i = 0; i < tomes; i++)
                         await DropGroundItem(player, at, ItemCatalog.Create(tomeBase), $"Lycia Forbidden Tome ({run.ActiveUniqueRelic})");
-        }
-        // The Hour of Divinity / The Gilded Chalice: duplicate up to X deferred End-of-Sanctum rewards.
-        int dupCount = Math.Min(run.DuplicateDeferredRewardsCount, run.DeferredEndOfSanctum.Count);
-        for (int i = 0; i < dupCount; i++)
-        {
-            var src = run.DeferredEndOfSanctum[i];
-            run.DeferredEndOfSanctum.Add(new SanctumRun.DeferredOffer
-            {
-                Timing = src.Timing, BaseItemId = src.BaseItemId, DisplayName = src.DisplayName,
-                StackCount = src.StackCount, DeferredRewardRow = src.DeferredRewardRow,
-                DisplayOverrideRow = src.DisplayOverrideRow, AfflictionRow = src.AfflictionRow,
-            });
-        }
-        // The First Crest: remaining Aureus converts to character Experience on defeating Lycia.
-        if (run.AureusConvertedToExperience && run.Aureus > 0)
-        {
-            uint xpGain = (uint)Math.Min(uint.MaxValue, (long)run.Aureus * 100);
-            run.Aureus = 0;
-            await GainExperience(player, xpGain, "The First Crest Aureus conversion");
         }
 
         var p1 = session.Spots.RewardReturnPortalSpot is { } rp

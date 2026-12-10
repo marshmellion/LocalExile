@@ -759,7 +759,7 @@ public static partial class Game
             if (!SkillsFor(player).IsAttack(effect) && Get(Stat.DisplaySkillDealsSecondaryDamage) != 0
                 && SkillsFor(player).SecondaryHitDamage(effect, supported.Level, supported.Quality) is { IsZero: false } secondaryBase)
             {
-                foreach (var (stat, value) in SecondaryPanelRows(player, Get, playerStats, supported, secondaryBase))
+                foreach (var (stat, value) in SecondaryPanelRows(player, Get, playerStats, supported, secondaryBase, id))
                     if (stat is var key)
                         stats[key] = value;
             }
@@ -925,7 +925,7 @@ public static partial class Game
                 && own.GetValueOrDefault(Stat.TriggeredByPyreSupport) == 0
                 && supported.WornGrant is not { EffectId: GoreShockwaveEffect or StormCascadeEffect or ConsecrateEffect }
                 && own.GetValueOrDefault(Stat.TriggeredByDivineCry) == 0
-                && own.GetValueOrDefault(Stat.TriggeredPrismaticBurst) == 0 && TriggerOnlyReason(supported) is not null
+                && own.GetValueOrDefault(Stat.TriggeredPrismaticBurst) == 0 && TriggerOnlyReason(player, supported) is not null
                 || SupportWeaponDisabledReason(player, effect, own) is not null)
                 stats[OwnAuraRestriction.SkillDisabled] = 1;
             // These display aliases use the same raw snapshot as the character derivation. Apply them after
@@ -970,8 +970,8 @@ public static partial class Game
             void Publish(uint stat, int value) { if (stat is var key) stats[key] = value; }
             // A cost of a share of maximum mana over time (Bladefall of Trarthus): its final, virtual per-minute amount.
             bool paysLife = Lifetap.ConvertsCostToLife(own, stats);
-            if (Get(Stat.BaseManaCostPctPerMinute) is int costPct and > 0)
-                Publish(Stat.ManaCostPerMinute, TrarthusCostPerMinute(playerStats, own, costPct, paysLife ? player.Pools.Life : player.Pools.Mana));
+            if (Get(Stat.BaseManaCostPctPerMinute) > 0)
+                Publish(Stat.ManaCostPerMinute, BladefallCostPerMinute(player, effect, own, stats, paysLife));
             else if ((skills.HasType(effect, "Link") || IsLinkSkill(player, effect)) && Get(Stat.ManaCostPerMinute) is int linkCost and > 0)
                 Publish(Stat.ManaCostPerMinute, EffectiveLinkCostPerMinute(linkCost, playerStats.GetValueOrDefault, own.GetValueOrDefault));
             // Network skill stats skip the client's cost-conversion calculators (0x141eedb80 reads mana_cost and
@@ -994,13 +994,9 @@ public static partial class Game
                     Publish(Stat.ManaCostPerMinute, 0);
                 }
             }
-            else if (Get(Stat.MarkSkillsCostNoMana) != 0 && skills.HasType(effect, "Mark")
-                || Get(Stat.WarcriesCostNoMana) != 0 && skills.IsWarcry(effect)
-                || Get(Stat.SkillsCostNoManaWhileFocused) != 0 && FocusActive(player, AreaTime(player)))
+            else if (Get(Stat.MarkSkillsCostNoMana) != 0 && skills.HasType(effect, "Mark"))
             {
                 Publish(Stat.ManaCost, 0);
-                if (Get(Stat.SkillsCostNoManaWhileFocused) != 0 && FocusActive(player, AreaTime(player)))
-                    Publish(Stat.LifeCost, 0);
             }
             else if (ManaRecoveryRules.LifeCostSplitPct(Get, skills.IsAttack(effect)) is int split and > 0
                 && own.TryGetValue(Stat.ManaCost, out int baseMana))
@@ -1167,6 +1163,9 @@ public static partial class Game
             {
                 var selected = PlayerSkillSourcesNow(player).FirstOrDefault(source => source.Id == skillId && source.Active);
                 if (selected is null || SkillsFor(player).EffectId(selected.Effect) is not { } effect) return null;
+                // The built-in Detonate Mines has its own D button and never takes a bar slot (live 3.30): nothing
+                // is saved, and the bar sent back takes it off the slot the client put it in.
+                if (effect == BuiltInDetonateMinesEffect) return "";
                 entry = effect;
                 if (selected.SourceGem is { } gem)
                 {
@@ -1358,7 +1357,8 @@ public static partial class Game
             var bar = CharacterSaves.SkillBarForSet(current, weaponSet);
             var unassigned = SkillBarLayout.Unassigned(current, weaponSet);
             string attack = SkillEffectId(player, SkillCatalog.FirstSkillId)!;
-            var gems = GemSkillEffects(player).Select(g => SkillsFor(player).EffectId(g.Effect)).OfType<string>().ToList();
+            var gems = GemSkillEffects(player).Select(g => SkillsFor(player).EffectId(g.Effect)).OfType<string>()
+                .Where(effect => effect != BuiltInDetonateMinesEffect).ToList();
             // Seed Weapon Set 2 once from Set 1's shared actions and still-available skills when Set 2 has never been saved.
             List<(int Slot, string Entry)> seeded = [];
             if (weaponSet == 1 && bar.Count == 0)
@@ -1386,6 +1386,14 @@ public static partial class Game
                 }
             }
             List<int> discarded = [];
+            // The built-in Detonate Mines (the D button) was put on the bar by earlier fills: take it off.
+            foreach (var (slot, entry) in bar)
+                if (entry == BuiltInDetonateMinesEffect) discarded.Add(slot);
+            if (discarded.Count > 0)
+            {
+                bar = new(bar);
+                foreach (int slot in discarded) bar.Remove(slot);
+            }
             if (findDiscarded)
             {
                 foreach (var (slot, entry) in bar)
@@ -1663,7 +1671,7 @@ public static partial class Game
             return "this minion is triggered on a critical strike";
         if (triggered && SkillsFor(player).EffectId(effect) == ThunderstormEffect)
             return "Thunderstorm must be used directly";
-        if (!triggered && TriggerOnlyReason(gem) is { } trigger) return trigger;
+        if (!triggered && TriggerOnlyReason(player, gem) is { } trigger) return trigger;
         if (SkillsFor(player).EffectId(effect) == SpellslingerEffect && !SpellslingerLinks(player, skillId).Any())
             return "Spellslinger requires a linked spell";
         if (SkillsFor(player).EffectId(effect) == ManaInfusedStaffEffect && player.Pools.Mana == 0)
@@ -2181,7 +2189,8 @@ public static partial class Game
             || barChanged
             || (gone.Count > 0 || added.Count > 0)
                 && added.All(id => resolvedBar is not null && Array.IndexOf(resolvedBar, id) >= 0
-                    || SkillEffectId(player, id) is { } effect && saved.Contains(effect)))
+                    || SkillEffectId(player, id) is { } effect
+                        && (effect == BuiltInDetonateMinesEffect || saved.Contains(effect))))
             // A skill really joining or leaving (or a weapon set swap) can empty/swap bound slots: force 0x0053.
             await RestoreSkillBarAfterActorUpdate(player, force: weaponSetChanged || gone.Count > 0 || added.Count > 0);
         // The same recalculation may have changed which worn weapons qualify.
@@ -2307,7 +2316,7 @@ public static partial class Game
             bool detonation = CanDetonateMines(player);
             player.Minions.OutputQueue.Add(new(InstanceEntities.PlayerMinionsChange(player.Id, removedPlaced, detonation),
                 "placed skill source removed from roster", WorldId: player.Id));
-            player.Placed.DetonationPublished = detonation;
+            RecordDetonationPublished(player, detonation);
         }
         foreach (var ground in player.Placed.Grounds.Where(g => gone.Contains(g.Source)).ToArray())
         {

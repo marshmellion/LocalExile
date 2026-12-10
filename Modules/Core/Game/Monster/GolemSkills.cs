@@ -108,8 +108,6 @@ public static partial class Game
                     // (GolemDamage) takes the base stat.
                     "spell_suppression_chance_%" => Stat.BaseSpellSuppressionChancePct,
                     "additional_physical_damage_reduction_%" => Stat.BaseAdditionalPhysicalDamageReductionPct,
-                    // "Minions take X% increased Damage": the reader (MonsterModSet.DamageTaken) takes the base stat.
-                    "damage_taken_+%" => Stat.BaseDamageTakenPlusPct,
                     "chance_to_impale_on_attack_hit_%" => Stat.AttacksImpaleOnHitPctChance,
                     "maim_on_hit_%" => Stat.MinionMaimOnHitPct,
                     "skill_area_of_effect_+%" or "area_of_effect_+%" => Stat.BaseSkillAreaOfEffectPlusPct,
@@ -141,7 +139,6 @@ public static partial class Game
                     Stat.MinionChanceToImpaleOnAttackHitPct => Stat.AttacksImpaleOnHitPctChance,
                     Stat.MinionMaimOnHitPct => Stat.MinionMaimOnHitPct,
                     Stat.MinionSpellSuppressionChancePct => Stat.BaseSpellSuppressionChancePct,
-                    Stat.MinionDamageTakenPlusPct => Stat.BaseDamageTakenPlusPct,
                     Stat.MinionActorScalePlusPct => Stat.BaseActorScalePlusPct,
                     Stat.MinionAggravateBleedingOnAttackHitChancePct => Stat.BaseAggravateBleedingOnAttackHitChancePct,
                     _ => Stat.Of(name),
@@ -154,6 +151,11 @@ public static partial class Game
         if (OwnerUsedMinionSkillRecently(player, playerStats, now))
             values[Stat.DamagePlusPct] = ActorScale.Saturate((long)values.GetValueOrDefault(Stat.DamagePlusPct)
                 + GolemStat(playerStats, Stat.MinionDamagePlusPctIfHaveUsedAMinionSkillRecently));
+        var (aliveDamage, aliveTaken) = MinionAliveBonus(golem, playerStats, now);
+        if (aliveDamage != 0)
+            values[Stat.DamagePlusPct] = ActorScale.Saturate((long)values.GetValueOrDefault(Stat.DamagePlusPct) + aliveDamage);
+        if (aliveTaken != 0)
+            values[Stat.BaseDamageTakenPlusPct] = ActorScale.Saturate((long)values.GetValueOrDefault(Stat.BaseDamageTakenPlusPct) + aliveTaken);
         if (MinionCreatedRecently(golem, now) && HasRecentCreationEffects(playerStats))
         {
             values[Stat.BaseMovementVelocityPlusPct] = ActorScale.Saturate((long)values.GetValueOrDefault(Stat.BaseMovementVelocityPlusPct)
@@ -311,8 +313,8 @@ public static partial class Game
         // Unnatural Strength: "Your Minions have Unholy Might". The buff row (BuffDefinitions unholy_might)
         // grants full physical-to-chaos conversion and a 25% chance to Wither on hit for 2 seconds; the minion's
         // own mods gain both here, so GolemAbilities converts the damage and the minion hit path rolls the wither
-        // from them. The row's withered_effect_+% and reduce_enemy_chaos_resistance_% carry no value from this
-        // grant and are left out.
+        // from them. Ghastly Gaze of the Lich also grants withered_effect_+% and reduce_enemy_chaos_resistance_%
+        // to Unholy Might the owner grants when enough Minion Abyss Jewels are socketed.
         bool skeletonWeaponMight = golem.SkeletonWeapon is not null
             && GolemStat(golem.Gear, Stat.BaseShouldHaveUnholyMight) > 0;
         if (values.GetValueOrDefault(Stat.HasUnholyMight) > 0 || skeletonWeaponMight || now < golem.UnholyMightUntil
@@ -322,18 +324,23 @@ public static partial class Game
             values[chaos] = values.GetValueOrDefault(chaos) + 100;
             values[Stat.WitheredOnHitFor2SecondsPctChance] =
                 values.GetValueOrDefault(Stat.WitheredOnHitFor2SecondsPctChance) + 25;
+            int gazeWithered = GolemStat(playerStats, Stat.AbyssalGazeUnholyMightOnYouWitheredEffectPlusPctIfEnoughMinionAbyssJewels);
+            int gazePenetration = GolemStat(playerStats, Stat.AbyssalGazeUnholyMightOnYouPenetrateEnemyChaosResistancePctIfEnoughMinionAbyssJewels);
+            if ((gazeWithered != 0 || gazePenetration != 0)
+                && GolemStat(playerStats, Stat.AbyssalGazeMinionAbyssJewelsNeeded) is > 0 and var minionJewels
+                && GolemStat(playerStats, Stat.NumberOfMinionAbyssJewels) >= minionJewels)
+            {
+                AddStat(Stat.WitheredEffectPlusPct, gazeWithered);
+                AddStat(Stat.ReduceEnemyChaosResistancePct, gazePenetration);
+            }
         }
         int Get(uint n) => GolemStat(playerStats, n);
         if (Get(Stat.MinionsDealNoDamage) != 0) values[Stat.BaseDealNoDamage] = 1;
         GolemAdd(values, Stat.GlobalChanceToBlindOnHitPct, Get(Stat.MinionsPctChanceToBlindOnHit));
         GolemAdd(values, Stat.BaseChanceToPoisonOnHitPct, Get(Stat.MinionsChanceToPoisonOnHitPct));
-        // "Minions' Attacks Overwhelm X% Physical Damage Reduction": the minion's own Overwhelm, read at its hit.
-        GolemAdd(values, Stat.EnemyPhysReductionPctPenaltyVsHit, Get(Stat.MinionsAttacksOverwhelmPctPhysicalDamageReduction));
         // "Minions have X% increased Damage over Time Multiplier": the id carries the
         // minion prefix in the middle, so the strip above never reaches it.
-        GolemAdd(values, Stat.DotMultiplierPlus, Get(Stat.BaseMinionDotMultiplierPlus)
-            + Math.Min(30, Get(Stat.MinionDamageOverTimeMultiplierPlusPerMinionAbyssJewelUpToPlus30)
-                * Math.Max(0, Get(Stat.NumberOfMinionAbyssJewels))));
+        GolemAdd(values, Stat.DotMultiplierPlus, Get(Stat.BaseMinionDotMultiplierPlus));
         GolemAdd(values, Stat.WitheredOnHitFor2SecondsPctChance, Get(Stat.MinionsHavePctChanceToInflictWitherOnHit));
         int ashChance = golem.Definition.Kind switch
         {
@@ -385,10 +392,7 @@ public static partial class Game
                 GolemAdd(values, Stat.CriticalStrikeChancePlusPct, Get(Stat.SpectresCriticalStrikeChancePlusPct));
                 GolemAdd(values, Stat.AdditionalBaseCriticalStrikeChance, Get(Stat.SpectresAdditionalBaseCriticalStrikeChance));
                 GolemAdd(values, Stat.NumberOfAdditionalProjectiles, Get(Stat.SpectresNumberOfAdditionalProjectiles));
-                AddStat(Stat.DamagePlusPct, Get(Stat.SpectreDamagePlusPct));
             }
-            if (golem.Definition.Kind == "AnimatedGuardian")
-                AddStat(Stat.BaseResistAllElementsPct, Get(Stat.AnimateGuardianElementalResistancesPct));
             values[Stat.GlobalMinimumAddedPhysicalDamage] = values.GetValueOrDefault(Stat.GlobalMinimumAddedPhysicalDamage)
                 + Get(Stat.NonGolemMinionGlobalMinimumAddedPhysicalDamage);
             values[Stat.GlobalMaximumAddedPhysicalDamage] = values.GetValueOrDefault(Stat.GlobalMaximumAddedPhysicalDamage)
@@ -397,7 +401,6 @@ public static partial class Game
             values[Stat.BaseMovementVelocityPlusPct] = values.GetValueOrDefault(Stat.Of("movement_speed_+%")) + values.GetValueOrDefault(Stat.BaseMovementVelocityPlusPct);
             if (golem.Definition.Kind is "Skeleton" or "VaalSkeleton")
             {
-                AddStat(Stat.DamagePlusPct, Get(Stat.SkeletonsDamagePlusPct));
                 values[Stat.AttackSpeedPlusPct] = ActorScale.Saturate((long)values.GetValueOrDefault(Stat.AttackSpeedPlusPct)
                     + Get(Stat.SkeletonAttackSpeedPlusPct));
                 values[Stat.CastSpeedPlusPct] = ActorScale.Saturate((long)values.GetValueOrDefault(Stat.CastSpeedPlusPct)
@@ -669,15 +672,10 @@ public static partial class Game
                 conversion.AddGain(DamageType.Cold, DamageType.Chaos, eleAsChaos);
                 conversion.AddGain(DamageType.Lightning, DamageType.Chaos, eleAsChaos);
             }
-            int physicalAsChaos = GolemStat(playerStats, Stat.MinionsDealPctOfPhysicalDamageAsAdditionalChaosDamage);
+            int physicalAsChaos = GolemStat(playerStats, Stat.MinionsDealPctOfPhysicalDamageAsAdditionalChaosDamage)
+                + (golem.Monster is { Walk: { } walk } && AllyOnChaoticMightProfaneGround(player, walk.Position(now), now)
+                    ? ChaoticMightPhysicalAsChaos : 0);
             if (physicalAsChaos != 0) conversion.AddGain(DamageType.Physical, DamageType.Chaos, physicalAsChaos);
-            int elementalAsChaos = GolemStat(playerStats, Stat.MinionElementalDamagePctToAddAsChaos);
-            if (elementalAsChaos != 0)
-            {
-                conversion.AddGain(DamageType.Fire, DamageType.Chaos, elementalAsChaos);
-                conversion.AddGain(DamageType.Cold, DamageType.Chaos, elementalAsChaos);
-                conversion.AddGain(DamageType.Lightning, DamageType.Chaos, elementalAsChaos);
-            }
             if (avatarOfFire)
                 foreach (var type in AvatarOfFireConversionSources)
                     conversion.AddGlobal(type, DamageType.Fire, 50);
@@ -708,10 +706,15 @@ public static partial class Game
                 * Math.Max(0, 1 + Raw(Stat.ActiveSkillDamagePlusPctFinal) / 100.0)
                 * (golem.Definition.IsGolem ? Math.Max(0, 1 + GolemTether(playerStats, "damage") / 100.0) : 1);
             more *= 1 + .04 * (golem.CombatCharges?.Held(ChargeType.Frenzy) ?? 0);
+            // The abilities are also built while a minion is being summoned, before its monster exists.
+            if (GolemStat(playerStats, Stat.MinionDamagePlusPctFinalWhileOnLowLifeFromCatarinaBloodline) is var lowLifeMore and not 0
+                && golem.Monster is { } self && MonsterOnLowLife(self))
+                more *= Math.Max(0, 1 + lowLifeMore / 100d);
             if (spellEcho) more *= Math.Max(0, 1 + Own(Stat.SupportEchoDamagePlusPctFinal) / 100d);
             if (golem.Definition.Kind != "Reaper") more *= Math.Max(0, 1 + GolemStat(playerStats, Stat.ActiveSkillNonReaperMinionDamagePlusPctFinal) / 100d);
             if (IsHeraldAura(golem.Definition.Id) && GolemStat(playerStats, Stat.KeystoneHeraldOfDoom) != 0)
                 more *= 1.25;
+            more *= HeraldLifeReservationDamageMore(player, HeraldAuraForMinion(player, golem), playerStats);
             var types = new HashSet<int>();
             if (spell) types.Add(1);
             else { types.Add(0); if (catalog.IsMelee(effect) && projectile is null && golem.Weapon is not { Melee: false }) types.Add(19); }
@@ -720,7 +723,6 @@ public static partial class Game
             var supportStats = golem.Own.Select(p => (Id: p.Key, p.Value))
                 .Where(p => multistrike || p.Id != Stat.SupportMultipleAttackDamagePlusPctFinal).ToArray();
             bool zombieSlam = golem.Definition.Kind == "Zombie" && IsMonsterSlamEffect(effect);
-            int zombieSlamDamage = zombieSlam ? Own(Stat.ZombieSlamDamagePlusPct) + GolemStat(playerStats, Stat.ZombieSlamDamagePlusPct) : 0;
             (DamagePacket Hit, DamagePacket Ignited) ResolveDamage(DamagePacket source, int againstIgnited)
             {
                 var modified = DamagePacket.Empty;
@@ -730,7 +732,7 @@ public static partial class Game
                     if (effect == ElementalHitCloneShot && path.Type != prismatic) continue;
                     if (DamageStats.Prohibited(path.Type, DamageStat, attack: !spell)
                         || GemSupportDamage.Prohibited(path.Type, supportStats)) continue;
-                    double increase = (double)mods[Stat.DamagePlusPct] + animatedWeaponDamage + zombieSlamDamage + devourDamage
+                    double increase = (double)mods[Stat.DamagePlusPct] + animatedWeaponDamage + devourDamage
                         + (spell ? mods[Stat.SpellDamagePlusPct] : mods[Stat.AttackDamagePlusPct])
                         + (Raw(Stat.IsAreaDamage) != 0 ? mods[Stat.AreaDamagePlusPct] : 0)
                         + (zombieSlam ? Own(Stat.ZombieSlamDamagePlusPct) + GolemStat(playerStats, Stat.ZombieSlamDamagePlusPct) : 0);
@@ -776,7 +778,7 @@ public static partial class Game
             if (radius <= 0) radius = SpectreChargeRoar(golem, effect) is not null ? 60
                 : id.Contains("Slam", StringComparison.Ordinal) ? 15 : 10;
             int areaIncrease = mods[Stat.BaseSkillAreaOfEffectPlusPct] + Raw(Stat.BaseSkillAreaOfEffectPlusPct);
-            if (zombieSlam) areaIncrease += Own(Stat.ZombieSlamAreaOfEffectPlusPct) + GolemStat(playerStats, Stat.ZombieSlamAreaOfEffectPlusPct);
+            if (zombieSlam) areaIncrease += Own(Stat.ZombieSlamAreaOfEffectPlusPct);
             radius *= Math.Max(0, 1 + Raw(Stat.ActiveSkillAreaOfEffectRadiusPlusPctFinal) / 100d)
                 * Math.Sqrt(Math.Max(0, 1 + areaIncrease / 100d))
                 * SkillArea.RadiusMultiplier(Raw(Stat.ActiveSkillAreaOfEffectPlusPctFinal));
@@ -798,7 +800,7 @@ public static partial class Game
             if (golem.Definition.IsGolem) cooldownRecovery += GolemStat(playerStats, Stat.GolemCooldownRecoveryPlusPct);
             if (golem.Definition.Kind == "Purity" || SentinelNativeType(golem.Definition.Kind) != 0)
                 cooldownRecovery += GolemStat(playerStats, Stat.SentinelMinionCooldownSpeedPlusPct);
-            if (zombieSlam) cooldownRecovery += Own(Stat.ZombieSlamCooldownSpeedPlusPct) + GolemStat(playerStats, Stat.ZombieSlamCooldownSpeedPlusPct);
+            if (zombieSlam) cooldownRecovery += Own(Stat.ZombieSlamCooldownSpeedPlusPct);
             if (golem.Definition.Kind == "HolyRelic" && effect is 9927 or 9928)
                 cooldownRecovery += GolemStat(playerStats, Stat.HolyRelicCooldownRecoveryPlusPct)
                     + Own(Stat.HolyRelicCooldownRecoveryPlusPct);
@@ -1018,7 +1020,10 @@ public static partial class Game
                 || (Stats.Name(p.Key) ?? "").Contains("golem", StringComparison.Ordinal)
                 || (Stats.Name(p.Key) ?? "").Contains("zombie", StringComparison.Ordinal))).OrderBy(p => p.Key)) hash.Add(p);
         if (Stat.Dexterity is var dexKey) hash.Add((dexKey, playerStats.GetValueOrDefault(dexKey)));
-        if (GolemStat(golem.Gear, Stat.DamagePlusPctWhenOnLowLife) != 0) hash.Add(MonsterOnLowLife(golem.Monster));
+        if (GolemStat(golem.Gear, Stat.DamagePlusPctWhenOnLowLife) != 0
+            || GolemStat(playerStats, Stat.MinionDamagePlusPctFinalWhileOnLowLifeFromCatarinaBloodline) != 0)
+            hash.Add(golem.Monster is { } lowLifeSelf && MonsterOnLowLife(lowLifeSelf));
+        if (MinionAliveBonus(golem, playerStats, now) is var alive && alive != (0, 0)) hash.Add(alive);
         bool shieldControlsMight = GolemStat(golem.Gear, Stat.UnholyMightWhileYouHaveNoEnergyShield) > 0;
         bool shieldWasEmpty = golem.Shield == 0;
         if (shieldControlsMight) hash.Add(shieldWasEmpty);

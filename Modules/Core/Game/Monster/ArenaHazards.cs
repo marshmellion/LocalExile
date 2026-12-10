@@ -99,8 +99,7 @@ public static class ArenaHazards
                 double resistance = type == DamageType.Physical ? PlayerDamageReduction(p, stats).Physical
                     : Math.Min(Resistance(p, type) + (type == DamageType.Chaos ? Get(global::Stat.AdditionalChaosResistanceAgainstDamageOverTimePct) : 0), MaxResistance(p, type));
                 int conditional = type == DamageType.Physical && p.Walk.Moving(now) ? Get(global::Stat.PhysicalDamageOverTimeTakenPlusPctWhileMoving)
-                    : type == DamageType.Chaos ? Get(global::Stat.ChaosDamageTakenOverTimePlusPct)
-                        + (p.InCausticCloud ? Get(global::Stat.ChaosDamageTakenOverTimePlusPctWhileInCausticCloud) : 0) : 0;
+                    : type == DamageType.Chaos && p.InCausticCloud ? Get(global::Stat.ChaosDamageTakenOverTimePlusPctWhileInCausticCloud) : 0;
                 double factor = PlayerAilmentDamageTakenFactor(p, now, Get(global::Stat.BaseDamageTakenPlusPct)
                     + Get(global::Stat.DegenEffectPlusPct) + conditional
                     + Get(global::Stat.Of(type.ToString().ToLowerInvariant() + "_damage_taken_+%")))
@@ -141,6 +140,7 @@ public static class ArenaHazards
                 bool minionShieldChanged = shieldBefore != g.ShieldPool.Current;
                 if (minionShieldChanged) PublishEnergyShieldLocked(p, g);
                 g.Monster.Life = (uint)Math.Max(0, (long)g.Monster.Life - lifeDamage);
+                if (lifeDamage > 0) MinionHeldAtOneLife(p, g, now);
                 if (minionShieldChanged || lifeDamage > 0 || healed) p.Minions.OutputQueue.Add(new([], "arena ground changes minion life", g.Id, g.Monster, PlayerMinions.OutputKind.Life,
                     DeathKind: DotDeathKind(g.Monster, g.Monster.Life)));
                 if (g.Monster.Life == 0) GolemDieLocked(p, g, now);

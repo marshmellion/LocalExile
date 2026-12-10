@@ -13,15 +13,14 @@ public static partial class Game
         public double Until;
     }
 
-    static readonly string[] SpiritMaxInputs = ["base_max", "per_jewel", "jewels"];
-    static (int Version, Formula? Max) _spiritFormulas = (-1, null);
+    static readonly string[] s_spiritChargeMaximumInputs = ["base_max", "per_jewel", "jewels"];
 
-    public static int SpiritChargeLimit(int maximum, int perJewel, int jewels)
+    static int SpiritChargeLimit(int maximum, int perJewel, int jewels)
     {
         int code = (int)Math.Clamp((long)maximum + (long)perJewel * jewels, 0, ushort.MaxValue);
-        int v = Quantities.Version;
-        if (_spiritFormulas.Version != v) _spiritFormulas = (v, Quantities.For("spirit_charge_maximum", SpiritMaxInputs));
-        return _spiritFormulas.Max is { } f ? (int)Math.Clamp(Quantities.Run(f, code, [maximum, perJewel, jewels]), 0, ushort.MaxValue) : code;
+        return !Quantities.HasOverrides ? code
+            : (int)Math.Clamp(Quantities.OfDouble("spirit_charge_maximum", code, s_spiritChargeMaximumInputs,
+                [maximum, perJewel, jewels]), 0, ushort.MaxValue);
     }
 
     static int SpiritChargeLimit(IReadOnlyDictionary<uint, int> stats) =>
@@ -38,17 +37,8 @@ public static partial class Game
         MarkPlayerStats(player, PlayerStatStep.SpiritCharges);
     }
 
-    static void SpiritChargeOnKill(Player player, double at)
-    {
-        var stats = StatSourceValues(player);
-        // An effect rule that is live for the chance rolls it and gains the charge (GainSpiritChargeLocked).
-        if (EffectRules.LiveFor(player, Stat.GainSpiritChargeOnKillPctChance)) return;
-        if (!RandomRolls.Chance(stats.GetValueOrDefault(Stat.GainSpiritChargeOnKillPctChance), 100, AreaRng(player))) return;
-        GainSpiritChargeLocked(player, at);
-    }
-
-    /// <summary>One more Spirit Charge, up to the character's limit, its time starting again: what the chance on kill
-    /// gives, and the effect rules' "spirit_charge".</summary>
+    /// <summary>One more Spirit Charge, up to the character's limit, its time starting again: what the effect rules'
+    /// "spirit_charge" calls on kill.</summary>
     internal static void GainSpiritChargeLocked(Player player, double at)
     {
         int cap = SpiritChargeLimit(StatSourceValues(player));
@@ -57,6 +47,14 @@ public static partial class Game
         int held = at < state.Until ? state.Held : 0;
         state.Until = at + SpiritChargeSeconds;
         ChangeSpiritCharges(player, state, Math.Min(cap, held + 1), at);
+    }
+
+    static void SpiritChargeOnKill(Player player, double at)
+    {
+        if (EffectRules.Enabled && EffectRules.GetRule("gain_spirit_charge_on_kill_%_chance", LeagueFor(player)) is not null) return;
+        var stats = StatSourceValues(player);
+        if (!RandomRolls.Chance(stats.GetValueOrDefault(Stat.GainSpiritChargeOnKillPctChance), 100, AreaRng(player))) return;
+        GainSpiritChargeLocked(player, at);
     }
 
     static void SpiritBurstOnSkillUse(Player player, (int X, int Y) aim, double at)

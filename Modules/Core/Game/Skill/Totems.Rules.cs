@@ -215,26 +215,8 @@ public static partial class Game
     // that keeps the skill's own cooldown ticket and the Vaal/channel admission but not the token; what still stops a
     // stray placement is everything below. A live round should measure casts attempted against totems actually placed
     // (Agents/docs/protocol/11-skills.md §10g).
-    static readonly string[] TotemPlacementInputs = ["base_seconds", "speed_increased", "action_factor"],
-        TotemDurationInputs = ["increased"];
-    static (int Version, Formula? Placement, Formula? Duration) _totemFormulas = (-1, null, null);
-    static (int Version, Formula? Placement, Formula? Duration) TotemFormulas()
-    {
-        var cached = _totemFormulas;
-        int version = Quantities.Version;
-        if (cached.Version == version) return cached;
-        cached = (version,
-            Quantities.For("totem_placement_seconds", TotemPlacementInputs, inDoubles: true),
-            Quantities.For("totem_duration_factor", TotemDurationInputs, inDoubles: true));
-        _totemFormulas = cached;
-        return cached;
-    }
-
-    public static double TotemPlacementTime(double baseSeconds, double speedIncreased, double actionFactor)
-    {
-        double code = baseSeconds / Math.Max(.01, 1 + speedIncreased / 100) / Math.Max(.01, actionFactor);
-        return TotemFormulas().Placement is { } f ? Quantities.RunDouble(f, code, [baseSeconds, speedIncreased, actionFactor]) : code;
-    }
+    static readonly string[] s_totemPlacementSecondsInputs = ["base_seconds", "speed_increased", "action_factor"];
+    static readonly string[] s_totemDurationFactorInputs = ["increased"];
 
     static double TotemPlacementSeconds(Player player, ushort skillId, int effect)
     {
@@ -246,13 +228,16 @@ public static partial class Game
             && GolemStat(SupportedSkill(player, skillId).Stats, Stat.IsRangedAttackTotem) != 0;
         double basis = SkillsFor(player).EffectId(effect) == VaalRejuvenationTotemEffect
             ? SkillsFor(player).CastTimeMs(effect) / 1000d : ballista ? .5 : .6;
-        return TotemPlacementTime(basis, speed, factor);
+        double code = basis / Math.Max(.01, 1 + speed / 100) / Math.Max(.01, factor);
+        return !Quantities.HasOverrides ? code
+            : Quantities.OfDouble("totem_placement_seconds", code, s_totemPlacementSecondsInputs, [basis, speed, factor]);
     }
 
-    public static double TotemDurationFactor(int increased)
+    static double TotemDurationFactor(int increased)
     {
         double code = Math.Max(0, 1 + increased / 100d);
-        return TotemFormulas().Duration is { } f ? Quantities.RunDouble(f, code, [increased]) : code;
+        return !Quantities.HasOverrides ? code
+            : Quantities.OfDouble("totem_duration_factor", code, s_totemDurationFactorInputs, [increased]);
     }
 
     static async Task PlaceTotem(Player player,
@@ -598,9 +583,13 @@ public static partial class Game
                 if (bonusArea != 0)
                     groundStats[SkillArea.Increase] = groundStats.GetValueOrDefault(SkillArea.Increase) + bonusArea;
                 int groundRadius = SkillArea.Radius(16, key => groundStats.GetValueOrDefault(key), spell: true);
-                player.FlaskGrounds.Add(new(FlaskGrounds.Kind.ConsecratedGround, place.X, place.Y, groundRadius,
-                    now + seconds, QueueGroundArtLocked(player, FlaskGrounds.Kind.ConsecratedGround, place, groundRadius),
-                    ConsecratedEnemyDamageTakenNow(player)) { SourceAlive = placed.Alive, GrantsCurseImmunity = Get(Stat.ConsecratedGroundImmuneToCurses) != 0 });
+                var ground = CreateOwnConsecratedGroundLocked(player, place, groundRadius, now + seconds, playerStats);
+                player.FlaskGrounds.Add(ground with
+                {
+                    SourceAlive = placed.Alive,
+                    GrantsCurseImmunity = ground.Kind == FlaskGrounds.Kind.ConsecratedGround
+                        && Get(Stat.ConsecratedGroundImmuneToCurses) != 0,
+                });
                 PresentNearby(player);
             }
             Console.WriteLine($"[gateway] {CharacterName(player)}: totem 0x{objectId:x} {variety}@{level} at ({place.X}, {place.Y}), "
@@ -1227,7 +1216,8 @@ public static partial class Game
             var cull = shockwave
                 ? Cull.Of(null, skill.Stats, crit, spell: true) with { RecoverLifePct = 0, CannotKill = cannotKill }
                 : new Cull(0, 0, CannotKill: cannotKill);
-            if (ApplyTypedMonsterHitLocked(player, m, damage, chaosDamage, allyAt: totem.At, cull: cull) is not { } accepted) return;
+            if (ApplyTypedMonsterHitLocked(player, m, damage, chaosDamage, allyAt: totem.At, cull: cull,
+                critical: crit, breakdown: mitigated, impaleBonus: damage - directDamage) is not { } accepted) return;
             if (ElementalOverloadCritLocked(player, totem.SkillId, SkillsFor(player).EffectId(skill.Effect), ownerStats, crit)
                 is { } overload)
                 session.Packet(overload);
@@ -1248,8 +1238,7 @@ public static partial class Game
                     playerHit: false, attackerSize: totem.BodySize, attackerHasReversedStat: false,
                     poison: RepeatAilment(poison, ailmentMore),
                     extraShockChance: extraShockChance, cascadeBurst: cascade?.Burst ?? CascadeBurst.None,
-                    who: CombatActors.Totem,
-                    decay: new(DecayActor.Totem, totem.Id));
+                    decay: new(DecayActor.Totem, totem.Id), who: CombatActors.Totem);
                 var hitIgnite = !ReferenceEquals(hitInputs, inputs)
                     ? SupportedIgnite(player, totem.SkillId, spell: !attack, caster, capturedInputs: hitInputs)
                     : ignite;

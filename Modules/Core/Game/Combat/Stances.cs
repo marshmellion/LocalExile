@@ -133,12 +133,17 @@ public static partial class Game
         {
             player.RecentEvents.Record(StatConditions.ChangedStance, plan.AcceptedAt);
             SchedulePerforateCountExpiryLocked(player);
-            // Attack3 Mastery: "Remove Damaging Ailments when you Swap Stance".
-            if (StanceSwapMasteryParams(PlayerStatValues(player)).RemoveDamagingAilments)
+            // Attack Mastery: "Remove Damaging Ailments when you Change Stance".
+            if (CharacterPlayerStats(player).GetValueOrDefault(Stat.RemoveDamagingAilmentsOnSwappingStance) != 0)
             {
-                player.IncomingAilments.RemoveOrProtectBleeding(plan.AcceptedAt, 0);
-                player.IncomingAilments.RemoveOrProtectPoison(plan.AcceptedAt, 0);
-                player.ElementalAilments.RemoveOrProtectIgnite(plan.AcceptedAt, 0);
+                double at = plan.AcceptedAt;
+                ApplyPlayerAilmentsLocked(player, at, ailments =>
+                {
+                    for (int count = ailments.ActiveIgnites(at); count > 0; count--)
+                        ailments.EndIgnite(at, 0);
+                });
+                for (int count = player.IncomingAilments.ActiveDamagingAilments(at); count > 0; count--)
+                    player.IncomingAilments.EndDamagingAilment(at, 0);
             }
         }
         player.Pools = PoolsFor(player, player.Pools.Level);

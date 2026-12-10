@@ -13,16 +13,18 @@ public static class FlaskEffectScaling
         (long)raw(Stat.FlaskEffectPlusPct)
         + (long)Math.Clamp(playerLevel, 1, Progression.MaxLevel) * raw(Stat.FlaskEffectPlusPctPerLevel);
 
-    public static Func<long, int, int, int, double, double, double>? MultiplierFormula;
+    static readonly string[] s_flaskEffectMultiplierInputs = ["global_increase", "local_increase", "magic_increase", "self_increase", "final_multiplier"];
 
     /// <summary>Preserves the existing nonnegative multiplier; wide arithmetic avoids overflowing signed inputs.</summary>
     public static double Multiplier(Func<uint, int> raw, int playerLevel = 1, int localIncrease = 0,
         int applicableMagicIncrease = 0, double finalMultiplier = 1)
     {
-        long globalInc = GlobalIncrease(raw, playerLevel);
-        int selfInc = raw(Stat.FlaskEffectOnSelfPlusPct);
-        double code = Math.Max(0L, 100L + globalInc + localIncrease + applicableMagicIncrease + selfInc) / 100.0
+        long globalIncrease = GlobalIncrease(raw, playerLevel);
+        int selfIncrease = raw(Stat.FlaskEffectOnSelfPlusPct);
+        double code = Math.Max(0L, 100L + globalIncrease + localIncrease + applicableMagicIncrease + selfIncrease) / 100.0
             * finalMultiplier;
-        return MultiplierFormula is { } f ? f(globalInc, localIncrease, applicableMagicIncrease, selfInc, finalMultiplier, code) : code;
+        return !Quantities.HasOverrides ? code
+            : Quantities.OfDouble("flask_effect_multiplier", code, s_flaskEffectMultiplierInputs,
+                [globalIncrease, localIncrease, applicableMagicIncrease, selfIncrease, finalMultiplier]);
     }
 }

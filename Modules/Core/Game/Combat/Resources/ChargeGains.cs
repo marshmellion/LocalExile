@@ -17,7 +17,6 @@ public abstract record ChargeEvent : CombatEvent
     /// returns damage to the attacker reads.</summary>
     public bool MeleeAttacker { get; init; }
     public int PhysicalTaken { get; init; }
-
     /// <summary>The player hit a monster (one per monster hit). <paramref name="Skill"/>: the stats of the skill used
     /// (its "on hit" chances, e.g. Flicker Strike's 15%); <paramref name="SkillEffect"/>: its GrantedEffects Id;
     /// <paramref name="Killed"/>: the hit killed it; <paramref name="Primary"/>: the use's first target (a skill's
@@ -40,7 +39,7 @@ public abstract record ChargeEvent : CombatEvent
 
     /// <summary>The player killed a hostile monster; <paramref name="Frozen"/>: it was frozen when it died, shattered
     /// included (MonsterElementalAilments.FrozenAtDeath); <paramref name="Poisons"/>: the poisons on it when it died;
-    /// <summary><paramref name="Skill"/>: the skills's stats (its supports' included), when the kill came from a hit.</summary>
+    /// <paramref name="Skill"/>: the killing skill's own stats (its supports' included).</summary>
     public sealed record Kill(MonsterRarity Rarity, bool Frozen = false, int Poisons = 0, Func<uint, int>? Skill = null) : ChargeEvent
     {
         public bool Ignited { get; init; }
@@ -77,11 +76,13 @@ public abstract record ChargeEvent : CombatEvent
         public string? SkillEffect { get; init; }
     }
 
-    /// <summary>The player used a skill (after its cost): a Vaal skill, a curse spell or a trap throw.
-    /// <paramref name="Effect"/>: its GrantedEffects row; <paramref name="At"/>: where it was aimed;
-    /// <paramref name="SkillId"/>: its id among the character's skills.</summary>
-    public sealed record SkillUse(bool Vaal, bool Curse, bool Trap, bool Spell = false, int Effect = -1,
-        (int X, int Y)? At = null, ushort SkillId = 0) : ChargeEvent;
+    /// <summary>The player used a skill (after its cost): a Vaal skill, a curse spell or a trap throw.</summary>
+    public sealed record SkillUse(bool Vaal, bool Curse, bool Trap, bool Spell = false) : ChargeEvent
+    {
+        public int Effect { get; init; } = -1;
+        public (int X, int Y)? At { get; init; }
+        public ushort SkillId { get; init; }
+    }
 
     /// <summary>The player used a flask and its charges were paid: the flask's item id, and what it is
     /// ("utility", "life", "mana" or "hybrid").</summary>
@@ -265,12 +266,13 @@ public static class ChargeGains
     /// the used skill's own stats to its "on hit" chances. Each rule rolls once; a random type is drawn with
     /// <c>rng.Next(3)</c> in the order Endurance, Frenzy, Power.
     /// </summary>
-    /// <paramref name="ruled"/>: the stats an effect rule is live for on this character (EffectRules.LiveFor); the rule
-    /// rolls those, the skill's own part included, so they are left out here.
-    public static List<Gain> Roll(ChargeEvent e, Func<uint, int> get, WeaponProfile weapon, Random rng, Func<uint, bool>? ruled = null)
+    public static List<Gain> Roll(ChargeEvent e, Func<uint, int> get, WeaponProfile weapon, Random rng) =>
+        Roll(null, e, get, weapon, rng);
+
+    internal static List<Gain> Roll(Player? player, ChargeEvent e, Func<uint, int> get, WeaponProfile weapon, Random rng)
     {
-        var rules = ItemEffectRules.Enabled ? ItemEffectRules.Current.PlayerCharges(e) : LegacyRules(e);
-        return Roll(e, get, weapon, rng, rules, ruled);
+        var rules = ItemEffectRules.Enabled ? ItemEffectRules.For(player).PlayerCharges(e) : LegacyRules(e);
+        return Roll(e, get, weapon, rng, rules);
     }
 
     /// <summary>The original C# rules for an event: what <c>Game_EFFECT_RULES=0</c> rolls, and what the world rules
@@ -282,26 +284,25 @@ public static class ChargeGains
         _ => OtherRules,
     };
 
-    internal static List<Gain> Roll(ChargeEvent e, Func<uint, int> get, WeaponProfile weapon, Random rng, IReadOnlyList<Rule> rules,
-        Func<uint, bool>? ruled = null)
+    internal static List<Gain> Roll(ChargeEvent e, Func<uint, int> get, WeaponProfile weapon, Random rng, IReadOnlyList<Rule> rules)
     {
         var gains = new List<Gain>();
-        RollInto(e, get, weapon, rng, rules, gains, ruled);
+        RollInto(e, get, weapon, rng, rules, gains);
         return gains;
     }
 
     internal static void RollInto(ChargeEvent e, Func<uint, int> get, WeaponProfile weapon, Random rng,
-        IReadOnlyList<Rule> rules, List<Gain> gains, Func<uint, bool>? ruled = null)
+        IReadOnlyList<Rule> rules, List<Gain> gains)
     {
         switch (e)
         {
-            case ChargeEvent.RuleGain rule:
-                gains.Add(rule.Gain);
-                return;
             case ChargeEvent.Grant g:
                 if (g.Count > 0) gains.Add(new(g.Type, g.Count, g.Why) { Shared = g.Shared });
                 return;
             case ChargeEvent.Set:
+                return;
+            case ChargeEvent.RuleGain ruleGain:
+                gains.Add(ruleGain.Gain);
                 return;
             case ChargeEvent.Spend spend:
                 if (spend.Count > 0) gains.Add(new(spend.Type, -spend.Count, spend.Why));
@@ -311,13 +312,13 @@ public static class ChargeGains
         if (rules is Rule[] array)
         {
             for (int i = 0; i < array.Length; i++)
-                ApplyRule(array[i], e, get, skill, weapon, rng, gains, ruled);
+                ApplyRule(array[i], e, get, skill, weapon, rng, gains);
         }
         else
         {
             int count = rules.Count;
             for (int i = 0; i < count; i++)
-                ApplyRule(rules[i], e, get, skill, weapon, rng, gains, ruled);
+                ApplyRule(rules[i], e, get, skill, weapon, rng, gains);
         }
         if (e is ChargeEvent.Hit hit)
         {
@@ -332,10 +333,9 @@ public static class ChargeGains
     }
 
     static void ApplyRule(Rule rule, ChargeEvent e, Func<uint, int> get, Func<uint, int>? skill,
-        WeaponProfile weapon, Random rng, List<Gain> gains, Func<uint, bool>? ruled = null)
+        WeaponProfile weapon, Random rng, List<Gain> gains)
     {
         if (!rule.When(e, weapon)) return;
-        if (ruled is not null && ruled(rule.Stat)) return;
         // Once-per-skill-use cap for add_frenzy_charge_on_skill_hit_% across both world fx_rules and legacy rules.
         if (e is ChargeEvent.Hit { Primary: false } && rule.Stat == Stat.AddFrenzyChargeOnSkillHitPct) return;
         int value = get(rule.Stat) + (skill?.Invoke(rule.Stat) ?? 0);
@@ -368,7 +368,7 @@ public static class ChargeGains
         public PeriodicCondition[] Also { get; init; } = [];
     }
 
-    public enum PeriodicCondition { Always, HitRecently, Stationary, Moving, NoMineDetonatedRecently, NotLostRecently, NotHitRecently, Channelling }
+    public enum PeriodicCondition { Always, HitRecently, Stationary, Moving, NoMineDetonatedRecently, NotLostRecently, Channelling, NotHitRecently, ChannellingSpell }
 
     /// <summary>
     /// The "gain a … Charge every …" stats the server can time (game clock, alive, outside towns): each second, every
@@ -397,6 +397,9 @@ public static class ChargeGains
             PeriodicCondition.NoMineDetonatedRecently, _ => (1, -1)),
         new(Stat.PctChanceToGainEnduranceChargeEachSecondWhileChannelling, ChargeType.Endurance,
             PeriodicCondition.Channelling, _ => (1, 1), Chance: true),
+        // Caster Mastery: "Gain a Power Charge each second while Channelling a Spell".
+        new(Stat.GainPowerChargeForEachSecondChannelingSpell, ChargeType.Power,
+            PeriodicCondition.ChannellingSpell, v => (1, v)),
     ];
 
     /// <summary>
@@ -407,35 +410,29 @@ public static class ChargeGains
     /// </summary>
     static (double Period, int Count) EachSecond(int value) => (1, value);
 
-    // The same list as the fx tables give it ("interval" rules that give or take charges), each stat at its place in
-    // Periodics so a character's timers keep their slots; a stat only the tables have follows. Null until they load.
-    static volatile IReadOnlyList<Periodic>? tablePeriodics;
+    public static IReadOnlyList<Periodic> ActivePeriodics => PeriodicsFor(null);
+    public static IReadOnlyList<Periodic> KnownPeriodics => ActivePeriodics;
 
-    /// <summary>The periodic charges in use: the fx tables' while the effect rules are on, the list above otherwise.</summary>
-    public static IReadOnlyList<Periodic> ActivePeriodics => EffectRules.Enabled && tablePeriodics is { } table ? table : Periodics;
+    internal static IReadOnlyList<Periodic> PeriodicsFor(Player? player) =>
+        EffectRules.Enabled && GameData.Current.Revision != 0 ? EffectRules.PeriodicsFor(player) : Periodics;
 
-    /// <summary>Every periodic charge stat either list has (what a character's charge session watches).</summary>
-    public static IReadOnlyList<Periodic> KnownPeriodics => tablePeriodics ?? Periodics;
-
-    /// <summary>Takes the periodic charges the fx tables describe (FxRules.Periodics), when the game data loads. A stat
-    /// of the list above that the tables do not have keeps its entry.</summary>
-    public static void LoadPeriodics(IReadOnlyList<Periodic> fromTables)
+    internal static IReadOnlyList<Periodic> MergePeriodics(IReadOnlyList<Periodic> fromTables)
     {
-        if (fromTables.Count == 0) { tablePeriodics = null; return; }
-        var merged = new List<Periodic>(Periodics);
+        var merged = Periodics.ToList();
         foreach (var periodic in fromTables)
         {
             int at = merged.FindIndex(p => p.Stat == periodic.Stat);
             if (at >= 0) merged[at] = periodic;
             else merged.Add(periodic);
         }
-        tablePeriodics = merged;
+        return merged;
     }
 
     /// <summary>The timers of the <see cref="Periodics"/> of one character.</summary>
     public sealed class Timers
     {
         private double[] elapsed = new double[Periodics.Count];
+        IReadOnlyList<Periodic> previous = Periodics;
 
         /// <summary>Advances every timer by <paramref name="seconds"/> of game time and returns the charges that came due.
         /// A timer whose stat is absent or whose condition does not hold is reset. <paramref name="lostRecently"/>: whether
@@ -444,11 +441,27 @@ public static class ChargeGains
             Advance(seconds, get, hitRecently, moving, rng, mineDetonatedRecently: false);
 
         public List<Gain> Advance(double seconds, Func<uint, int> get, bool hitRecently, bool moving, Random rng,
-            bool mineDetonatedRecently, Func<ChargeType, bool>? lostRecently = null, bool channelling = false)
+            bool mineDetonatedRecently, Func<ChargeType, bool>? lostRecently, bool channelling) =>
+            Advance(seconds, get, hitRecently, moving, rng, mineDetonatedRecently, lostRecently, channelling, ActivePeriodics, channellingSpell: false);
+
+        public List<Gain> Advance(double seconds, Func<uint, int> get, bool hitRecently, bool moving, Random rng,
+            bool mineDetonatedRecently, Func<ChargeType, bool>? lostRecently = null, bool channelling = false, bool channellingSpell = false) =>
+            Advance(seconds, get, hitRecently, moving, rng, mineDetonatedRecently, lostRecently, channelling, ActivePeriodics, channellingSpell);
+
+        internal List<Gain> Advance(double seconds, Func<uint, int> get, bool hitRecently, bool moving, Random rng,
+            bool mineDetonatedRecently, Func<ChargeType, bool>? lostRecently, bool channelling, IReadOnlyList<Periodic> periodics,
+            bool channellingSpell = false)
         {
             var gains = new List<Gain>();
-            var periodics = ActivePeriodics;
-            if (elapsed.Length < periodics.Count) Array.Resize(ref elapsed, periodics.Count);
+            if (!ReferenceEquals(previous, periodics))
+            {
+                var next = new double[periodics.Count];
+                for (int i = 0; i < next.Length; i++)
+                    for (int j = 0; j < previous.Count; j++)
+                        if (previous[j].Stat == periodics[i].Stat) { next[i] = elapsed[j]; break; }
+                previous = periodics;
+                elapsed = next;
+            }
             for (int i = 0; i < periodics.Count; i++)
             {
                 var p = periodics[i];
@@ -463,6 +476,7 @@ public static class ChargeGains
                     PeriodicCondition.NoMineDetonatedRecently => !mineDetonatedRecently,
                     PeriodicCondition.NotLostRecently => p.Type is { } lost && lostRecently?.Invoke(lost) != true,
                     PeriodicCondition.Channelling => channelling,
+                    PeriodicCondition.ChannellingSpell => channellingSpell,
                     _ => true,
                 };
                 bool holds = value != 0 && Holds(p.Condition) && Array.TrueForAll(p.Also, Holds);

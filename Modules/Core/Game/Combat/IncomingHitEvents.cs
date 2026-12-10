@@ -44,18 +44,17 @@ public static partial class Game
     sealed class FragileRegrowth
     {
         public double Started;
-        public int Epoch, Count, Maximum;
-        public bool ResetOnHit, GainMaxOnHit;
+        public int Epoch, Count;
+        public bool ResetOnHit;
     }
     static readonly RuleTable<Player, FragileRegrowth> FragileRegrowths = new();
     const ushort FragileRegrowthBuffRow = 1554;
 
-    internal static void AddFragileRegrowthStats(Player player, Dictionary<uint, int> stats)
+    static void AddFragileRegrowthStats(Player player, Dictionary<uint, int> stats)
     {
         int maximum = stats.GetValueOrDefault(Stat.BaseMaximumFragileRegrowth);
         int perSecond = stats.GetValueOrDefault(Stat.GainXFragileRegrowthPerSecond);
-        bool gainMaxOnHit = stats.GetValueOrDefault(Stat.GainUpToMaximumFragileRegrowthWhenHit) != 0;
-        if (player.PlayerLife == 0 || maximum <= 0 || (perSecond <= 0 && !gainMaxOnHit))
+        if (player.PlayerLife == 0 || maximum <= 0 || perSecond <= 0)
         {
             if (FragileRegrowths.TryGetValue(player, out _)) FragileRegrowths.Remove(player);
             return;
@@ -67,15 +66,10 @@ public static partial class Game
             state.Epoch = player.IncomingHitEpoch;
             state.Started = now;
         }
-        state.Maximum = maximum;
         state.ResetOnHit = stats.GetValueOrDefault(Stat.LoseAllFragileRegrowthWhenHit) != 0;
-        state.GainMaxOnHit = gainMaxOnHit;
-        if (!gainMaxOnHit)
-        {
-            double seconds = Math.Floor(Math.Max(0, now - state.Started));
-            state.Count = (int)Math.Min(maximum, seconds * perSecond);
-            if (state.Count < maximum) StatsChangeAt(state.Started + seconds + 1, () => AreaTime(player));
-        }
+        double seconds = Math.Floor(Math.Max(0, now - state.Started));
+        state.Count = (int)Math.Min(maximum, seconds * perSecond);
+        if (state.Count < maximum) StatsChangeAt(state.Started + seconds + 1, () => AreaTime(player));
         stats[Stat.VirtualMaximumFragileRegrowth] = maximum;
         stats[Stat.CurrentFragileRegrowth] = state.Count;
         uint regeneration = Stat.LifeRegenerationRatePerMinutePct;
@@ -83,17 +77,9 @@ public static partial class Game
             + (long)state.Count * stats.GetValueOrDefault(Stat.LifeRegenerationRatePerMinutePctPerFragileRegrowth));
     }
 
-    internal static void ResetFragileRegrowthOnHitLocked(Player player, double now)
+    static void ResetFragileRegrowthOnHitLocked(Player player, double now)
     {
-        if (!FragileRegrowths.TryGetValue(player, out var state)) return;
-        if (state.GainMaxOnHit)
-        {
-            state.Count = Math.Max(state.Count, state.Maximum);
-            state.Started = now;
-            MarkPlayerStats(player, PlayerStatStep.Sources);
-            return;
-        }
-        if (!state.ResetOnHit) return;
+        if (!FragileRegrowths.TryGetValue(player, out var state) || !state.ResetOnHit) return;
         state.Count = 0;
         state.Started = now;
         player.Area.Buffs.Clear(player.Id, FragileRegrowthBuffRow, player.Id);
@@ -146,12 +132,12 @@ public static partial class Game
     // Call in the area's frame after applying damage. Presentation must not create gameplay events a second time.
     static void RecordIncomingHitLocked(Player player, IReadOnlyDictionary<uint, int> stats, double now, bool spell, bool blocked, bool suppressed,
         long lifeDamage, bool damaged, bool critical = false, bool enemy = true, bool projectile = false, bool attack = false,
-        SpawnedMonster? attacker = null, int fireDamage = 0, uint byId = 0, int physicalTaken = 0)
+        SpawnedMonster? attacker = null, int fireDamage = 0, int physicalDamage = 0)
     {
         if (enemy)
         {
             player.RecentEnemyHits.Record(now);
-            RecordArsenalOfVengeanceHit(player, stats, now);
+            CountArsenalHitLocked(player, now);
             if (attack) player.RecentEvents.Record(EnemyAttackHit, now);
             if (damaged)
             {
@@ -161,8 +147,8 @@ public static partial class Game
                 if (projectile) player.RecentEvents.Record(TakenProjectileDamage, now);
             }
             if (lifeDamage > 0) GainDefianceOnLifeLossLocked(player, now, stats);
-            if (physicalTaken > 0 && player.PlayerLife > 0)
-                QueuePhysHitEsRecoveryLocked(player, stats ?? PlayerStatValues(player), physicalTaken, now);
+            if (physicalDamage > 0 && player.PlayerLife > 0)
+                QueuePhysHitEsRecoveryLocked(player, stats, physicalDamage, now);
         }
         bool losesKintsugiProtection = !player.RecentEvents.Happened(StatConditions.BeenHit, now)
             && PlayerStatValues(player).GetValueOrDefault(Stat.DamageTakenPlusPctIfNotHitRecentlyFinal) != 0;
@@ -170,8 +156,9 @@ public static partial class Game
         if (losesKintsugiProtection)
             MarkPlayerStats(player, PlayerStatStep.SelfVulnerability);
         ResetFragileRegrowthOnHitLocked(player, now);
+        if (enemy) ClearZerphiOnHitLocked(player);
         RollMovementOnHitLocked(player);
-        if (enemy && player.PlayerLife > 0) TriggerMaxLifeAoeFireWhenHitLocked(player, stats ?? PlayerStatValues(player), now);
+        if (enemy && player.PlayerLife > 0) TriggerMaxLifeAoeFireWhenHitLocked(player, stats, now);
         if (critical)
         {
             player.LastCritTakenAt = now;
@@ -180,8 +167,7 @@ public static partial class Game
         if (blocked)
         {
             player.RecentEvents.Record(StatConditions.Blocked, now);
-            if ((stats?.GetValueOrDefault(Stat.KeystoneRetaliationHits) ?? 0) == 0)
-                OpenRetaliationWindows(player, blocked: true, now);
+            OpenRetaliationWindows(player, blocked: true, now);
             player.RecentEvents.Record(spell ? StatConditions.BlockedSpell : StatConditions.BlockedAttack, now);
             QueueFlaskTrigger(player, FlaskEnchantments.Trigger.Block);
             if (enemy) TryQueueManaStaffWave(player, now);
@@ -189,9 +175,13 @@ public static partial class Game
         }
         if (suppressed)
         {
-            player.RecentEvents.Record(StatConditions.SuppressedSpell, now);
-            NoteSuppressedHitLocked(player, now);
-            RecoverOnSuppressLocked(player, stats ?? PlayerStatValues(player));
+            // Counted only for Spell Suppression Mastery: a counted record re-runs the stat sources on every change.
+            if (stats.GetValueOrDefault(Stat.SpellSuppressionChancePctPerHitSuppressedRecently) != 0
+                || stats.GetValueOrDefault(Stat.SpellDamagePctSuppressedPerHitSuppressedRecently) != 0)
+                player.RecentEvents.RecordAmount(StatConditions.SuppressedSpell, now);
+            else
+                player.RecentEvents.Record(StatConditions.SuppressedSpell, now);
+            RecoverOnSuppressLocked(player, stats);
         }
         if (lifeDamage > 0 && lifeDamage * 100 >= (long)player.PlayerMaxLife * 15)
         {
@@ -199,8 +189,8 @@ public static partial class Game
             OpenRetaliationWindows(player, blocked: false, now);
             QueueFlaskTrigger(player, FlaskEnchantments.Trigger.SavageHit);
         }
-        ChargesWhenHit(player, blocked, spell, critical, attacker, stats, now, byId, melee: attack && !projectile, physicalTaken: physicalTaken,
-            suppressed: suppressed);
+        ChargesWhenHit(player, blocked, spell, critical, attacker, stats, now, attacker?.ObjectId ?? 0,
+            attack && !projectile, Math.Max(0, physicalDamage), suppressed);
     }
 
     // The Reliquarian's Elevore: "Recover {0} Life when you Suppress Spell Damage" (recover_X_life_on_suppressing_spell),

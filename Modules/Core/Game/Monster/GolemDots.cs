@@ -21,8 +21,10 @@ public static partial class Game
     }
 
     /// <summary>Undamageable owned actors reject enemy hits and damaging ailments.</summary>
-    public static bool GolemIgnoresDots(GolemState.Golem golem) =>
-        golem.Monster.Invulnerable || !golem.Definition.IsGolem && golem.Definition.Kind is "Agony" or "SkitterCold" or "SkitterLightning";
+    public static bool GolemIgnoresDots(GolemState.Golem golem) => golem.Monster.Invulnerable || GolemUndamageableKind(golem);
+
+    static bool GolemUndamageableKind(GolemState.Golem golem) =>
+        !golem.Definition.IsGolem && golem.Definition.Kind is "Agony" or "SkitterCold" or "SkitterLightning";
 
     static bool GolemHasDots(GolemState.Golem golem) =>
         !golem.Monster.Ignites.Idle || !golem.Monster.Bleeds.Idle || !golem.Monster.Poisons.Idle;
@@ -134,6 +136,7 @@ public static partial class Game
         if (affliction > 0 && lifeDamage < m.Life)
             lifeDamage += Math.Min(m.Life - lifeDamage - 1, golem.ShieldPool.Damage(affliction, bypass: false, to));
         if (lifeDamage > 0) m.Life = (uint)Math.Max(0, (long)m.Life - lifeDamage);
+        if (lifeDamage > 0) MinionHeldAtOneLife(player, golem, to);
         if (lifeDamage > 0 || healed)
             player.Minions.OutputQueue.Add(new([], "golem life from damage over time", golem.Id, m, PlayerMinions.OutputKind.Life,
                 DeathKind: DotDeathKind(m, m.Life)));
@@ -287,7 +290,7 @@ public static partial class Game
             ? baseHit.Components.Where(c => !(elementalImmune && DamageTypes.IsElemental(c.Type)))
                 .Sum(c => c.Range.Min)
             : physical + chaos;
-        double poisonDamage = poisonBase * GameServer.Core.World.Ailments.PoisonShare
+        double poisonDamage = poisonBase * .30
             * Math.Max(0, 1 + effects[Stat.BasePoisonDamagePlusPct] / 100.0)
             * Math.Max(0, 1 + effects[Stat.MonsterPoisonDamagePlusPctFinal] / 100.0);
         double poisonSeconds = Ailments.PoisonDurationSeconds

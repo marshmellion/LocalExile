@@ -146,8 +146,6 @@ public static partial class Game
         PhaseRunBuffRow = BuffRow("new_phase_run", 467);
         PhaseRunDamageBuffRow = BuffRow("new_phase_run_damage", 468);
         BloodRageBuffRow = BuffRow("blood_rage", 11);
-        // An item that triggers Blood Rage (effect_buffs.routine) runs the same routine with the item skill's numbers.
-        RegisterBuffRoutine("BloodRage", StartBloodRage);
         EnergyBladeBuffRow = BuffRow("storm_blade", 1942);
     }
 
@@ -303,7 +301,7 @@ public static partial class Game
     // base_physical_damage_%_of_maximum_life/energy_shield_to_deal_per_minute (lethal, as the trial traps' is; energy
     // shield first). A kill while it lasts refreshes its duration (ActiveSkills blood_rage); a new cast restarts it.
     // shortcut: increased buff effect and the degeneration's damage-over-time modifiers are not applied.
-    static async Task StartBloodRage(Player player, ushort skillId)
+    internal static async Task StartBloodRage(Player player, ushort skillId)
     {
         var gem = SupportedSkill(player, skillId);
         var own = gem.Stats;

@@ -21,37 +21,42 @@ public sealed class RampageState
             throw new ArgumentException("Rampage thresholds must be strictly increasing and between 1 and 1000.", nameof(thresholds));
     }
 
-    public static Func<int, int, int>? DamagePercentFormula;
-    public static Func<int, int, int>? MovementPercentFormula;
-    public static Func<double, double, double, double>? RemainingSecondsFormula;
-
-    public static int ComputeDamagePercent(int stacks)
-    {
-        int code = Math.Clamp(stacks, 0, MaximumStacks) / 20 * 2;
-        return DamagePercentFormula is { } f ? f(stacks, code) : code;
-    }
-
-    public static int ComputeMovementPercent(int stacks)
-    {
-        int code = Math.Clamp(stacks, 0, MaximumStacks) / 20;
-        return MovementPercentFormula is { } f ? f(stacks, code) : code;
-    }
-
-    public static double ComputeRemainingSeconds(double until, double now)
-    {
-        double code = Math.Clamp(until - now, 0, DurationSeconds);
-        return RemainingSecondsFormula is { } f ? f(until, now, code) : code;
-    }
-
     public readonly record struct Value(int Stacks, double? ExpiresAt)
     {
+        static readonly string[] s_rampageDamagePctInputs = ["stacks"];
+        static readonly string[] s_rampageMovementPctInputs = ["stacks"];
+        static readonly string[] s_rampageRemainingSecondsInputs = ["until", "now"];
+
         // Character.ot's names say per_10, but pinned PoB 16de4b82 CalcSetup.lua 593-594 divides by 20.
         // ModStore.lua 382 floors the complete groups. These are increased damage/movement, never attack speed.
-        public int DamagePercent => ComputeDamagePercent(Stacks);
-        public int MovementPercent => ComputeMovementPercent(Stacks);
+        public int DamagePercent
+        {
+            get
+            {
+                int code = Math.Clamp(Stacks, 0, MaximumStacks) / 20 * 2;
+                return !Quantities.HasOverrides ? code
+                    : (int)Math.Clamp(Quantities.OfDouble("rampage_damage_pct", code, s_rampageDamagePctInputs, [Stacks]),
+                        int.MinValue, int.MaxValue);
+            }
+        }
+        public int MovementPercent
+        {
+            get
+            {
+                int code = Math.Clamp(Stacks, 0, MaximumStacks) / 20;
+                return !Quantities.HasOverrides ? code
+                    : (int)Math.Clamp(Quantities.OfDouble("rampage_movement_pct", code, s_rampageMovementPctInputs, [Stacks]),
+                        int.MinValue, int.MaxValue);
+            }
+        }
         public bool Active => Stacks > 0 && ExpiresAt is not null;
-        public double RemainingSeconds(double now) => ExpiresAt is double until && double.IsFinite(until)
-            && double.IsFinite(now) && now >= 0 ? ComputeRemainingSeconds(until, now) : 0;
+        public double RemainingSeconds(double now)
+        {
+            if (!(ExpiresAt is double until && double.IsFinite(until) && double.IsFinite(now) && now >= 0)) return 0;
+            double code = Math.Clamp(until - now, 0, DurationSeconds);
+            return !Quantities.HasOverrides ? code
+                : Quantities.OfDouble("rampage_remaining_seconds", code, s_rampageRemainingSecondsInputs, [until, now]);
+        }
     }
 
     public sealed record Change(bool Accepted, Value Before, Value After, IReadOnlyList<int> CrossedThresholds)

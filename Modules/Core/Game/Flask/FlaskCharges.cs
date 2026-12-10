@@ -87,15 +87,6 @@ public static partial class Game
         }
     }
 
-    /// <summary>Spends one use of a flask, respecting flasks_%_chance_to_not_consume_charges (Pathfinder).</summary>
-    public static Item? TrySpendFlaskCharges(Item item, Flasks.Flask charges, int noConsumeChancePct, Random random, out bool enough)
-    {
-        enough = item.Charges >= charges.ChargesPerUse;
-        if (!enough) return null;
-        bool consume = !(noConsumeChancePct > 0 && GameServer.Core.World.RandomRolls.Chance(noConsumeChancePct, 100, random));
-        return Flasks.Spend(item, charges, consume);
-    }
-
     // A use's charges taken from the flask (still in its cell, with enough charges: checked again under the gate, as a
     // gain or another use may have run meanwhile) and sent (S→C 0xbf): the spent flask, or null when there were too few.
     public static Task<InventoryItem?> SpendFlask(Player player,
@@ -232,6 +223,10 @@ public static partial class Game
         if (local.GetValueOrDefault(ChaliceBlocksCharges) != 0
             && player.UtilityFlaskEffects.FirstWithLocalStat(ChaliceBlocksCharges, effect => effect.Ends > now) is not null)
             return false;
+        if (local.GetValueOrDefault(Stat.LocalUniqueSoulRipperFlaskCannotGainFlaskChargesDuringFlaskEffect) != 0
+            && player.UtilityFlaskEffects.FirstWithLocalStat(
+                Stat.LocalUniqueSoulRipperFlaskCannotGainFlaskChargesDuringFlaskEffect, effect => effect.Ends > now) is not null)
+            return false;
         bool running = activeEffect is not null && activeEffect.Ends > now;
         if (FlaskEnchantments.BlocksGain(local, running)) return false;
         var rules = LeagueFor(player).Rules;
@@ -318,9 +313,13 @@ public static partial class Game
         return sources;
     }
 
-    // An accepted enemy hit, including a blocked hit: "Gain # Charges when you are Hit by an Enemy" (local_flask_gain_X_charges_when_hit).
-    public static Task GainFlaskChargesWhenHit(Player player) =>
-        GainFlaskCharges(player, (_, local) => local.GetValueOrDefault(Stat.LocalFlaskGainXChargesWhenHit), "hit");
+    // An accepted enemy hit, including a blocked hit: "Gain # Charges when you are Hit by an Enemy" (local_flask_gain_X_charges_when_hit)
+    // and "Gain # Flask Charges when you take a Critical Strike" (local_recharge_on_take_crit).
+    public static Task GainFlaskChargesWhenHit(Player player) => GainFlaskChargesWhenHit(player, critical: false);
+
+    public static Task GainFlaskChargesWhenHit(Player player, bool critical) =>
+        GainFlaskCharges(player, (_, local) => local.GetValueOrDefault(Stat.LocalFlaskGainXChargesWhenHit)
+            + (critical ? local.GetValueOrDefault(Stat.LocalRechargeOnTakeCrit) : 0), "hit");
 
     // "Flasks gain # charges every 3 seconds" (FlaskCharges.PerThreeSeconds: every flask, utility, life, life on low life,
     // mana), every 3 s of the area's frames (a pause holds them) while the player's updates run.
@@ -361,8 +360,10 @@ public static partial class Game
         bool lowLife = FlaskRecovery.LowLife(player.PlayerLife, player.PlayerMaxLife);
         int inactiveGain = Math.Max(0, Get(Stat.FlasksGainXChargesWhileInactiveEvery3Seconds));
         var catalog = ItemsFor(player);
-        IReadOnlyList<InventoryItem> permanent = inactiveGain > 0 && MagebloodBelt(player) is { } belt
-            ? MagebloodFlasks(ItemsOf(player).Items(PlayerInventories.Flask), MagebloodFlaskCount(belt, catalog), catalog) : [];
+        IReadOnlyList<InventoryItem> permanent = inactiveGain > 0
+            && !UtilityFlasksDisabled(player, character)
+            && MagebloodBounds(player, character) is (var left, var right) && (left > 0 || right > 0)
+            ? MagebloodFlasks(ItemsOf(player).Items(PlayerInventories.Flask), left, right, catalog) : [];
         double now = AreaTime(player);
         return GainFlaskCharges(player, (f, _) =>
         {

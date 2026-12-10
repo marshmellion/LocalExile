@@ -32,7 +32,7 @@ public sealed class HeistMissionController
         public bool AddAlert(float delta, float lockdownDuration = DefaultLockdownSeconds)
         {
             if (LockdownActive || LockdownFinished || !float.IsFinite(delta) || delta <= 0f) return false;
-            AlertLevel = (float)ContentFormulaBridge.ComputeHeistAlertClampLive(AlertLevel, delta);
+            AlertLevel = Math.Clamp(AlertLevel + delta, 0f, 1f);
             if (AlertLevel >= 1f)
             {
                 LockdownActive = true;
@@ -47,7 +47,7 @@ public sealed class HeistMissionController
         public int? TickLockdown(float dt)
         {
             if (!LockdownActive || LockdownFinished || dt <= 0f) return null;
-            LockdownRemaining = (float)ContentFormulaBridge.ComputeHeistLockdownRemaining(LockdownRemaining, dt);
+            LockdownRemaining = MathF.Max(0f, LockdownRemaining - dt);
             int sec = (int)MathF.Ceiling(LockdownRemaining);
             if (LockdownRemaining <= 0f)
             {

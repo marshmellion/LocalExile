@@ -105,6 +105,9 @@ public static partial class Game
         // The layer's start is implicit, like an ascendancy start: sending it in 0x33 would allocate it and spend a point.
         player.Character.DescendancyNodes.Clear();
         foreach (ushort n in save?.DescendancyNodes ?? []) player.Character.DescendancyNodes.Add(n);
+        player.Character.UnlockedDescendancies.Clear();
+        foreach (byte unlocked in CharacterSaves.UnlockedDescendanciesOf(save))
+            player.Character.UnlockedDescendancies.Add(unlocked);
         AscendancyPolicies.SelectionChanged(player);
         player.Character.Passives = [.. ordinary];
         EnsureAccountAtlasMigrated(player);
@@ -311,9 +314,7 @@ public static partial class Game
             if (player.Character.HasQuestFlag("a6q4-AreaCleared") || player.Character.HasQuestFlag("a6q4-QuestRewardTaken"))
                 EnsureLqf(Quests.League.LillyHideoutUnlocked);
 
-            if (player.Character.HasQuestFlag(Quests.EndGameAvailable)
-                && (save.AtlasPassivePoints > 0 || player.Character.AtlasPassivePoints > 0
-                    || visited.Contains("2_11_endgame_town") || visited.Contains("2_11_lab")))
+            if (player.Character.HasQuestFlag(Quests.EndGameAvailable))
             {
                 // Endgame characters keep access to all league hub warps on the World/Waypoint panel
                 // (Menagerie, Mine Encampment, Rogue Harbour, Kingsmarch, Monastery of the Keepers,
@@ -335,7 +336,8 @@ public static partial class Game
                 EnsureLqf(419); // NecropolisAreaUnlocked
                 EnsureLqf(Quests.League.LillyHideoutUnlocked);
                 lock (player.Character.Waypoints) player.Character.Waypoints.Add(WaypointCatalog.LabyrinthPlaza);
-                if (save.AtlasPassivePoints > 0 || player.Character.AtlasPassivePoints > 0)
+                if (save.AtlasPassivePoints > 0 || player.Character.AtlasPassivePoints > 0
+                    || visited.Contains("2_11_endgame_town") || visited.Contains("2_11_lab"))
                 {
                     EnsureLqf(Quests.League.AtlasUnlocked);
                     EnsureLqf(Quests.League.UsedMapDevice);
@@ -400,7 +402,14 @@ public static partial class Game
         AddOnHitMovementStats(player, sources);
         AddCorpsewalkerStats(player, sources);
         AddFragileRegrowthStats(player, sources);
+        int beforeOnslaughtBonus = sources.GetValueOrDefault(Stat.AttackCastAndMovementSpeedPlusPctDuringOnslaught);
         sources = WithLinks(player, GameEvents.WithPlayerStatSources(player, WithQuestStats(player, WithWardBreak(player, WithFortification(player, WithCharges(player, WithSupportGemBuffs(player, sources))), equipment, inactive))));
+        if (sources.GetValueOrDefault(Stat.AttackCastAndMovementSpeedPlusPctDuringOnslaught) - beforeOnslaughtBonus is int addedOnslaughtBonus and not 0
+            && player.StatSourcesCache?.Key.Flags?.GetValueOrDefault("_while_have_onslaught") == true)
+        {
+            sources[Stat.AttackAndCastSpeedPlusPct] = ActorScale.Saturate((long)sources.GetValueOrDefault(Stat.AttackAndCastSpeedPlusPct) + addedOnslaughtBonus);
+            sources[Stat.MovementVelocityPlusPct] = ActorScale.Saturate((long)sources.GetValueOrDefault(Stat.MovementVelocityPlusPct) + addedOnslaughtBonus);
+        }
         bool hasStatTailwind = sources.GetValueOrDefault(Stat.ShouldHaveTailwindFromStat) != 0;
         SetStatTailwindActive(player, hasStatTailwind);
         if (hasStatTailwind && sources.GetValueOrDefault(Stat.HasTailwind) == 0)
@@ -411,18 +420,6 @@ public static partial class Game
         if (sources.GetValueOrDefault(Stat.MovementSpeedPlusPctPerNearbyEnemy) is int perEnemy and not 0)
             sources[Stat.BaseMovementVelocityPlusPct] = ActorScale.Saturate((long)sources.GetValueOrDefault(Stat.BaseMovementVelocityPlusPct)
                 + (long)Math.Min(8, sources.GetValueOrDefault(Stat.NumberOfNearbyEnemies)) * perEnemy);
-        if (sources.GetValueOrDefault(Stat.MovementSpeedPlusPctPerNearbyCorpse) is int perCorpse and not 0 && player.PlayerLife > 0)
-        {
-            double corpseNow = AreaTime(player);
-            var corpseHere = player.Walk.Position(corpseNow);
-            int nearbyCorpses = 0;
-            foreach (var m in player.Area.Monsters.Values)
-                if (m.Dead && !m.CorpseConsumed && Dist(corpseHere, m.Walk.Position(corpseNow)) <= 60)
-                    nearbyCorpses++;
-            if (nearbyCorpses > 0)
-                sources[Stat.BaseMovementVelocityPlusPct] = ActorScale.Saturate((long)sources.GetValueOrDefault(Stat.BaseMovementVelocityPlusPct)
-                    + (long)nearbyCorpses * perCorpse);
-        }
         if (sources.GetValueOrDefault(Stat.MovementSpeedPlusPctPerNearbyEnemyUpTo50Pct) is int cappedPerEnemy and not 0)
             sources[Stat.BaseMovementVelocityPlusPct] = ActorScale.Saturate((long)sources.GetValueOrDefault(Stat.BaseMovementVelocityPlusPct)
                 + Math.Min(50L, (long)sources.GetValueOrDefault(Stat.NumberOfNearbyEnemies) * cappedPerEnemy));
@@ -430,7 +427,6 @@ public static partial class Game
         if (player.Frames.Area is { } statArea) statArea.AddStatBuffs(new EntityId(player.Id), sources);
         AddAugyreResoluteTechniqueDamage(sources);
         AddWarcryStats(player, sources);
-        // Retaliation3 Mastery: "20% increased Armour for each Retaliation Skill you have used in the past 10 seconds".
         if (ArmourPerRetaliationPast10sPct(player, sources, AreaTime(player)) is int retArmour and not 0)
             sources[Stat.PhysicalDamageReductionRatingPlusPct] = ActorScale.Saturate(
                 (long)sources.GetValueOrDefault(Stat.PhysicalDamageReductionRatingPlusPct) + retArmour);
@@ -443,15 +439,6 @@ public static partial class Game
         if (sources.GetValueOrDefault(Stat.AdditiveModifiersToMinionCastSpeedAlsoAffectYou) != 0)
             sources[Stat.BaseCastSpeedPlusPct] = ActorScale.Saturate((long)sources.GetValueOrDefault(Stat.BaseCastSpeedPlusPct)
                 + sources.GetValueOrDefault(Stat.MinionCastSpeedPlusPct) + sources.GetValueOrDefault(Stat.MinionAttackAndCastSpeedPlusPct));
-        if (sources.GetValueOrDefault(Stat.KeystoneHollowPalmTechnique) != 0 && IsUnencumbered(equipment, inactive))
-        {
-            var classInfo = SkillsFor(player).ClassFor(player.Character.ClassRow);
-            var (_, flatDex, _) = CharacterStats.Attributes(sources.GetValueOrDefault);
-            var (_, totalDex, _) = attributes.Apply(classInfo.Strength, (long)classInfo.Dexterity + flatDex, classInfo.Intelligence);
-            var (hpMin, hpMax) = HollowPalmAddedPhysical(totalDex);
-            sources[Stat.AttackMinimumAddedPhysicalDamage] = ActorScale.Saturate((long)sources.GetValueOrDefault(Stat.AttackMinimumAddedPhysicalDamage) + hpMin);
-            sources[Stat.AttackMaximumAddedPhysicalDamage] = ActorScale.Saturate((long)sources.GetValueOrDefault(Stat.AttackMaximumAddedPhysicalDamage) + hpMax);
-        }
         int lightRadius = sources.GetValueOrDefault(Stat.LightRadiusPlusPct);
         if (lightRadius != 0)
         {
@@ -567,13 +554,13 @@ public static partial class Game
         if (exemptions.Count > 0)
             before = new HashSet<uint>((before ?? []).Where(id => !exemptions.Contains(id)));
         // Conditional item stats (issue #504) depend on state the connection keeps: the auras running now, the events of
-        // the last four seconds, the attributes an "if you have at least N X" id compares, and current named amounts such
+        // the last four seconds, the maximum pools a resource condition compares, and current named amounts such
         // as the player's active non-Vaal minion count. Capture one snapshot for both the cache key and the resolver.
         IReadOnlySet<string> auraEffects;
         double conditionNow;
         IReadOnlySet<string> recentEvents;
         double? recentExpiry;
-        int strength, dexterity, intelligence, life, mana, energyShield, poisonStacks;
+        int poisonStacks;
         IReadOnlyDictionary<string, bool> conditionFlags;
         LifeReservationConditionSnapshot lifeReservationConditions;
         ReadAmounts recentAmounts;
@@ -581,12 +568,12 @@ public static partial class Game
         conditionNow = AreaTime(player);
         recentEvents = player.RecentEvents.Snapshot(conditionNow);
         recentExpiry = player.RecentEvents.NextExpiry(conditionNow);
-        strength = (int)player.Pools.Strength;
-        dexterity = (int)player.Pools.Dexterity;
-        intelligence = player.Pools.Intelligence;
-        life = (int)player.Pools.Life;
-        mana = (int)player.Pools.Mana;
-        energyShield = (int)Math.Min(int.MaxValue, player.Pools.EnergyShield);
+        // The maximum pools, read only by stat conditions on them (ResourceDifference, "at least N life"): a buff applied
+        // after the cache (charges, fortification, tinctures) or the previous rebuild itself changes them, and that alone
+        // must not discard a sum that never read them (#1959). The attributes are not captured: the build derives them
+        // from its own raw sum.
+        var maximumPools = new ReadPools((int)player.Pools.Life, (int)player.Pools.Mana,
+            (int)Math.Min(int.MaxValue, player.Pools.EnergyShield));
         poisonStacks = player.IncomingAilments.PoisonStacks(conditionNow);
         conditionFlags = ItemConditionFlags(player, conditionNow, null, out lifeReservationConditions,
             wardNow: ResourceEffectsTime(player));
@@ -610,8 +597,10 @@ public static partial class Game
         long reqAttrRev = GameEvents.RequirementAttribute.Revision;
         var sourcesKey = new StatSourcesKey([.. nodes], masteries, worn, player.Character.ClassRow, player.God, level ?? player.Pools.Level,
             before, [.. player.Character.ClusterPassives.Order()], player.Character.TattooRevision, [.. exemptions.Order()],
-            auraEffects, recentEvents, recentExpiry, strength, dexterity, intelligence, life, mana, energyShield,
-            conditionFlags, recentAmounts, poisonStacks, ItemsFor(player));
+            auraEffects, recentEvents, recentExpiry, maximumPools,
+            conditionFlags, recentAmounts, poisonStacks, ItemsFor(player), RingIds: RingSlotIds(equipment),
+            WorldRevision: GameData.Current.Revision, FxOverlayRevision: GameData.OverlayRevision,
+            StatConditionsRevision: StatConditions.TableRevision);
         if (player.StatSourcesCache is { } cached && cached.ItemExtraModsRevision == extraModsRev
             && cached.GrantedPassivesRevision == grantedPassivesRev && cached.RequirementAttributeRevision == reqAttrRev
             && cached.Key.Matches(sourcesKey)
@@ -1147,7 +1136,7 @@ public static partial class Game
                 Value: name => name switch
                 {
                     "strength" => attributes.Strength, "dexterity" => attributes.Dexterity, "intelligence" => attributes.Intelligence,
-                    "life" => life, "mana" => mana, "energy_shield" => energyShield,
+                    "life" or "mana" or "energy_shield" => maximumPools[name],
                     _ => equipmentValues.TryGetValue(name, out int count) ? count : null,
                 }, KnownRecent: TrackedItemRecentEvents, Flags: itemFlags, Amounts: recentAmounts,
                 ItemValue: (item, key) => rings.Value(item, key) ?? hands.Value(item, key), NamedConditions: NamedItemConditionSuffixes,
@@ -1238,7 +1227,6 @@ public static partial class Game
                 if (catalog.ByHash(basis.TypeHash) is not { } type)
                     return new ItemModStats.Worn(i.Id, i.Item, 0, 0, 0, 0);
                 var (str, dex, intel) = ItemModStats.AttributeRequirements(catalog, basis, type);
-                // The level requirement the client is sent (mods may change it: SentLevelRequirement).
                 var requirements = new ItemModStats.Worn(i.Id, basis, Req(str), Req(dex), Req(intel),
                     SentLevelRequirement(basis, type.DropLevel, catalog.Mods));
                 return WithGems(ItemModStats.ApplyBaseRequirementOverrides(requirements, catalog.Mods))
@@ -1252,28 +1240,22 @@ public static partial class Game
         if (offHand is not null && (UsesBothHandSlots(offHand.Item, catalog.Mods)
             || mainHand is not null && UsesBothHandSlots(mainHand.Item, catalog.Mods)))
             invalidOffHand = offHand.Id;
-        HashSet<uint>? slotDisabled = null;
-        void DisableItem(uint id) => (slotDisabled ??= []).Add(id);
-        if (invalidOffHand != 0) DisableItem(invalidOffHand);
-        var helmetItem = equipment.FirstOrDefault(e => e.Row == PlayerInventories.Helmet).Item;
-        var bodyItem = equipment.FirstOrDefault(e => e.Row == PlayerInventories.BodyArmour).Item;
-        if (helmetItem is not null && bodyItem is not null
-            && ItemModStats.Global([helmetItem.Item], catalog.Mods, Stats).GetValueOrDefault(Stat.DisableChestSlot) != 0)
-            DisableItem(bodyItem.Id);
-        var leftRingItem = equipment.FirstOrDefault(e => e.Row == PlayerInventories.Ring1).Item;
-        var rightRingItem = equipment.FirstOrDefault(e => e.Row == PlayerInventories.Ring2).Item;
-        if (leftRingItem is not null && rightRingItem is not null)
+        var incompatible = passives.GetValueOrDefault(Stat.KeystoneChaosInoculation) != 0
+            ? wornItems.Where(w => IncompatibleWithChaosInoculation(w.Item, catalog.Mods)).Select(w => w.Id).ToHashSet()
+            : null;
+        bool disableAmulet = passives.GetValueOrDefault(Stat.DisableAmuletSlot) != 0;
+        bool disableBelt = passives.GetValueOrDefault(Stat.DisableBeltSlot) != 0;
+        if (disableAmulet || disableBelt)
         {
-            if (ItemModStats.LocalValue(leftRingItem.Item, catalog.Mods, Stat.LocalRingDisableOtherRing) != 0)
-                DisableItem(rightRingItem.Id);
-            else if (ItemModStats.LocalValue(rightRingItem.Item, catalog.Mods, Stat.LocalRingDisableOtherRing) != 0)
-                DisableItem(leftRingItem.Id);
+            for (int i = 0; i < equipment.Count; i++)
+            {
+                var (row, entry) = equipment[i];
+                if (disableAmulet && row == PlayerInventories.Amulet || disableBelt && row == PlayerInventories.Belt)
+                    (incompatible ??= []).Add(entry.Id);
+            }
         }
-        if (passives.GetValueOrDefault(Stat.KeystoneChaosInoculation) != 0)
-            foreach (var wornEntry in wornItems)
-                if (IncompatibleWithChaosInoculation(wornEntry.Item, catalog.Mods))
-                    DisableItem(wornEntry.Id);
-        var qualifying = slotDisabled is null ? wornItems : wornItems.Where(w => !slotDisabled.Contains(w.Id)).ToList();
+        var qualifying = invalidOffHand == 0 && incompatible is not { Count: > 0 }
+            ? wornItems : wornItems.Where(w => w.Id != invalidOffHand && incompatible?.Contains(w.Id) != true).ToList();
         // The mod catalog lets the resolver see the hidden modifier that waives requirements.
         HashSet<uint> inactive;
         IReadOnlyList<Item> active;
@@ -1300,7 +1282,8 @@ public static partial class Game
             if (exempt.Count > 0) active = [.. active, .. exempt];
             inactive.ExceptWith(exemptions);
         }
-        if (slotDisabled is not null) inactive.UnionWith(slotDisabled);
+        if (invalidOffHand != 0) inactive.Add(invalidOffHand);
+        if (incompatible is { Count: > 0 }) inactive.UnionWith(incompatible);
         // Keep the actual active equipment set before Kalandra's Touch reflection or Necromantic Aegis filtering
         // so influence thresholds (Bound By Destiny) count genuine equipped items without double-counting reflections.
         var equippedActive = active;
@@ -1462,7 +1445,6 @@ public static partial class Game
         }
         ApplyMinionSocketConversions(active, catalog, sources);
         ApplySocketCountStats(active, catalog, sources);
-        ApplyItemLocalRows(equipment, inactive, catalog.Mods, sources);
         // Clamp only this outgoing integer view; the authoritative attribute inputs remain wide beside it.
         foreach (var (name, value) in rawAttributes)
             sources[name] = AttributeModifiers.Signed(value);
@@ -1475,37 +1457,42 @@ public static partial class Game
         EmptySocketPools.Apply(equippedActive, sources);
         EmptySocketPools.ApplyItemSocketScaling(equippedActive, catalog.Mods, sources);
         ApplySocketedGhastlyEyeBonuses(active, catalog, sources);
-        ItemStatAliases.Apply(sources);
-        // "Increases and Reductions to Cast Speed apply to Attack Speed" (Wilma's Requital): the cast speed in this
-        // source sum (the cast half of "attack and cast speed" too: Repeater's 8% counts twice for attacks), at the
-        // line's share, counted as attack speed too. Cast speed added after this point (a buff's)
-        // is not carried over.
-        if (sources.GetValueOrDefault(Stat.UniqueHelmetCastSpeedPlusPctAppliesToAttackSpeedAtPctOfOriginalValue) is int castShare and not 0
-            && (long)sources.GetValueOrDefault(Stat.BaseCastSpeedPlusPct) + sources.GetValueOrDefault(Stat.AttackAndCastSpeedPlusPct) is var castSpeed and not 0)
-            GolemAdd(sources, Stat.AttackSpeedPlusPct, ActorScale.Saturate(castSpeed * castShare / 100));
+        ApplyItemLocalRows(equipment, inactive, active, catalog.Mods, sources, LeagueFor(player));
+        ItemStatAliases.Apply(sources, LeagueFor(player));
         // The Cloak of Tawm'r Isley's identification flag is local in the item data.
         // Its drops use the same character sources as other equipment loot rules.
         if (equipment.FirstOrDefault(entry => entry.Row == PlayerInventories.BodyArmour).Item is { } lootArmour
             && !inactive.Contains(lootArmour.Id) && active.Contains(lootArmour.Item)
             && ItemModStats.LocalValue(lootArmour.Item, catalog.Mods, Stat.MagicItemsDropIdentified) != 0)
             sources[Stat.MagicItemsDropIdentified] = 1;
-        // Stats.dat exposes these slot-specific modifiers as global. Replace its unqualified sum with the valid slot.
-        if (sources.Remove(Stat.LocalLeftRingSlotSupportAnticipationRapidFireCount)
-            | sources.Remove(Stat.LocalRightRingSlotShockwaveSupportAddedCooldownCount))
+        // Ring-slot stats apply only from the ring in their slot. Stats.dat marks some global (their unqualified sum
+        // reached the sources) and the others local (they never did): replace both with the valid slot's values.
+        bool globalRingSlotStats = false;
+        foreach (var (_, scoped, _) in ItemStatAliases.RingSlotStats) globalRingSlotStats |= sources.Remove(scoped);
+        foreach (var (row, equipped) in equipment)
         {
-            foreach (var (row, equipped) in equipment)
+            if (row is not (PlayerInventories.Ring1 or PlayerInventories.Ring2)
+                || inactive.Contains(equipped.Id) || !active.Contains(equipped.Item)) continue;
+            var source = equipped.Item;
+            if (ReflectsOtherRing(source, catalog.Mods))
             {
-                (uint scoped, uint output) = row switch
-                {
-                    PlayerInventories.Ring1 => (Stat.LocalLeftRingSlotSupportAnticipationRapidFireCount, Stat.SupportAnticipationRapidFireCount),
-                    PlayerInventories.Ring2 => (Stat.LocalRightRingSlotShockwaveSupportAddedCooldownCount, Stat.LocalRightRingSlotShockwaveSupportAddedCooldownCount),
-                    _ => (0u, 0u),
-                };
-                if (scoped == 0 || inactive.Contains(equipped.Id) || !active.Contains(equipped.Item)) continue;
-                foreach (var (id, value) in ItemModStats.Values(equipped.Item, catalog.Mods, subject: conditionSubject, statExists: Stats.Has))
-                    if (id == scoped && value != 0)
-                        sources[output] = ActorScale.Saturate((long)sources.GetValueOrDefault(output) + value);
+                // Kalandra's Touch: this slot's stats of the ring it reflects, as HitDebuffs.PolaricRingDebuffSeconds.
+                byte otherRow = row == PlayerInventories.Ring1 ? PlayerInventories.Ring2 : PlayerInventories.Ring1;
+                if (equipment.FirstOrDefault(e => e.Row == otherRow).Item is not { } other || inactive.Contains(other.Id)
+                    || !active.Contains(other.Item) || ReflectsOtherRing(other.Item, catalog.Mods)) continue;
+                source = other.Item;
             }
+            Dictionary<uint, long>? global = null;
+            if (globalRingSlotStats)
+            {
+                global = [];
+                foreach (var (id, value) in ItemModStats.Values(source, catalog.Mods, subject: conditionSubject, statExists: Stats.Has))
+                    global[id] = global.GetValueOrDefault(id) + value;
+            }
+            foreach (var (slot, scoped, output) in ItemStatAliases.RingSlotStats)
+                if (slot == row && ItemModStats.LocalValue(source, catalog.Mods, scoped)
+                        + (global?.GetValueOrDefault(scoped) ?? 0) is var value and not 0)
+                    sources[output] = ActorScale.Saturate((long)sources.GetValueOrDefault(output) + value);
         }
         foreach (uint key in ItemStatAliases.RingFinalStats)
         {
@@ -1547,7 +1534,7 @@ public static partial class Game
         var finalAttributes = attributes.Apply(c.Strength + (player.God ? 1000 : 0),
             c.Dexterity + (player.God ? 1000 : 0), c.Intelligence + (player.God ? 1000 : 0));
         AttributeOffenceSources.Apply(sources, Stats,
-            finalAttributes.Strength, finalAttributes.Dexterity, finalAttributes.Intelligence);
+            finalAttributes.Strength, finalAttributes.Dexterity, finalAttributes.Intelligence, LeagueFor(player));
         AttributeDefenceSources.Apply(sources, Stats, finalAttributes.Strength);
         ApplyEldritchCombatSourceBonuses(sources, finalAttributes.Strength, finalAttributes.Dexterity, conditionFlags);
         int damageStrDivisor = sources.GetValueOrDefault(Stat.DamagePlus1PctPerXStrengthWhenInMainHand) != 0
@@ -1612,6 +1599,19 @@ public static partial class Game
                 sources[Stat.LifeRegenerationRatePerMinutePct] = ActorScale.Saturate(
                     sources.GetValueOrDefault(Stat.LifeRegenerationRatePerMinutePct) + recovery);
         }
+        // Spell Suppression Mastery: per spell hit suppressed in the last four seconds. The pools floor the chance at 0.
+        if (sources.GetValueOrDefault(Stat.SpellSuppressionChancePctPerHitSuppressedRecently) is var suppressChancePerHit
+            && sources.GetValueOrDefault(Stat.SpellDamagePctSuppressedPerHitSuppressedRecently) is var suppressEffectPerHit
+            && (suppressChancePerHit != 0 || suppressEffectPerHit != 0)
+            && recentAmounts.GetValueOrDefault(StatConditions.SuppressedSpell) is long suppressedHits and > 0)
+        {
+            if (suppressChancePerHit != 0)
+                sources[Stat.BaseSpellSuppressionChancePct] = ActorScale.Saturate(
+                    sources.GetValueOrDefault(Stat.BaseSpellSuppressionChancePct) + suppressedHits * suppressChancePerHit);
+            if (suppressEffectPerHit != 0)
+                sources[Stat.BaseSpellDamagePctSuppressed] = ActorScale.Saturate(
+                    sources.GetValueOrDefault(Stat.BaseSpellDamagePctSuppressed) + suppressedHits * suppressEffectPerHit);
+        }
         player.StatSourcesCache = new(sourcesKey with { Before = inactive }, new(sources), attributes, inactive, wornItems,
             extraModsRev, grantedPassivesRev, reqAttrRev)
         {
@@ -1647,16 +1647,11 @@ public static partial class Game
                 || IsFlaggedItemStat(key)
                 || key is Stat.MovementSpeedPlusPctWhileNotUsingFlask or Stat.OnslaughtEffectPlusPct)
                 hasConditionalPassives = true;
-            // A stat whose rule records the event its condition waits for keeps its id (StatConditions.KeepsOwnId).
-            if (!StatConditions.Counts(state)) { if (StatConditions.KeepsOwnId(name)) Add(key, 1); continue; }
+            if (!StatConditions.Counts(state)) continue;
             int value = StatConditions.Counted(name, raw, state, subject, Stats.Has, out var targets);
             if (targets is null) Add(key, value);
-            else
-            {
-                foreach (string target in targets)
+            else foreach (string target in targets)
                     if (Stats.Key(target) is uint targetKey) Add(targetKey, value);
-                if (StatConditions.KeepsOwnId(name)) Add(key, 1);
-            }
         }
         return folded;
     }
@@ -1741,29 +1736,47 @@ public static partial class Game
         return result;
     }
 
+    static (uint Left, uint Right) RingSlotIds(IReadOnlyList<(byte Row, InventoryItem Item)> equipment)
+    {
+        (uint left, uint right) = (0, 0);
+        for (int i = 0; i < equipment.Count; i++)
+        {
+            var (row, item) = equipment[i];
+            // First per slot: the physical ring comes before any mod-added ring layer.
+            if (row == PlayerInventories.Ring1 && left == 0) left = item.Id;
+            else if (row == PlayerInventories.Ring2 && right == 0) right = item.Id;
+        }
+        return (left, right);
+    }
+
     public sealed record StatSourcesKey(ushort[] Nodes, IReadOnlyDictionary<ushort, ushort> Masteries,
         GameServer.Core.Protocol.Instance.InventoryItem[] Worn, int ClassRow, bool God, int Level,
         IReadOnlySet<uint>? Before, ushort[] ClusterPassives, int TattooRevision, uint[] RunItems,
         IReadOnlySet<string> Auras, IReadOnlySet<string> Recent, double? RecentExpiry,
-        int Strength, int Dexterity, int Intelligence, int Life, int Mana, int EnergyShield = 0,
+        ReadPools MaximumPools,
         IReadOnlyDictionary<string, bool>? Flags = null, ReadAmounts? Amounts = null,
-        int PoisonStacks = 0, ItemCatalog? Catalog = null, int QualifiedItemLifeReservationPercent = 0)
+        int PoisonStacks = 0, ItemCatalog? Catalog = null, int QualifiedItemLifeReservationPercent = 0,
+        (uint Left, uint Right) RingIds = default,
+        int WorldRevision = 0, long FxOverlayRevision = 0, long StatConditionsRevision = 0)
     {
         public bool Matches(StatSourcesKey o) =>
             ClassRow == o.ClassRow && God == o.God && Level == o.Level && TattooRevision == o.TattooRevision
+            && WorldRevision == o.WorldRevision && FxOverlayRevision == o.FxOverlayRevision
+            && StatConditionsRevision == o.StatConditionsRevision
             && ReferenceEquals(Catalog, o.Catalog)
             && ReferenceEquals(Masteries, o.Masteries)
             && Nodes.AsSpan().SequenceEqual(o.Nodes) && ClusterPassives.AsSpan().SequenceEqual(o.ClusterPassives)
             && Worn.Length == o.Worn.Length && Worn.Zip(o.Worn).All(p => p.First.Id == p.Second.Id
                 && p.First.X == p.Second.X && (ReferenceEquals(p.First.Item, p.Second.Item)
                     || Catalog is not null && SameSkillItem(p.First.Item, p.Second.Item, Catalog)))
+            // The slot matters too (ring-slot stats): an item moved Ring1 -> Ring2 keeps its id and X.
+            && RingIds == o.RingIds
             && (Before ?? new HashSet<uint>()).SetEquals(o.Before ?? new HashSet<uint>())
             && RunItems.AsSpan().SequenceEqual(o.RunItems)
             // A refreshed deadline does not change the resolver's boolean "recently" inputs. Snapshot(now) above
             // drops an expired event, which invalidates this cache at the actual boundary.
             && Auras.SetEquals(o.Auras) && Recent.SetEquals(o.Recent)
-            && Strength == o.Strength && Dexterity == o.Dexterity && Intelligence == o.Intelligence
-            && Life == o.Life && Mana == o.Mana && EnergyShield == o.EnergyShield
+            && MaximumPools.ReadSame(o.MaximumPools)
             // The poison count is not compared: nothing in the sources sum reads it, and the poison
             // regeneration is applied after the cache, so a poison gained or lost alone keeps the hit.
             && FlagsMatch(Flags, o.Flags)
@@ -1775,18 +1788,21 @@ public static partial class Game
         public string Difference(StatSourcesKey o) =>
             ClassRow != o.ClassRow || God != o.God || Level != o.Level ? "class or level"
             : TattooRevision != o.TattooRevision ? "tattoos"
+            : WorldRevision != o.WorldRevision ? "world data"
+            : FxOverlayRevision != o.FxOverlayRevision ? "fx overlays"
+            : StatConditionsRevision != o.StatConditionsRevision ? "stat conditions"
             : !ReferenceEquals(Catalog, o.Catalog) ? "item catalogue"
             : !ReferenceEquals(Masteries, o.Masteries) ? "masteries"
             : !Nodes.AsSpan().SequenceEqual(o.Nodes) ? "passives"
             : !ClusterPassives.AsSpan().SequenceEqual(o.ClusterPassives) ? "cluster passives"
             : Worn.Length != o.Worn.Length || !Worn.Zip(o.Worn).All(p => p.First.Id == p.Second.Id && p.First.X == p.Second.X
-                && (ReferenceEquals(p.First.Item, p.Second.Item) || Catalog is not null && SameSkillItem(p.First.Item, p.Second.Item, Catalog))) ? "worn items"
+                && (ReferenceEquals(p.First.Item, p.Second.Item) || Catalog is not null && SameSkillItem(p.First.Item, p.Second.Item, Catalog)))
+                || RingIds != o.RingIds ? "worn items"
             : !(Before ?? new HashSet<uint>()).SetEquals(o.Before ?? new HashSet<uint>()) ? "inactive items"
             : !RunItems.AsSpan().SequenceEqual(o.RunItems) ? "exempt items"
             : !Auras.SetEquals(o.Auras) ? "auras"
             : !Recent.SetEquals(o.Recent) ? "recent event " + (o.Recent.Except(Recent).FirstOrDefault() is { } began ? "+" + began : "-" + Recent.Except(o.Recent).FirstOrDefault())
-            : Strength != o.Strength || Dexterity != o.Dexterity || Intelligence != o.Intelligence ? "attributes"
-            : Life != o.Life || Mana != o.Mana || EnergyShield != o.EnergyShield ? "pools"
+            : !MaximumPools.ReadSame(o.MaximumPools) ? "pools"
             : FlagDifference(Flags, o.Flags) is { } flagDiff ? flagDiff
             : Amounts is not null && o.Amounts is not null && !Amounts.ReadSame(o.Amounts) ? "recent amounts"
             : "other";
@@ -1811,6 +1827,30 @@ public static partial class Game
             mine is null || other is null ? null
             : (mine as ReadFlags) is { } read ? read.ReadDifference(other) is { } flag ? "flag " + flag : null
             : other.FirstOrDefault(p => !mine.TryGetValue(p.Key, out bool was) || was != p.Value) is { Key: { } key } ? "flag " + key : null;
+
+    /// <summary>The maximum life, mana and energy shield one stat-sources build saw, remembering which of them it read
+    /// (#1959): one small object per lookup, where a <see cref="ReadAmounts"/> would allocate two dictionaries.</summary>
+    public sealed class ReadPools(int life, int mana, int energyShield)
+    {
+        readonly int life = life, mana = mana, energyShield = energyShield;
+        int read; // bits: 1 life, 2 mana, 4 energy shield
+        public int this[string name]
+        {
+            get
+            {
+                int bit = name switch { "life" => 1, "mana" => 2, "energy_shield" => 4, _ => throw new ArgumentOutOfRangeException(nameof(name)) };
+                Interlocked.Or(ref read, bit);
+                return bit == 1 ? life : bit == 2 ? mana : energyShield;
+            }
+        }
+        /// <summary>Whether every pool this build read has the same value in <paramref name="other"/>.</summary>
+        public bool ReadSame(ReadPools other)
+        {
+            int r = Volatile.Read(ref read);
+            return ((r & 1) == 0 || life == other.life) && ((r & 2) == 0 || mana == other.mana)
+                && ((r & 4) == 0 || energyShield == other.energyShield);
+        }
+    }
 
     /// <summary>The named amounts of one stat-sources build (kills and mana spent recently, living minions and totems),
     /// remembering which of them the build read. Its result depends on those alone, so a kill or a paid cost does not
@@ -1972,6 +2012,7 @@ public static partial class Game
         player.Reservations.CrabPoolsDirty = false;
         AddGolemStats(player, new PlainStatMap(sources));
         AddSelfOfferingStats(player, new PlainStatMap(sources));
+        AddDivinationBuffStats(player, sources, conditionalNow);
         // Detach forbidden self auras before any pool bonus is sampled. No restoration here: it needs completed pools.
         SuspendRestrictedOwnAuras(player, new(sources));
         var activeWeapon = WeaponProfileFor(player, activeSet: true);
@@ -1996,8 +2037,17 @@ public static partial class Game
         if (stationaryArmour != 0)
             sources[Stat.PhysicalDamageReductionRatingPlusPct] = ActorScale.Saturate(
                 (long)sources.GetValueOrDefault(Stat.PhysicalDamageReductionRatingPlusPct) + stationaryArmour);
-        bool hasGloves = ItemsOf(player).Items(PlayerInventories.Gloves).Any(i => !IsInactive(player, i.Id));
-        var bonus = PassiveBonus(sources, weapons, snapshot.Attributes, hasGloves);
+        int rechargeEvasion = RechargeEvasion(player, sources, AreaTime(player));
+        ConditionalItemPools.GetOrCreateValue(player).AppliedRechargeEvasion = rechargeEvasion;
+        if (rechargeEvasion != 0)
+            sources[Stat.EvasionRatingPlusPct] = ActorScale.Saturate(
+                (long)sources.GetValueOrDefault(Stat.EvasionRatingPlusPct) + rechargeEvasion);
+        int retaliationArmour = RetaliationArmour(player, sources, AreaTime(player));
+        ConditionalItemPools.GetOrCreateValue(player).AppliedRetaliationArmour = retaliationArmour;
+        if (retaliationArmour != 0)
+            sources[Stat.PhysicalDamageReductionRatingPlusPct] = ActorScale.Saturate(
+                (long)sources.GetValueOrDefault(Stat.PhysicalDamageReductionRatingPlusPct) + retaliationArmour);
+        var bonus = PassiveBonus(sources, weapons, snapshot.Attributes);
         int rageSpeed = sources.GetValueOrDefault(Stat.MovementSpeedPlusPctPer5Rage);
         int rageArmour = sources.GetValueOrDefault(Stat.ArmourPlusPctPerRage);
         if (rageSpeed != 0 || rageArmour != 0)
@@ -2031,13 +2081,6 @@ public static partial class Game
                 ColdMaxResistance = bonus.ColdMaxResistance - 15,
                 LightningMaxResistance = bonus.LightningMaxResistance - 15,
             };
-        // "Your Maximum Resistances are #%" (Loreweave): the four maximums are that number, whatever else adds to them
-        // here. A temporary aura's own maximum resistance is still added afterwards.
-        if (EquipmentInput(Stat.OverrideMaximumDamageResistancePct) is int fixedMaximum and > 0)
-        {
-            int offset = fixedMaximum - GameServer.Core.World.DamageModel.DefaultMaxResistance;
-            bonus = bonus with { FireMaxResistance = offset, ColdMaxResistance = offset, LightningMaxResistance = offset, ChaosMaxResistance = offset };
-        }
         int EquipmentInput(uint key) => sources.GetValueOrDefault(key);
         var gear = EquippedBaseDefences(player, EquipmentInput);
         var slots = EquippedArmourDefences(player, EquipmentInput).ToArray();
@@ -2076,14 +2119,11 @@ public static partial class Game
         var converted = ConvertEquipmentEnergyShield(player, EquipmentStat, gear.EnergyShield);
         int bodyEvasionStep = EquipmentInput(Stat.MaximumEnergyShieldPlusPerXBodyArmourEvasionRating);
         long bodyArmourEnergyShield = bodyEvasionStep > 0 ? (long)(body.Evasion / bodyEvasionStep) : 0;
-        // Cerberus Limb / Ascendant Cerberus Limb: per-5 shield defence conversions.
-        decimal shieldEvasionToArmour = Math.Truncate(shieldDefence.Evasion / 5)
-            * EquipmentInput(Stat.PhysicalDamageReductionRatingPer5EvasionOnShield);
         var (shieldEvasionBonus, shieldEsBonus) = DynamicScalingStats.ShieldConversionBonuses(
             shieldDefence.Armour, shieldDefence.EnergyShield, EquipmentInput);
         bonus = bonus with
         {
-            Armour = bonus.Armour + gear.Armour + extraShieldArmour + shieldEvasionToArmour,
+            Armour = bonus.Armour + gear.Armour + extraShieldArmour,
             Evasion = bonus.Evasion + gear.Evasion
                 + helmet.EnergyShield * EquipmentInput(Stat.EvasionRatingPlusPer1HelmetEnergyShield)
                 + shieldEvasionBonus,
@@ -2137,19 +2177,6 @@ public static partial class Game
                 LightningResistance = ActorScale.Saturate((long)bonus.LightningResistance + helmetResistance),
             };
         }
-        if (EquipmentInput(Stat.MovementVelocityPlusPctWhileNoGemsInBoots) is int bootsSpeed and not 0
-            && Gemless(PlayerInventories.Boots))
-            bonus = bonus with { MovementVelocityPct = ActorScale.Saturate((long)bonus.MovementVelocityPct + bootsSpeed) };
-        if (EverlastingSacrificeActive(player, AreaTime(player)))
-        {
-            bonus = bonus with
-            {
-                FireMaxResistance = ActorScale.Saturate((long)bonus.FireMaxResistance + 5),
-                ColdMaxResistance = ActorScale.Saturate((long)bonus.ColdMaxResistance + 5),
-                LightningMaxResistance = ActorScale.Saturate((long)bonus.LightningMaxResistance + 5),
-                ChaosMaxResistance = ActorScale.Saturate((long)bonus.ChaosMaxResistance + 5),
-            };
-        }
         if (EquipmentInput(Stat.BodyArmourDefencesDoubledWhileNoGemsInBodyArmour) != 0
             && Gemless(PlayerInventories.BodyArmour))
             bonus = bonus with { DoubleBodyDefences = true };
@@ -2169,8 +2196,13 @@ public static partial class Game
         int extraCommanderRes = Math.Max(0, ownCommanderRes - auraCommanderRes);
         int sentinelChaos = 0;
         foreach (var sentinel in minionAuras)
-            foreach (var (key, value) in sentinel.Stats)
-                if (key == Stat.BaseChaosDamageResistancePct) sentinelChaos += value;
+        {
+            if (sentinel.PoolBonus is { } poolBonus)
+                aura = AuraCatalog.CombineAuraPoolBonuses(aura, poolBonus);
+            if (sentinel.PoolBonus is not { ChaosResistance: not 0 })
+                foreach (var (key, value) in sentinel.Stats)
+                    if (key == Stat.BaseChaosDamageResistancePct) sentinelChaos += value;
+        }
         int CatInput(uint key) => sources.GetValueOrDefault(key);
         var cat = CatAspectPhaseStatsLocked(player, bonus.AuraEffectPct, CatInput);
         bool ignoreAttributeRequirements = EquipmentStat(Stat.KeystoneSupremeProdigy) != 0;
@@ -2203,9 +2235,7 @@ public static partial class Game
             });
         }
         int RawCritical(uint name) => (int)Math.Clamp(RawCriticalSum(name), int.MinValue, int.MaxValue);
-        long attackIncrease = AttackBaseCriticalStrike.IncreasedSum(activeWeapon, RawCriticalSum)
-            + Math.Min(200L, Math.Max(0L, (long)sources.GetValueOrDefault(Stat.MainHandCriticalStrikeChancePlusPctPerMeleeAbyssJewelUpToPlus200Pct)
-                * sources.GetValueOrDefault(Stat.NumberOfMeleeAbyssJewels)));
+        long attackIncrease = AttackBaseCriticalStrike.IncreasedSum(activeWeapon, RawCriticalSum);
         long spellIncrease = RawCriticalSum(Stat.CriticalStrikeChancePlusPct)
             + RawCriticalSum(Stat.SpellCriticalStrikeChancePlusPct)
             + (activeWeapon.Shield ? RawCriticalSum(Stat.CriticalStrikeChanceWhileWieldingShieldPlusPct) : 0)
@@ -2436,40 +2466,33 @@ public static partial class Game
             // A pure base stat takes its place before the global increases: the weapon override (Slayer Overwhelm,
             // Blind Prophet's Sightless) replaces the armed weapon's base, already with its local mods, and unarmed
             // melee uses its own Behemoth base. Neither base is a spell value; the spell route stays on SpellCriticalStrike.
-            // "This Weapon's Critical Strike Chance is 100%" (Trypanon) / "is #%" (Actum): the panel's number too.
-            AttackCriticalStrikeChance = FixedWeaponCriticalChance(player, AttackHand.Main) is int fixedCritical and > 0 ? fixedCritical
-                : DisplayedCriticalChance(player,
-                    RawCritical(Stat.DisplayCriticalLinkOverridesMainHandCriticalStrikeChance) != 0 ? RawCritical(Stat.OverrideMainHandCriticalStrikeChancePctFromCriticalLink)
-                        : TimelessAndRageMasteryMechanics.ApplySecondSightMeleeCritChance(
-                            AttackBaseCriticalStrike.Chance(!activeWeapon.Unarmed, activeWeapon.Critical,
-                                pools.CriticalStrikeChancePct + JewelRound5AttackCriticalChanceBonusPct(sources, AttackHand.Main), RawCritical),
-                            activeWeapon.Melee, RawCritical),
-                    RawCritical),
+            AttackCriticalStrikeChance = DisplayedCriticalChance(player,
+                RawCritical(Stat.DisplayCriticalLinkOverridesMainHandCriticalStrikeChance) != 0 ? RawCritical(Stat.OverrideMainHandCriticalStrikeChancePctFromCriticalLink)
+                    : TimelessAndRageMasteryMechanics.ApplySecondSightMeleeCritChance(
+                        AttackBaseCriticalStrike.Chance(!activeWeapon.Unarmed, activeWeapon.Critical,
+                            pools.CriticalStrikeChancePct + JewelRound5AttackCriticalChanceBonusPct(sources, AttackHand.Main), RawCritical),
+                        activeWeapon.Melee, RawCritical),
+                RawCritical),
             SpellCriticalStrikeChance = DisplayedCriticalChance(player, SpellCriticalStrike.Chance(
                 DamageModel.BaseSpellCriticalStrikeChancePerMyriad, RawCritical,
                 playerIncrease: pools.SpellCriticalStrikeChancePct), RawCritical)
         };
         // Only the active usable shield contributes. The alternate set and unmet requirements cannot grant block.
-        var activeOffHand = ActiveOffHand(player);
         int localShieldBlock = 0, shieldBlock = 0;
         if (EquipmentInput(Stat.MinionsGetShieldStatsInsteadOfYou) == 0
-            && activeOffHand is { Type.Class: "Shield" } shield)
+            && ActiveOffHand(player) is { Type.Class: "Shield" } shield)
         {
             localShieldBlock = ItemModStats.ShieldBlock(ItemsFor(player), shield.Item, shield.Type);
             shieldBlock = EquipmentInput(Stat.BlockChanceFromEquippedShieldIsPct) is > 0 and var replacement
                 ? replacement : localShieldBlock;
         }
-        // Scaeva: "+#% Chance to Block Attack Damage when in Off Hand".
-        int offHandBlock = activeOffHand is { Type.Class: not "Shield" } offWeapon
-            ? PlainItemSum(offWeapon.Item, ItemsFor(player).Mods).GetValueOrDefault(Stat.AdditionalBlockChancePctWhenInOffHand)
-            : 0;
         // The Shield Mastery's "+1% Chance to Block Attack Damage per 5% Chance to Block on Equipped Shield".
         int bastionAttackStat = EquipmentInput(Stat.YouAndAlliesAdditionalBlockPctIfHaveAttackedRecently);
         int bastionSpellStat = EquipmentInput(Stat.YouAndAlliesAdditionalSpellBlockPctIfCastSpellRecently);
         conditional.HasBastionBlock = bastionAttackStat != 0 || bastionSpellStat != 0;
         int bastionAttackBlock = conditional.AppliedBastionAttackedRecently ? bastionAttackStat : 0;
         int bastionSpellBlock = conditional.AppliedBastionCastSpellRecently ? bastionSpellStat : 0;
-        int rawAttack = pools.BlockChanceUncapped + shieldBlock + offHandBlock + bastionAttackBlock
+        int rawAttack = pools.BlockChanceUncapped + shieldBlock + bastionAttackBlock
             + Math.Max(0, localShieldBlock) / 5 * EquipmentStat(Stat.ChanceToBlockAttackDamagePer5PctChanceToBlockOnEquippedShieldPlusPct);
         double blockIncrease = bonus.BlockChanceInc + (double)(map?.Get(Stat.MapPlayersBlockChancePlusPct) ?? 0);
         double blockFactor = Math.Max(0, 1 + blockIncrease / 100) * (1 + bonus.BlockChanceMore / 100.0);
@@ -2482,11 +2505,8 @@ public static partial class Game
                     foreach (var (key, value) in stats)
                         if (key == Stat.AdditionalBlockPct) tribunalBlock = Math.Max(tribunalBlock, value);
         bool shieldShattered = ShieldShatteredActive(player, AreaTime(player));
-        int totalAttack = shieldShattered || EquipmentInput(Stat.CannotBlockAttacks) != 0 ? 0
-            : (int)Math.Round(Math.Max(0, rawAttack + tribunalBlock) * blockFactor);
-        // "Cannot Block Spell Damage" (Iron Heart).
-        int totalSpell = shieldShattered || EquipmentInput(Stat.CannotBlockSpells) != 0 ? 0
-            : (int)Math.Round(Math.Max(0, pools.SpellBlockChance + bastionSpellBlock) * blockFactor);
+        int totalAttack = shieldShattered ? 0 : (int)Math.Round(Math.Max(0, rawAttack + tribunalBlock) * blockFactor);
+        int totalSpell = shieldShattered ? 0 : (int)Math.Round(Math.Max(0, pools.SpellBlockChance + bastionSpellBlock) * blockFactor);
         bool attackBlockAtMax = !shieldShattered && EquipmentInput(Stat.MaxChanceToBlockAttacksIfNotBlockedRecently) > 0;
         bool spellBlockAtMax = !shieldShattered && EquipmentInput(Stat.SpellBlockIsMaximumIfNotBlockedRecently) > 0;
         pools = pools with
@@ -2529,9 +2549,6 @@ public static partial class Game
                     SpellBlockChance = Math.Min(pools.SpellBlockChance + 2 * overcap, pools.SpellBlockChanceMax)
                 };
         }
-        // Magebane (spell_block_equals_attack_block): Spell Block Chance equals Attack Block Chance (capped to Spell Block max).
-        if (sources.GetValueOrDefault(Stat.SpellBlockEqualsAttackBlock) != 0)
-            pools = pools with { SpellBlockChance = Math.Clamp(pools.BlockChance, 0, pools.SpellBlockChanceMax) };
         // The source's condition has already been evaluated from the captured blocked history. The Replica's
         // retained value 75 is an unscalable flag, not a chance to add or a replacement for the current maximum.
         if (pools.SpellBlockAtMaximum) pools = pools with { SpellBlockChance = pools.SpellBlockChanceMax };
@@ -2616,11 +2633,6 @@ public static partial class Game
                 Ward = (uint)Math.Min(uint.MaxValue, Scale(pools.Ward)),
             };
         }
-        // "1% increased Movement Speed per # Evasion Rating, up to 75%" (Queen of the Forest): from the finished evasion
-        // rating, so it is added here and not with the other increases (a slow's "less" does not scale this part).
-        if (EquipmentInput(Stat.MovementVelocityPlus1PctPerXEvasionRating) is int perEvasion and > 0
-            && pools.MovementVelocityPct > -100 && EquipmentInput(Stat.MovementSpeedIsPctOfBase) <= 0)
-            pools = pools with { MovementVelocityPct = pools.MovementVelocityPct + (int)Math.Min(75, pools.Evasion / perEvasion) };
         int shieldEqualsLife = EquipmentInput(Stat.MaximumEnergyShieldIsXPctOfMaximumLife);
         // The native maximum-ES calculation (3.29.3c 0x142531880) returns the Life-based value from its own branch.
         if (!bonus.NoEnergyShield && shieldEqualsLife > 0)
@@ -2639,9 +2651,6 @@ public static partial class Game
             ImpalesNearbyEnemies = EquipmentInput(Stat.KeystoneImpale) != 0,
             HalveColdAndLightningResistance = EquipmentInput(Stat.KeystoneTemperedByWar) != 0,
             ZeroElementalResistance = EquipmentInput(Stat.ZeroElementalResistance) != 0,
-            ZeroFireResistance = EquipmentInput(Stat.ZeroFireResistance) != 0,
-            ZeroColdResistance = EquipmentInput(Stat.ZeroColdResistance) != 0,
-            ZeroLightningResistance = EquipmentInput(Stat.ZeroLightningResistance) != 0,
             ZeroChaosResistance = EquipmentInput(Stat.ZeroChaosResistance) != 0,
             IgnoreLightningResistance = EquipmentInput(Stat.LightningResistanceDoesNotApplyToLightingDamage) != 0,
             ImmuneToAllyBuffAuras = EquipmentInput(Stat.ImmuneToAllyBuffAuras) != 0,
@@ -2690,12 +2699,9 @@ public static partial class Game
     // block nodes when a shield is equipped, critical strike chance and multiplier, and reservation efficiency and aura
     // effect.
 
-    public static CharacterStats.Bonus PassiveBonus(Dictionary<uint, int> stats, WeaponProfile weapons, AttributeModifiers attributes,
-        bool hasGloves = false)
+    public static CharacterStats.Bonus PassiveBonus(Dictionary<uint, int> stats, WeaponProfile weapons, AttributeModifiers attributes)
     {
         int Get(uint k) => stats.GetValueOrDefault(k);
-        bool hollowPalm = HollowPalmActive(stats, weapons, hasGloves);
-        if (hollowPalm) weapons = weapons with { DualWield = true };
         int allRes = Get(Stat.BaseResistAllElementsPct);
         // "X% increased maximum Life, Mana and Global Energy Shield" is one increase on each of the three pools
         // (PoB ModParser.lua:427 lists Life, Mana and EnergyShield for that one phrase).
@@ -2754,7 +2760,6 @@ public static partial class Game
         // ItemWeaponStats already applies the weapon's local speed to its duration, before character increases.
         // The Claw Mastery doubles it while wielding two claws.
         int attackSpeedMore = InherentAttackSpeedMore(weapons, Get);
-        if (hollowPalm) attackSpeedMore = ActorScale.Saturate((long)Math.Round((100.0 + attackSpeedMore) * 1.4) - 100);
         // Unconditional critical strike chance and multiplier passives: generic, attack/melee/weapon-shape and spell.
         // Timed or enemy-state conditions are not modelled.
         long criticalChance = AttackBaseCriticalStrike.IncreasedSum(weapons, name => Get(name));
@@ -2904,9 +2909,7 @@ public static partial class Game
                 + pairRes + fireColdRes + coldChaosRes,
             LightningResistance: allRes + shieldElementalRes + Get(Stat.BaseLightningDamageResistancePct) + Get(Stat.LightningDamageResistancePlusPct)
                 + elementalRes + pairRes + fireLightningRes + lightningChaosRes,
-            ChaosResistance: Get(Stat.ZeroChaosResistance) != 0 ? 0
-                : (Get(Stat.BaseChaosDamageResistancePct) + fireChaosRes + coldChaosRes + lightningChaosRes)
-                    * (Get(Stat.ChaosDamageResistanceIsDoubled) != 0 ? 2 : 1),
+            ChaosResistance: Get(Stat.BaseChaosDamageResistancePct) + fireChaosRes + coldChaosRes + lightningChaosRes,
             FireMaxResistance: allMax + allElemMax + Get(Stat.BaseMaximumFireDamageResistancePct),
             ColdMaxResistance: allMax + allElemMax + Get(Stat.BaseMaximumColdDamageResistancePct),
             LightningMaxResistance: allMax + allElemMax + Get(Stat.BaseMaximumLightningDamageResistancePct),
@@ -2950,7 +2953,7 @@ public static partial class Game
             AuraEffectPct: auraEffect, AuraAreaPct: auraArea)
         {
             ConvertSuppressionToSpellDodge = Get(Stat.KeystoneAcrobatics) != 0,
-            BaseSpellDodgeChance = Get(Stat.ChanceToDodgeSpellsPct) + (Get(Stat.KeystonePhaseAcrobatics) != 0 ? 30 : 0),
+            BaseSpellDodgeChance = Get(Stat.ChanceToDodgeSpellsPct),
             NoEnergyShield = Get(Stat.KeystoneMiracleOfThaumaturgy) != 0 || Get(Stat.KeystoneVoranasAdaption) != 0
                 || Get(Stat.NoEnergyShield) != 0,
             DefencesAreZero = Get(Stat.DefencesAreZero) != 0,
@@ -3157,12 +3160,18 @@ public static partial class Game
             reason = "No Descendancy selector is open in this area";
             return false;
         }
-        if (player.Layout.Id == "AzmeriLeagueBoss" && row != player.Character.OfferedDescendancyRow)
+        if (row != player.Character.OfferedDescendancyRow)
         {
-            reason = "The Unlight Altar offers only the Nameless Bloodline";
+            string offeredName = Descendancies.Rows.FirstOrDefault(r => r.Index == player.Character.OfferedDescendancyRow)?.Name
+                ?? $"row {player.Character.OfferedDescendancyRow}";
+            reason = $"This selector only offers {offeredName}";
             return false;
         }
-        if (row != player.Character.DescendancyRow && player.Character.DescendancyNodes.Count > 0)
+        // Switching to another Bloodline at its altar refunds all passives on the old Bloodline tree for free;
+        // Wildwood specialisations (rows 1..3) still require refunding allocated points first.
+        bool freeBloodlineSwitch = DescendancyCatalog.IsBloodline(row)
+            && (player.Character.DescendancyRow == 0 || DescendancyCatalog.IsBloodline(player.Character.DescendancyRow));
+        if (!freeBloodlineSwitch && row != player.Character.DescendancyRow && player.Character.DescendancyNodes.Count > 0)
         {
             reason = "Refund the current Descendancy's points before choosing another";
             return false;
@@ -3196,11 +3205,21 @@ public static partial class Game
     // The caller holds conn.Monsters: a switch saves the row and the cleared nodes before publishing them.
     static void ApplyDescendancy(Player player, byte row)
     {
-        if (row == player.Character.DescendancyRow) return;
+        if (row == player.Character.DescendancyRow)
+        {
+            if (row != 0 && !player.Character.UnlockedDescendancies.Contains(row))
+            {
+                if (CharacterName(player) is { Length: > 0 } sameChar)
+                    CharacterSaves.UnlockDescendancy(sameChar, row);
+                player.Character.UnlockedDescendancies.Add(row);
+            }
+            return;
+        }
         if (CharacterName(player) is { Length: > 0 } character)
             CharacterSaves.SetDescendancy(character, row, expectedRow: player.Character.DescendancyRow, expectedNodes: player.Character.DescendancyNodes);
         player.Character.DescendancyRow = row;
         player.Character.DescendancyNodes.Clear();
+        if (row != 0) player.Character.UnlockedDescendancies.Add(row);
     }
 
     /// <summary>Offers a Descendancy row to the client (S→C 0x7b kind 0x4c, DescendancyClassSelectorWindow) and records

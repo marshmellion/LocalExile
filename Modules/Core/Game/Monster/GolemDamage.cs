@@ -246,7 +246,7 @@ public static partial class Game
             : MonsterModHit(source, MonsterTemporaryHit(source, attack, random).Roll(random, BoneFeederHitUnlucky(source, now) ? -1 : 0),
             m.Life, m.MaxLife, random, out critical,
             selfCriticalReduction: effects.NoExtraCriticalDamage ? static () => 100 : null,
-            now: now, cannotCrit: MonsterAttackCannotCrit(player, source, attack),
+            now: now, cannotCrit: effects.CannotBeCrit || MonsterAttackCannotCrit(player, source, attack),
             additionalCritical: BrittleCriticalChance(m, now), baseCritPermyriad: baseCrit)
             .Scale(source.Ailments.ChillDamageDealtFactor(now) * SappedDamageFactor(source, now)
                 * TauntedHitAgainstMinion(player, attacker, source, g, now)
@@ -301,7 +301,7 @@ public static partial class Game
         var damageToMitigate = PlayerDamageTaken.Shift(rolled, name => effects[name]);
         foreach (var (type, range) in damageToMitigate.Components)
         {
-            if (elementalImmune && type is DamageType.Fire or DamageType.Cold or DamageType.Lightning) continue;
+            if (effects.IsImmuneTo(type) || (elementalImmune && type is DamageType.Fire or DamageType.Cold or DamageType.Lightning)) continue;
             var resistance = MonsterHitResistance(m, type, default, now);
             if (!reflectedPhysical) resistance = resistance with { Penetration = Math.Max(0, MonsterPenetration(source.Effects, type)) };
             if (type != DamageType.Physical)
@@ -375,6 +375,7 @@ public static partial class Game
         long damageForStun = damage + Math.Max(0L, (long)shieldBefore - g.Shield);
         PublishEnergyShieldLocked(player, g);
         m.Life = (uint)Math.Max(0, (long)m.Life - damage);
+        if (damage > 0) MinionHeldAtOneLife(player, g, now);
         if (reflectedPhysical)
         {
             player.Minions.OutputQueue.Add(new([], "minion takes reflected physical damage", g.Id, m, PlayerMinions.OutputKind.Life));
@@ -408,7 +409,9 @@ public static partial class Game
         }
         if (EqualisingPercent(player, source) is > 0 and var equalising)
         {
-            m.Life -= HitResourceLoss(m.Life, m.MaxLife, equalising);
+            uint equalisingLoss = HitResourceLoss(m.Life, m.MaxLife, equalising);
+            m.Life -= equalisingLoss;
+            if (equalisingLoss > 0) MinionHeldAtOneLife(player, g, now);
             uint removedShield = HitResourceLoss(g.Shield, g.MaximumShield, equalising);
             if (removedShield > 0 && g.ShieldPool.Spend(removedShield)) PublishEnergyShieldLocked(player, g);
         }
@@ -603,6 +606,7 @@ public static partial class Game
         foreach (var (g, _) in candidates)
         {
             int share = Math.Min(left, (int)g.Monster.Life); g.Monster.Life -= (uint)share; left -= share;
+            if (share > 0) MinionHeldAtOneLife(player, g, now);
             player.Minions.OutputQueue.Add(new([], "stone golem safeguards owner", g.Id, g.Monster, PlayerMinions.OutputKind.Life));
             if (g.Monster.Life == 0) GolemDieLocked(player, g, now);
             if (left == 0) break;

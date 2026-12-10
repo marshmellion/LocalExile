@@ -1,14 +1,6 @@
 -- Step 2-4 effect rules: conditional/loss kill recovery, on-block recovery/buffs/debuffs,
 -- remaining Onslaught/nearby-enemy kill buffs, hit debuffs, and Ceaseless Feast no-evasion hit charge.
 
--- (effect-rules branch: a world.db that has our rules holds these ids already, as our engine's rules. Main's take their
--- place: they go first, with their rows. On a new world.db there is nothing to delete.)
-DELETE FROM fx_rule_sources WHERE rule IN ('nearby_enemies_onslaught_on_kill', 'nearby_enemies_chaotic_might_on_kill');
-DELETE FROM fx_rule_when WHERE rule IN ('nearby_enemies_onslaught_on_kill', 'nearby_enemies_chaotic_might_on_kill');
-DELETE FROM fx_rule_if WHERE rule IN ('nearby_enemies_onslaught_on_kill', 'nearby_enemies_chaotic_might_on_kill');
-DELETE FROM fx_rule_do WHERE rule IN ('nearby_enemies_onslaught_on_kill', 'nearby_enemies_chaotic_might_on_kill');
-DELETE FROM fx_rules WHERE id IN ('nearby_enemies_onslaught_on_kill', 'nearby_enemies_chaotic_might_on_kill');
-
 INSERT INTO fx_rules (id, book, title, replaces, status, position)
 VALUES ('frenzy_charge_on_hit_%_vs_no_evasion_rating', 'charges',
         'Chance to gain a Frenzy Charge when you Hit an Enemy with no Evasion Rating',

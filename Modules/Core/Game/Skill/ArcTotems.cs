@@ -222,7 +222,8 @@ public static partial class Game
             int chaosDamage = MonsterHitChaosDamage(m, mitigated, spell: true, now, damage, takenRules);
             bool cannotKill = Get(Stat.HitsCannotKillEnemies) != 0;
             var cull = Cull.Of(null, skill.Stats, crit, spell: true) with { RecoverLifePct = 0, CannotKill = cannotKill };
-            if (ApplyTypedMonsterHitLocked(player, m, damage, chaosDamage, allyAt: from, cull: cull) is not { } accepted) return;
+            if (ApplyTypedMonsterHitLocked(player, m, damage, chaosDamage, allyAt: from, cull: cull,
+                critical: crit, breakdown: mitigated) is not { } accepted) return;
             if (ElementalOverloadCritLocked(player, skillId, effect, ownerStats, crit) is { } overload)
                 session.Packet(overload);
             if (totem)
@@ -234,11 +235,11 @@ public static partial class Game
             if (!m.Dead && damage > 0)
             {
                 AilmentsOnHitLocked(player, id, m, mitigated, true, crit, criticalMultiplier, caster, skill.Stats, now, AreaRng(player),
-                    sourceEffect: skill.Effect, sourceSkill: skillId, blind: blind, hitOrigin: from, attackerSize: bodySize,
+                    attackGains: default, sourceEffect: skill.Effect, sourceSkill: skillId, blind: blind, hitOrigin: from, attackerSize: bodySize,
                     attackerHasReversedStat: false, playerHit: false, poison: RepeatAilment(poison, more),
-                    who: totem ? CombatActors.Totem : mine ? CombatActors.Mine : CombatActors.Trap,
                     decay: new(totem ? DecayActor.Totem : mine ? DecayActor.Mine : DecayActor.Trap,
-                        totem ? emitter : 0, More: more));
+                        totem ? emitter : 0, More: more),
+                    who: totem ? CombatActors.Totem : mine ? CombatActors.Mine : CombatActors.Trap);
                 if ((crit ? ignite.CriticalMax : ignite.Max) > 0)
                     foreach (var packet in IgniteOnHitLocked(player, id, m, RepeatAilment(ignite, more), crit, now, playerIgnite: false) ?? [])
                         session.World(id, packet);

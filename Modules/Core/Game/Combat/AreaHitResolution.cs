@@ -70,8 +70,8 @@ public static partial class Game
         bool? hitArea = overlay.Boneshatter?.Pulse ?? (overlay.InfernalBlast is not null ? true
             : state.InfernalStrike || state.PestilentStrike ? false
             : IsSmite(gem.Effect) ? overlay.SingleStrikeTarget is null : (bool?)null);
-        var capturedInputs = overlay.SuspendedSpell?.HitInputs ?? SupportedHitInputsFor(player, skillId, weapon: sourceWeapon,
-            charges: state.Discharge?.Charges, capturedGem: state.AdmittedGem, area: hitArea, baseExtra: overlay.BaseExtra);
+        var capturedInputs = overlay.SuspendedSpell?.HitInputs ?? SupportedHitInputsFor(player, skillId, hitArea, sourceWeapon,
+            state.Discharge?.Charges, state.AdmittedGem, projectile: false, addedChaos: 0, totem: false, projectileTotemLife: null, overlay.BaseExtra);
         if (capturedInputs is null)
             return null;
 
@@ -165,13 +165,8 @@ public static partial class Game
                 offBleed = SupportedHandBleed(player, skillId, false, "off_hand", playerStats, bothOff, isMelee, offInputs, increased);
                 offPoison = SupportedHandPoison(player, skillId, false, "off_hand", playerStats, bothOff, offInputs, increased);
             }
-            var mergedIgnite = MergeSwingAilment(mainIgnite, offIgnite, handMain, handDual);
-            // Divine Inferno: "With at least 40 Strength in Radius, Attacks Exerted by Infernal Cry deal #% more Ignite Damage".
-            if (!state.Spell && state.WarcryTriggers?.Infernal == true
-                && playerStats.GetValueOrDefault(global::Stat.InfernalCryExertedAttacksIgniteDamagePlusPctFinalFromJewel) is int divInf and not 0)
-                mergedIgnite = mergedIgnite.ScaleDamage(Math.Max(0, 1 + divInf / 100.0));
             return new(hit,
-                mergedIgnite,
+                MergeSwingAilment(mainIgnite, offIgnite, handMain, handDual),
                 MergeSwingAilment(mainBleed, offBleed, handMain, handDual),
                 MergeSwingPoison(mainPoison, offPoison, handMain, handDual));
         }
@@ -227,10 +222,6 @@ public static partial class Game
             HitLeechSources(playerStats, !state.Spell, skillStats, local, isMeleeSkill,
                 secondary: state.HitPlan.Kind == SkillHitKind.Secondary),
             playerStats, sourceWeapon, state.Hand == AttackHand.Off);
-        // Akoya's Gaze: "Life Leech from Exerted Attacks is Instant".
-        if (!state.Spell && totalExertWarcries > 0
-            && playerStats.GetValueOrDefault(global::Stat.LifeLeechIsInstantForExertedAttacks) != 0)
-            leech = leech with { WeaponLifeLeechInstant = true };
         var impale = WeaponImpaleRules(playerStats, Stats, !state.Spell, skillStats,
             state.Spell || shield is not null ? null : sourceWeapon, melee: isMeleeSkill);
         var criticalImpale = WeaponImpaleRules(playerStats, Stats, !state.Spell, skillStats,
@@ -278,7 +269,8 @@ public static partial class Game
         }
         if (weaponAttack)
             ailmentSkillStats = WithWeaponHandDebuffStats(ailmentSkillStats, playerStats, local,
-                offHand: state.Hand == AttackHand.Off, otherWeapon: offInputs is not null ? bothOff?.LocalSources : null)
+                offHand: state.Hand == AttackHand.Off, otherWeapon: offInputs is not null ? bothOff?.LocalSources : null,
+                weaponClass: sourceWeapon.ItemClass)
                 ?? ailmentSkillStats;
 
         var hitRolls = HitRollsFor(playerStats);
@@ -289,6 +281,15 @@ public static partial class Game
                 effectId: state.EffectId, area: skillCatalog.IsArea(gem.Effect)),
             state.CryExerted == true, totalExertWarcries, playerStats, skillStats)
             .ForWeapon(local).WithSkillLuck(extraArcRolls);
+        // Mace Mastery: "chance to deal Double Damage with Attacks if Attack Time is longer than 1 second".
+        int longAttackDouble = !state.Spell && state.Attack
+            ? playerStats.GetValueOrDefault(global::Stat.ChanceToDealDoubleAttackDamagePctIfAttackTimeLongerThan1Second) : 0;
+        if (longAttackDouble > 0
+            && (context.StrikeSeconds ?? SupportedAttackSeconds(player, skillId, state.Hand)) > 1.0)
+            sweepDamageRoll = sweepDamageRoll with
+            {
+                DoubleDamageChance = ActorScale.Saturate((long)sweepDamageRoll.DoubleDamageChance + longAttackDouble),
+            };
 
         bool hasElusiveCrit = skillStats.GetValueOrDefault(global::Stat.AdditionalCriticalStrikeChancePermyriadWhileAffectedByElusive) != 0;
         bool hasStunnedCritMult = (long)playerStats.GetValueOrDefault(global::Stat.CriticalStrikeMultiplierPlusVsStunnedEnemies)
@@ -597,19 +598,8 @@ public static partial class Game
             }
 
             var damageRoll = snap.SweepDamageRoll.Against(m, hitAt);
-            int sweepVineDouble = NaturesPatienceDoubleDamagePct(player, hitAt, playerStats);
-            if (sweepVineDouble > 0)
-                damageRoll = damageRoll with { DoubleDamageChance = ActorScale.Saturate((long)damageRoll.DoubleDamageChance + sweepVineDouble) };
             if (snap.HeavyStrikeDoubleDamage != 0)
                 damageRoll = damageRoll with { DoubleDamageChance = ActorScale.Saturate((long)damageRoll.DoubleDamageChance + snap.HeavyStrikeDoubleDamage) };
-            // Mace4 Mastery: "12% chance to deal Double Damage with Attacks if Attack Time is longer than 1 second".
-            if (state.Attack && playerStats.GetValueOrDefault(global::Stat.ChanceToDealDoubleAttackDamagePctIfAttackTimeLongerThan1Second) > 0)
-            {
-                double atkSec = SupportedAttackSeconds(player, skillId);
-                int slowDouble = DoubleAttackDamageChanceSlowWeaponPct(playerStats, atkSec);
-                if (slowDouble > 0)
-                    damageRoll = damageRoll with { DoubleDamageChance = ActorScale.Saturate((long)damageRoll.DoubleDamageChance + slowDouble) };
-            }
             damageRoll = WithAilmentDoubleDamage(damageRoll, player.Id, m, hitAt, playerStats);
             if (!state.Spell && state.OwnerContact && snap.IsMeleeSkill)
             {
@@ -624,7 +614,7 @@ public static partial class Game
             }
             var rolled = WithConditionalSupportDamageLocked(player, skillStats, !state.Spell, m,
                 GameEvents.WithOutgoingDamage(player, playerStats, m,
-                    damageRoll.RollBeforeCritical(contactHit, AreaRng(player), snap.CriticalDoubleDamage)),
+                    damageRoll.RollBeforeCritical(contactHit, AreaRng(player), snap.CriticalDoubleDamage, out var lightningLuck)),
                 ProjectileWorldTime(player), immolateResolved: snap.SweepSpider is not null);
             double targetHitMore = hex is null ? 1
                 : Math.Max(0, 1 + state.SkillStat(global::Stat.HexblastHitDamagePlusPctFinalIfHexed) / 100d);
@@ -637,8 +627,7 @@ public static partial class Game
 
             double at = ProjectileWorldTime(player);
             bool critical = ResolveVictimCriticalLocked(state, snap, id, m, hitAt, at, hitChance, fullLifeStrike, out bool twiceCritical);
-            rolled = damageRoll.ApplyNonCritLightningLucky(contactHit, rolled, AreaRng(player), critical);
-            rolled = damageRoll.CompleteCriticalMultiplier(rolled, AreaRng(player), critical, snap.CriticalDoubleDamage);
+            rolled = damageRoll.CompleteCriticalMultiplier(rolled, AreaRng(player), critical, snap.CriticalDoubleDamage, lightningLuck);
             int weaponMultiplier = snap.WeaponLocal is null ? snap.BaseSourceMultiplier
                 : CriticalMultiplierWithWeapon(snap.BaseSourceMultiplier, m, snap.WeaponLocal);
             int sourceMultiplier = snap.HasStunnedCritMultiplier
@@ -684,7 +673,7 @@ public static partial class Game
                     var captured = profile;
                     var ailmentStats = snap.AilmentSkillStats;
                     var attackGains = snap.SweepAttackGains;
-                    var capturedLeech = critical ? WithCriticalLeech(snap.Leech!, playerStats) : snap.Leech!;
+                    var capturedLeech = snap.Leech!;
                     int capturedDamage = damage;
                     flickerCuts.Add(id, m, damage, chaosDamage, critical, hitCode, critical ? snap.CullCritical : snap.CullNormal,
                         (when, alive) =>
@@ -711,12 +700,13 @@ public static partial class Game
                 }
                 return default;
             }
-            if (state.OwnerContact) LeechOnHitTargetLocked(player, m, taken, damage, critical ? WithCriticalLeech(snap.Leech!, playerStats) : snap.Leech!, id, critical);
+            if (state.OwnerContact) LeechOnHitTargetLocked(player, m, taken, damage, snap.Leech!, id, critical);
             int directDamage = damage;
             var impaleResult = WithImpaleHitLocked(player, m, damage, rolled, critical,
                 BifurcatedCriticalMultiplier(ActorScale.Saturate((long)sourceMultiplier + LifeCriticalMultiplier(m, playerStats, skillStats)), twiceCritical),
                 critical ? snap.CriticalImpale : snap.Impale, more);
             damage = impaleResult.Damage;
+            ulong impaleToken = impaleResult.Applied ? m.Impale.LastStoredToken : 0;
             if (impaleResult.Applied && state.OwnerContact) player.RecentEvents.Record("impaled", at);
 
             StunHit stun;
@@ -771,21 +761,21 @@ public static partial class Game
             if (state.ShatterFrozen && !isSplashVictim) cull = cull with { ShatterFrozen = true };
             if (state.CleaveAttack && VaalCleaveExecutionerCullingActive(player, at) && !cull.CannotKill)
                 cull = cull with { Threshold = Math.Max(cull.Threshold, 10) };
+            if (state.OwnerContact)
+                cull = StunCullsLocked(ref stun, cull, m, playerStats, skillStats, at, AreaRng(player));
             var applied = ApplyMonsterHitCoreLocked(player, m, damage, rampageSource, rampagePlayer, allyAt: state.ProxyActor?.At,
                 cull: cull, cullPlayer: playerStats, chaosDamage: chaosDamage,
                 ignoresProximityShield: snap.IgnoresProximityShield,
                 ownHit: state.OwnerContact,
                 reapHitOwner: state.Reap ? player : null, critical: critical,
-                onAccepted: hallowingFlame is null ? null : () => ConsumeHallowingFlameLocked(player, m, hallowingFlame, at));
+                onAccepted: hallowingFlame is null ? null : () => ConsumeHallowingFlameLocked(player, m, hallowingFlame, at),
+                breakdown: taken, impaleBonus: damage - directDamage);
 
             List<byte[]>? ignited = null, bled = null;
             string igniteLog = "", bleedLog = "";
             SpawnedMonster.NativeKnockback? nativeKnockback = null;
             if (applied is not null)
             {
-                if (state.OwnerContact && state.Retaliation
-                    && RetaliationDebilitateSeconds(playerStats) is > 0 and double retDebilSec)
-                    ApplyDebilitateLocked(player, id, m, at, retDebilSec);
                 if (snap.BloodDebuff is not null) ApplyBloodSpellLocked(player.Area, id, m, snap.BloodDebuff, at);
                 if (state.ElementalHitStruck is not null && victim < state.ElementalHitContacts)
                 {
@@ -857,9 +847,6 @@ public static partial class Game
                 }
                 if (state.OwnerContact && applied.Value.Life == 0)
                 {
-                    // Gifts from Above / Replica Gifts from Above: "#% increased Rarity of Items Dropped by Enemies killed with a Critical Strike".
-                    if (critical && playerStats.GetValueOrDefault(global::Stat.KilledMonsterDroppedItemRarityPlusPctOnCrit) is int critIir and > 0)
-                        m.KilledWithItemRarityPct = ActorScale.Saturate((long)m.KilledWithItemRarityPct + critIir);
                     if (snap.BowKillTrigger is { } bow) ReleaseBowKillTrigger(player, ProjectilesFor(player), bow, m, at);
                     if (snap.IsMeleeSkill) UnholyMightOnMeleeKill(player, m, playerStats);
                     RecordTinctureKill(m, snap.TinctureKill);
@@ -902,11 +889,6 @@ public static partial class Game
                     MasteryMechanics.OnHitChargeBuffsLocked(player, playerStats, skillStats, m, state.Spell, !state.Spell, at, AreaRng(player));
                 if (state.OwnerContact && critical && state.HitPlan.Kind == SkillHitKind.Attack)
                     TryDeathmarkedLocked(player, m, at, playerStats);
-                // Unlight Extant: "Hits with Chaos Skills inflict maximum Withered stacks for # seconds".
-                if (state.OwnerContact && m.Life > 0
-                    && (DurationKinds(player, gem.Effect) & SkillDurationModifiers.Kinds.Chaos) != 0
-                    && playerStats.GetValueOrDefault(global::Stat.ApplyMaximumWitherForXsOnChaosSkillHit) is int maxWitherSec and > 0)
-                    ApplyWitherStacksLocked(m, 15, WitherDurationSeconds(maxWitherSec, state.SkillStat), state.SkillStat, at);
                 if (snap.RemoveChillOnHit)
                     if (m.Ailments.RemoveActive(MonsterElementalAilments.Kind.Chill, at)) EndGlacialCageChills(m, at);
                 if (state.ShockConduit) m.Ailments.RemoveActive(ConduitShock, at);
@@ -932,7 +914,7 @@ public static partial class Game
                     && BleedOnHitLocked(player, id, m, profile.Bleed, critical, at,
                         BleedReflected(playerStats), playerOwned: state.OwnerContact, playerStats: playerStats,
                         skillStats: skillStats, cursedBeforeHit: preCursed, physicalHit: physicalBleedHit,
-                        attackHit: true, exerted: snap.TotalExertWarcries > 0) is { } cut)
+                        attackHit: true, exerted: snap.TotalExertWarcries > 0, impaleToken: impaleToken) is { } cut)
                     (bled, bleedLog) = (cut, BleedingLog(id, m, critical, at));
                 if (victim == 0 && hex is not null)
                 {
@@ -955,8 +937,9 @@ public static partial class Game
                 if (state.EffectId == "VaalCleave" && applied.Value.Life == 0)
                     VaalCleaveOnKillLocked(player, m, skillStats, playerStats);
                 bool fortifiedThisHit = !state.FortificationGranted && (state.FortificationGranted = FortificationOnHitLocked(player, m,
-                    fortificationDamage, snap.IsMeleeSkill, playerStats, snap.FortifySkill,
-                    movement: snap.IsMovementSkill, cleave: state.CleaveAttack));
+                    fortificationDamage, snap.IsMeleeSkill, playerStats, snap.FortifySkill, random: null,
+                    movement: snap.IsMovementSkill,
+                    extraFortifyMs: ClusterNotableMechanics.OverlordFortifyMs(playerStats, snap.SweepWeaponClass, snap.SecondSweepWeaponClass)));
                 if (fortifiedThisHit) AfterFortificationGainLocked(player, playerStats);
                 stun = stun with { FortificationDamage = fortificationDamage, Fortified = fortifiedThisHit };
                 if (!state.RageGranted) state.RageGranted = RageOnHitWithWeaponLocked(player, attack: !state.Spell,
@@ -993,6 +976,7 @@ public static partial class Game
         double hitAt, double at, int hitChance, DualStrikeBonuses fullLifeStrike, out bool twiceCritical)
     {
         twiceCritical = false;
+        if (m.Effects.CannotBeCrit) return false;
         var player = state.Player;
         var overlay = state.Overlay;
         ushort skillId = state.SkillId;

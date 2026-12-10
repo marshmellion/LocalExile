@@ -67,7 +67,7 @@ public static partial class Game
         var list = new List<Player>();
         void Add(Player p)
         {
-            if (p.Closed || p.LeavingArea) return;
+            if (p.Closed || p.LeavingArea || p.PlayerLife == 0) return;
             foreach (var existing in list)
                 if (ReferenceEquals(existing, p)) return;
             list.Add(p);
@@ -117,7 +117,8 @@ public static partial class Game
         var result = new List<RuleEnemyTarget>();
         if (to == "enemy")
         {
-            if (e.Monster is { Dead: false, Life: > 0, Hostile: true } m)
+            if (e.Monster is { Dead: false, Life: > 0, Hostile: true } m
+                && !m.EntranceGrace && !BanditChoices.IsProtectedLeader(player, m))
             {
                 uint id = MonsterIdOf(player, m, (e as HitLanded)?.MonsterId ?? (e as ChargeEvent)?.MonsterId ?? 0);
                 result.Add(new(id, m));
@@ -127,7 +128,8 @@ public static partial class Game
         if (to == "enemies_area")
         {
             foreach (var (id, m) in player.Area.Monsters)
-                if (!m.Dead && m.Life > 0 && m.Hostile && !m.Invulnerable)
+                if (!m.Dead && m.Life > 0 && m.Hostile && !m.Invulnerable
+                    && !m.EntranceGrace && !BanditChoices.IsProtectedLeader(player, m))
                     result.Add(new(id, m));
             return result;
         }
@@ -140,7 +142,8 @@ public static partial class Game
             var ranked = new List<(double Dist, uint Id, SpawnedMonster Monster)>();
             foreach (var (id, m) in player.Area.Monsters)
             {
-                if (m.Dead || m.Life == 0 || !m.Hostile || m.Invulnerable) continue;
+                if (m.Dead || m.Life == 0 || !m.Hostile || m.Invulnerable
+                    || m.EntranceGrace || BanditChoices.IsProtectedLeader(player, m)) continue;
                 double d = Dist(origin, m.Walk.Position(now));
                 if (radius <= 0 || d <= radius) ranked.Add((d, id, m));
             }
@@ -151,7 +154,8 @@ public static partial class Game
         }
         foreach (var (id, m) in player.Area.Monsters)
         {
-            if (m.Dead || m.Life == 0 || !m.Hostile || m.Invulnerable) continue;
+            if (m.Dead || m.Life == 0 || !m.Hostile || m.Invulnerable
+                || m.EntranceGrace || BanditChoices.IsProtectedLeader(player, m)) continue;
             if (radius <= 0 || Dist(origin, m.Walk.Position(now)) <= radius)
                 result.Add(new(id, m));
         }
@@ -164,7 +168,7 @@ public static partial class Game
         var result = new List<Player>();
         if (to == "self")
         {
-            if (!player.Closed && !player.LeavingArea) result.Add(player);
+            if (!player.Closed && !player.LeavingArea && player.PlayerLife > 0) result.Add(player);
             return result;
         }
         if (to == "players_area") return RuleAreaPlayers(player);
@@ -213,12 +217,10 @@ public static partial class Game
     public static RuleItemTarget? ResolveItem(EffectRules.Source? source, CombatEvent? e, string to) => to switch
     {
         "item_self" when source?.Thing is Item own => new(own, source.ItemId),
-        "item_self" when e is ItemUseEvent { UsedItem: { } used } => new(used, usedId(e)),
+        "item_self" when e is ItemUseEvent { UsedItem: { } used } => new(used, e is ItemUseEvent u ? u.UsedItemId : 0),
         "item_target" when e?.TargetItem is { } target => new(target, e.TargetItemId),
         _ => null,
     };
-
-    static uint usedId(CombatEvent e) => e is ItemUseEvent u ? u.UsedItemId : 0;
 
     /// <summary>Resolves walkable ground point(s) for <c>ground</c> (<paramref name="at"/>: <c>self</c>, <c>enemy</c>,
     /// or <c>random</c>; <paramref name="of"/>: <c>self</c> or <c>enemy</c> for random scatter; <paramref name="count"/>
@@ -318,7 +320,7 @@ public static partial class Game
                     if (fighter.CombatCharges is { } all)
                     {
                         var l = Charges.LimitsOf(type, key => fighter.Monster.Effects[key], all.Held(type));
-                        all.Set(type, l.Minimum, now, default);
+                        all.Set(type, l.Minimum, now, l);
                         PublishMinionChargeLocked(owner, fighter, type, l.Minimum, double.NegativeInfinity, now);
                     }
                     break;
@@ -327,7 +329,7 @@ public static partial class Game
                     {
                         var l = Charges.LimitsOf(type, key => fighter.Monster.Effects[key], one.Held(type));
                         int next = Math.Max(l.Minimum, one.Held(type) - 1);
-                        one.Set(type, next, now, default);
+                        one.Set(type, next, now, l);
                         PublishMinionChargeLocked(owner, fighter, type, next, next > 0 ? one.ExpiresAt(type) : double.NegativeInfinity, now);
                     }
                     break;
@@ -339,8 +341,11 @@ public static partial class Game
         }
         switch (does)
         {
-            case "lose_all" or "lose_one":
-                ClearMonsterChargesLocked(owner.Area, minion.Id, minion.Monster);
+            case "lose_all":
+                LoseMonsterChargeLocked(owner.Area, minion.Id, minion.Monster, type, now, count: 0);
+                break;
+            case "lose_one":
+                LoseMonsterChargeLocked(owner.Area, minion.Id, minion.Monster, type, now, count: 1);
                 break;
             case "to_maximum":
                 GrantMonsterChargeLocked(owner.Area, minion.Id, minion.Monster, type, now, 3, allowFriendly: true);
@@ -370,6 +375,7 @@ public static partial class Game
         player.FlaskGrounds.Add(resolved == FlaskGrounds.Kind.ConsecratedGround
             ? CreateOwnConsecratedGroundLocked(player, at, radius, now + seconds, playerStats)
             : new(resolved, at.X, at.Y, radius, now + seconds, QueueGroundArtLocked(player, resolved, at, radius), 0));
+        PresentNearby(player);
     }
 
     // ---- Item-level rule stat layers (targets: item_self, item_target) -----------------------------------------------

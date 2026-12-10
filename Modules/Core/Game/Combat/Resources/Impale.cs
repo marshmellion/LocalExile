@@ -11,8 +11,6 @@ public static partial class Game
         int NonImpaledEffectPercent = 0,
         int ConsumeAllChance = 0,
         int DoNotConsumeHitChance = 0,
-        int StrongestDoNotConsumeHitChance = 0,
-        int BleedingHitEffectPercent = 0,
         int AdditionalImpaleChance = 0,
         int IgnorePhysReductionChance = 0,
         int OverwhelmPhysReductionPct = 0)
@@ -100,9 +98,7 @@ public static partial class Game
     {
         if (physical <= 0 || rules.Base.Chance <= 0) return false;
         bool wasNonImpaled = wasNonImpaledOverride ?? recipient.Impale.LiveStacks(at) == 0;
-        long effectTotal = (long)rules.Base.EffectPercent + (wasNonImpaled ? rules.NonImpaledEffectPercent : 0)
-            + (rules.BleedingHitEffectPercent != 0 && recipient.Bleeds.IgnitedAt(at) ? rules.BleedingHitEffectPercent : 0);
-        int effect = ActorScale.Saturate(effectTotal);
+        int effect = ActorScale.Saturate((long)rules.Base.EffectPercent + (wasNonImpaled ? rules.NonImpaledEffectPercent : 0));
         int applications = Math.Max(1, rules.Base.Applications);
         if (rules.Base.ReapplicationDelay <= 0 && rules.AdditionalImpaleChance > 0
             && RandomRolls.Chance(rules.AdditionalImpaleChance, 100, random))
@@ -119,9 +115,7 @@ public static partial class Game
         var triggered = s_triggeredImpales ??= [];
         bool consumeAll = rules.ConsumeAllChance > 0 && RandomRolls.Chance(rules.ConsumeAllChance, 100, random);
         bool consumeHit = !consumeAll && (rules.DoNotConsumeHitChance <= 0 || !RandomRolls.Chance(rules.DoNotConsumeHitChance, 100, random));
-        bool preserveStrongest = consumeHit && rules.StrongestDoNotConsumeHitChance > 0
-            && RandomRolls.Chance(rules.StrongestDoNotConsumeHitChance, 100, random);
-        target.Impale.Trigger(at, consumeAll, consumeHit, triggered, preserveStrongest);
+        target.Impale.Trigger(at, consumeAll, consumeHit, triggered);
         int reflected = MonsterImpaleDamage(target, triggered, mitigationAt, random);
         bool applied = physical > 0 && rules.Base.Chance > 0
             && RandomRolls.Chance(rules.Base.Chance, 100, random)
@@ -152,15 +146,11 @@ public static partial class Game
             + (twoHanded ? Get(Stat.ImpaleEffectPlusPctForImpalesInflictedByTwoHandedWeaponsOnNonImpaledEnemies) : 0);
         long doNotConsume = Get(Stat.ImpalesDoNotConsumeHitOnHitPctChance)
             + (melee ? Get(Stat.ImpalesDoNotConsumeHitOnMeleeHitPctChance) : 0);
-        long strongestDoNotConsume = melee ? Get(Stat.ImpalesDoNotConsumeHitStrongestImpaleOnMeleeHitPctChance) : 0;
-        long bleedingHitEffect = Get(Stat.ImpaleDebuffEffectPlusPctFromHitsThatAlsoInflictBleeding);
         return new ImpaleRules(
             resolved with { EffectPercent = (int)Math.Clamp(effect, int.MinValue, int.MaxValue) },
             NonImpaledEffectPercent: (int)Math.Clamp(nonImpaled, int.MinValue, int.MaxValue),
             ConsumeAllChance: (int)Math.Clamp(Get(Stat.ConsumeAllImpalesRemainingHitsOnHitPctChance), 0, 100),
             DoNotConsumeHitChance: (int)Math.Clamp(doNotConsume, 0, 100),
-            StrongestDoNotConsumeHitChance: (int)Math.Clamp(strongestDoNotConsume, 0, 100),
-            BleedingHitEffectPercent: (int)Math.Clamp(bleedingHitEffect, int.MinValue, int.MaxValue),
             AdditionalImpaleChance: (int)Math.Clamp(Get(Stat.ChanceToInflictAdditionalImpalePct), 0, 100),
             IgnorePhysReductionChance: (int)Math.Clamp(Get(Stat.ImpaleHitsIgnoreEnemyMonsterPhysicalDamageReductionPctChance), 0, 100),
             OverwhelmPhysReductionPct: (int)Math.Clamp(Get(Stat.ImpalePhysReductionPctPenalty), 0, 100));
@@ -206,7 +196,8 @@ public static partial class Game
             if (enemy is not { Hostile: true, OwnerId: null, Dead: false, Life: > 0, Invulnerable: false, WorldHidden: false }
                 || Dist(centre, enemy.Walk.Position(now)) > KillingBlowImpaleRadius) continue;
             int damage = MonsterImpaleDamage(enemy, stored, now);
-            if (damage <= 0 || ApplyMonsterIndirectDamageLocked(player, enemy, damage, playerStats: stats, allyAt: centre) is not { } hit)
+            if (damage <= 0 || ApplyMonsterIndirectDamageLocked(player, enemy, damage, playerStats: stats, allyAt: centre,
+                singleType: DamageType.Physical) is not { } hit)
                 continue;
             if (hit.Life == 0) SetStats(player, id, [(Stat.HideMiniLifeBar, 1)]);
             session.World(id, InstanceProtocol.LifeUpdate(id, hit.Life),

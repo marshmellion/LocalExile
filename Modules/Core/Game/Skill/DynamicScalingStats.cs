@@ -15,7 +15,7 @@ public static class DynamicScalingStats
     /// <summary>Cap for <c>life_regeneration_rate_per_minute_%_per_nearby_corpse_up_to_3%</c> (3%/s = 180%/min).</summary>
     public const int NearbyCorpseLifeRegenPctCap = 180;
 
-    enum AttributeSource : byte { Strength }
+    enum AttributeSource : byte { Strength, Dexterity, Intelligence }
 
     readonly record struct AttributeRule(
         uint SourceStat,
@@ -31,6 +31,9 @@ public static class DynamicScalingStats
     static readonly AttributeRule[] AttributeRules =
     [
         new(Stat.SkillEffectDurationPlusPctPer10Strength, Stat.SkillEffectDurationPlusPct, AttributeSource.Strength, Divisor: 10),
+        new(Stat.ColdDamagePlusPctPer25Strength, Stat.ColdDamagePlusPct, AttributeSource.Strength, Divisor: 25),
+        new(Stat.ColdDamagePlusPctPer25Dexterity, Stat.ColdDamagePlusPct, AttributeSource.Dexterity, Divisor: 25),
+        new(Stat.ColdDamagePlusPctPer25Intelligence, Stat.ColdDamagePlusPct, AttributeSource.Intelligence, Divisor: 25),
     ];
 
     static readonly CorpseRule[] CorpseRules =
@@ -96,31 +99,20 @@ public static class DynamicScalingStats
             long count = rule.Source switch
             {
                 AttributeSource.Strength => Math.Max(0, stats.GetValueOrDefault(Stat.Strength)) / rule.Divisor,
+                AttributeSource.Dexterity => Math.Max(0, stats.GetValueOrDefault(Stat.Dexterity)) / rule.Divisor,
+                AttributeSource.Intelligence => Math.Max(0, stats.GetValueOrDefault(Stat.Intelligence)) / rule.Divisor,
                 _ => 0,
             };
             if (count > 0) AddTo(stats, rule.TargetStat, (long)coefficient * count);
         }
     }
 
-    /// <summary>Ensures Elemental Conflux (Venarius' Astrolabe 6-influence gate) and Elementalist's
-    /// Shaper of Desolation (14s rotating Chilling/Shocking/Igniting/Elemental Conflux) apply their ailment chances.</summary>
-    public static void ApplyElementalConflux(StatMap stats, double now = 0)
+    /// <summary>Ensures Elemental Conflux (e.g. Venarius' Astrolabe 6-influence gate) grants 100% ignite/shock chance.</summary>
+    public static void ApplyElementalConflux(StatMap stats)
     {
-        if (stats.GetValueOrDefault(Stat.VirtualHasElementalConflux) != 0)
-        {
-            stats[Stat.BaseChanceToIgnitePct] = Math.Max(100, stats.GetValueOrDefault(Stat.BaseChanceToIgnitePct));
-            stats[Stat.ChanceToShockPct] = Math.Max(100, stats.GetValueOrDefault(Stat.ChanceToShockPct));
-        }
-        if (stats.GetValueOrDefault(Stat.ElementalistGainShaperOfDesolationEvery10Seconds) != 0)
-        {
-            double phase = ((now % 14d) + 14d) % 14d;
-            if (phase is >= 4 and < 8 or >= 12)
-                stats[Stat.ChanceToShockPct] = Math.Max(100, stats.GetValueOrDefault(Stat.ChanceToShockPct));
-            if (phase >= 8)
-                stats[Stat.BaseChanceToIgnitePct] = Math.Max(100, stats.GetValueOrDefault(Stat.BaseChanceToIgnitePct));
-            if (phase < 4 || phase >= 12)
-                stats[Stat.ChanceToFreezePct] = Math.Max(100, stats.GetValueOrDefault(Stat.ChanceToFreezePct));
-        }
+        if (stats.GetValueOrDefault(Stat.VirtualHasElementalConflux) == 0) return;
+        stats[Stat.BaseChanceToIgnitePct] = Math.Max(100, stats.GetValueOrDefault(Stat.BaseChanceToIgnitePct));
+        stats[Stat.ChanceToShockPct] = Math.Max(100, stats.GetValueOrDefault(Stat.ChanceToShockPct));
     }
 
     /// <summary>Shield-defence conversions ("per 5 Maximum Energy Shield on Equipped Shield" / "per 5 Armour on Equipped Shield").</summary>

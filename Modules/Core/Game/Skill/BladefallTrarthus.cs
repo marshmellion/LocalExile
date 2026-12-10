@@ -24,12 +24,12 @@ public static partial class Game
         (ushort Id, ushort Action)? icon = SkillsFor(player).ActionHash(gem.Effect) is ushort action ? (skillId, action) : null;
         BladefallTrarthusState state;
         if (player.BladefallTrarthus is not null || player.PlayerLife == 0 || player.Closed || player.LeavingArea) return false;
-        var stats = CharacterPlayerStats(player);
+        var stats = SupportedStats(player, skillId);
         bool paysLife = Lifetap.ConvertsCostToLife(gem.Stats, stats);
-        bool freeMana = NoManaCostFor(player, ActorScale.Saturate((long)stats.GetValueOrDefault(Stat.NoManaCost) + Own(Stat.NoManaCost)));
-        if (paysLife ? player.PlayerLife <= 1 : !freeMana && player.PlayerMana == 0) return false;
+        int rate = BladefallCostPerMinute(player, gem.Effect, gem.Stats, stats, paysLife);
+        bool freeMana = rate <= 0 || NoManaCostFor(player, ActorScale.Saturate((long)stats.GetValueOrDefault(Stat.NoManaCost) + Own(Stat.NoManaCost)));
+        if (paysLife ? rate > 0 && player.PlayerLife <= 1 : !freeMana && player.PlayerMana == 0) return false;
         int percent = Own(Stat.BaseManaCostPctPerMinute);
-        int rate = TrarthusCostPerMinute(stats, gem.Stats, percent, paysLife ? player.Pools.Life : player.Pools.Mana);
         state = new(player.NextBuff++, player.NextBuff++, skillId)
         {
             PaysLife = paysLife, CostPerMinute = rate, ManaCostPctPerMinute = paysLife ? null : percent,
@@ -79,7 +79,7 @@ public static partial class Game
 
     /// <summary>A blade's burst where it struck (<see cref="ImpactArt"/>), removed once it has played. Called inside
     /// <see cref="ProjectileSession.ScheduleContact"/> while <see cref="ProjectileMutation"/> holds the runtime.</summary>
-    static void PresentTrarthusImpact(Player player, ProjectileSession session, GroundBlades ground, (int X, int Y) at, string impactArt = ImpactArt)
+    static void PresentTrarthusImpact(Player player, ProjectileSession session, GroundBlades ground, (int X, int Y) at, string impactArt)
     {
         if (!session.Active || player.LeavingArea) return;
         uint id = player.TakeObjectId();
@@ -116,6 +116,39 @@ public static partial class Game
         SetStats(player, player.Id, [(life ? Stat.LifeSpentPerMinute : Stat.ManaSpentPerMinute, perMinute)]);
         return Task.CompletedTask;
     }
+
+    /// <summary>Effective per-minute cost of Bladefall of Trarthus from its supported <c>base_mana_cost_%_per_minute</c>
+    /// and the caster's maximum pool, after skill cost reductions, increases, multipliers and cost efficiency.</summary>
+    public static int BladefallCostPerMinute(Player player, int effect, IReadOnlyDictionary<uint, int> own,
+        IReadOnlyDictionary<uint, int> mergedStats, bool paysLife)
+    {
+        int costPct = mergedStats.GetValueOrDefault(Stat.BaseManaCostPctPerMinute);
+        if (costPct <= 0) return 0;
+        int basePerMinute = BladefallVolleys.ManaPerMinute(costPct, paysLife ? player.Pools.Life : player.Pools.Mana);
+        if (basePerMinute <= 0) return 0;
+        int Read(uint stat) => mergedStats.GetValueOrDefault(stat);
+        var skills = SkillsFor(player);
+        double more = ScopedManaCostMore(player, SkillCostMore(player, own), skills.HasType(effect, "Lightning"), Read);
+        return ManaRecoveryRules.CostOverTime(basePerMinute, Read, more);
+    }
+
+    static (uint FallRow, uint? LandedRow)? BladefallGroundBladeArt(int variation, Random random, uint? fallbackRow)
+    {
+        var audioRows = Art.MiscAnimatedRows("bladefall_ground_blade_audio", variation);
+        if (audioRows.Count == 0 && variation != 0)
+            audioRows = Art.MiscAnimatedRows("bladefall_ground_blade_audio", 0);
+        if (audioRows.Count == 0)
+            return fallbackRow is uint row ? (row, null) : null;
+        int pick = audioRows.Count == 1 ? 0 : random.Next(audioRows.Count);
+        uint fallRow = (uint)audioRows[pick];
+        if (variation == 0) return (fallRow, null);
+        var silentRows = Art.MiscAnimatedRows("bladefall_ground_blade", variation);
+        uint landedRow = silentRows.Count > 0 ? (uint)silentRows[pick % silentRows.Count] : fallRow;
+        return (fallRow, landedRow);
+    }
+
+    static string BladefallTrarthusImpactArt(int variation) =>
+        Art.Animated("bladefall_aoe", variation) ?? Art.Animated("bladefall_aoe", 0) ?? ImpactArt;
 
     // Its cost per minute: base_mana_cost_%_per_minute of the pool, then the character's and supported skill's cost
     // modifiers (reduced Mana Cost of Skills, increased Mana Cost, Lifetap, Inspiration, Cost Efficiency), as for any
@@ -159,40 +192,18 @@ public static partial class Game
         return noManaCost == 0 ? state.CostPerMinute / 60.0 * Math.Max(0, seconds - waivedSeconds) : 0;
     }
 
-    static void CancelBladefallTrarthusLocked(Player player, BladefallTrarthusState state, string why)
+    public static async Task EndBladefallTrarthus(Player player, string why)
     {
-        if (ReferenceEquals(player.BladefallTrarthus, state)) player.BladefallTrarthus = null;
-        state.Ended = true;
+        BladefallTrarthusState? state;
+        state = player.BladefallTrarthus;
+        player.BladefallTrarthus = null;
+        if (state is not null) state.Ended = true;
+        if (state is null) return;
         foreach (string buff in (string[])[BladefallVolleys.CostBuff, BladefallVolleys.BladesBuff])
             if (BladefallVolleys.BuffRow(buff) is ushort row) player.Area.Buffs.Clear(player.Id, row, player.Id);
         Note($"Bladefall of Trarthus ends ({why})");
-    }
-
-    public static async Task EndBladefallTrarthus(Player player, string why)
-    {
-        var state = player.BladefallTrarthus;
-        if (state is null) return;
-        CancelBladefallTrarthusLocked(player, state, why);
         await SendBladefallCost(player, state.PaysLife, 0);
     }
-
-    static (uint FallRow, uint? LandedRow)? BladefallGroundBladeArt(int variation, Random random, uint? fallbackRow)
-    {
-        var audioRows = Art.MiscAnimatedRows("bladefall_ground_blade_audio", variation);
-        if (audioRows.Count == 0 && variation != 0)
-            audioRows = Art.MiscAnimatedRows("bladefall_ground_blade_audio", 0);
-        if (audioRows.Count == 0)
-            return fallbackRow is uint row ? (row, null) : null;
-        int pick = audioRows.Count == 1 ? 0 : random.Next(audioRows.Count);
-        uint fallRow = (uint)audioRows[pick];
-        if (variation == 0) return (fallRow, null);
-        var silentRows = Art.MiscAnimatedRows("bladefall_ground_blade", variation);
-        uint landedRow = silentRows.Count > 0 ? (uint)silentRows[pick % silentRows.Count] : fallRow;
-        return (fallRow, landedRow);
-    }
-
-    static string BladefallTrarthusImpactArt(int variation) =>
-        Art.Animated("bladefall_aoe", variation) ?? Art.Animated("bladefall_aoe", 0) ?? ImpactArt;
 
     static int IndexOfBlade(List<(uint Id, (int X, int Y) At, double Landed, double Gone)> blades, uint id)
     {
@@ -263,11 +274,7 @@ public static partial class Game
                     uint oldest = ground.Lingering.Dequeue();
                     if (!live.Remove(oldest)) continue;
                     int at = IndexOfBlade(state.Blades, oldest);
-                    if (at >= 0)
-                    {
-                        state.LandedArtRows.Remove(oldest);
-                        state.Blades.RemoveAt(at);
-                    }
+                    if (at >= 0) state.Blades.RemoveAt(at);
                     gone.Add(oldest);
                     liveLingering--;
                 }
@@ -320,13 +327,13 @@ public static partial class Game
             {
                 if (ReferenceEquals(player.BladefallTrarthus, state))
                     await EndBladefallTrarthus(player, "module reload");
-                state.LandedArtRows.Clear();
                 foreach (var blade in state.Blades) player.RetiredCombatObjects.Add(blade.Id);
                 state.Blades.Clear();
                 foreach (uint id in ground.Impacts)
                     if (player.UntrackProjectileObject(id)) player.RetiredCombatObjects.Add(id);
                 ground.Impacts.Clear();
             }
+            state.LandedArtRows.Clear();
             player.LingeringBladeSources.Remove(state);
         }
     }

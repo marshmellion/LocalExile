@@ -146,6 +146,8 @@ public static partial class Game
                     int damage = (int)Math.Clamp(Math.Floor(total), 0, int.MaxValue);
                     carry.Fraction = total - Math.Floor(total);
                     if (damage == 0) continue;
+                    uint lifeBefore = monster.Life;
+                    uint shieldBefore = CaptureMonsterShieldForDotLocked(Player.Area, monster);
                     int lifeDamage = ApplyMonsterDotEnergyShieldLocked(Player.Area, monster, damage, chaos: true, AreaTime(Player));
                     var (life, stage) = lifeDamage > 0 ? TakeOwnerDamageLocked(Player, monster, lifeDamage) : (monster.Life, false);
                     monster.Life = life;
@@ -166,6 +168,7 @@ public static partial class Game
                     }
                     else if (!Player.Connection.LockstepClient)
                         World(id, InstanceProtocol.LifeUpdate(id, life));
+                    ReportMonsterDotLocked(Player, id, monster, DamageType.Chaos, damage, lifeBefore, shieldBefore, at);
                 }
                 if (now < end) Runtime.Schedule(Math.Min(end, now + ProjectileRuntime.QuantaPerSecond / 10), Tick);
                 else

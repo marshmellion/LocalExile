@@ -3,6 +3,30 @@ public static class ItemStatAliases
 {
     internal static readonly uint[] RingFinalStats =
         [Stat.LocalRingNovaSpellsAreaOfEffectPlusPctFinal, Stat.LocalRingImpaledDebuffDurationPlusPctFinal];
+    /// <summary>"Left/Right ring slot: ..." stats: only a ring worn in that slot (Ring1 = left, Ring2 = right) applies
+    /// them, as the stat their description names (stat_descriptions.txt, e.g. "Left ring slot: +{0} to maximum Energy
+    /// Shield").</summary>
+    internal static readonly (byte Row, uint Scoped, uint Output)[] RingSlotStats =
+    [
+        (PlayerInventories.Ring1, Stat.LocalLeftRingSlotSupportAnticipationRapidFireCount, Stat.SupportAnticipationRapidFireCount),
+        // Cooldowns reads the scoped id itself.
+        (PlayerInventories.Ring2, Stat.LocalRightRingSlotShockwaveSupportAddedCooldownCount,
+            Stat.LocalRightRingSlotShockwaveSupportAddedCooldownCount),
+        // Shavronne's Revelation (and its mutated armour/evasion variants).
+        (PlayerInventories.Ring1, Stat.LocalLeftRingSlotNoEnergyShieldRechargeOrRegeneration,
+            Stat.NoEnergyShieldRechargeOrRegeneration),
+        (PlayerInventories.Ring1, Stat.LocalLeftRingSlotManaRegenerationRatePlusPct, Stat.ManaRegenerationRatePlusPct),
+        (PlayerInventories.Ring1, Stat.LocalLeftRingSlotManaRegenerationRatePerMinute, Stat.BaseManaRegenerationRatePerMinute),
+        (PlayerInventories.Ring1, Stat.LocalLeftRingSlotMaximumMana, Stat.BaseMaximumMana),
+        (PlayerInventories.Ring1, Stat.LocalLeftRingSlotEnergyShield, Stat.BaseMaximumEnergyShield),
+        (PlayerInventories.Ring1, Stat.LocalLeftRingSlotEvasionRating, Stat.BaseEvasionRating),
+        (PlayerInventories.Ring2, Stat.LocalRightRingSlotNoManaRegeneration, Stat.NoManaRegeneration),
+        (PlayerInventories.Ring2, Stat.LocalRightRingSlotBaseEnergyShieldRegenerationRatePerMinutePct,
+            Stat.BaseEnergyShieldRegenerationRatePerMinutePct),
+        (PlayerInventories.Ring2, Stat.LocalRightRingSlotMaximumMana, Stat.BaseMaximumMana),
+        (PlayerInventories.Ring2, Stat.LocalRightRingSlotEnergyShield, Stat.BaseMaximumEnergyShield),
+        (PlayerInventories.Ring2, Stat.LocalRightRingSlotPhysicalDamageReductionRating, Stat.BasePhysicalDamageReductionRating),
+    ];
     static readonly (uint Input, uint[] Outputs)[] Rules =
     [
         // "Adds # to # Cold Damage to Spells and Attacks": the attack and the spell added damage, not the global one,
@@ -32,29 +56,36 @@ public static class ItemStatAliases
             Stat.BaseLightningDamageResistancePct),
     ];
 
-    // The table's rows (fx_aliases), worked out once for each load of the game data. They count only while the
-    // effect rules are on, so a server without them reads what the list above gives and nothing else.
     sealed record Table(object Rows, (uint Input, uint Output, double Scale)[] Aliases);
     static Table _table = new(new object(), []);
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LeagueRuntime, Table> _leagueTables = new();
 
-    static (uint Input, uint Output, double Scale)[] FromTable()
+    static (uint Input, uint Output, double Scale)[] FromTable(LeagueRuntime? league)
     {
-        var rows = GameData.FxAliases;
-        var cached = Volatile.Read(ref _table);
+        var rows = GameData.FxAliasesFor(league);
+        if (rows.Count == 0) return [];
+        bool perLeague = GameData.HasFxOverlays && league is not null;
+        var cached = perLeague && _leagueTables.TryGetValue(league!, out var lCached) ? lCached : Volatile.Read(ref _table);
         if (ReferenceEquals(cached.Rows, rows)) return cached.Aliases;
         var aliases = new List<(uint, uint, double)>();
         int unknown = 0;
         foreach (var row in rows)
-            if (Program.Stats.Key(row.Stat) is uint input && Program.Stats.Key(row.CountsAs) is uint output && input != output) aliases.Add((input, output, row.Scale));
+            if (double.IsFinite(row.Scale) && Program.Stats.Key(row.Stat) is uint input && Program.Stats.Key(row.CountsAs) is uint output && input != output)
+                aliases.Add((input, output, row.Scale));
             else unknown++;
-        if (rows.Count > 0)
-            Console.WriteLine($"[rules] {aliases.Count} stat alias(es) from the fx tables" + (unknown > 0 ? $"; {unknown} left out (a stat this build does not have)" : ""));
-        Volatile.Write(ref _table, cached = new(rows, [.. aliases]));
-        return cached.Aliases;
+        if (!perLeague && rows.Count > 0)
+            Console.WriteLine($"[rules] {aliases.Count} stat alias(es) from the fx tables" +
+                (unknown > 0 ? $"; {unknown} left out (a stat this build does not have)" : ""));
+        var built = new Table(rows, [.. aliases]);
+        if (perLeague) _leagueTables.AddOrUpdate(league!, built);
+        else Volatile.Write(ref _table, built);
+        return built.Aliases;
     }
 
     // Apply once to a fresh qualified source sum, before pools, skill snapshots and panels consume it.
-    public static void Apply(Dictionary<uint, int> sources)
+    public static void Apply(Dictionary<uint, int> sources) => Apply(sources, GameData.CurrentLeague());
+
+    internal static void Apply(Dictionary<uint, int> sources, LeagueRuntime? league)
     {
         void Add(uint key, long amount) =>
             sources[key] = ActorScale.Saturate(sources.GetValueOrDefault(key) + amount);
@@ -68,10 +99,8 @@ public static class ItemStatAliases
                 Add(resource, resourceValue);
                 Add(resistance, -(long)resourceValue);
             }
-        if (!StatConditions.UseTable) return;
-        foreach (var (input, output, scale) in FromTable())
+        foreach (var (input, output, scale) in FromTable(league))
             if (sources.TryGetValue(input, out int value) && value != 0)
-                sources[output] = ActorScale.Saturate((long)sources.GetValueOrDefault(output)
-                    + (scale == 1 ? value : (long)Math.Round(value * scale, MidpointRounding.AwayFromZero)));
+                Add(output, scale == 1 ? value : (long)Math.Round(value * scale, MidpointRounding.AwayFromZero));
     }
 }

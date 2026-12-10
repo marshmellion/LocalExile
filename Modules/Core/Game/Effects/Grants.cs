@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 
 public static partial class Game
 {
-    // Grants: one actor's rule gives OTHER actors (or items, or the area) a bundle of stats (Bundles.cs).
+    // Grants: one actor's rule gives other actors a bundle of stats (Bundles.cs).
     //
     //   who gets it ("to")   how long
     //   enemies_area         while the rule stands, or for "seconds" from an event: every living enemy in the area
@@ -16,14 +16,10 @@ public static partial class Game
     //                        players_only) within "radius" cells, including self unless exclude_self
     //   minions              while the rule stands, or for "seconds" from an event: the actor's living minions
     //                        (optional "kinds" filter and optional "radius")
-    //   item_self            the item the rule comes from: while the rule stands, or for "seconds" (or permanently
-    //                        when no duration is given on an event)
-    //   item_target          the item an event acted on (CombatEvent.TargetItem): for "seconds" (or permanently)
-    //   area                 the area itself: while the rule stands, or for "seconds" from an event
     //
     // A player carries a bundle as stats of its own (standing stats, or a timed buff). A monster or minion carries it
-    // as a SpawnedMonster temporary stat source (key "fx:<player id>:..."). An item or area carries it in its own rule
-    // grant store (Targets.cs). Everything a player gave comes off when they leave (ForgetGrants).
+    // as a SpawnedMonster temporary stat source (key "fx:<player id>:..."). Everything a player gave comes off when
+    // they leave (ForgetGrants).
 
     /// <summary>How often the standing grants are checked against the area's actors, in milliseconds.</summary>
     const int GrantStepMs = 200;
@@ -31,6 +27,7 @@ public static partial class Game
     sealed record StandingGrant(string Key, string Name, string To, IReadOnlyDictionary<uint, int> Stats, double Radius, Func<bool> On)
     {
         public bool Told;
+        public volatile bool Ended;
         /// <summary>The buff its carriers are shown with; null for none.</summary>
         public ushort? Shows { get; init; }
         /// <summary>Stats formatted for players (for <c>players_area</c> and <c>allies_near</c>).</summary>
@@ -43,6 +40,8 @@ public static partial class Game
         public bool PlayersOnly { get; init; }
         /// <summary>For <c>allies_near</c>: skip the giver itself when true.</summary>
         public bool ExcludeSelf { get; init; }
+        /// <summary>The bundle granted (kept for projecting runtime <c>fx_rules</c> onto recipients).</summary>
+        public StatBundle? Bundle { get; init; }
         /// <summary>For <c>minions</c>: optional kind/skill names to match (empty = all).</summary>
         public string[] Kinds { get; init; } = [];
         /// <summary>Per-player live range box for <c>players_area</c> / <c>allies_near</c>.</summary>
@@ -54,35 +53,44 @@ public static partial class Game
     /// <summary>A timed buff without a buff of the client's to show.</summary>
     const ushort NoBuffRow = ushort.MaxValue;
     static readonly RuleTable<IReadOnlyDictionary<uint, int>, BuffSpec> GrantSpecs = new();
-    static readonly RuleTable<IReadOnlyDictionary<uint, int>, IReadOnlyDictionary<uint, int>> GrantsForMonsters = new();
+    sealed record MonsterGrantTable(IReadOnlyList<GameServer.Storage.GameDataStore.FxReadsAsRow> Rows, IReadOnlyDictionary<uint, int> Translated);
+    static readonly RuleTable<IReadOnlyDictionary<uint, int>, MonsterGrantTable> GrantsForMonsters = new();
 
     /// <summary>A bundle's stats as a monster reads them: a stat the tables name another for (fx_reads_as, actor
     /// "monster": elemental damage taken is the three elements' on a monster) is given as that one, times its scale;
     /// every other stat as it is.</summary>
-    static IReadOnlyDictionary<uint, int> ForMonsters(IReadOnlyDictionary<uint, int> stats) =>
-        GrantsForMonsters.GetValue(stats, given =>
+    static IReadOnlyDictionary<uint, int> ForMonsters(IReadOnlyDictionary<uint, int> stats, LeagueRuntime? league = null)
+    {
+        var rows = EffectRules.ReadsAsFor(league);
+        if (GrantsForMonsters.TryGetValue(stats, out var cached) && ReferenceEquals(cached.Rows, rows))
+            return cached.Translated;
+        var reads = MonsterReadsAs(rows);
+        IReadOnlyDictionary<uint, int> translated;
+        if (reads.Count == 0 || !stats.Keys.Any(reads.ContainsKey)) translated = stats;
+        else
         {
-            var reads = MonsterReadsAs();
-            if (reads.Count == 0 || !given.Keys.Any(reads.ContainsKey)) return given;
             var result = new Dictionary<uint, int>();
-            foreach (var (stat, value) in given)
+            foreach (var (stat, value) in stats)
                 if (reads.TryGetValue(stat, out var others))
                     foreach (var (other, scale) in others)
                         result[other] = ActorScale.Saturate(result.GetValueOrDefault(other) + (long)Math.Round(value * scale, MidpointRounding.AwayFromZero));
                 else result[stat] = ActorScale.Saturate((long)result.GetValueOrDefault(stat) + value);
-            return result;
-        });
+            translated = result;
+        }
+        GrantsForMonsters.AddOrUpdate(stats, new(rows, translated));
+        return translated;
+    }
 
-    static (object Rows, Dictionary<uint, (uint Stat, double Scale)[]> Map)? _monsterReads;
-    static Dictionary<uint, (uint Stat, double Scale)[]> MonsterReadsAs()
+    sealed record MonsterReadsCache(IReadOnlyList<GameServer.Storage.GameDataStore.FxReadsAsRow> Rows, Dictionary<uint, (uint Stat, double Scale)[]> Map);
+    static MonsterReadsCache? _monsterReads;
+    static Dictionary<uint, (uint Stat, double Scale)[]> MonsterReadsAs(IReadOnlyList<GameServer.Storage.GameDataStore.FxReadsAsRow> rows)
     {
-        var rows = GameData.FxReadsAs;
-        var known = _monsterReads;
-        if (known is { } has && ReferenceEquals(has.Rows, rows)) return has.Map;
+        var known = Volatile.Read(ref _monsterReads);
+        if (known is not null && ReferenceEquals(known.Rows, rows)) return known.Map;
         var map = rows.Where(r => r.Actor == "monster" && Program.Stats.Key(r.Stat) is not null && Program.Stats.Key(r.Reads) is not null)
             .GroupBy(r => Program.Stats.Key(r.Stat)!.Value)
             .ToDictionary(g => g.Key, g => g.Select(r => (Program.Stats.Key(r.Reads)!.Value, r.Scale)).ToArray());
-        _monsterReads = (rows, map);
+        Volatile.Write(ref _monsterReads, new(rows, map));
         return map;
     }
 
@@ -153,6 +161,7 @@ public static partial class Game
             Console.WriteLine($"[gateway] {player.Connection.Remote} gives \"{bundle.Name}\" ({stats.Count} stat(s)) to the area while its line is there");
             return;
         }
+        if (to is not ("enemies_area" or "enemies_near" or "players_area" or "allies_near" or "minions")) return;
 
         double radius = to is "enemies_near" or "allies_near" or "minions"
             ? (Number("radius") > 0 ? Number("radius") : bundle.Radius)
@@ -170,7 +179,7 @@ public static partial class Game
 
         var set = GrantSets.GetOrCreateValue(player);
         bool hasPlayers = to is "players_area" or "allies_near";
-        var monsterStats = ForMonsters(stats);
+        var monsterStats = ForMonsters(stats, LeagueFor(player));
         lock (set)
             set.Standing = [.. set.Standing, new($"fx:{player.Id}:{++set.Serial}:{bundle.Name}", bundle.Name, to,
                 hasPlayers ? stats : monsterStats, radius, standing.On)
@@ -178,6 +187,7 @@ public static partial class Game
                     Shows = bundle.Shows,
                     ForPlayers = hasPlayers ? [.. stats.Select(s => (s.Key, s.Value))] : null,
                     MonsterStats = monsterStats,
+                    Bundle = bundle,
                     Count = count,
                     PlayersOnly = playersOnly,
                     ExcludeSelf = excludeSelf,
@@ -215,6 +225,7 @@ public static partial class Game
         var hit = fire.Event as HitLanded;
         var taken = fire.Event as ChargeEvent;
         double now = hit?.At ?? taken?.HitAt ?? ProjectileWorldTime(player);
+        var league = LeagueFor(player);
 
         if (to is "item_self" or "item_target")
         {
@@ -252,7 +263,7 @@ public static partial class Game
             foreach (var recipient in ResolvePlayersLocked(player, to, radius, excludeSelf, now))
                 GainTimedBuffLocked(recipient, spec, seconds, 1, ReferenceEquals(recipient, player) ? fire.Now : AreaTime(recipient));
             if (to == "allies_near" && !playersOnly)
-                ApplyTimedMonsterGrantsLocked(player, bundle, ForMonsters(stats),
+                ApplyTimedMonsterGrantsLocked(player, bundle, ForMonsters(stats, league),
                     ResolveMinionsLocked(player, to, [], radius, playersOnly: false, now).Select(m => (m.Minion.Id, m.Minion.Monster)),
                     now + seconds);
             return;
@@ -264,7 +275,7 @@ public static partial class Game
             string[] kinds = ParseTargetKinds(fire.Word("kinds"));
             var minions = ResolveMinionsLocked(player, to, kinds, radius, playersOnly: false, now);
             if (minions.Count > 0)
-                ApplyTimedMonsterGrantsLocked(player, bundle, ForMonsters(stats),
+                ApplyTimedMonsterGrantsLocked(player, bundle, ForMonsters(stats, league),
                     minions.Select(m => (m.Minion.Id, m.Minion.Monster)), now + seconds);
             return;
         }
@@ -276,7 +287,7 @@ public static partial class Game
             string of = fire.Word("of") ?? "self";
             var enemies = ResolveEnemiesLocked(player, fire.Event, to, of, radius, count, now);
             if (enemies.Count > 0)
-                ApplyTimedMonsterGrantsLocked(player, bundle, ForMonsters(stats),
+                ApplyTimedMonsterGrantsLocked(player, bundle, ForMonsters(stats, league),
                     enemies.Select(e => (e.Id, e.Monster)), now + seconds);
         }
     }
@@ -292,7 +303,7 @@ public static partial class Game
             if (id == 0 || m.Dead || m.Life == 0) continue;
             lock (set) set.Timed[(m, key)] = (id, until, bundle.Shows);
             if (!m.TemporaryStats.TryGetValue(key, out var has) || !ReferenceEquals(has, monsterStats))
-                ChangeGrantLocked(player, id, m, key, monsterStats, bundle.Shows);
+                ChangeGrantLocked(player, id, m, key, monsterStats, bundle.Shows, bundle: bundle);
             any = true;
         }
         if (any) StartGrantSteps(player, set);
@@ -323,30 +334,36 @@ public static partial class Game
         using (ProjectileMutation(player))
         {
             if (!CurrentGameWork || player.Closed || player.LeavingArea) return Task.CompletedTask;
-            StepGrantsLocked(player, set, ProjectileWorldTime(player));
+            StepGrantsLocked(player, set, ProjectileWorldTime(player), AreaTime(player));
         }
         return Task.CompletedTask;
     }
 
     /// <summary>One step now, for a caller that is already inside the area's work (and for tests).</summary>
-    public static void StepGrantsLocked(Player player, double now)
+    public static void StepGrantsLocked(Player player, double now) =>
+        StepGrantsLocked(player, now, now);
+
+    static void StepGrantsLocked(Player player, double now, double timerNow)
     {
-        if (GrantSets.TryGetValue(player, out var set)) StepGrantsLocked(player, set, now);
-        else StepRuleTimersLocked(player, now);
+        if (GrantSets.TryGetValue(player, out var set)) StepGrantsLocked(player, set, now, timerNow);
+        else StepRuleTimersLocked(player, timerNow);
     }
 
-    static void StepGrantsLocked(Player player, GrantSet set, double now)
+    static void StepGrantsLocked(Player player, GrantSet set, double now, double? timerNow = null)
     {
         StandingGrant[] all;
         lock (set) all = set.Standing;
         if (all.Length > 0)
         {
+            var ruleOn = new bool[all.Length];
             var on = new bool[all.Length];
+            bool paused = player.PlayerLife == 0 || InTown(player);
             bool ended = false, near = false, hasEnemyGrants = false;
             for (int i = 0; i < all.Length; i++)
             {
-                on[i] = all[i].On();
-                ended |= !on[i];
+                ruleOn[i] = all[i].On();
+                on[i] = !paused && ruleOn[i];
+                ended |= !ruleOn[i];
                 near |= on[i] && all[i].Radius > 0;
                 hasEnemyGrants |= all[i].To is "enemies_area" or "enemies_near";
             }
@@ -362,7 +379,8 @@ public static partial class Game
                 if (on[i])
                 {
                     foreach (var other in ResolvePlayersLocked(player, grant.To, grant.Radius, grant.ExcludeSelf, now))
-                        wanted.Add(other);
+                        if (other.PlayerLife > 0 && !InTown(other))
+                            wanted.Add(other);
                 }
                 foreach (var other in wanted)
                 {
@@ -371,7 +389,11 @@ public static partial class Game
                         box = new StrongBox<bool>(true);
                         grant.PlayerStates[other] = box;
                         var capturedBox = box;
-                        GainStandingStats(other, forPlayers, () => capturedBox.Value && grant.On() && !player.Closed && !player.LeavingArea && !other.LeavingArea);
+                        GainStandingStats(other, forPlayers,
+                            () => capturedBox.Value && player.PlayerLife > 0 && !InTown(player)
+                                && other.PlayerLife > 0 && !InTown(other),
+                            alive: () => !grant.Ended && grant.On()
+                                && !player.Closed && !player.LeavingArea && !other.Closed && !other.LeavingArea);
                         if (grant.Shows is ushort row) player.Area.Buffs.Set(other.Id, new(row, player.Id));
                         gained[i]++;
                     }
@@ -383,13 +405,16 @@ public static partial class Game
                         gained[i]++;
                     }
                 }
-                foreach (var (other, box) in grant.PlayerStates)
+                foreach (var (other, box) in grant.PlayerStates.ToArray())
                 {
-                    if (!box.Value || wanted.Contains(other)) continue;
+                    bool departed = other.Closed || other.LeavingArea;
+                    if (!departed && (!box.Value || wanted.Contains(other))) continue;
+                    if (departed) grant.PlayerStates.Remove(other);
+                    if (!box.Value) continue;
                     box.Value = false;
-                    if (grant.Shows is ushort row && !other.Closed && !other.LeavingArea)
+                    if (grant.Shows is ushort row && !departed)
                         player.Area.Buffs.Clear(other.Id, row, player.Id);
-                    if (!other.Closed && !other.LeavingArea) MarkPlayerStats(other, PlayerStatStep.Sources);
+                    if (!departed) MarkPlayerStats(other, PlayerStatStep.Sources);
                 }
             }
 
@@ -407,7 +432,7 @@ public static partial class Game
                         wantedIds.Add(minion.Id);
                         if (!minion.Monster.TemporaryStats.ContainsKey(grant.Key))
                         {
-                            ChangeGrantLocked(player, minion.Id, minion.Monster, grant.Key, monsterStats, grant.Shows);
+                            ChangeGrantLocked(player, minion.Id, minion.Monster, grant.Key, monsterStats, grant.Shows, bundle: grant.Bundle);
                             gained[i]++;
                         }
                         grant.MinionGiven[minion.Id] = minion.Monster;
@@ -445,7 +470,7 @@ public static partial class Game
                 foreach (var (id, m) in player.Area.Monsters)
                 {
                     if (m.Dead) continue;   // a corpse keeps what it had
-                    bool enemy = m.Hostile && m.Life > 0;
+                    bool enemy = m.Hostile && m.Life > 0 && !m.EntranceGrace && !BanditChoices.IsProtectedLeader(player, m);
                     double away = -1;   // worked out once, for the first grant that has a radius
                     for (int i = 0; i < all.Length; i++)
                     {
@@ -455,7 +480,7 @@ public static partial class Game
                             ? capped.Contains(m)
                             : grant.Radius <= 0 || (away < 0 ? away = Dist(at, m.Walk.Position(now)) : away) <= grant.Radius);
                         if (want == m.TemporaryStats.ContainsKey(grant.Key)) continue;
-                        ChangeGrantLocked(player, id, m, grant.Key, want ? grant.Stats : null, grant.Shows);
+                        ChangeGrantLocked(player, id, m, grant.Key, want ? grant.Stats : null, grant.Shows, bundle: want ? grant.Bundle : null);
                         if (want) gained[i]++;
                     }
                 }
@@ -474,9 +499,24 @@ public static partial class Game
                     };
                     Console.WriteLine($"[gateway] {player.Connection.Remote} \"{all[i].Name}\" is on {gained[i]} {noun}(s)");
                 }
-            // A grant whose rule is gone has been taken off above: it leaves the list.
+            // A grant whose rule is gone has been taken off above: it leaves the list (paused rules remain).
             if (ended)
-                lock (set) set.Standing = [.. set.Standing.Where(g => Array.IndexOf(all, g) is var i && (i < 0 || on[i]))];
+            {
+                List<StandingGrant>? stopped = null;
+                lock (set)
+                {
+                    for (int i = 0; i < all.Length; i++)
+                        if (!ruleOn[i]) (stopped ??= []).Add(all[i]);
+                    set.Standing = [.. set.Standing.Where(g => Array.IndexOf(all, g) is var i && (i < 0 || ruleOn[i]))];
+                }
+                if (stopped is not null)
+                    foreach (var grant in stopped)
+                    {
+                        grant.Ended = true;
+                        grant.PlayerStates.Clear();
+                        grant.MinionGiven.Clear();
+                    }
+            }
         }
         lock (set)
         {
@@ -484,8 +524,9 @@ public static partial class Game
             {
                 foreach (var (key, (id, until, shows)) in set.Timed.ToArray())
                 {
-                    if (now < until && !key.Monster.Dead && EffectRules.Enabled) continue;
+                    if (now < until && !key.Monster.Dead) continue;
                     set.Timed.Remove(key);
+                    DetachProjectedBundleRules(key.Monster, key.Key);
                     if (!key.Monster.Dead) ChangeGrantLocked(player, id, key.Monster, key.Key, null, shows);
                 }
             }
@@ -508,7 +549,7 @@ public static partial class Game
                 }
             }
         }
-        StepRuleTimersLocked(player, now);
+        StepRuleTimersLocked(player, timerNow ?? now);
     }
 
     sealed record AreaStepEvent : CombatEvent;
@@ -518,7 +559,7 @@ public static partial class Game
     /// life follows from the frame its stats are built in, as a shrine's aura does it (MonsterAuraEffect), and flat life
     /// ("+# to maximum Life") counts here: it is added before the monster's own percent modifiers.</summary>
     static void ChangeGrantLocked(Player player, uint id, SpawnedMonster m, string key, IReadOnlyDictionary<uint, int>? stats,
-        ushort? shows = null, bool tell = true)
+        ushort? shows = null, bool tell = true, bool followLife = true, StatBundle? bundle = null)
     {
         // The buff the bundle shows as, on the monster while it carries it: stated as an aura's is (EnemyDebuffs).
         if (shows is ushort row && tell && !m.Dead && (stats is null ? m.TemporaryStats.ContainsKey(key) : !m.TemporaryStats.ContainsKey(key)))
@@ -528,12 +569,22 @@ public static partial class Game
         }
         // One follow-up per build, from the stats as they were before the first change of the frame: two layers
         // changed in one frame are one step from before to after.
-        var follows = GrantLifeFollows.GetOrCreateValue(m);
-        var was = follows.Value || m.Dead ? null : m.Effects;
-        if (stats is null) { if (!m.RemoveTemporaryStats(key)) return; }
-        else m.SetTemporaryStats(key, stats);
+        var follows = followLife ? GrantLifeFollows.GetOrCreateValue(m) : null;
+        var was = follows is null || follows.Value || m.Dead ? null : m.Effects;
+        if (stats is null)
+        {
+            DetachProjectedBundleRules(m, key);
+            if (!m.RemoveTemporaryStats(key)) return;
+        }
+        else
+        {
+            m.SetTemporaryStats(key, stats);
+            AttachProjectedBundleRules(m, key, bundle, LeagueFor(player));
+        }
         if (was is null) return;
-        follows.Value = true;
+        follows!.Value = true;
+        // Avoid capturing a departing/leaving Player inside monster callbacks so closed sessions and Game ALCs collect.
+        Player? viewer = tell && !player.Closed && !player.LeavingArea ? player : null;
         m.AfterStatsRebuild((_, effects) =>
         {
             follows.Value = false;
@@ -546,7 +597,7 @@ public static partial class Game
             if (maximum == oldLife) return;
             m.MaxLife = maximum;
             if (m.Life > 0) m.Life = (uint)Math.Clamp(Math.Ceiling(m.Life * (double)maximum / Math.Max(1, oldLife)), 1, maximum);
-            if (tell && !player.Closed && !player.LeavingArea) SetStats(player, id, [(Stat.MaximumLife, (int)Math.Min(int.MaxValue, maximum))]);
+            if (viewer is { Closed: false, LeavingArea: false }) SetStats(viewer, id, [(Stat.MaximumLife, (int)Math.Min(int.MaxValue, maximum))]);
         });
     }
 
@@ -554,43 +605,80 @@ public static partial class Game
     public static void ForgetGrants(Player player)
     {
         ForgetRuleTimers(player);
-        if (!GrantSets.TryGetValue(player, out var set)) return;
-        StandingGrant[] standing;
-        lock (set)
+        var showsByKey = new Dictionary<string, ushort>(StringComparer.Ordinal);
+        if (GrantSets.TryGetValue(player, out var set))
         {
-            standing = set.Standing;
-            set.Standing = [];
-            set.Timed.Clear();
-            set.TimedItems.Clear();
-            set.TimedArea.Clear();
-        }
-        foreach (var grant in standing)
-            foreach (var (other, box) in grant.PlayerStates)
+            StandingGrant[] standing;
+            lock (set)
             {
-                if (!box.Value) continue;
-                box.Value = false;
-                if (grant.Shows is ushort row && !other.Closed && !other.LeavingArea)
-                    player.Area.Buffs.Clear(other.Id, row, player.Id);
-                if (!other.Closed && !other.LeavingArea) MarkPlayerStats(other, PlayerStatStep.Sources);
+                standing = set.Standing;
+                foreach (var grant in standing)
+                    if (grant.Shows is ushort row) showsByKey[grant.Key] = row;
+                foreach (var (key, entry) in set.Timed)
+                    if (entry.Shows is ushort row) showsByKey[key.Key] = row;
+                set.Standing = [];
+                set.Timed.Clear();
+                foreach (var (itemKey, _) in set.TimedItems) SetItemRuleGrant(itemKey.Item, itemKey.Key, null);
+                set.TimedItems.Clear();
+                foreach (string areaKey in set.TimedArea.Keys) SetAreaRuleGrant(player.Area, areaKey, null);
+                set.TimedArea.Clear();
             }
+            foreach (var grant in standing)
+            {
+                grant.Ended = true;
+                foreach (var (other, box) in grant.PlayerStates)
+                {
+                    if (!box.Value) continue;
+                    box.Value = false;
+                    if (grant.Shows is ushort row && !other.Closed && !other.LeavingArea)
+                        player.Area.Buffs.Clear(other.Id, row, player.Id);
+                    if (!other.Closed && !other.LeavingArea) MarkPlayerStats(other, PlayerStatStep.Sources);
+                }
+                grant.PlayerStates.Clear();
+                grant.MinionGiven.Clear();
+            }
+            GrantSets.Remove(player);
+        }
         string prefix = $"fx:{player.Id}:";
-        ClearAreaRuleGrantsByPrefix(player.Area, prefix);
-        void Forget(IEnumerable<KeyValuePair<uint, SpawnedMonster>> monsters)
+        if (player.Area is { } clearArea) ClearAreaRuleGrantsByPrefix(clearArea, prefix);
+        ushort? ShowsOf(string key) => showsByKey.TryGetValue(key, out var row) ? row : null;
+        void Forget(IEnumerable<KeyValuePair<uint, SpawnedMonster>> monsters, bool followLife)
         {
             foreach (var (id, m) in monsters)
             {
+                DetachProjectedBundleRulesByPrefix(m, prefix);
                 if (m.TemporaryStats.Count == 0) continue;
                 foreach (string key in m.TemporaryStats.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToArray())
-                    ChangeGrantLocked(player, id, m, key, null, null, tell: false);
+                    ChangeGrantLocked(player, id, m, key, null, ShowsOf(key), tell: !player.Closed && !player.LeavingArea, followLife: followLife);
             }
         }
-        Forget(player.Area.Monsters);
-        Forget(player.Area.DormantMonsters);
+        if (player.Area is { } area)
+        {
+            Forget(area.Monsters, followLife: true);
+            Forget(area.DormantMonsters, followLife: false);
+        }
         foreach (var minion in LivingMinions(player))
         {
+            DetachProjectedBundleRulesByPrefix(minion.Monster, prefix);
             if (minion.Monster.TemporaryStats.Count == 0) continue;
             foreach (string key in minion.Monster.TemporaryStats.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToArray())
-                ChangeGrantLocked(player, minion.Id, minion.Monster, key, null, null, tell: false);
+                ChangeGrantLocked(player, minion.Id, minion.Monster, key, null, ShowsOf(key), tell: !player.Closed && !player.LeavingArea, followLife: false);
+        }
+    }
+
+    internal static IDisposable CleanupGrantsOnUnload() => new GrantsCleanup();
+
+    sealed class GrantsCleanup : IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (var (player, _) in GrantSets.ToArray())
+            {
+                var area = player.Area;
+                void RunCleanup() => ForgetGrants(player);
+                if (area is null || area.Owned || !area.Driven) RunCleanup();
+                else area.Defer(_ => RunCleanup());
+            }
         }
     }
 }

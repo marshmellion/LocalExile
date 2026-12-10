@@ -20,18 +20,18 @@ public static class BladefallVolleys
     public const string GroundBlade = "Metadata/MiscellaneousObjects/GroundBlade";
     public const string GroundBladeArt = "BladefallGroundBladeAudio";
 
-    public static Func<int, int, long, int, int>? FrequencyMsFormula;
-    public static Func<int, long, int, int>? ManaPerMinuteFormula;
+    static readonly string[] s_bladefallVolleyFrequencyMsInputs = ["base_ms", "inc_per_100", "max_mana"];
+    static readonly string[] s_bladefallManaPerMinuteInputs = ["pct_per_min", "max_mana"];
 
     /// <summary>The volley interval: the gem's base interval, faster by its increase per whole 100 maximum mana (PoB:
     /// base / (1 + increase)).</summary>
     public static int FrequencyMs(int baseMs, int increasePer100Mana, long maximumMana)
     {
-        if (baseMs <= 0) return 0;
-        // In whole percents: 1.12 as a double made 700 / 1.12 truncate to 624.
         long percent = Math.Max(1, 100 + increasePer100Mana * Math.Max(0, maximumMana / 100));
-        int code = (int)Math.Clamp(baseMs * 100L / percent, 1, int.MaxValue);
-        return FrequencyMsFormula is { } f ? f(baseMs, increasePer100Mana, maximumMana, code) : code;
+        int code = baseMs <= 0 ? 0 : (int)Math.Clamp(baseMs * 100L / percent, 1, int.MaxValue);
+        return !Quantities.HasOverrides ? code
+            : (int)Math.Clamp(Quantities.OfDouble("bladefall_volley_frequency_ms", code, s_bladefallVolleyFrequencyMsInputs,
+                [baseMs, increasePer100Mana, maximumMana]), 0, int.MaxValue);
     }
 
     /// <summary>The mana it spends per minute: <c>base_mana_cost_%_per_minute</c> (CostTypes 9) of maximum mana. The
@@ -39,7 +39,9 @@ public static class BladefallVolleys
     public static int ManaPerMinute(int percentPerMinute, long maximumMana)
     {
         int code = percentPerMinute <= 0 || maximumMana <= 0 ? 0 : (int)Math.Min(int.MaxValue, maximumMana * percentPerMinute / 100);
-        return ManaPerMinuteFormula is { } f ? f(percentPerMinute, maximumMana, code) : code;
+        return !Quantities.HasOverrides ? code
+            : (int)Math.Clamp(Quantities.OfDouble("bladefall_mana_per_minute", code, s_bladefallManaPerMinuteInputs,
+                [percentPerMinute, maximumMana]), 0, int.MaxValue);
     }
 
     /// <summary>The BuffDefinitions row of <see cref="CostBuff"/> or <see cref="BladesBuff"/>, or null without the table.</summary>

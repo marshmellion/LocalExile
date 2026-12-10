@@ -203,39 +203,34 @@ public static class HeistTables
 
         byte escape = 0xff;
         var rewardRooms = new List<BlueprintRewardRoomInfo>();
+        var rewardsList = new List<RewardTypeInfo>();
+        var rewardsByRow = new Dictionary<byte, RewardTypeInfo>();
         foreach (var r in ClientTables.TableOrEmpty("HeistChestRewardTypes"))
         {
             string rid = r.Text("Id") ?? "";
-            if (rid == "EscapeRoom" && r.Index <= byte.MaxValue) { escape = (byte)r.Index; continue; }
+            if (rid == "EscapeRoom" && r.Index <= byte.MaxValue) escape = (byte)r.Index;
             int weight = r.IntOrNull("Weight") ?? 0;
-            if (weight <= 0 || r.Index >= 128) continue;
+            if (r.Index <= byte.MaxValue)
+            {
+                var info = new RewardTypeInfo(
+                    (byte)r.Index,
+                    rid,
+                    r.Text("RewardTypeName") ?? rid,
+                    r.Text("RewardRoomName2") ?? r.Text("RewardRoomName") ?? rid,
+                    r.IntOrNull("MinLevel") ?? 1,
+                    r.IntOrNull("MaxLevel") ?? 100,
+                    weight,
+                    [.. r.Ints("HeistJobsKey").Where(j => j is >= 0 and <= 255).Select(j => (byte)j)]);
+                rewardsList.Add(info);
+                rewardsByRow[info.Row] = info;
+            }
+            if (rid == "EscapeRoom" || weight <= 0 || r.Index >= 128) continue;
             rewardRooms.Add(new(r.Index, r.IntOrNull("MinLevel") ?? 0, r.IntOrNull("MaxLevel") ?? 100,
                 weight, r.Ints("HeistJobsKey").ToHashSet(),
                 rid.StartsWith("HardMode", StringComparison.OrdinalIgnoreCase)));
         }
         EscapeRoomRow = escape;
         BlueprintRewardRooms = [.. rewardRooms];
-
-        var rewardsList = new List<RewardTypeInfo>();
-        var rewardsByRow = new Dictionary<byte, RewardTypeInfo>();
-        foreach (var r in ClientTables.TableOrEmpty("HeistChestRewardTypes"))
-        {
-            if (r.Index > byte.MaxValue) break;
-            string rid = r.Text("Id") ?? "";
-            if (rid == "EscapeRoom") escape = (byte)r.Index;
-            var info = new RewardTypeInfo(
-                (byte)r.Index,
-                rid,
-                r.Text("RewardTypeName") ?? rid,
-                r.Text("RewardRoomName2") ?? r.Text("RewardRoomName") ?? rid,
-                r.IntOrNull("MinLevel") ?? 1,
-                r.IntOrNull("MaxLevel") ?? 100,
-                r.IntOrNull("Weight") ?? 0,
-                [.. r.Ints("HeistJobsKey").Where(j => j is >= 0 and <= 255).Select(j => (byte)j)]);
-            rewardsList.Add(info);
-            rewardsByRow[info.Row] = info;
-        }
-        EscapeRoomRow = escape;
         RewardTypes = [.. rewardsList];
         RewardTypeByRow = rewardsByRow;
 
@@ -252,23 +247,22 @@ public static class HeistTables
             int idx = ha.Index;
             var fallback = idx >= 0 && idx < FallbackBiomes.Length ? FallbackBiomes[idx] : FallbackBiomes[0];
             int cRow = ha.IntOrNull("Contract_BaseItemTypesKey") ?? -1;
-            int bpRow = ha.IntOrNull("Blueprint_BaseItemTypesKey") ?? -1;
-            var bJobs = ha.Ints("HeistJobsKeys").Where(j => j is >= 0 and <= 255).Select(j => (byte)j).ToArray();
+            int bpBase = ha.IntOrNull("Blueprint_BaseItemTypesKey") ?? -1;
+            var bpJobs = ha.Ints("HeistJobsKeys").Where(j => j is >= 0 and < 255).ToArray();
+            if (bpBase >= 0 && bpJobs.Length > 0 && seenBpBases.Add(bpBase))
+                bpAreas.Add(new(bpBase, bpJobs));
             var biome = new BiomeInfo(
                 (byte)Math.Clamp(idx, 0, 255),
                 ha.Text("Id") ?? $"Biome{idx}",
                 fallback.DisplayName,
                 cRow,
-                bpRow,
-                bJobs,
+                bpBase,
+                [.. bpJobs.Select(j => (byte)j)],
                 fallback.AreaId,
                 fallback.PathChest);
             biomes.Add(biome);
             if (cRow >= 0) byContract[cRow] = biome;
-            if (bpRow >= 0) byBlueprint[bpRow] = biome;
-            var bpJobs = ha.Ints("HeistJobsKeys").Where(j => j is >= 0 and < 255).ToArray();
-            if (bpRow >= 0 && bpJobs.Length > 0 && seenBpBases.Add(bpRow))
-                bpAreas.Add(new(bpRow, bpJobs));
+            if (bpBase >= 0) byBlueprint[bpBase] = biome;
             foreach (int waRow in ha.Ints("WorldAreasKeys"))
                 if (waRow >= 0 && waRow < worldAreas.Count)
                 {

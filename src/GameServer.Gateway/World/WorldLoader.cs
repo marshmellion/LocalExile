@@ -39,6 +39,11 @@ public static class WorldLoader
                 && (Program.Stats.Names.Count <= generated || Program.Stats.ChecksumOf(generated) != Stat.Checksum))
                 throw new InvalidOperationException("The client's Stats table differs from Stat.g.cs; run python scripts/dev/stat_ids.py and rebuild.");
         });
+        Step("fx stat tables", () =>
+        {
+            ChargeEffects.LoadTable(GameData.Current.FxPerRows);
+            AuraCatalog.LoadEffectTable(GameData.Current.FxAuraEffects);
+        });
         Step("skills", () => Program.Skills = new());
         // The jewels the item types are built with: the radius jewels before the ones built on them.
         Step("cluster jewels", ClusterJewels.LoadGameData);

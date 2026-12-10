@@ -19,81 +19,50 @@ public readonly record struct KillRecovery(int Life, int LifePct, int Mana, int 
     public Ailing When { get; init; }
     public int LifeLossPct { get; init; }
     public int EnergyShieldLossPct { get; init; }
+    // The Recovery Mastery's "X% chance to Recover all Life when you Kill an Enemy".
+    public int FullLifeChance { get; init; }
 
-    static readonly string[] LifeFlatInputs = ["base", "per_level", "level", "allowed"],
-        PoolPctInputs = ["percent", "allowed"],
-        ManaFlatInputs = ["base", "per_level", "level"],
-        ManaPctInputs = ["recover_pct", "max_mana_pct"],
-        EsFlatInputs = ["base", "per_level", "level", "allowed"];
-    static (int Version, Formula? LifeFlat, Formula? LifePct, Formula? ManaFlat, Formula? ManaPct, Formula? EsFlat, Formula? EsPct) _formulas =
-        (-1, null, null, null, null, null, null);
-
-    static (int Version, Formula? LifeFlat, Formula? LifePct, Formula? ManaFlat, Formula? ManaPct, Formula? EsFlat, Formula? EsPct) Formulas()
-    {
-        var cached = _formulas;
-        int version = Quantities.Version;
-        if (cached.Version == version) return cached;
-        cached = (version,
-            Quantities.For("life_gained_on_kill", LifeFlatInputs),
-            Quantities.For("life_%_recovered_on_kill", PoolPctInputs),
-            Quantities.For("mana_gained_on_kill", ManaFlatInputs),
-            Quantities.For("mana_%_recovered_on_kill", ManaPctInputs),
-            Quantities.For("energy_shield_gained_on_kill", EsFlatInputs),
-            Quantities.For("energy_shield_%_recovered_on_kill", PoolPctInputs));
-        _formulas = cached;
-        return cached;
-    }
-
-    public static int ComputeLifeGained(int baseGain, int perLevel, int level, bool allowed)
-    {
-        int raw = ActorScale.Saturate(baseGain + (long)perLevel * level);
-        int code = allowed ? raw : Math.Min(0, raw);
-        return Formulas().LifeFlat is { } f ? (int)Math.Clamp(Quantities.Run(f, code, [baseGain, perLevel, level, allowed ? 1 : 0]), int.MinValue, int.MaxValue) : code;
-    }
-
-    public static int ComputeLifePct(int percent, bool allowed)
-    {
-        int code = allowed ? percent : 0;
-        return Formulas().LifePct is { } f ? (int)Math.Clamp(Quantities.Run(f, code, [percent, allowed ? 1 : 0]), int.MinValue, int.MaxValue) : code;
-    }
-
-    public static int ComputeManaGained(int baseGain, int perLevel, int level)
-    {
-        int code = ActorScale.Saturate(baseGain + (long)perLevel * level);
-        return Formulas().ManaFlat is { } f ? (int)Math.Clamp(Quantities.Run(f, code, [baseGain, perLevel, level]), int.MinValue, int.MaxValue) : code;
-    }
-
-    public static int ComputeManaPct(int recoverPct, int maxManaPct)
-    {
-        int code = ActorScale.Saturate((long)recoverPct + maxManaPct);
-        return Formulas().ManaPct is { } f ? (int)Math.Clamp(Quantities.Run(f, code, [recoverPct, maxManaPct]), int.MinValue, int.MaxValue) : code;
-    }
-
-    public static int ComputeEnergyShieldGained(int baseGain, int perLevel, int level, bool allowed)
-    {
-        int code = allowed ? ActorScale.Saturate(baseGain + (long)perLevel * level) : 0;
-        return Formulas().EsFlat is { } f ? (int)Math.Clamp(Quantities.Run(f, code, [baseGain, perLevel, level, allowed ? 1 : 0]), int.MinValue, int.MaxValue) : code;
-    }
-
-    public static int ComputeEnergyShieldPct(int percent, bool allowed)
-    {
-        int code = allowed ? percent : 0;
-        return Formulas().EsPct is { } f ? (int)Math.Clamp(Quantities.Run(f, code, [percent, allowed ? 1 : 0]), int.MinValue, int.MaxValue) : code;
-    }
+    static readonly string[] GainedOnKillInputs = ["base", "per_level", "level", "allowed"];
+    static readonly string[] PctOnKillInputs = ["percent", "allowed"];
+    static readonly string[] ManaGainedInputs = ["base", "per_level", "level"];
+    static readonly string[] ManaPctInputs = ["recover_pct", "max_mana_pct"];
 
     public static KillRecovery From(Func<uint, int> get, int level) => From(get, level, null);
 
     internal static KillRecovery From(Func<uint, int> get, int level, ItemEffectRules? rules)
     {
         bool life = !LifeRecovery.NonLeechBlocked(get), shield = get(Stat.CannotRecoverEnergyShield) == 0;
-        var (rawLife, lifePct, mana, manaPct, es, esPct) = rules != null ? rules.RecoveryOnKill(get, level, life, shield) : (
-            ComputeLifeGained(get(Stat.BaseLifeGainedOnEnemyDeath), get(Stat.LifeGainedOnEnemyDeathPerLevel), level, life),
-            ComputeLifePct(get(Stat.RecoverPctMaximumLifeOnKill), life),
-            ComputeManaGained(get(Stat.BaseManaGainedOnEnemyDeath), get(Stat.ManaGainedOnEnemyDeathPerLevel), level),
-            ComputeManaPct(get(Stat.RecoverPctMaximumManaOnKill), get(Stat.MaximumManaPctGainedOnKill)),
-            ComputeEnergyShieldGained(get(Stat.BaseEnergyShieldGainedOnEnemyDeath), get(Stat.EnergyShieldGainedOnEnemyDeathPerLevel), level, shield),
-            ComputeEnergyShieldPct(get(Stat.RecoverEnergyShieldPctOnKill), shield));
-        int flatLife = life ? rawLife : Math.Min(0, rawLife);
+        int flatLife, lifePct, mana, manaPct, es, esPct;
+        if (rules != null)
+        {
+            (flatLife, lifePct, mana, manaPct, es, esPct) = rules.RecoveryOnKill(get, level, life, shield);
+            if (!life) flatLife = Math.Min(0, flatLife);
+        }
+        else
+        {
+            int lifeBase = get(Stat.BaseLifeGainedOnEnemyDeath), lifePerLvl = get(Stat.LifeGainedOnEnemyDeathPerLevel);
+            flatLife = ActorScale.Saturate(lifeBase + (long)lifePerLvl * level);
+            flatLife = life ? flatLife : Math.Min(0, flatLife);
+            int rawLifePct = get(Stat.RecoverPctMaximumLifeOnKill);
+            lifePct = life ? rawLifePct : 0;
+            int manaBase = get(Stat.BaseManaGainedOnEnemyDeath), manaPerLvl = get(Stat.ManaGainedOnEnemyDeathPerLevel);
+            mana = manaBase + manaPerLvl * level;
+            int recManaPct = get(Stat.RecoverPctMaximumManaOnKill), maxManaPct = get(Stat.MaximumManaPctGainedOnKill);
+            manaPct = recManaPct + maxManaPct;
+            int esBase = get(Stat.BaseEnergyShieldGainedOnEnemyDeath), esPerLvl = get(Stat.EnergyShieldGainedOnEnemyDeathPerLevel);
+            es = shield ? esBase + esPerLvl * level : 0;
+            int rawEsPct = get(Stat.RecoverEnergyShieldPctOnKill);
+            esPct = shield ? rawEsPct : 0;
+            if (Quantities.HasOverrides)
+            {
+                flatLife = (int)Math.Clamp(Quantities.Of("life_gained_on_kill", flatLife, GainedOnKillInputs, [lifeBase, lifePerLvl, level, life ? 1 : 0]), int.MinValue, int.MaxValue);
+                lifePct = (int)Math.Clamp(Quantities.Of("life_%_recovered_on_kill", lifePct, PctOnKillInputs, [rawLifePct, life ? 1 : 0]), int.MinValue, int.MaxValue);
+                mana = (int)Math.Clamp(Quantities.Of("mana_gained_on_kill", mana, ManaGainedInputs, [manaBase, manaPerLvl, level]), int.MinValue, int.MaxValue);
+                manaPct = (int)Math.Clamp(Quantities.Of("mana_%_recovered_on_kill", manaPct, ManaPctInputs, [recManaPct, maxManaPct]), int.MinValue, int.MaxValue);
+                es = (int)Math.Clamp(Quantities.Of("energy_shield_gained_on_kill", es, GainedOnKillInputs, [esBase, esPerLvl, level, shield ? 1 : 0]), int.MinValue, int.MaxValue);
+                esPct = (int)Math.Clamp(Quantities.Of("energy_shield_%_recovered_on_kill", esPct, PctOnKillInputs, [rawEsPct, shield ? 1 : 0]), int.MinValue, int.MaxValue);
+            }
+        }
         var (when, lifeLoss, esLoss) = rules is { HasConditionalKillRecovery: true }
             ? rules.ConditionalRecoveryOnKill(get, life, shield)
             : (new Ailing(life ? get(Stat.LifeGainedOnKillingIgnitedEnemies) : 0,
@@ -114,6 +83,7 @@ public readonly record struct KillRecovery(int Life, int LifePct, int Mana, int 
             When = when,
             LifeLossPct = lifeLoss,
             EnergyShieldLossPct = esLoss,
+            FullLifeChance = life ? get(Stat.RecoverMaximumLifeOnEnemyKilledChancePct) : 0,
         };
     }
 
@@ -160,13 +130,14 @@ public static partial class Game
             k = k with { LifePct = ActorScale.Saturate((long)k.LifePct + (long)m.WitherStacksAtDeath * conditions.LifePctPerWither) };
         k = k with { Life = k.Life + (session.RecoversLife ? m.Curses[Stat.LifeGrantedWhenKilled] + (tincture?.Life ?? 0) : 0),
             Mana = k.Mana + m.Curses[Stat.ManaGrantedWhenKilled] + (tincture?.Mana ?? 0) };
-        static double Amount(int flat, int pct, uint maximum) => Math.Floor(flat + maximum * (double)pct / 100);
-        uint life = player.PlayerLife, mana = player.PlayerMana;
-        int medallionPct = session.RecoversLife && !session.LifeGainOnHitBlocked ? BloodsoakedRecoveryPct(player, attackHit: false) : 0;
-        // Recovery1 Mastery: "3% chance to Recover all Life on Kill".
+        if (k.FullLifeChance > 0 && GameServer.Core.World.RandomRolls.Chance(k.FullLifeChance, 100, AreaRng(player)))
+            k = k with { LifePct = Math.Max(k.LifePct, 100) };
         if (session.RecoversLife && !session.LifeGainOnHitBlocked
             && RollRecoverFullLifeOnKill(PlayerStatValues(player), AreaRng(player)))
             k = k with { LifePct = Math.Max(k.LifePct, 100) };
+        static double Amount(int flat, int pct, uint maximum) => Math.Floor(flat + maximum * (double)pct / 100);
+        uint life = player.PlayerLife, mana = player.PlayerMana;
+        int medallionPct = session.RecoversLife && !session.LifeGainOnHitBlocked ? BloodsoakedRecoveryPct(player, attackHit: false) : 0;
         double lifeChange = conditions.LifePermyriadPerPoison == 0 || poisonStacks == 0
             ? Amount(k.Life, k.LifePct + medallionPct, player.PlayerMaxLife)
             : (double)decimal.Floor(k.Life + player.PlayerMaxLife
@@ -227,25 +198,57 @@ public static partial class Game
     {
         if (player.PlayerLife == 0) return;
         var session = LeechOf(player);
+        var stats = StatSourceValues(player);
+        double now = ProjectileWorldTime(player);
         double Amount(uint maximum) => Math.Max(0, Math.Floor(flat + maximum * percent / 100));
         switch (pool)
         {
             case "life":
                 uint life = player.PlayerLife;
-                if (lose) player.PlayerLife = (uint)Math.Max(1, life - Math.Min(life - 1, Amount(player.PlayerMaxLife)));
-                else player.PlayerLife = PetrifiedBlood.RecoverLife(player, life, Amount(player.PlayerMaxLife), ref session.LifeInstantCarry, minimum: 1);
+                if (lose)
+                {
+                    player.PlayerLife = (uint)Math.Max(1, life - Math.Min(life - 1, Amount(player.PlayerMaxLife)));
+                    if (player.PlayerLife != life)
+                    {
+                        uint maximum = player.PlayerMaxLife;
+                        if (maximum > 0 && (life >= maximum && player.PlayerLife < maximum
+                            || (long)life * 2 > maximum && (long)player.PlayerLife * 2 <= maximum))
+                        {
+                            EnsureConditionalItemPools(player);
+                            player.AuraStatsDirty = true;
+                        }
+                        player.Frames.Area?.Life.Resend(player);
+                    }
+                }
+                else if (!LifeRecovery.NonLeechBlocked(key => stats.GetValueOrDefault(key)))
+                    player.PlayerLife = PetrifiedBlood.RecoverLife(player, life, Amount(player.PlayerMaxLife), ref session.LifeInstantCarry, minimum: 1);
+                TrimLeechLocked(player);
                 session.InstantLifeChanged |= life != player.PlayerLife;
                 break;
             case "mana":
                 uint mana = player.PlayerMana;
                 if (lose) player.PlayerMana = (uint)Math.Max(0, mana - Math.Min(mana, Amount(player.Pools.Mana)));
-                else player.PlayerMana = RecoveryPool.Advance(mana, (uint)UnreservedMana(player), Amount(player.Pools.Mana), ref session.ManaInstantCarry);
+                else if (!ManaRecoveryBlocked(player, now))
+                    player.PlayerMana = RecoveryPool.Advance(mana, (uint)UnreservedMana(player), Amount(player.Pools.Mana), ref session.ManaInstantCarry);
+                if (lose && mana != player.PlayerMana)
+                {
+                    uint maximum = player.Pools.Mana;
+                    if (maximum > 0 && (mana >= maximum && player.PlayerMana < maximum
+                        || (long)mana * 2 > maximum && (long)player.PlayerMana * 2 <= maximum))
+                    {
+                        EnsureConditionalItemPools(player);
+                        player.AuraStatsDirty = true;
+                    }
+                    player.Frames.Area?.Life.Resend(player);
+                }
+                TrimLeechLocked(player);
                 session.InstantManaChanged |= mana != player.PlayerMana;
                 break;
             case "energy_shield":
                 double carry = 0;
                 if (lose) player.EnergyShield.Lose(Amount(player.EnergyShield.Maximum), ref carry);
-                else player.EnergyShield.Gain(Amount(player.EnergyShield.Maximum));
+                else if (stats.GetValueOrDefault(Stat.CannotRecoverEnergyShield) == 0)
+                    player.EnergyShield.Gain(Amount(player.EnergyShield.Maximum), EnergyShieldGainCeiling(player));
                 break;
         }
     }

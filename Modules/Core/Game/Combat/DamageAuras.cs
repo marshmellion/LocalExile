@@ -31,7 +31,7 @@ public sealed class DamageAura
     /// <summary>Whether its damage source is still present, without evaluating damage or rebuilding stats.</summary>
     public required Func<bool> SourceCurrent { get; init; }
     /// <summary>The damage over <paramref name="seconds"/> and the owner's stats it was made with, in the area's frame.</summary>
-    public required Func<double, (DamageOverTime Damage, Dictionary<uint, int> Stats, KillLootSupport Loot)> Damage { get; init; }
+    public required Func<double, (DamageOverTime Damage, IReadOnlyDictionary<uint, int> Stats, KillLootSupport Loot)> Damage { get; init; }
     /// <summary>Line of sight from the owner to a monster (null: none checked): false means a wall blocks this frame's damage.</summary>
     public Func<(int X, int Y), (int X, int Y), bool>? Sees { get; init; }
 
@@ -128,6 +128,8 @@ public static partial class Game
                     var (damage, carry) = MonsterBurn(m, damageOverTime with { DamagePerSecond = dealt }, seconds, now);
                     m.Burn = carry;
                     if (damage == 0) continue;
+                    uint lifeBefore = m.Life;
+                    uint shieldBefore = CaptureMonsterShieldForDotLocked(player.Area, m);
                     int lifeDamage = ApplyMonsterDotEnergyShieldLocked(player.Area, m, damage, chaos: damageOverTime.Type == DamageType.Chaos, AreaTime(player));
                     bool stageStarts = false;
                     if (lifeDamage > 0) (m.Life, stageStarts) = TakeOwnerDamageLocked(player, m, lifeDamage);
@@ -143,6 +145,7 @@ public static partial class Game
                         if (aura.Marks.Remove(id.Value, out ushort b)) aura.Left.Add((id.Value, b));
                         TriggerElementalRelicLocked(player, m, hit: false, killed: true);   // damage over time is no hit
                     }
+                    ReportMonsterDotLocked(player, id.Value, m, damageOverTime.Type, damage, lifeBefore, shieldBefore, now);
                     hits.Add((id.Value, m, m.Life, damage));
                     if (stageStarts) CommitBossStage(player, id.Value, m, now);
                 }

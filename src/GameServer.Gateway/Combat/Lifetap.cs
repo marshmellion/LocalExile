@@ -53,28 +53,18 @@ public static class Lifetap
     public static bool ConvertsCostToLife(IReadOnlyDictionary<uint, int> skill, IReadOnlyDictionary<uint, int> player) =>
         ConvertsCostToLife(skill) || ConvertsCostToLife(player) || Value(player, Stat.KeystoneBloodMagic) != 0;
 
-    public static Func<int, double, double>? DurationSecondsFormula;
-    public static Func<uint, double, double, uint, uint>? OngoingPaidFormula;
-
-    public static double ComputeDurationSeconds(int durationMs)
-    {
-        double code = durationMs > 0 ? durationMs / 1000.0 : DefaultDurationSeconds;
-        return DurationSecondsFormula is { } f ? f(durationMs, code) : code;
-    }
-
-    public static uint ComputeOngoingPaid(uint life, double carry, double cost)
-    {
-        uint available = life > 0 ? life - 1 : 0;
-        uint code = (uint)Math.Min(available, Math.Floor(carry + cost));
-        return OngoingPaidFormula is { } f ? f(life, carry, cost, code) : code;
-    }
+    static readonly string[] s_lifetapOngoingPaidLifeInputs = ["life", "carry", "cost"];
+    static readonly string[] s_lifetapDurationSecondsInputs = ["duration_ms"];
 
     // A continuous Life cost keeps the fractional payment and stops before the last point of Life.
     public static uint PayOngoingLife(uint life, double cost, ref double carry, out bool exhausted)
     {
         double due = carry + cost;
         uint available = life > 0 ? life - 1 : 0;
-        uint paid = ComputeOngoingPaid(life, carry, cost);
+        uint paid = (uint)Math.Min(available, Math.Floor(due));
+        if (Quantities.HasOverrides)
+            paid = (uint)Math.Clamp(Quantities.OfDouble("lifetap_ongoing_paid_life", paid, s_lifetapOngoingPaidLifeInputs,
+                [life, carry, cost]), 0, uint.MaxValue);
         carry = due - paid;
         exhausted = paid == available && due > 0;
         return paid;
@@ -119,8 +109,13 @@ public static class Lifetap
     }
 
     /// <summary>The buff's duration: the support's 4000 ms base, plus 100 ms per 1% quality in the same stat.</summary>
-    public static double DurationSeconds(IReadOnlyDictionary<uint, int> stats) =>
-        ComputeDurationSeconds(Value(stats, DurationStat));
+    public static double DurationSeconds(IReadOnlyDictionary<uint, int> stats)
+    {
+        int durationMs = Value(stats, DurationStat);
+        double code = durationMs > 0 ? durationMs / 1000.0 : DefaultDurationSeconds;
+        return !Quantities.HasOverrides ? code
+            : Quantities.OfDouble("lifetap_duration_seconds", code, s_lifetapDurationSecondsInputs, [durationMs]);
+    }
 
     /// <summary>
     /// The buff instance the client must add or remove since the previous call. Called under the send gate and the

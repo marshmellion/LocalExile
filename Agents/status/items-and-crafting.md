@@ -33,9 +33,12 @@ Part of [Status](../Status.md); what to build next in this area is in
   Docs: [04](../docs/protocol/04-player-entity.md) §6.
 - Loot: retail currency weights (34 enabled core orbs), gems, flasks, equipment, uniques, campaign and map divination
   cards by area tag, scarabs, stacked drops, and class/ilvl-bounded socket counts and one-socket implicits.
+  The 15 scarabs no longer obtainable in 3.29 (poewiki; e.g. the Harbinger scarabs, Scarab of Hunted Traitors) are out
+  of the 3.29 scarab pool, and Cameria's Cut, More is Never Enough and The Deal no longer give them.
   Docs: [15](../docs/protocol/15-progression.md) §3, [drop data](../docs/dev/drop-data-schema.md).
 - Stacked Decks: right-click draws one card to the cursor; Ctrl + right-click draws one into the inventory and names it
-  in chat, Shift + right-click drops one on the ground (C→S 0x57 flag 1 / 2, from inventory or stash).
+  in chat, Shift + right-click drops one on the ground (C→S 0x57 flag 1 / 2, from inventory or stash). The card is
+  drawn from the character's league drops (`DropsFor`), as monster drops are.
 - Volatile Vaal Orb: unique equipment is destroyed or corrupted with its explicits rolled past their ranges.
   Docs: [13](../docs/protocol/13-items.md), "Vaal Orb and corruption".
 
@@ -43,7 +46,8 @@ Part of [Status](../Status.md); what to build next in this area is in
 
 - Retail 3.29 loot parity, checked live (maps, strongboxes, chests, party, Valdo, T17): separate player, area, party
   and monster quantity/rarity buckets, over-level penalty, tiered unique pools, boss pools and future league reward
-  pools; party allocation modes (0x99, 0x2bb owner).
+  pools; party allocation modes (0x99, 0x2bb owner). Non-unique map drops are reserved for the map opener while
+  they are in the instance, including in Free for All.
   Docs: [drop data](../docs/dev/drop-data-schema.md).
 - Voidbringer loses mana after a successful skill use, independently of the skill cost.
 - Equipped jewel, weapon and flask modifiers affect qualifying hits, projectiles and recovery.
@@ -62,7 +66,9 @@ Part of [Status](../Status.md); what to build next in this area is in
   sources exclude socket/skill hosts; 3.29.3c picker binding and protocol reclaim pass, with the shift-click gesture
   and 3.29.3d picker untested. Docs: [23](../docs/protocol/23-microtransactions.md).
 
-- Unique-flask mechanics; Oriath explosion parity and Replica Rumi's Petrified remain open.
+- Unique-flask mechanics (including Coruscating Elixir, Zerphi's Last Breath, Lion's Roar, Soul Catcher/Ripper,
+  Vessel of Vinktar self-shock, Wine of the Prophet divination buffs, degrading-speed flasks, and crit-taken /
+  unusable-flask charge rules); Oriath explosion parity and Replica Rumi's Petrified remain open.
   Docs: [13](../docs/protocol/13-items.md) §8a.
 
 - NPC divination card exchange supports all 456 active 3.29.3d card definitions and keeps the 14 client-disabled
@@ -99,6 +105,11 @@ Part of [Status](../Status.md); what to build next in this area is in
   awaiting real-client verification.
 - Sacred Orb rerolls: fresh checks of the merged branch, and Ward's character calculations.
   Docs: [13](../docs/protocol/13-items.md), "Sacred Orb".
+- Left/right ring slot stats (#1965): Shavronne's Revelation (and its mutated armour/evasion rolls), Anticipation and
+  Shockwave rings apply only their worn slot's stats (Ring1 left, Ring2 right; not in the third ring slot; a
+  Kalandra's Touch gives its own slot's stats of the ring it reflects). Kalandra ring implicits and spell fork/chain
+  ring-slot stats are still unread.
+  Docs: [13](../docs/protocol/13-items.md), "Left and right ring slot stats".
 - Special defence rules and local requirement percentages. Docs: [13](../docs/protocol/13-items.md) §2-§2d.
 - Yriel and Beacon creation variants use world-data modifier bundles; their gameplay remains partial.
 - Unique items, Mageblood, Headhunter and Replica Headhunter, Bino's Kitchen Knife, The Squire, abyss jewels,
@@ -137,6 +148,14 @@ Part of [Status](../Status.md); what to build next in this area is in
 - **Blacksmith's Whetstone** (level-scaled quality not checked live).
   Docs: [13](../docs/protocol/13-items.md), "Blacksmith's Whetstone".
 - **Gemcutter's Prism** (not checked live). Docs: [13](../docs/protocol/13-items.md), "Gemcutter's Prism".
+- **Gemcutters Lens** (input rule from the client's target check; output pool local).
+  Docs: [13](../docs/protocol/13-items.md), "Gemcutters Lens".
+- **Veiled Scarab** (live 2026-12-08: right-click from the inventory and a stash tab, cursor busy, last of a stack;
+  Ctrl / Shift + right-click act as a plain right-click, the client sends no flag for a Veiled Scarab; kept here
+  because the reveal weights are unknown). A vendor gives one random scarab for each Veiled Scarab sold (live
+  2026-12-08: 5 sold to Nessa); the offer shows one "A random Scarab" per scarab and the scarab is drawn on accept
+  (live 2026-12-09).
+  Docs: [13](../docs/protocol/13-items.md), "Veiled Scarab".
 - **Ancient Orb** (not checked live). Docs: [13](../docs/protocol/13-items.md), "Ancient Orb, chisels and the Eldritch
   rerolls".
 - **Orb of Chance** (local rule): upgrades Normal bases into chanceable Uniques weighted by `ItemDrops.UniqueWeight`
@@ -161,14 +180,28 @@ Part of [Status](../Status.md); what to build next in this area is in
 - **Eldritch Embers.** Docs: [13](../docs/protocol/13-items.md), "Eldritch Ichors and Embers",
   [evidence](../docs/re/eldritch-ember-coe.md).
 - **Cartographer's Chisel, Eldritch Chaos/Exalted Orb and Orb of Unmaking** (local rules, not checked live; the Orb grants one Atlas respec point).
+  The Eldritch Chaos, Exalted and Annulment Orbs act only on the dominant implicit's side (equal tiers refuse).
   Docs: [13](../docs/protocol/13-items.md), "Ancient Orb, chisels and the Eldritch rerolls".
 - **Orb of Binding, the Eldritch Orb of Annulment and the Tainted family** (local rules; the Tainted orbs live 2026-11-14).
+  Binding makes up to four linked sockets (existing ones keep their colour, added ones are White), capped by the base
+  capacity plus the item's local max-sockets stat, also below item level 25.
   Docs: [13](../docs/protocol/13-items.md), "Ancient Orb, chisels and the Eldritch rerolls".
+- **Orb of Conflict** (local rule, not checked live): the lower of the Eater and Exarch implicits rises more often.
+  Docs: [13](../docs/protocol/13-items.md), "Eldritch Ichors and Embers".
+- **Tempering and Tailoring Orbs** (Heist module; not checked live): add or replace a weapon or body armour Heist
+  enchant, never a White-socket or all-one-colour one; socket enchants are honoured by the socket orbs and the
+  crafting bench.
+  Docs: [13](../docs/protocol/13-items.md), "Ancient Orb, chisels and the Eldritch rerolls".
+- **Refracting Fog** (Delirium module; checked live on a medium jewel: 1000 uses gave all 19 medium themes, a new
+  theme on every use but one, a lost click, the passive count and socket kept): rerolls a cluster jewel's
+  small-passive theme, keeping its mods and passive count. Docs: [13](../docs/protocol/13-items.md), "Ancient Orb,
+  chisels and the Eldritch rerolls".
 - **Veiled Chaos/Exalted Orb and Jun's Unveiling** (live 2026-12-04): the orbs add a Veiled prefix or suffix to rare
   items of classes with ItemClasses `CanHaveVeiledMods` (the Exalted one refuses an item that has one), only where
   Betrayal is loaded (`VeiledOrbs`); Jun's "Unveil Items" opens her window (0x7b kind 0x21), where Unveil (C→S 0x243 →
   S→C 0x244, choice in C→S 0x245, shared with the Divine Font) offers three domain-28 mods drawn from the veiled mod's
   seed and teaches their Jun bench crafts (`Unveiling` in the Betrayal module).
+  Corrupted and mirrored items are refused.
 - **Orb of Dominance** (live 2026-11-29): on influenced armour one influenced mod leaves and another goes a tier up,
   the top tier to its Elevated mod, by the client's InfluenceModUpgrades table (`OrbOfDominance` in the Core Game
   module); refusing corrupted and mirrored items is the general currency rule.
@@ -196,9 +229,10 @@ Part of [Status](../Status.md); what to build next in this area is in
   explicit; not checked live). Docs: [13](../docs/protocol/13-items.md), "Fracturing Orb",
   [the game rules](../docs/re/fracturing-mirror-mechanics.md).
 - Mirror of Kalandra copies non-unique equipment, flasks and T1–16 maps, from non-public stash tabs and onto stash
-  tabs too. Docs: [13](../docs/protocol/13-items.md).
+  tabs too. The copy keeps socket colours and links; gems stay in the original. Docs: [13](../docs/protocol/13-items.md).
 - **Hinekora's Lock** (server rules verified live; dual-item 0x29e and type 0x29f foresight wired, live check pending).
   Docs: [13](../docs/protocol/13-items.md), "Hinekora's Lock", [evidence](../docs/re/hinekora-lock.md).
+  Anointing clears the foresight.
 - Labyrinth Divine Font crafting (0x246/0x2a2/0x245/0x247/0x2a3) is wired.
   The font opens its window with S→C 0x7b kind 7 after Izaro (verified live 2026-12-04: window shown,
   +3% quality applied). Its result pick is 1-based and 0 declines, keeping the gem (verified live 2026-12-02).
@@ -218,67 +252,6 @@ Part of [Status](../Status.md); what to build next in this area is in
   ordinary unique, recipes skip them, and Grasping Coffers and the Hive Colony twins (a Breach unique) drop them.
   Docs: [13](../docs/protocol/13-items.md) §2e.
 
-- Effect rules: item triggers as rows in world.db ([effect rules](../docs/dev/effect-rules.md)). Onslaught and
-  Adrenaline on kill, hit or crit; marks on hit; item-granted skills triggered on hit, crit, kill, when hit, on
-  block, on a skill or attack use and on melee hits (Lightning Bolt, Fire Burst, Ignition Blast, Commandment of
-  Inferno, Blazing Glare, Shield Shatter, Storm Cascade, Starfall and others, as area hits with an effect object for
-  art); Raging Spirits, spiders and wolves on kill; Blood Rage on kill and Shade Form; and the always-on Death Aura,
-  Abberath's Fury and Blinding Aura. Seen in the client 2026-11-22 and 2026-11-23. Every art, radius and storm
-  number is a guess until its row has `checked = 1`. Mageblood's lines work from any worn item. "Nearby Enemies
-  have/take ..." lines (the four resistances, all resistances, physical and elemental damage taken
-  and stun recovery) give their rolled value to enemies within the reach their own aura template states (60 cells),
-  shown with the template's buff, and "Nearby Enemies are Blinded / Intimidated" lines work as the auras do. 17 map
-  modifiers about players ("Players have Point Blank", "Players and Monsters take #% increased Fire Damage") count as
-  the player's own stat. 27 flask lines "during Effect" that no code read (leech, regeneration, accuracy, rarity,
-  Vessel of Vinktar's lightning lines, Culling Strike, Cannot be Stunned) hold while that flask's effect runs, and
-  "when you use a Flask" lines (recover life, chance for Onslaught, remove chill and freeze, ignite, shock or
-  bleeding) run on every flask use. Ten stats count as another stat from the table ("increased Global Damage" on a
-  weapon, the old leech and spell block names, "+# to Armour and Evasion Rating"). Offline tests only so far.
-- Added damage "with Axe / Mace or Sceptre / Staff / Sword Attacks" counts for attacks with that weapon, Overwhelm
-  takes its percent off the physical damage reduction a hit meets, and "Minions take #% increased Damage" reaches
-  minions. A minion's hit is a hit event of its own actor: "Minions have #% chance to Blind on Hit with Attacks" and
-  "... to Hinder Enemies on Hit with Spells" run from it, and minions' attacks Overwhelm. A minion's hit rolls Chill, Freeze and Shock from its cold and lightning
-  damage on the minion's own chances, and "Minion Critical Strikes do not deal extra Damage" counts. Offline tests
-  only so far.
-- An Eldritch implicit "while a Unique Enemy is in your Presence" counts only while a unique enemy is within the
-  presence radius, as the Pinnacle Boss ones do. "+# to Level of all Fire / Cold / Lightning / Chaos / Physical Spell
-  Skill Gems" raise gems with both tags, and "... all Minion / Melee / Totem / Aura Skill Gems" theirs. Offline tests
-  only so far.
-- A mod that is an aura stays with its wearer only when its aura template says it reaches the wearer: "Nearby
-  Allies ..." lines (Dying Breath, Kingmaker) no longer count for the wearer, and "You and nearby Allies ..." lines
-  no longer go missing. Defences "from Equipped Helmet and Gloves / Helmet and Boots / Gloves and Boots" and the
-  weapon tree's "more Cast Speed" count. Offline tests only so far.
-- Single uniques' lines: "+# Strength / Dexterity / Intelligence Requirement" on the item; increased damage against
-  Frozen, Ignited, Shocked or Hindered enemies and with hits and ailments against Bleeding, Chilled or Cursed ones;
-  23 "per # Strength / Dexterity / Intelligence" lines from the table; 14 "per Red / Green / Blue / White Socket"
-  lines and The Untouched Soul's "per Empty Socket" ones; leech, added damage and attack damage against enemies in
-  a state (Shocked, Cursed, Frozen, Bleeding, Maimed, Chilled, Poisoned, Ignited); "at least # Strength / Dexterity /
-  Intelligence" thresholds; Rain of Arrows and Toxic Rain on bow attack (Lioneye's Paws), each as one hit around the
-  aim; poison chance against Cursed enemies and for attacks at maximum Frenzy Charges; critical strike multiplier
-  per 1% block chance; The Tactician's threshold; at the character's own hit, critical strike chance against Chilled
-  enemies, life leech on critical strike and "Cannot Leech Life from Critical Strikes"; Replica Windripper's 20%
-  against Frozen enemies. Offline tests only so far.
-- Fire, Cold, Lightning and Elemental Aegis (Invictus Solaris, Vix Lunaris, Perepiteia, Magna Eclipsis): the shield
-  takes its types' share of a hit's elemental damage and is restored after its delay, with the client's own buffs,
-  as Physical Aegis does. Not carried across an area change. Offline tests only so far.
-- Lines that belong to a ring's slot or to the ring itself, from the `fx_item_local` table while the effect rules are
-  on: Shavronne's Revelation's six left and right ring slot lines and Woespike's impale duration. Offline tests only.
-- Ground effects from item skills: Consecrate on critical strike (Gifts from Above) and Shock Ground when hit
-  (Ylfeban's Trickery, enemies on it Shocked at 15%), on the flask grounds; the radius is a guess. Not seen in the
-  client yet.
-- Voidfletcher: Void Charges (one every interval up to the maximum, counted in code, not shown on screen) and Void
-  Shot for a charge on a bow attack, as one area hit with no art. Ylfeban's Trickery curses what hits you with a random
-  hex beyond the curse limit (a rule with `ignore`: `curse_limit`). Offline tests only.
-- Damage returned to attackers: "Reflects # Damage to Melee Attackers", "Reflects # Damage to Attackers on Block" and
-  "#% of Melee Physical Damage taken reflected to Attacker" (Bramblejack, Wall of Brambles, The Anvil, The Blood
-  Thorn, Veil of the Night). Rules of the `damage` action on when_hit and block; the monster
-  mitigates it and it is not a hit of the character's. Queen of the Forest's movement speed per evasion and Razor of the Seventh Sun's melee physical damage
-  against ignited enemies. Offline tests only.
-- Keystones from items and cluster jewels: Inner Conviction (3% more Spell Damage per Power Charge, Power Charges
-  instead of Frenzy Charges) and Kineticism (attack projectiles always bleed, maim and knock back; projectiles cannot
-  pierce, fork or chain). Prospero's Protection's doubled shield armour; Maligaro's Virtuosity's 300% multiplier on
-  hits. Not seen in the client yet.
-  Code: `Modules/Core/Game/Effects/`. Not yet: see the doc's "Not yet".
 - Vendor recipes, bench, crafting and item lifecycle: Resistance Ring colours, `+1 spell gem weapon`, flat-damage
   upgrade, unique-recipe ilvl/implicits and gambling unique drop levels match retail; bench `Action 7` and link/colour
   crafts guard flasks, tinctures, `Unmodifiable` bases, unidentified items and socketed gems; weapon swap preserves

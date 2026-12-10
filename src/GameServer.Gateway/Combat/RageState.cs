@@ -3,38 +3,6 @@
 /// Client 3.29.3c 0x14287e680 divides the delay by its recovery rate. No stat getters or wall clocks run here.</summary>
 public sealed class RageState
 {
-    public static Func<int, bool, int, int>? MaximumFormula;
-    public static Func<int, int, double, double>? LossDelayFormula;
-    public static Func<int, double, double>? LossPerSecondFormula;
-    public static Func<int, int, int, int>? EffectiveFormula;
-
-    public static int ComputeMaximum(int maximumBonus, bool halfMaximum)
-    {
-        long maximum = Math.Clamp(30L + maximumBonus, 0, int.MaxValue);
-        int code = (int)(halfMaximum ? maximum / 2 : maximum);
-        return MaximumFormula is { } f ? f(maximumBonus, halfMaximum, code) : code;
-    }
-
-    public static double ComputeLossDelaySeconds(int lossDelayMs, int recoveryPct)
-    {
-        long rate = 100L + recoveryPct;
-        if (rate <= 0) return double.PositiveInfinity;
-        double code = Math.Max(0L, 2000L + lossDelayMs) / (10.0 * rate);
-        return LossDelayFormula is { } f ? f(lossDelayMs, recoveryPct, code) : code;
-    }
-
-    public static double ComputeLossPerSecond(int lossRatePct)
-    {
-        double code = 10 * Math.Max(0, 1 + lossRatePct / 100.0);
-        return LossPerSecondFormula is { } f ? f(lossRatePct, code) : code;
-    }
-
-    public static int ComputeEffective(int current, int effectPercent)
-    {
-        int code = (int)Math.Clamp(decimal.Truncate(current * Math.Max(0m, 100m + effectPercent) / 100), 0, int.MaxValue);
-        return EffectiveFormula is { } f ? f(current, effectPercent, code) : code;
-    }
-
     public readonly record struct Inputs(int MaximumBonus = 0, bool HalfMaximum = false, int EffectPercent = 0,
         int LossDelayMilliseconds = 0, int LossDelayRecoveryPercent = 0, bool NoInherentLoss = false,
         bool CannotGain = false, bool CannotGainDuringSoulGainPrevention = false,
@@ -45,16 +13,48 @@ public sealed class RageState
         public double NonDelayingRegenerationPerMinute { get; init; }
         public double ActiveDrainFractionPerUnitPerSecond { get; init; }
         public int AdditionalLossPerMinute { get; init; }
-        public int Minimum { get; init; }
 
-        public int Maximum => ComputeMaximum(MaximumBonus, HalfMaximum);
+        static readonly string[] s_rageMaximumInputs = ["maximum_bonus", "half_maximum"];
+        static readonly string[] s_rageLossDelaySecondsInputs = ["loss_delay_ms", "recovery_pct"];
+        static readonly string[] s_rageLossPerSecondInputs = ["loss_rate_pct"];
+
+        public int Maximum
+        {
+            get
+            {
+                long maximum = Math.Clamp(30L + MaximumBonus, 0, int.MaxValue);
+                int code = (int)(HalfMaximum ? maximum / 2 : maximum);
+                return !Quantities.HasOverrides ? code
+                    : (int)Math.Clamp(Quantities.OfDouble("rage_maximum", code, s_rageMaximumInputs,
+                        [MaximumBonus, HalfMaximum ? 1 : 0]), 0, int.MaxValue);
+            }
+        }
 
         // A nonpositive recovery rate stalls this timer. The native signed division does not define a useful
         // zero-denominator case; callers must not turn that invalid input into immediate resource loss.
-        public double LossDelaySeconds => ComputeLossDelaySeconds(LossDelayMilliseconds, LossDelayRecoveryPercent);
+        public double LossDelaySeconds
+        {
+            get
+            {
+                long rate = 100L + LossDelayRecoveryPercent;
+                if (rate <= 0) return double.PositiveInfinity;
+                double code = Math.Max(0L, 2000L + LossDelayMilliseconds) / (10.0 * rate);
+                return !Quantities.HasOverrides ? code
+                    : Quantities.OfDouble("rage_loss_delay_seconds", code, s_rageLossDelaySecondsInputs,
+                        [LossDelayMilliseconds, LossDelayRecoveryPercent]);
+            }
+        }
 
         // rage_decay_speed_+% changes the loss rate. It is separate from recovery of the delay above.
-        public double LossPerSecond => ComputeLossPerSecond(LossRatePercent);
+        public double LossPerSecond
+        {
+            get
+            {
+                double code = 10 * Math.Max(0, 1 + LossRatePercent / 100.0);
+                return !Quantities.HasOverrides ? code
+                    : Quantities.OfDouble("rage_loss_per_second", code, s_rageLossPerSecondInputs, [LossRatePercent]);
+            }
+        }
     }
 
     public readonly record struct Value(int Current, int Maximum, int Effective);
@@ -92,10 +92,9 @@ public sealed class RageState
     {
         if (advancedAt is not double last) return null;
         double? next = null;
-        int floor = Math.Clamp(previous.Minimum, 0, previous.Maximum);
-        if (!previous.NoInherentLoss && current > floor && previous.LossPerSecond > 0)
+        if (!previous.NoInherentLoss && current > 0 && previous.LossPerSecond > 0)
             next = LossStarts(last) + Math.Max(0, 1 - lossProgress) / previous.LossPerSecond;
-        if (current > floor && previous.AdditionalLossPerMinute > 0)
+        if (current > 0 && previous.AdditionalLossPerMinute > 0)
         {
             double loss = last + Math.Max(0, 1 - additionalLossProgress) * 60 / previous.AdditionalLossPerMinute;
             next = next is double n ? Math.Min(n, loss) : loss;
@@ -125,10 +124,15 @@ public sealed class RageState
         return (uint)Math.Min(maximumPool, whole);
     }
 
+    static readonly string[] s_rageEffectiveInputs = ["current", "effect_pct"];
+
     public Value Read(double now, Inputs inputs)
     {
         Advance(now, inputs);
-        int effective = ComputeEffective(current, inputs.EffectPercent);
+        int effective = (int)Math.Clamp(decimal.Truncate(current * Math.Max(0m, 100m + inputs.EffectPercent) / 100), 0, int.MaxValue);
+        if (Quantities.HasOverrides)
+            effective = (int)Math.Clamp(Quantities.Of("rage_effective", effective, s_rageEffectiveInputs,
+                [current, inputs.EffectPercent]), 0m, int.MaxValue);
         return new(current, inputs.Maximum, effective);
     }
 
@@ -221,7 +225,6 @@ public sealed class RageState
     {
         if (!double.IsFinite(now)) throw new ArgumentOutOfRangeException(nameof(now));
         bool regenerated = false;
-        int prevFloor = Math.Clamp(previous.Minimum, 0, previous.Maximum);
         if (advancedAt is double last)
         {
             now = Math.Max(last, now);
@@ -231,25 +234,25 @@ public sealed class RageState
                     ? now : Math.Min(now, LossStarts(last));
                 pendingActiveDrain += (ends - last) * current * previous.ActiveDrainFractionPerUnitPerSecond;
             }
-            if (!previous.NoInherentLoss && current > prevFloor)
+            if (!previous.NoInherentLoss && current > 0)
             {
                 double from = LossStarts(last);
                 if (now > from)
                 {
                     double units = lossProgress + (now - from) * previous.LossPerSecond;
-                    int lost = (int)Math.Min(current - prevFloor, Math.Floor(units + 1e-9));
+                    int lost = (int)Math.Min(current, Math.Floor(units + 1e-9));
                     current -= lost;
-                    lossProgress = current > prevFloor ? units - lost : 0;
+                    lossProgress = current > 0 ? units - lost : 0;
                 }
             }
-            if (current > prevFloor && previous.AdditionalLossPerMinute > 0)
+            if (current > 0 && previous.AdditionalLossPerMinute > 0)
             {
                 double units = additionalLossProgress + (now - last) * previous.AdditionalLossPerMinute / 60d;
-                int lost = (int)Math.Min(current - prevFloor, Math.Floor(units + 1e-9));
+                int lost = (int)Math.Min(current, Math.Floor(units + 1e-9));
                 current -= lost;
                 additionalLossProgress = units - lost;
             }
-            if (current <= prevFloor || inputs.AdditionalLossPerMinute <= 0) additionalLossProgress = 0;
+            if (current == 0 || inputs.AdditionalLossPerMinute <= 0) additionalLossProgress = 0;
             // Rage regeneration per minute (Akoya's Leadership) is a continuous gain, independent of the loss delay:
             // it fills toward the maximum while the stat lasts, at the rate the inputs had for this interval (like the
             // loss above). "Cannot gain Rage" blocks it; a soul-gain prevention window is not part of Inputs, so this
@@ -279,8 +282,7 @@ public sealed class RageState
                 nonDelayingRegenProgress = current >= inputs.Maximum ? 0 : gain - whole;
             }
         }
-        int floor = Math.Clamp(inputs.Minimum, 0, inputs.Maximum);
-        current = Math.Clamp(current, floor, inputs.Maximum);
+        current = Math.Min(current, inputs.Maximum);
         previous = inputs;
         advancedAt = now;
         if (regenerated && SpendAtMaximum(now, inputs)) Changed?.Invoke();

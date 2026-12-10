@@ -5,7 +5,7 @@ public static class ImpaleStats
         or Stat.VirtualTotalOffHandImpaleOnHitPctChance or Stat.VirtualTotalSpellImpaleOnHitPctChance;
 
     public readonly record struct Settings(int Chance, int EffectPercent = 0,
-        int Hits = ImpaleState.DefaultHitsPerStack, double Duration = ImpaleState.DefaultBaseDuration)
+        int Hits = ImpaleState.HitsPerStack, double Duration = ImpaleState.BaseDuration)
     {
         public int Applications { get; init; } = 1;
         public double ReapplicationDelay { get; init; }
@@ -22,28 +22,10 @@ public static class ImpaleStats
     public static Settings FromSecondaryHit(IReadOnlyDictionary<uint, int> character, IReadOnlyDictionary<uint, int> own) =>
         FromDamageKind(character, own, null, attack: false, spell: false, critical: false, additionalAttackChance: 0);
 
-    public static Func<long, int, int>? ChanceFormula;
-    public static Func<int, long, int, int>? HitsFormula;
-    public static Func<double, long, double, double>? DurationFormula;
-    public static Func<int, int, int, int>? ReflectedTotalFormula;
-
-    public static int ComputeChance(long rawChance)
-    {
-        int code = (int)Math.Clamp(rawChance, 0, 100);
-        return ChanceFormula is { } f ? f(rawChance, code) : code;
-    }
-
-    public static int ComputeHits(int baseHits, long extraHits)
-    {
-        int code = (int)Math.Clamp(baseHits + extraHits, 0, int.MaxValue);
-        return HitsFormula is { } f ? f(baseHits, extraHits, code) : code;
-    }
-
-    public static double ComputeDuration(double baseDuration, long incPct)
-    {
-        double code = baseDuration * Math.Max(0, 1 + incPct / 100.0);
-        return DurationFormula is { } f ? f(baseDuration, incPct, code) : code;
-    }
+    static readonly string[] ChanceInputs = ["raw_chance"];
+    static readonly string[] HitsInputs = ["base_hits", "extra_hits"];
+    static readonly string[] DurationInputs = ["base_dur", "inc_pct"];
+    static readonly string[] ReflectedInputs = ["direct", "reflected"];
 
     static Settings FromDamageKind(IReadOnlyDictionary<uint, int> character, IReadOnlyDictionary<uint, int>? own,
         IReadOnlyDictionary<uint, int>? weaponLocal, bool attack, bool spell, bool critical, long additionalAttackChance)
@@ -56,14 +38,23 @@ public static class ImpaleStats
         if (spell)
             chance += Get(Stat.SpellsImpaleOnHitPctChance) + (critical ? Get(Stat.SpellImpaleOnCritPctChance) : 0);
         long effect = Get(Stat.ImpaleDebuffEffectPlusPct) + (spell ? Get(Stat.ImpaleEffectPlusPctForImpalesInfictedBySpells) : 0);
-        return new(ComputeChance(chance), (int)Math.Clamp(effect, int.MinValue, int.MaxValue),
-            ComputeHits(ImpaleState.HitsPerStack, Get(Stat.ImpaledDebuffNumberOfReflectedHits)),
-            ComputeDuration(ImpaleState.BaseDuration, Get(Stat.ImpaledDebuffDurationPlusPct)));
+        long extraHits = Get(Stat.ImpaledDebuffNumberOfReflectedHits);
+        long durPct = Get(Stat.ImpaledDebuffDurationPlusPct);
+        int chanceCapped = (int)Math.Clamp(chance, 0, 100);
+        int hitsTotal = (int)Math.Clamp(ImpaleState.HitsPerStack + extraHits, 0, int.MaxValue);
+        double duration = ImpaleState.BaseDuration * Math.Max(0, 1 + durPct / 100.0);
+        if (Quantities.HasOverrides)
+        {
+            chanceCapped = (int)Math.Clamp(Quantities.Of("impale_chance_capped", chanceCapped, ChanceInputs, [chance]), 0, 100);
+            hitsTotal = (int)Math.Clamp(Quantities.Of("impale_hits_total", hitsTotal, HitsInputs, [ImpaleState.HitsPerStack, extraHits]), 0, int.MaxValue);
+            duration = Quantities.OfDouble("impale_duration_scaled", duration, DurationInputs, [ImpaleState.BaseDuration, durPct]);
+        }
+        return new(chanceCapped, (int)Math.Clamp(effect, int.MinValue, int.MaxValue), hitsTotal, duration);
     }
 
     public static int AddReflected(int direct, int reflected)
     {
         int code = (int)Math.Clamp((long)direct + reflected, 0, int.MaxValue);
-        return ReflectedTotalFormula is { } f ? f(direct, reflected, code) : code;
+        return !Quantities.HasOverrides ? code : (int)Math.Clamp(Quantities.Of("impale_reflected_total", code, ReflectedInputs, [direct, reflected]), 0, int.MaxValue);
     }
 }

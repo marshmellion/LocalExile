@@ -83,27 +83,26 @@ public sealed class SanctumRun
         string.Equals(ActiveUniqueRelic, SanctumTables.OriginalScriptureName, StringComparison.OrdinalIgnoreCase);
 
     [JsonIgnore]
-    public bool HasMaxResolveIsOne => IsOriginalScriptureRun || SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.SanctumMaximumResolveIs1) != 0;
+    public bool HasMaxResolveIsOne => IsOriginalScriptureRun
+        || SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.SanctumMaximumResolveIs1) != 0;
     [JsonIgnore]
-    public bool HasNoInspiration => IsOriginalScriptureRun || SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.SanctumCannotHaveInspiration) != 0;
+    public bool HasNoInspiration => IsOriginalScriptureRun
+        || SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.SanctumCannotHaveInspiration) != 0;
     [JsonIgnore]
-    public bool HasNoResolveRecovery => SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.SanctumCannotRecoverHealth) != 0;
+    public bool HasNoResolveRecovery =>
+        SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.SanctumCannotRecoverHealth) != 0;
     [JsonIgnore]
-    public bool HasPreventBoons => SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.SanctumPreventBoons) != 0;
+    public bool HasPreventBoons =>
+        SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.SanctumPreventBoons) != 0;
     [JsonIgnore]
-    public bool HasNoResolveDefences => IsOriginalScriptureRun || SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.SanctumNoResolveDefences) != 0;
+    public bool HasNoResolveDefences => IsOriginalScriptureRun
+        || SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.SanctumNoResolveDefences) != 0;
     [JsonIgnore]
-    public bool HasHiddenRooms => SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.SanctumHideRoomAll) != 0;
+    public bool HasHideRoomAll =>
+        SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.SanctumHideRoomAll) != 0;
     [JsonIgnore]
-    public int DuplicateDeferredRewardsCount => Math.Max(0, SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.MapLycia2DuplicateUpToXDeferredRewards));
-    [JsonIgnore]
-    public bool AureusConvertedToExperience => SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.MapLycia2AureusConvertedToExperience) != 0;
-    [JsonIgnore]
-    public int LyciaDamageMorePct => SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.MapLycia2DamagePlusPctFinal);
-    [JsonIgnore]
-    public int LyciaDamageTakenMorePct => SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.MapLycia2DamageTakenPlusPctFinal);
-    [JsonIgnore]
-    public int UniqueRelicMinAreaLevel => SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.LocalUniqueRelicSanctumLevelRestriction);
+    public int UniqueRelicMinAreaLevel =>
+        SanctumRelics.UniqueRelicStat(ActiveUniqueRelic, Stat.LocalUniqueRelicSanctumLevelRestriction);
 
     [JsonIgnore]
     public bool IsInBeyond => CurrentFloor >= FloorCount;
@@ -139,7 +138,7 @@ public sealed class SanctumRun
     /// <summary>Most Boons a run may hold under Tight Choker (<c>AfflictionMaximumNumberOfBoons</c>: "a maximum of 5 Boons").</summary>
     public const int TightChokerBoons = 5;
 
-    /// <summary>Whether a Boon can be gained now: Unassuming Brick ("cannot gain any more Boons"), Tight Choker, and The Hour of Divinity.</summary>
+    /// <summary>Whether a Boon can be gained now: Unassuming Brick, Tight Choker, and The Hour of Divinity.</summary>
     public bool CanGainBoon() =>
         !HasPreventBoons
         && !HasEffect("AfflictionPreventBoons")
@@ -313,7 +312,7 @@ public sealed class SanctumRun
     /// <summary>Changes Maximum Resolve (The Original Scripture pins it at 1); gains raise current Resolve by the same amount.</summary>
     public void AdjustMaxResolve(int delta, bool raiseCurrent = true)
     {
-        if (delta == 0 || IsOriginalScriptureRun) return;
+        if (delta == 0 || HasMaxResolveIsOne) return;
         int before = MaxResolve;
         MaxResolve = Math.Clamp(MaxResolve + delta, 1, HardCapResolve);
         if (raiseCurrent && MaxResolve > before) Resolve += MaxResolve - before;

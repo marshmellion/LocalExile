@@ -235,9 +235,17 @@ public static partial class Game
 
     public static IReadOnlyDictionary<uint, int>? WithWeaponHandDebuffStats(IReadOnlyDictionary<uint, int>? skill,
         IReadOnlyDictionary<uint, int> playerStats, IReadOnlyDictionary<uint, int>? weapon,
-        bool offHand = false, IReadOnlyDictionary<uint, int>? otherWeapon = null)
+        bool offHand = false, IReadOnlyDictionary<uint, int>? otherWeapon = null, string? weaponClass = null)
     {
         var merged = WithWeaponAilmentStats(skill, weapon, offHand, otherWeapon);
+        // Mace Mastery: "Crush Enemies on hit with Maces and Sceptres".
+        if (weaponClass is not null && playerStats.GetValueOrDefault(Stat.HitsFromMacesAndSceptresCrushEnemies) != 0
+            && MasteryMechanics.IsMaceOrSceptre(weaponClass, weapon))
+        {
+            var crush = merged is null ? new Dictionary<uint, int>() : new Dictionary<uint, int>(merged);
+            crush[Stat.ChanceToCrushOnHitPct] = 100;
+            merged = crush;
+        }
         bool usesMainHand = !offHand || otherWeapon is not null;
         if (!usesMainHand) return merged;
         int mainMaim = playerStats.GetValueOrDefault(Stat.BaseMainHandMaimOnHitPct);
@@ -250,26 +258,15 @@ public static partial class Game
     internal static int IntimidateStunDuration(SpawnedMonster monster, double now) =>
         IntimidateStunDurations.TryGetValue(monster, out var modifiers) ? modifiers.Strongest(now) : 0;
 
-    /// <summary>Touch of Cruelty / Debilitating Energy: hindered enemies take increased chaos damage.</summary>
-    public static int HinderChaosDamageTaken(SpawnedMonster monster, double now) =>
-        (monster.HinderedUntil > now || monster.TotemHinderedUntil > now)
-            && HinderChaosTaken.TryGetValue(monster, out var modifiers) ? modifiers.Strongest(now) : 0;
-
     /// <summary>Whether a hit intimidates and unnerves: chance_to_intimidate_on_hit_% (and attacks_intimidate_on_hit_%
     /// for an attack), chance_to_unnerve_on_hit_% (and chance_to_unnerve_on_hit_with_spells_% for a spell), and Grattus
     /// Signet's crits: spells_inflict_intimidate_on_crit, attacks_inflict_unnerve_on_crit.</summary>
-    /// <paramref name="ruled"/>: the stats an effect rule is live for on the hitting character (EffectRules.LiveFor); the
-    /// rule rolls those, so they are left out here.
-    public static (bool Intimidate, bool Unnerve) HitDebuffRolls(Func<uint, int> get, bool spell, bool critical, Random random,
-        Func<uint, bool>? ruled = null)
+    public static (bool Intimidate, bool Unnerve) HitDebuffRolls(Func<uint, int> get, bool spell, bool critical, Random random)
     {
-        bool Ruled(uint stat) => ruled is not null && ruled(stat);
-        bool intimidate = spell && critical && !Ruled(Stat.SpellsInflictIntimidateOnCrit) && get(Stat.SpellsInflictIntimidateOnCrit) != 0
-            || !Ruled(Stat.ChanceToIntimidateOnHitPct)
-                && RandomRolls.Chance(get(Stat.ChanceToIntimidateOnHitPct) + (spell ? 0 : get(Stat.AttacksIntimidateOnHitPct)), 100, random);
-        bool unnerve = !spell && critical && !Ruled(Stat.AttacksInflictUnnerveOnCrit) && get(Stat.AttacksInflictUnnerveOnCrit) != 0
-            || !Ruled(Stat.ChanceToUnnerveOnHitPct)
-                && RandomRolls.Chance(get(Stat.ChanceToUnnerveOnHitPct) + (spell ? get(Stat.ChanceToUnnerveOnHitWithSpellsPct) : 0), 100, random);
+        bool intimidate = spell && critical && get(Stat.SpellsInflictIntimidateOnCrit) != 0
+            || RandomRolls.Chance(get(Stat.ChanceToIntimidateOnHitPct) + (spell ? 0 : get(Stat.AttacksIntimidateOnHitPct)), 100, random);
+        bool unnerve = !spell && critical && get(Stat.AttacksInflictUnnerveOnCrit) != 0
+            || RandomRolls.Chance(get(Stat.ChanceToUnnerveOnHitPct) + (spell ? get(Stat.ChanceToUnnerveOnHitWithSpellsPct) : 0), 100, random);
         return (intimidate, unnerve);
     }
 
@@ -296,19 +293,17 @@ public static partial class Game
         int critGuaranteed = (weapon?.GetValueOrDefault(Stat.CauseMaimOnCriticalStrikeAttack) ?? 0)
             | (otherWeapon?.GetValueOrDefault(Stat.CauseMaimOnCriticalStrikeAttack) ?? 0);
         int chillMs = (offHand ? weapon : otherWeapon)?.GetValueOrDefault(Stat.LocalChillOnHitMsIfInOffHand) ?? 0;
-        int shockAsThough = weapon?.GetValueOrDefault(Stat.LocalHitsWithThisWeaponShockAsThoughDamagePlusPctFinal) ?? 0;
         int mainPhasing = (offHand ? otherWeapon : weapon)?.GetValueOrDefault(Stat.LocalChanceToGainPhasingOnHitPct) ?? 0;
         int offPhasing = (offHand ? weapon : otherWeapon)?.GetValueOrDefault(Stat.LocalChanceToGainPhasingOnHitPct) ?? 0;
         int witherPoisonMin = Math.Max(weapon?.GetValueOrDefault(Stat.LocalWitherOnHitVsEnemiesWithXOrHigherPoisons) ?? 0,
             otherWeapon?.GetValueOrDefault(Stat.LocalWitherOnHitVsEnemiesWithXOrHigherPoisons) ?? 0);
-        if (guaranteed == 0 && chance == 0 && critGuaranteed == 0 && chillMs <= 0 && shockAsThough == 0 && witherPoisonMin <= 0
+        if (guaranteed == 0 && chance == 0 && critGuaranteed == 0 && chillMs <= 0 && witherPoisonMin <= 0
             && mainPhasing <= 0 && offPhasing <= 0) return skill;
         Dictionary<uint, int> hit = skill is null ? new() : new(skill);
         if (guaranteed != 0) hit[Stat.LocalMaimOnHit] = guaranteed;
         if (chance != 0) hit[Stat.LocalMaimOnHitPct] = chance;
         if (critGuaranteed != 0) hit[Stat.CauseMaimOnCriticalStrikeAttack] = critGuaranteed;
         if (chillMs > 0) hit[Stat.LocalChillOnHitMsIfInOffHand] = chillMs;
-        if (shockAsThough != 0) hit[Stat.LocalHitsWithThisWeaponShockAsThoughDamagePlusPctFinal] = shockAsThough;
         if (mainPhasing > 0) hit[Stat.MainHandChanceToGainPhasingOnHitPct] = mainPhasing;
         if (offPhasing > 0) hit[Stat.OffHandChanceToGainPhasingOnHitPct] = offPhasing;
         if (witherPoisonMin > 0) hit[Stat.LocalWitherOnHitVsEnemiesWithXOrHigherPoisons] = witherPoisonMin;
@@ -318,21 +313,16 @@ public static partial class Game
     // A hit that landed on a living hostile monster, in the area's frame. <paramref name="random"/> belongs to the
     // hit so projectile draws stay in order; others pass AreaRng(player).
     public static void HitDebuffsOnHitLocked(SpawnedMonster m, Func<uint, int> get, bool spell, bool critical, double now,
-        Random random, Func<uint, bool>? ruled = null) =>
-        HitDebuffsOnHitLocked(m, get, spell, critical, now, random, targetWasFullLife: false, ruled);
+        Random random) => HitDebuffsOnHitLocked(m, get, spell, critical, now, random, targetWasFullLife: false);
 
     public static void HitDebuffsOnHitLocked(SpawnedMonster m, Func<uint, int> get, bool spell, bool critical, double now,
-        Random random, bool targetWasFullLife, Func<uint, bool>? ruled = null) =>
-        HitDebuffsOnHitLocked(m, get, spell, critical, now, random, targetWasFullLife, ruled, minionAttack: false);
+        Random random, bool targetWasFullLife) =>
+        HitDebuffsOnHitLocked(m, get, spell, critical, now, random, targetWasFullLife, minionAttack: false);
 
     internal static void HitDebuffsOnHitLocked(SpawnedMonster m, Func<uint, int> get, bool spell, bool critical, double now,
-        Random random, bool targetWasFullLife, bool minionAttack) =>
-        HitDebuffsOnHitLocked(m, get, spell, critical, now, random, targetWasFullLife, ruled: null, minionAttack: minionAttack);
-
-    internal static void HitDebuffsOnHitLocked(SpawnedMonster m, Func<uint, int> get, bool spell, bool critical, double now,
-        Random random, bool targetWasFullLife, Func<uint, bool>? ruled, bool minionAttack)
+        Random random, bool targetWasFullLife, bool minionAttack)
     {
-        if (m.Hostile) ApplyContactDebuffsLocked(m, get, spell, critical, now, random, targetWasFullLife, ruled, minionAttack);
+        if (m.Hostile) ApplyContactDebuffsLocked(m, get, spell, critical, now, random, targetWasFullLife, minionAttack);
     }
 
     /// <summary>The debuffs the effect rules' "debuff" can put on the monster of a hit.</summary>
@@ -341,51 +331,35 @@ public static partial class Game
         or "covered_in_frost";
 
     /// <summary>What the effect rules' "debuff" does to the monster of a hit: one of the debuffs below, from
-    /// <paramref name="now"/>, a later one restarting it. The rule has rolled its chance; what the debuff itself asks of
-    /// the monster (immunity, a chance to avoid it) and what the hitting side's other stats do to it (duration, effect,
-    /// magnitude: <paramref name="get"/>, the character's stats with the skill's) is worked out here, by the code the
-    /// hit used before. <paramref name="seconds"/> is the rule's base duration and <paramref name="amount"/> its base
-    /// magnitude (an Exposure's resistance). <paramref name="id"/>: the monster's id in its area, 0 where the hit's site
-    /// has none (Blind needs it). False for a name that is not one of them.</summary>
+    /// <paramref name="now"/>, a later one restarting it.</summary>
     public static bool ApplyNamedDebuffLocked(Player player, SpawnedMonster m, uint id, string debuff, double seconds, double amount,
         double now, Func<uint, int> get)
     {
-        // An invulnerable monster's hit raises the event too, and the code never put a hit's debuffs on it.
-        if (!m.Hostile || m.Dead || m.Life == 0 || m.Invulnerable) return true;
+        if (!m.Hostile || m.Dead || m.Life == 0 || m.Invulnerable
+            || m.EntranceGrace || BanditChoices.IsProtectedLeader(player, m)) return true;
         switch (debuff)
         {
-            case "intimidated": m.IntimidatedUntil = Math.Max(m.IntimidatedUntil, now + seconds); break;
+            case "intimidated": ApplyIntimidateLocked(m, now, now + seconds, get(Stat.EnemiesYouIntimidateHaveStunDurationOnSelfPlusPct)); break;
             case "unnerved": m.UnnervedUntil = Math.Max(m.UnnervedUntil, now + seconds); break;
             case "crushed": m.CrushedUntil = Math.Max(m.CrushedUntil, now + seconds); break;
             case "hindered":
-                if (m.Effects[Stat.YouCannotBeHindered] == 0 && m.Effects[Stat.ImmuneToHinder] == 0)
-                {
-                    m.HinderedUntil = Math.Max(m.HinderedUntil, now + seconds);
-                    if (get(Stat.HinderEnemyChaosDamageTakenPlusPct) is > 0 and int hinderChaos)
-                        HinderChaosTaken.GetOrCreateValue(m).Add(now, now + seconds, hinderChaos);
-                }
+                ApplyHinderLocked(m, now, regeneration: get(Stat.EnemiesYouHinderHaveLifeRegenerationRatePlusPct),
+                    seconds: seconds, chaosTaken: get(Stat.HinderEnemyChaosDamageTakenPlusPct));
                 break;
-            // Covered in Ash: slower, and more fire damage taken, while it lasts.
             case "covered_in_ash": m.CoveredInAshUntil = Math.Max(m.CoveredInAshUntil, now + seconds); break;
-            // Covered in Frost: less cold resistance and more cold damage taken; it lasts less on a monster that sheds
-            // debuffs faster, as the golems' does.
             case "covered_in_frost": m.CoveredInFrostUntil = Math.Max(m.CoveredInFrostUntil, now + seconds / m.RecipientDebuffRate); break;
-            // Maim: the monster's immunity and its chance to avoid it, and the Maim support's physical damage taken.
             case "maimed":
-                TryApplyMaimLocked(m, 100, Math.Max(0, get(Stat.SupportMaimedEnemiesPhysicalDamageTakenPlusPct)), now, AreaRng(player), seconds: seconds);
+                TryApplyMaimLocked(m, 100, Math.Max(0, get(Stat.SupportMaimedEnemiesPhysicalDamageTakenPlusPct)), now, AreaRng(player),
+                    dotTaken: get(Stat.EnemiesYouMaimHaveDamageTakenOverTimePlusPct), seconds: seconds);
                 return true;
-            // Blind: blind_duration_+% and blind_effect_+%; the blind itself is the character's (cannot_be_blinded there).
             case "blinded":
                 if (id != 0) InflictMonsterBlind(player, id, m, now,
                     (100, get(Stat.BlindEffectPlusPct), seconds * Math.Max(0, 1 + get(Stat.BlindDurationPlusPct) / 100.0)));
                 return true;
-            // Withered: one more stack. A skill's support_withered_base_duration_ms is the duration in place of the
-            // rule's; wither_expire_speed_+% and withered_effect_+% as for any stack.
             case "withered":
                 double baseSeconds = get(Stat.SupportWitheredBaseDurationMs) is > 0 and var ms ? ms / 1000.0 : seconds;
                 ApplyWitherStacksLocked(m, 1, WitherDurationSeconds(baseSeconds, get), get, now);
                 return true;
-            // Exposure: the rule's magnitude with the stats that add to an Exposure the character inflicts.
             case "fire_exposure" or "cold_exposure" or "lightning_exposure":
                 int element = debuff[0] switch { 'f' => 0, 'c' => 1, _ => 2 };
                 if (m.Mods.Effects[Stat.ImmuneToExposure] > 0 || amount >= 0) return true;
@@ -399,10 +373,9 @@ public static partial class Game
     }
 
     static void ApplyContactDebuffsLocked(SpawnedMonster m, Func<uint, int> get, bool spell, bool critical, double now,
-        Random random, bool targetWasFullLife = false, Func<uint, bool>? ruled = null, bool minionAttack = false)
+        Random random, bool targetWasFullLife = false, bool minionAttack = false)
     {
         if (m.Dead || m.Life == 0) return;
-        bool Ruled(uint stat) => ruled is not null && ruled(stat);
         bool fullLife = targetWasFullLife || ConsumeFullLifeHitMark(m, now);
         if (fullLife && get(Stat.PermanentlyIntimidateEnemiesYouHitOnFullLife) != 0)
             ApplyIntimidateLocked(m, now, double.PositiveInfinity, get(Stat.EnemiesYouIntimidateHaveStunDurationOnSelfPlusPct));
@@ -417,25 +390,20 @@ public static partial class Game
             m.CoveredInAshUntil = Math.Max(m.CoveredInAshUntil, now + 10.0);
             m.PresentationChanged?.Invoke();
         }
-        var (intimidate, unnerve) = HitDebuffRolls(get, spell, critical, random, ruled);
+        var (intimidate, unnerve) = HitDebuffRolls(get, spell, critical, random);
         if (intimidate)
             ApplyIntimidateLocked(m, now, now + HitDebuffSeconds, get(Stat.EnemiesYouIntimidateHaveStunDurationOnSelfPlusPct));
         if (unnerve) { m.UnnervedUntil = Math.Max(m.UnnervedUntil, now + HitDebuffSeconds); m.PresentationChanged?.Invoke(); }
-        if (!Ruled(Stat.ChanceToCrushOnHitPct) && RandomRolls.Chance(get(Stat.ChanceToCrushOnHitPct), 100, random))
+        if (RandomRolls.Chance(get(Stat.ChanceToCrushOnHitPct), 100, random))
             { m.CrushedUntil = Math.Max(m.CrushedUntil, now + CrushSeconds); m.PresentationChanged?.Invoke(); }
-        // Mace3 Mastery: "All Damage with Maces and Sceptres Crushes Enemies".
-        if (!spell && get(Stat.HitsFromMacesAndSceptresCrushEnemies) != 0
-            && Program.ActingPlayer.Value is { } crushActor && WeaponProfileFor(crushActor).Mace)
-            { m.CrushedUntil = Math.Max(m.CrushedUntil, now + CrushSeconds); m.PresentationChanged?.Invoke(); }
-        // A weapon's own "Maim on hit" lines are local and not a rule's stat; maim_on_hit_% is left to a live rule.
         int maim = !spell && (get(Stat.LocalMaimOnHit) != 0 || critical && get(Stat.CauseMaimOnCriticalStrikeAttack) != 0) ? 100
-            : ActorScale.Saturate((long)(Ruled(Stat.MaimOnHitPct) ? 0 : get(Stat.MaimOnHitPct))
+            : ActorScale.Saturate((long)get(Stat.MaimOnHitPct)
                 + (spell ? 0 : (long)get(Stat.LocalMaimOnHitPct) + (minionAttack ? get(Stat.MinionMaimOnHitPct) : 0)
                     + (critical ? get(Stat.MaimOnCritPctWithAttacks) : 0)
                     + (m.Poisons.Stacks(now) > 0 ? get(Stat.MaimOnHitPctVsPoisonedEnemies) : 0)));
         TryApplyMaimLocked(m, maim, Math.Max(0, get(Stat.SupportMaimedEnemiesPhysicalDamageTakenPlusPct)),
             now, random, get(Stat.EnemiesYouMaimHaveDamageTakenOverTimePlusPct));
-        if (spell && !Ruled(Stat.SpellsChanceToHinderOnHitPct) && RandomRolls.Chance(get(Stat.SpellsChanceToHinderOnHitPct), 100, random))
+        if (spell && RandomRolls.Chance(get(Stat.SpellsChanceToHinderOnHitPct), 100, random))
             ApplyHinderLocked(m, now, regeneration: get(Stat.EnemiesYouHinderHaveLifeRegenerationRatePlusPct),
                 chaosTaken: get(Stat.HinderEnemyChaosDamageTakenPlusPct));
         int graspingVines = get(Stat.AddXGraspingVinesOnHit);
@@ -585,22 +553,16 @@ public static partial class Game
     /// inflicts its own; inflict_all_exposure_on_hit, base_inflict_{element}_exposure_on_hit_%_chance and, for a hit with
     /// that damage, chance_to_inflict_{element}_exposure_on_hit_with_{element}_damage_% inflict the default -10%. The
     /// stronger one counts (<see cref="InflictedExposure"/>).</summary>
-    /// <paramref name="ruled"/>: the stats an effect rule is live for on the hitting character; the rule inflicts
-    /// those, so they are left out here.
     public static int ExposureRoll(Func<uint, int> get, DamageType type, bool withType, Random random) =>
         ExposureRoll(get, type, withType, random, 0);
 
-    static int ExposureRoll(Func<uint, int> get, DamageType type, bool withType, Random random, int skillChance,
-        Func<uint, bool>? ruled = null)
+    static int ExposureRoll(Func<uint, int> get, DamageType type, bool withType, Random random, int skillChance)
     {
         string e = type.ToString().ToLowerInvariant();
-        bool Ruled(uint stat) => ruled is not null && ruled(stat);
-        uint baseChance = Stat.Of($"base_inflict_{e}_exposure_on_hit_%_chance"), own = Stat.Of($"{e}_exposure_on_hit_magnitude");
-        int chance = Ruled(baseChance) ? skillChance : ActorScale.Saturate((long)get(baseChance) + skillChance
+        int chance = ActorScale.Saturate((long)get(Stat.Of($"base_inflict_{e}_exposure_on_hit_%_chance")) + skillChance
             + (withType ? get(Stat.Of($"chance_to_inflict_{e}_exposure_on_hit_with_{e}_damage_%")) : 0));
-        bool rolled = !Ruled(Stat.InflictAllExposureOnHit) && get(Stat.InflictAllExposureOnHit) != 0
-            || RandomRolls.Chance(chance, 100, random);
-        int magnitude = Math.Min(rolled ? DefaultExposure : 0, Ruled(own) ? 0 : get(own));
+        bool rolled = get(Stat.InflictAllExposureOnHit) != 0 || RandomRolls.Chance(chance, 100, random);
+        int magnitude = Math.Min(rolled ? DefaultExposure : 0, get(Stat.Of($"{e}_exposure_on_hit_magnitude")));
         return magnitude >= 0 ? 0 : InflictedExposure(get, type, magnitude);
     }
 
@@ -624,14 +586,14 @@ public static partial class Game
         ExposureOnHitLocked(m, get, mitigated, now, random, null);
 
     static void ExposureOnHitLocked(SpawnedMonster m, Func<uint, int> get, DamagePacket mitigated, double now, Random random,
-        int? dominantElement, (int Fire, int Cold, int Lightning) skill = default, Func<uint, bool>? ruled = null)
+        int? dominantElement, (int Fire, int Cold, int Lightning) skill = default)
     {
         if (m.Effects[Stat.ImmuneToExposure] > 0) return;
         for (int i = 0; i < ExposureTypes.Length; i++)
         {
             var type = ExposureTypes[i];
             int chance = type switch { DamageType.Fire => skill.Fire, DamageType.Cold => skill.Cold, _ => skill.Lightning };
-            if (ExposureRoll(get, type, mitigated[type].Max > 0, random, chance, ruled) is < 0 and var magnitude)
+            if (ExposureRoll(get, type, mitigated[type].Max > 0, random, chance) is < 0 and var magnitude)
                 Expose(m, i, magnitude, now);
         }
         int strongestExposure = get(Stat.PurgeExposeResistPctMatchingHighestElementDamage);
@@ -724,10 +686,8 @@ public static partial class Game
     /// <summary>How long a hit withers for, 0 for not: one roll for withered_on_hit_for_2_seconds_%_chance and Withering
     /// Touch's withered_on_hit_chance_%, for its support_withered_base_duration_ms or else 2 s, expiring slower by
     /// wither_expire_speed_+% (the Eldritch gloves' "Withered you Inflict expires X% slower").</summary>
-    public static double WitherRoll(Func<uint, int> get, Random random, Func<uint, bool>? ruled = null)
+    public static double WitherRoll(Func<uint, int> get, Random random)
     {
-        // The rule rolls the two chances as one and adds the stack (EffectRules.LiveFor).
-        if (ruled is not null && ruled(Stat.WitheredOnHitFor2SecondsPctChance)) return 0;
         if (!RandomRolls.Chance(get(Stat.WitheredOnHitFor2SecondsPctChance) + get(Stat.WitheredOnHitChancePct), 100, random)) return 0;
         double seconds = get(Stat.SupportWitheredBaseDurationMs) is > 0 and var ms ? ms / 1000.0 : 2;
         return WitherDurationSeconds(seconds, get);
@@ -737,12 +697,11 @@ public static partial class Game
     public static void WitherOnHitLocked(SpawnedMonster m, Func<uint, int> get, double now, Random random) =>
         WitherOnHitLocked(m, get, now, random, null);
 
-    public static void WitherOnHitLocked(SpawnedMonster m, Func<uint, int> get, double now, Random random, uint? source,
-        Func<uint, bool>? ruled = null)
+    public static void WitherOnHitLocked(SpawnedMonster m, Func<uint, int> get, double now, Random random, uint? source)
     {
         if (m.Mods.Effects[Stat.ImmuneToWither] > 0) return;
         if (get(Stat.CanOnlyInflictWitherAgainstFullLifeEnemies) != 0 && m.MaxLife > 0 && m.Life < m.MaxLife) return;
-        double seconds = WitherRoll(get, random, ruled);
+        double seconds = WitherRoll(get, random);
         if (get(Stat.WitheredOnHitFor2SecondsIfEnemyHas5OrLessWitheredChancePct) is > 0 and var chance
             && ReadWithered(m, now).Count <= 5 && RandomRolls.Chance(chance, 100, random))
             seconds = Math.Max(seconds, WitherDurationSeconds(2, get));
@@ -853,8 +812,6 @@ public static partial class Game
     /// <summary>The increased damage a hit takes from them at <paramref name="now"/>: Intimidate's on an attack, Unnerve's
     /// on a spell.</summary>
     public static int HitDebuffTaken(SpawnedMonster m, bool spell, double now) =>
-        ((spell ? m.UnnervedUntil
-                : m.IntimidatedUntil) > now
-            || (spell && m.HasCurses && m.Curses.All.Values.Any(c => c.Until > now && c.Stats.GetValueOrDefault(Stat.EnemiesYouCurseAreUnnerved) > 0))
+        ((spell ? m.UnnervedUntil : m.IntimidatedUntil) > now
             || TargetStateSnapshot.HasPlayerAura(m, spell ? UnnervedBuffRow : IntimidatedBuffRow)) ? HitDebuffTakenPct : 0;
 }

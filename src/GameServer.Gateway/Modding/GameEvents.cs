@@ -15,9 +15,7 @@ public sealed class GameEvent<T> : GameEventOwners.IOwned where T : Delegate
     {
         // A league's code by the league alone: its list may hold a mod of its name in another case (the mod that brings it).
         public bool AppliesTo(LeagueRuntime league, Player? player = null, AreaStatsRequest? request = null) =>
-            Rank == GameEventOwners.LeagueRank ? league.Id.Equals(Owner, StringComparison.OrdinalIgnoreCase)
-            : Rank == GameEventOwners.ModRank || league.Modules.Contains(Owner)
-                || (Rank == GameEventOwners.LeagueModRank && GameEventOwners.IsLeagueModAllowed(Owner, league, player, request));
+            GameEventOwners.AppliesTo(Owner, Rank, league, player, request);
     }
 
     ImmutableArray<Subscriber> _subscribers = [];
@@ -71,7 +69,7 @@ public sealed class GameEvent<T> : GameEventOwners.IOwned where T : Delegate
     /// <summary>The subscribers for this connection's league, with their owners (for <see cref="GameEventOwners.Guard"/>).</summary>
     public IEnumerable<(string Owner, T Run)> Subscribers(Player player)
     {
-        var subscribers = _subscribers;
+        var subscribers = Snapshot;
         if (subscribers.IsEmpty) yield break;
         var league = Program.LeagueFor(player);
         foreach (var subscriber in subscribers)
@@ -160,6 +158,16 @@ public static class GameEventOwners
     /// synchronous computation compares to reuse a value only while none of that code can have run since.</summary>
     public static long OutsideRuns => Handed;
 
+    /// <summary>Whether a registration made at this host rank runs in the given league.</summary>
+    public static bool AppliesTo(string owner, int rank, LeagueRuntime league, Player? player = null, AreaStatsRequest? request = null) =>
+        rank == LeagueRank ? league.Id.Equals(owner, StringComparison.OrdinalIgnoreCase)
+        : rank == ModRank || league.Modules.Contains(owner)
+            || (rank == LeagueModRank && IsLeagueModAllowed(owner, league, player, request));
+
+    public static bool AppliesTo(string owner, int rank, string league, IReadOnlySet<string> modules) =>
+        rank == LeagueRank ? league.Equals(owner, StringComparison.OrdinalIgnoreCase)
+        : rank == ModRank || modules.Contains(owner);
+
     public static void Register(IOwned gameEvent) => ImmutableInterlocked.Update(ref _events, e => e.Add(gameEvent));
 
     /// <summary>Keeps <paramref name="held"/> until the owner unloads, then disposes it.</summary>
@@ -246,15 +254,13 @@ public abstract record CombatEvent
     /// <summary>How many triggered effects stand between the actor's own action and this event: 0 for a hit of a skill
     /// the player used, 1 for a hit of a skill that hit triggered. What a loop guard reads.</summary>
     public int Depth { get; init; }
-    /// <summary>The item the event acted on (for example, the target item of a currency or item-use rule), when the
-    /// site has one.</summary>
+    /// <summary>The item this event acts on, when known; null otherwise.</summary>
     public Item? TargetItem { get; init; }
     /// <summary>The inventory id of <see cref="TargetItem"/>, when known; 0 otherwise.</summary>
     public uint TargetItemId { get; init; }
 }
 
-/// <summary>The kinds of actor on a player's side that a combat event can come from. A module or mod may use further
-/// names of its own.</summary>
+/// <summary>The kinds of actor on a player's side that a combat event can come from.</summary>
 public static class CombatActors
 {
     public const string Self = "self", Totem = "totem", Trap = "trap", Mine = "mine", Minion = "minion";
@@ -394,7 +400,7 @@ public static class GameEvents
         for (int i = 0; i < subscribers.Length; i++)
         {
             var subscriber = subscribers[i];
-            if (!subscriber.AppliesTo(league, player)) continue;
+            if (!subscriber.AppliesTo(league)) continue;
             try
             {
                 var granted = subscriber.Run(player);
@@ -491,6 +497,34 @@ public static class GameEvents
             catch (Exception ex) { GameEventOwners.Failed(subscriber.Owner, nameof(MonsterName), ex); }
         }
         return name;
+    }
+
+    /// <summary>Extra monster stats as a hostile monster is created: the player it is created for, its variety's Id and
+    /// rarity. Return stats (an encounter's more life, <c>MonsterModCatalog.EncounterLifeStat</c>) or null; the results of
+    /// all subscribers are added to the monster's effects. Runs only when the monster's mods are freshly rolled (not for a kept one;
+    /// a revived monster's mods are rolled anew from its affixes, so it gets them once). Values for the same stat add, as
+    /// <c>MonsterModEffects.Combine</c> does for a map's stats: two subscribers' "more" for one stat add rather than multiply.</summary>
+    public static readonly GameEvent<Func<Player, string, MonsterRarity, IReadOnlyDictionary<uint, int>?>> MonsterSpawnStats = new();
+
+    public static Dictionary<uint, int>? SpawnStatsOf(Player player, string variety, MonsterRarity rarity)
+    {
+        var subscribers = MonsterSpawnStats.Snapshot;
+        if (subscribers.IsEmpty) return null;
+        var league = Program.LeagueFor(player);
+        Dictionary<uint, int>? sum = null;
+        for (int i = 0; i < subscribers.Length; i++)
+        {
+            var subscriber = subscribers[i];
+            if (!subscriber.AppliesTo(league)) continue;
+            try
+            {
+                if (subscriber.Run(player, variety, rarity) is not { Count: > 0 } stats) continue;
+                sum ??= [];
+                foreach (var (key, value) in stats) sum[key] = sum.GetValueOrDefault(key) + value;
+            }
+            catch (Exception ex) { GameEventOwners.Failed(subscriber.Owner, nameof(MonsterSpawnStats), ex); }
+        }
+        return sum;
     }
 
     /// <summary>A hostile monster died by the player's hand, after its kill was committed (<see cref="Kill"/> runs inside the commit).</summary>
@@ -1144,12 +1178,6 @@ public static class GameEvents
     public static readonly GameEvent<Func<Player, string?, ushort, (int X, int Y), Func<bool>, bool?>> SkillCast = new();
     /// <summary>A currency used; true when it was this module's.</summary>
     public static readonly GameEvent<Func<Player, byte, InventoryItem, ItemCatalog.BaseType, Task<bool>>> ItemUse = new();
-    /// <summary>A currency used on an item: the item the target becomes, the target itself to refuse (nothing is spent
-    /// and nothing else is asked), or null when the currency is not this subscriber's. Asked before the server's own
-    /// currencies and before its refusals (a mirrored or corrupted target): the subscriber decides. The first answer wins.
-    /// The arguments: the target, the currency item itself, the currency's type, and the use's random (seeded while the
-    /// target is under Hinekora's Lock, so the preview and the use agree).</summary>
-    public static readonly GameEvent<Func<Player, Item, Item, ItemCatalog.BaseType, Random, Item?>> CurrencyOnItem = new();
     /// <summary>A warcry with open_nearby_chests_on_warcry went off: a module opens its chests within the radius (cells).</summary>
     public static readonly GameEvent<Func<Player, (int X, int Y), int, Task>> ChestsOpened = new();
     /// <summary>A player's skill hit or projectile landed at a point: the breakables (barrels, pots, urns) within the
@@ -1211,6 +1239,25 @@ public static class GameEvents
     /// currency <see cref="Item"/> (for <see cref="Item.GemExperience"/> / <see cref="Item.ContentData"/>). Runs before
     /// vanilla corrupted-target gates so mods can handle custom currencies on corrupted items; stops once a subscriber
     /// sets <see cref="CurrencyUseContext.Result"/> or <see cref="CurrencyUseContext.Refusal"/>.</summary>
+    /// <summary>A currency used on an item: the item the target becomes, the target itself to refuse (nothing is spent
+    /// and nothing else is asked), or null when the currency is not this subscriber's. Asked before the server's own
+    /// currencies and before its refusals (a mirrored or corrupted target): the subscriber decides. The first answer wins.
+    /// The arguments: the target, the currency item itself, the currency's type, and the use's random (seeded while the
+    /// target is under Hinekora's Lock, so the preview and the use agree).</summary>
+    public static readonly GameEvent<Func<Player, Item, Item, ItemCatalog.BaseType, Random, Item?>> CurrencyOnItem = new();
+
+    /// <summary>What a subscriber's currency makes of the item (<see cref="CurrencyOnItem"/>); null when none answers.</summary>
+    public static Item? RunCurrencyOnItem(Player player, Item target, Item used, ItemCatalog.BaseType currency, Random random)
+    {
+        foreach (var (owner, run) in CurrencyOnItem.Subscribers(player))
+        {
+            Item? answer = null;
+            if (GameEventOwners.Guard(owner, nameof(CurrencyOnItem), () => answer = run(player, target, used, currency, random))
+                && answer is not null) return answer;
+        }
+        return null;
+    }
+
     public static readonly GameEvent<Func<CurrencyUseContext, Task>> CurrencyUse = new();
     /// <summary>A currency craft transformed a target item (normal crafting, Hinekora's Lock foresight preview, or
     /// bench rolls such as Ancient Orb / Vaal corruption). Runs after the result is built so mods can carry,
@@ -1273,6 +1320,12 @@ public static class GameEvents
     /// modifiers and before energy shield and life: (player, type, amount, now). Under the combat lock. Legacy ground
     /// sources that only supply an aggregate amount can report their physical share but cannot identify the other types.</summary>
     public static readonly GameEvent<Action<Player, GameServer.Core.World.DamageType, int, double>> PlayerDamageOverTime = new();
+    /// <summary>Fired under the combat lock after a hit is applied to a monster, with post-mitigation total, actual
+    /// life/energy shield lost, per-type split when available, and critical/proxy/kill/reflect flags.</summary>
+    public static readonly GameEvent<Action<MonsterHitDealt>> MonsterHitDealt = new();
+    /// <summary>Fired under the combat lock after a typed damage-over-time tick is applied to a monster, with the
+    /// mitigated amount and actual life/energy shield lost.</summary>
+    public static readonly GameEvent<Action<MonsterDamageOverTime>> MonsterDamageOverTime = new();
 
     public static void RunPlayerDamageOverTime(Player player, GameServer.Core.World.DamageType type, int amount, double now)
     {
@@ -1284,6 +1337,34 @@ public static class GameEvents
             if (!subscriber.AppliesTo(league)) continue;
             try { subscriber.Run(player, type, amount, now); }
             catch (Exception ex) { GameEventOwners.Failed(subscriber.Owner, nameof(PlayerDamageOverTime), ex); }
+        }
+    }
+
+    public static void RunMonsterHitDealt(in MonsterHitDealt hit)
+    {
+        var snapshot = MonsterHitDealt.Snapshot;
+        if (snapshot.IsEmpty || (hit.Damage <= 0 && hit.LifeLost <= 0 && hit.ShieldLost <= 0)) return;
+        var league = Program.LeagueFor(hit.Player);
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            var subscriber = snapshot[i];
+            if (!subscriber.AppliesTo(league)) continue;
+            try { subscriber.Run(hit); }
+            catch (Exception ex) { GameEventOwners.Failed(subscriber.Owner, nameof(MonsterHitDealt), ex); }
+        }
+    }
+
+    public static void RunMonsterDamageOverTime(in MonsterDamageOverTime tick)
+    {
+        var snapshot = MonsterDamageOverTime.Snapshot;
+        if (snapshot.IsEmpty || (tick.Damage <= 0 && tick.LifeLost <= 0 && tick.ShieldLost <= 0)) return;
+        var league = Program.LeagueFor(tick.Player);
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            var subscriber = snapshot[i];
+            if (!subscriber.AppliesTo(league)) continue;
+            try { subscriber.Run(tick); }
+            catch (Exception ex) { GameEventOwners.Failed(subscriber.Owner, nameof(MonsterDamageOverTime), ex); }
         }
     }
 
@@ -1477,7 +1558,7 @@ public static class GameEvents
         for (int i = 0; i < subscribers.Length; i++)
         {
             var subscriber = subscribers[i];
-            if (!subscriber.AppliesTo(league)) continue;
+            if (!subscriber.AppliesTo(league, player)) continue;
             try
             {
                 int spent = subscriber.Run(player, preset);
@@ -1496,11 +1577,12 @@ public static class GameEvents
         for (int i = 0; i < subscribers.Length; i++)
         {
             var subscriber = subscribers[i];
-            if (!subscriber.AppliesTo(league)) continue;
+            if (!subscriber.AppliesTo(league, player)) continue;
             try { subscriber.Run(player, preset); }
             catch (Exception ex) { GameEventOwners.Failed(subscriber.Owner, nameof(AtlasPresetChanged), ex); }
         }
     }
+
     public static async Task<bool> AnyInventoryItemAction(Player player, InstanceItems.ItemAction action)
     {
         if (!InventoryItemAction.Any) return false;
@@ -1631,18 +1713,6 @@ public static class GameEvents
         return null;
     }
 
-    /// <summary>What a subscriber's currency makes of the item (<see cref="CurrencyOnItem"/>); null when none answers.</summary>
-    public static Item? RunCurrencyOnItem(Player player, Item target, Item used, ItemCatalog.BaseType currency, Random random)
-    {
-        foreach (var (owner, run) in CurrencyOnItem.Subscribers(player))
-        {
-            Item? answer = null;
-            if (GameEventOwners.Guard(owner, nameof(CurrencyOnItem), () => answer = run(player, target, used, currency, random))
-                && answer is not null) return answer;
-        }
-        return null;
-    }
-
     public static async Task<bool> AnyItemUse(Player player, byte row, InventoryItem item, ItemCatalog.BaseType type)
     {
         foreach (var run in ItemUse.For(player)) if (await run(player, row, item, type)) return true;
@@ -1748,7 +1818,8 @@ public static class GameEvents
 
         public ItemLeagueScope(Player player)
         {
-            if (ItemExtraMods.Any || ItemModsWire.Any || GemLevelStats.Any || Quantities.HasOverrides)
+            if (ItemExtraMods.Any || ItemModsWire.Any || GemLevelStats.Any || Quantities.HasOverrides
+                || GameData.HasFxOverlays || StatConditions.HasOverlays)
             {
                 var current = CurrentLeague();
                 if (current is null || !ReferenceEquals(current, Program.LeagueFor(player)))
@@ -2113,15 +2184,25 @@ public static class GameEvents
         return false;
     }
 
-    /// <summary>Fired right after a mod finishes loading (with its manifest id and full folder path) so modules can
-    /// auto-load data-only assets such as <c>fx_rules.json</c> scoped under <see cref="GameEventOwners.Own"/>.</summary>
-    public static readonly GameEvent<Action<string, string>> ModLoaded = new();
+    /// <summary>Fired right after a mod finishes loading (manifest id, folder, host rank) so modules can load
+    /// data-only mod assets scoped to that mod's leagues.</summary>
+    public static readonly GameEvent<Action<string, string, int>> ModLoaded = new();
 
-    public static void RunModLoaded(string modId, string modFolder)
+    public static void RunModLoaded(string modId, string modFolder, int rank)
     {
         if (!ModLoaded.Any) return;
         foreach (var sub in ModLoaded.Snapshot)
-            GameEventOwners.Guard(sub.Owner, nameof(ModLoaded), () => sub.Run(modId, modFolder));
+            GameEventOwners.Guard(sub.Owner, nameof(ModLoaded), () => sub.Run(modId, modFolder, rank));
+    }
+
+    /// <summary>Fired when a mod unloads so modules can remove any data-only assets registered for it.</summary>
+    public static readonly GameEvent<Action<string, int>> ModUnloaded = new();
+
+    public static void RunModUnloaded(string modId, int rank)
+    {
+        if (!ModUnloaded.Any) return;
+        foreach (var sub in ModUnloaded.Snapshot)
+            GameEventOwners.Guard(sub.Owner, nameof(ModUnloaded), () => sub.Run(modId, rank));
     }
 
     public static async Task<bool> RunNpcTalkScript(Player player, uint npcId, SpawnedNpc npc, NpcCatalog.Talk talk)

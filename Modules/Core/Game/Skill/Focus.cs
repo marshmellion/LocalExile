@@ -8,9 +8,6 @@ public static partial class Game
     static readonly RuleTable<Player, FocusState> FocusBuffs = new();
     static readonly IReadOnlyDictionary<uint, int> FocusStats = new Dictionary<uint, int> { [Stat.HasFocus] = 1 };
 
-    internal static bool FocusActive(Player player, double now) =>
-        FocusBuffs.TryGetValue(player, out var focus) && now < focus.Until;
-
     internal static bool FocusActive(Player player) => FocusBuffs.TryGetValue(player, out _);
 
     static GemSupports.Applied? FocusTriggerSupport(SupportedGem gem) =>
@@ -37,7 +34,6 @@ public static partial class Game
         focus.Area.SetStatBuff(new(player.Id), focus, FocusStats);
         MarkPlayerStats(player, PlayerStatStep.Sources);
         var session = ProjectilesFor(player);
-        session.Enqueue(() => SendCharacterStats(player, PlayerStatChange.Sources));
         var origin = player.Walk.Position(now);
         ApplyFocusActivationEffectsLocked(player, session, origin, now);
         TriggerFocusHelmetSpells(player, session, aim, now);
@@ -50,8 +46,6 @@ public static partial class Game
         focus.Area.Buffs.Clear(player.Id, focus.Row, player.Id);
         focus.Area.RemoveStatBuff(new(player.Id), focus);
         MarkPlayerStats(player, PlayerStatStep.Sources);
-        if (!player.Closed && !player.LeavingArea)
-            ProjectilesFor(player).Enqueue(() => SendCharacterStats(player, PlayerStatChange.Sources));
         if (focus.Cooldown is { Held: true } cooldown) cooldown.Resume(now, cooldown.TotalBaseMilliseconds);
     }
 

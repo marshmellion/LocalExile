@@ -4,13 +4,13 @@ public static class StrengthMana
     // 3.29.3b Stats.dat row 4992, client key 4993; Mental Conditioning graph node 38080 grants 8.
     public const uint PerFourStrength = Stat.XManaPer4Strength;
 
-    public static Func<int, int, long, long>? FlatFormula;
-    public static Func<long, int, int, int, uint, uint>? MaximumFormula;
+    static readonly string[] FlatInputs = ["str", "per_4_str"];
+    static readonly string[] MaximumInputs = ["flat_mana", "str", "per_4_str", "inc_pct"];
 
     public static long Flat(int finalStrength, int perFourStrength)
     {
         long code = Math.Max(0, finalStrength) / 4 * (long)perFourStrength;
-        return FlatFormula is { } f ? f(finalStrength, perFourStrength, code) : code;
+        return !Quantities.HasOverrides ? code : (long)Quantities.Of("strength_mana_flat", code, FlatInputs, [finalStrength, perFourStrength]);
     }
 
     public static uint Maximum(long ordinaryFlatMana, int finalStrength, int perFourStrength, int increasedManaPct)
@@ -20,6 +20,7 @@ public static class StrengthMana
         // Native maximum_mana and the existing reservation/damage consumers use signed int values.
         decimal flat = Math.Max(0m, ordinaryFlatMana + (decimal)Flat(finalStrength, perFourStrength));
         uint code = (uint)Math.Clamp(flat * Math.Max(0m, 100m + increasedManaPct) / 100m, 0m, int.MaxValue);
-        return MaximumFormula is { } f ? f(ordinaryFlatMana, finalStrength, perFourStrength, increasedManaPct, code) : code;
+        return !Quantities.HasOverrides ? code
+            : (uint)Math.Clamp(Quantities.Of("strength_mana_maximum", code, MaximumInputs, [ordinaryFlatMana, finalStrength, perFourStrength, increasedManaPct]), 0m, int.MaxValue);
     }
 }

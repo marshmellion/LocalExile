@@ -472,13 +472,6 @@ public static class PanelStats
 
     /// <summary>Path of Building's <c>EvadeChanceCap</c>: the 5% minimum hit chance leaves evasion at most 95%.</summary>
     public const int EvadeChanceCap = 95;
-    public static Func<int, int, int, int>? EvadeChanceClampedFormula;
-
-    public static int ClampedEvadeChance(int baseEvade, int bonusEvade)
-    {
-        int code = Math.Clamp(baseEvade + bonusEvade, 0, EvadeChanceCap);
-        return EvadeChanceClampedFormula is { } f ? f(baseEvade, bonusEvade, code) : code;
-    }
 
     /// <summary>
     /// The Defence tab's estimate rows (issue #75), which the client derives from nothing: the server works them out
@@ -504,40 +497,30 @@ public static class PanelStats
     /// null (no DefaultMonsterStats row for the level) leaves the rows that need them out rather than estimating
     /// against a 0-damage, 0-accuracy attacker.
     /// </summary>
-    public static Func<int, int, int, int, int>? ProjectileArmourFormula;
-    public static Func<int, int, bool, int, int>? PhysicalReductionEstimateFormula;
-    public static Func<long, int, int, int>? OmniscienceReqFormula;
-
     /// <summary>Armour rating after projectile-only increased/reduced modifiers, which join ordinary armour increases.</summary>
     public static int ProjectileArmour(CharacterStats.Pools pools, int projectilePct) =>
-        ComputeProjectileArmour(pools.Armour, pools.ArmourPct, projectilePct);
+        ProjectileArmour(pools.Armour, pools.ArmourPct, projectilePct);
 
-    static int ProjectileArmour(int armour, int armourPct, int projectilePct) =>
-        ComputeProjectileArmour(armour, armourPct, projectilePct);
+    static readonly string[] EvadeChanceInputs = ["base_evade", "bonus_evade"];
+    static readonly string[] OmniscienceInputs = ["omniscience", "percent"];
+    static readonly string[] ProjectileArmourInputs = ["armour", "armour_pct", "projectile_pct"];
+    static readonly string[] PhysReduceEstimateInputs = ["armour_pdr", "extra_pdr", "disabled"];
+    static readonly string[] MapRecInputs = ["map_pct"];
+    static readonly string[] LifeRegenMultInputs = ["blocked", "regen_inc", "recovery_inc", "map_mult"];
+    static readonly string[] LifePerMinInputs = ["flat", "maximum", "percent", "regeneration_increased", "recovery_increased", "factor", "map_multiplier"];
+    static readonly string[] GrossLifeRegenInputs = ["blocked", "flat_life", "max_life", "pct_life", "regen_inc", "factor", "recovery_inc", "map_mult"];
+    static readonly string[] LifeRegenToEsShareInputs = ["flat_life", "max_es", "pct_life", "share_pct", "es_mult"];
+    static readonly string[] PiousPathEsInputs = ["life_before_rec", "es_rec_inc", "map_mult"];
+    static readonly string[] ManaRegenInputs = ["maximum", "percent", "flat", "regeneration_increased", "recovery_increased"];
 
-    public static int ComputeProjectileArmour(int armour, int armourPct, int projectilePct)
+    static int ProjectileArmour(int armour, int armourPct, int projectilePct)
     {
-        int code;
-        if (projectilePct == 0 || armour <= 0) code = armour;
-        else
-        {
-            long baseline = 100L + armourPct;
-            code = baseline <= 0 ? armour
-                : (int)Math.Clamp((long)armour * Math.Max(0, baseline + projectilePct) / baseline, 0, int.MaxValue);
-        }
-        return ProjectileArmourFormula is { } f ? f(armour, armourPct, projectilePct, code) : code;
-    }
-
-    public static int ComputePhysicalReductionEstimate(int armourPdr, int extraPdr, bool disabled)
-    {
-        int code = disabled ? 0 : Math.Clamp(armourPdr + Math.Max(0, extraPdr), 0, DamageModel.DamageReductionCap);
-        return PhysicalReductionEstimateFormula is { } f ? f(armourPdr, extraPdr, disabled, code) : code;
-    }
-
-    public static int ComputeOmniscienceRequirement(long omniscience, int percent)
-    {
-        int code = (int)Math.Clamp(omniscience * percent / 100, int.MinValue, int.MaxValue);
-        return OmniscienceReqFormula is { } f ? f(omniscience, percent, code) : code;
+        if (projectilePct == 0 || armour <= 0) return armour;
+        long baseline = 100L + armourPct;
+        int code = baseline <= 0 ? armour
+            : (int)Math.Clamp((long)armour * Math.Max(0, baseline + projectilePct) / baseline, 0, int.MaxValue);
+        return !Quantities.HasOverrides ? code
+            : (int)Math.Clamp(Quantities.OfDouble("projectile_armour_rating", code, ProjectileArmourInputs, [armour, armourPct, projectilePct]), 0, int.MaxValue);
     }
 
     public static List<(uint Stat, int Value)> Defence(Func<uint, int> get, CharacterStats.Pools pools,
@@ -549,8 +532,13 @@ public static class PanelStats
         var result = new List<(uint, int)>();
         int additional = ChargeEffects.Reduction(get).Physical;
         bool noPhysicalReduction = get(Stat.NoPhysicalDamageReduction) != 0;
-        int Estimate(int armour, int damage, int extra) =>
-            ComputePhysicalReductionEstimate(DamageModel.ArmourReduction(armour, damage), extra, noPhysicalReduction);
+        int Estimate(int armour, int damage, int extra)
+        {
+            int armourPdr = DamageModel.ArmourReduction(armour, damage);
+            int code = noPhysicalReduction ? 0 : Math.Clamp(armourPdr + Math.Max(0, extra), 0, DamageModel.DamageReductionCap);
+            return !Quantities.HasOverrides ? code
+                : (int)Math.Clamp(Quantities.Of("panel_physical_reduction_estimate", code, PhysReduceEstimateInputs, [armourPdr, extra, noPhysicalReduction ? 1 : 0]), 0, 90);
+        }
         if (referenceDamage is int damage)
         {
             result.Add((Stat.DisplayEstimatedPhysicalDamageReducitonPct, Estimate(armour, damage, additional)));
@@ -569,15 +557,30 @@ public static class PanelStats
             }
         }
         if (referenceAccuracy is int accuracy)
-            result.Add((Stat.ChanceToEvadePct, get(Stat.KeystoneUnwaveringStance) != 0 ? 0
-                : ClampedEvadeChance(DamageModel.EvadeChance(pools.Evasion, accuracy), get(Stat.ChanceToEvadeAttacksPct))));
+        {
+            int evadeChance = 0;
+            if (get(Stat.KeystoneUnwaveringStance) == 0)
+            {
+                int baseEvade = DamageModel.EvadeChance(pools.Evasion, accuracy);
+                int bonusEvade = get(Stat.ChanceToEvadeAttacksPct);
+                evadeChance = Math.Clamp(baseEvade + bonusEvade, 0, EvadeChanceCap);
+                if (Quantities.HasOverrides)
+                    evadeChance = (int)Math.Clamp(Quantities.Of("evasion_chance_clamped", evadeChance, EvadeChanceInputs, [baseEvade, bonusEvade]), 0, 95);
+            }
+            result.Add((Stat.ChanceToEvadePct, evadeChance));
+        }
         if (pools.Ward > 0)
             result.Add((Stat.WardDelay, (int)Math.Clamp(Math.Round(WardState.Delay(get) * 1000), 0, int.MaxValue)));
         if (get(Stat.EnergyShieldRechargeApplyToMana) != 0)
             result.Add((Stat.ManaRechargeRatePerMinute, RecoveryValue(EnergyShield.RechargePerMinute(pools.Mana, get))));
-        if (get(Stat.AttributeRequirementsCanBeSatisfiedByPctOfAscendance) is int omniscience and not 0)
-            result.Add((Stat.OmniscienceForAttributeRequirements,
-                ComputeOmniscienceRequirement((long)get(Stat.Ascendance) + get(Stat.BaseAscendance), omniscience)));
+        if (get(Stat.AttributeRequirementsCanBeSatisfiedByPctOfAscendance) is int omnisciencePct and not 0)
+        {
+            long totalOmni = (long)get(Stat.Ascendance) + get(Stat.BaseAscendance);
+            int val = (int)Math.Clamp(totalOmni * omnisciencePct / 100, int.MinValue, int.MaxValue);
+            if (Quantities.HasOverrides)
+                val = (int)Math.Clamp(Quantities.Of("omniscience_attribute_requirement", val, OmniscienceInputs, [totalOmni, omnisciencePct]), int.MinValue, int.MaxValue);
+            result.Add((Stat.OmniscienceForAttributeRequirements, val));
+        }
         return result;
     }
 
@@ -628,20 +631,12 @@ public static class PanelStats
 
     static int RecoveryValue(double rate) => (int)Math.Clamp(Math.Round(rate), int.MinValue, int.MaxValue);
 
-    public static Func<int, double, double>? MapRecoveryMultFormula;
-    public static Func<bool, int, int, double, double, double>? LifeRegenMultFormula;
-    public static Func<bool, double, uint, int, int, double, int, double, double, double>? GrossLifeRegenFormula;
-    public static Func<double, uint, int, int, double, double, double>? LifeToEsShareFormula;
-    public static Func<double, int, double, double, double>? PiousPathEsFormula;
-
-    public static double ComputeMapRecoveryMultiplier(int mapPct)
+    public static double MapRecoveryMultiplier(Func<uint, int> get)
     {
+        int mapPct = get(Stat.MapPlayerLifeAndEsRecoverySpeedPlusPctFinal);
         double code = Math.Max(0, 1 + mapPct / 100.0);
-        return MapRecoveryMultFormula is { } f ? f(mapPct, code) : code;
+        return !Quantities.HasOverrides ? code : Quantities.OfDouble("panel_map_recovery_multiplier", code, MapRecInputs, [mapPct]);
     }
-
-    public static double MapRecoveryMultiplier(Func<uint, int> get) =>
-        ComputeMapRecoveryMultiplier(get(Stat.MapPlayerLifeAndEsRecoverySpeedPlusPctFinal));
 
     public static double FinalRecoverySpeedMultiplier(Func<uint, int> get, uint stat) =>
         Math.Max(0, 1 + get(stat) / 100.0);
@@ -652,25 +647,35 @@ public static class PanelStats
         get(Stat.MapPlayersNoRegenerationIncludingEs) != 0 || get(Stat.NoLifeRegeneration) != 0
         || get(Stat.CannotRecoverLife) != 0;
 
-    public static double ComputeLifeRegenerationMultiplier(bool blocked, int regenInc, int recoveryInc, double mapMult)
+    /// <summary>Ordinary Life regeneration increases and recovery increases are distinct multiplicative buckets.
+    /// Shared with the expiry-aware Fortification recovery writer so its added source follows the same rules.</summary>
+    public static double LifeRegenerationMultiplier(Func<uint, int> get)
     {
-        double code = blocked ? 0 : Math.Max(0, 1 + regenInc / 100.0) * Math.Max(0, 1 + recoveryInc / 100.0) * mapMult;
-        return LifeRegenMultFormula is { } f ? f(blocked, regenInc, recoveryInc, mapMult, code) : code;
+        int blocked = LifeRegenerationBlocked(get) ? 1 : 0;
+        if (blocked != 0 && !Quantities.HasOverrides) return 0;
+        int regenInc = get(Stat.LifeRegenerationRatePlusPct), recInc = get(Stat.LifeRecoveryRatePlusPct);
+        double mapMult = MapRecoveryMultiplier(get) * FinalRecoverySpeedMultiplier(get, Stat.LifeRecoverySpeedPlusPctFinalFromMap);
+        double code = blocked != 0 ? 0 : Math.Max(0, 1 + regenInc / 100.0) * Math.Max(0, 1 + recInc / 100.0) * mapMult;
+        return !Quantities.HasOverrides ? code : Quantities.OfDouble("panel_life_regen_multiplier", code, LifeRegenMultInputs, [blocked, regenInc, recInc, mapMult]);
     }
-
-    public static double LifeRegenerationMultiplier(Func<uint, int> get) =>
-        ComputeLifeRegenerationMultiplier(LifeRegenerationBlocked(get), get(Stat.LifeRegenerationRatePlusPct),
-            get(Stat.LifeRecoveryRatePlusPct),
-            MapRecoveryMultiplier(get) * FinalRecoverySpeedMultiplier(get, Stat.LifeRecoverySpeedPlusPctFinalFromMap));
 
     /// <summary>Flat plus percentage Life regeneration, scaled by regeneration and recovery increases.
     /// PoB 3.29.x CalcDefence's regeneration calculation; conditional/conversion operators remain separate.
     /// Fire Mastery's flat regeneration per 1% uncapped fire resistance counts only positive resistance.</summary>
-    public static double LifePerMinute(Func<uint, int> get, uint maxLife) =>
-        (get(Stat.BaseLifeRegenerationRatePerMinute)
+    public static double LifePerMinute(Func<uint, int> get, uint maxLife)
+    {
+        double flat = get(Stat.BaseLifeRegenerationRatePerMinute)
             + (double)get(Stat.LifeRegenerationPerMinutePer1PctUncappedFireDamageResistance)
-                * Math.Max(0, get(Stat.UncappedFireDamageResistancePct))
-            + maxLife * get(Stat.LifeRegenerationRatePerMinutePct) / 100.0) * LifeRegenerationMultiplier(get);
+                * Math.Max(0, get(Stat.UncappedFireDamageResistancePct));
+        int pct = get(Stat.LifeRegenerationRatePerMinutePct);
+        int regenInc = get(Stat.LifeRegenerationRatePlusPct), recInc = get(Stat.LifeRecoveryRatePlusPct);
+        double mapMult = MapRecoveryMultiplier(get) * FinalRecoverySpeedMultiplier(get, Stat.LifeRecoverySpeedPlusPctFinalFromMap);
+        double mult = LifeRegenerationBlocked(get) ? 0
+            : Math.Max(0, 1 + regenInc / 100.0) * Math.Max(0, 1 + recInc / 100.0) * mapMult;
+        double code = (flat + maxLife * pct / 100.0) * mult;
+        return !Quantities.HasOverrides || LifeRegenerationBlocked(get) ? code
+            : Quantities.OfDouble("life_regeneration_per_minute", code, LifePerMinInputs, [flat, maxLife, pct, regenInc, recInc, 1, mapMult]);
+    }
 
     /// <summary>Zealot's Oath applies life regeneration to Energy Shield instead of Life; Geofri's Sanctuary carries
     /// the same stat under its item modifier name.</summary>
@@ -691,75 +696,57 @@ public static class PanelStats
     public static (double Life, double EnergyShield) LifeRegeneration(Func<uint, int> get, uint maxLife) =>
         LifeRegeneration(get, maxLife, 0, 1);
 
-    /// <summary>Gross life regeneration per minute before <c>life_recovery_from_regeneration_is_not_applied</c> (used by Kaom's Spirit).</summary>
-    public static double ComputeGrossLifeRegenerationPerMinute(bool blocked, double flatLife, uint maxLife, int pctLife,
-        int regenInc, double factor, int recoveryInc, double mapMult)
-    {
-        double code = blocked ? 0 : (flatLife + maxLife * pctLife / 100.0)
-            * Math.Max(0, 1 + regenInc / 100.0) * factor * Math.Max(0, 1 + recoveryInc / 100.0) * mapMult;
-        return GrossLifeRegenFormula is { } f
-            ? f(blocked, flatLife, maxLife, pctLife, regenInc, factor, recoveryInc, mapMult, code) : code;
-    }
-
-    public static double ComputeLifeToEsShareRegen(double flatLife, uint maxEnergyShield, int pctLife, int sharePct, double esMult)
-    {
-        double code = sharePct <= 0 ? 0
-            : (flatLife * (Math.Min(sharePct, 100) / 100.0)
-                + maxEnergyShield * (pctLife * (Math.Min(sharePct, 100) / 100.0)) / 100.0) * esMult;
-        return LifeToEsShareFormula is { } f ? f(flatLife, maxEnergyShield, pctLife, sharePct, esMult, code) : code;
-    }
-
-    public static double ComputePiousPathEsRegen(double lifeBeforeRecovery, int esRecoveryInc, double mapMult)
-    {
-        double code = lifeBeforeRecovery * Math.Max(0, 1 + esRecoveryInc / 100.0) * mapMult;
-        return PiousPathEsFormula is { } f ? f(lifeBeforeRecovery, esRecoveryInc, mapMult, code) : code;
-    }
-
-    public static double GrossLifeRegenerationPerMinute(Func<uint, int> get, uint maxLife, double lifeRegenerationFactor = 1)
-    {
-        bool blocked = LifeRegenerationBlocked(get);
-        if (blocked) return 0;
-        double flatLife = get(Stat.BaseLifeRegenerationRatePerMinute)
-            + (double)get(Stat.LifeRegenerationPerMinutePer1PctUncappedFireDamageResistance)
-                * Math.Max(0, get(Stat.UncappedFireDamageResistancePct));
-        return ComputeGrossLifeRegenerationPerMinute(false, flatLife, maxLife, get(Stat.LifeRegenerationRatePerMinutePct),
-            get(Stat.LifeRegenerationRatePlusPct), lifeRegenerationFactor, get(Stat.LifeRecoveryRatePlusPct),
-            MapRecoveryMultiplier(get));
-    }
-
     public static (double Life, double EnergyShield) LifeRegeneration(Func<uint, int> get, uint maxLife,
         uint maxEnergyShield, double lifeRegenerationFactor = 1)
     {
-        if (LifeRegenerationBlocked(get) || get(Stat.LifeRecoveryFromRegenerationIsNotApplied) != 0) return (0, 0);
+        bool blockedFlag = LifeRegenerationBlocked(get);
+        if (blockedFlag && !Quantities.HasOverrides) return (0, 0);
         double flatLife = get(Stat.BaseLifeRegenerationRatePerMinute)
             + (double)get(Stat.LifeRegenerationPerMinutePer1PctUncappedFireDamageResistance)
                 * Math.Max(0, get(Stat.UncappedFireDamageResistancePct));
         int pctLife = get(Stat.LifeRegenerationRatePerMinutePct);
         bool esAllowed = EnergyShield.ConversionAllowed(get);
+        double esMult = EnergyShield.RegenerationMultiplier(get);
         if (ZealotsOath(get))
         {
-            double converted = esAllowed
-                ? (flatLife + maxEnergyShield * pctLife / 100.0) * EnergyShield.RegenerationMultiplier(get)
+            double converted = !blockedFlag && esAllowed
+                ? (flatLife + maxEnergyShield * pctLife / 100.0) * esMult
                 : 0;
             return (0, converted);
         }
+        int regenInc = get(Stat.LifeRegenerationRatePlusPct), recInc = get(Stat.LifeRecoveryRatePlusPct);
+        double mapBase = MapRecoveryMultiplier(get);
+        double mapMult = mapBase * FinalRecoverySpeedMultiplier(get, Stat.LifeRecoverySpeedPlusPctFinalFromMap);
         double lifeBeforeRecovery = (flatLife + maxLife * pctLife / 100.0)
-            * Math.Max(0, 1 + get(Stat.LifeRegenerationRatePlusPct) / 100.0) * lifeRegenerationFactor;
-        double life = lifeBeforeRecovery * Math.Max(0, 1 + get(Stat.LifeRecoveryRatePlusPct) / 100.0) * MapRecoveryMultiplier(get);
-        if (Quantities.For("life_regeneration_per_minute", LifeRegenerationInputs, inDoubles: true) is { } lifeFormula)
-            life = Quantities.RunDouble(lifeFormula, life, [flatLife, maxLife, pctLife, get(Stat.LifeRegenerationRatePlusPct),
-                get(Stat.LifeRecoveryRatePlusPct), lifeRegenerationFactor, MapRecoveryMultiplier(get)]);
+            * Math.Max(0, 1 + regenInc / 100.0) * lifeRegenerationFactor;
+        double life = blockedFlag ? 0 : lifeBeforeRecovery * Math.Max(0, 1 + recInc / 100.0) * mapMult;
+        if (Quantities.HasOverrides)
+            life = Quantities.OfDouble("panel_gross_life_regen_per_minute", life, GrossLifeRegenInputs,
+                [blockedFlag ? 1 : 0, flatLife, maxLife, pctLife, regenInc, lifeRegenerationFactor, recInc, mapMult]);
+        if (blockedFlag) return (life, 0);
         double es = 0;
         if (esAllowed)
         {
             int sharePct = get(Stat.XPctLifeRegenerationAppliesToEnergyShield);
-            if (sharePct > 0)
-                es += ComputeLifeToEsShareRegen(flatLife, maxEnergyShield, pctLife, sharePct, EnergyShield.RegenerationMultiplier(get));
+            if (sharePct > 0 || Quantities.HasOverrides)
+            {
+                double share = Math.Min(sharePct, 100) / 100.0;
+                double sharedEs = sharePct <= 0 ? 0 : (flatLife * share + maxEnergyShield * (pctLife * share) / 100.0) * esMult;
+                if (Quantities.HasOverrides)
+                    sharedEs = Quantities.OfDouble("panel_life_regen_to_es_share", sharedEs, LifeRegenToEsShareInputs, [flatLife, maxEnergyShield, pctLife, sharePct, esMult]);
+                es += sharedEs;
+            }
             if (PiousPathActive(get))
-                es += ComputePiousPathEsRegen(lifeBeforeRecovery, get(Stat.EnergyShieldRecoveryRatePlusPct),
-                    MapRecoveryMultiplier(get) * FinalRecoverySpeedMultiplier(get, Stat.EnergyShieldRecoverySpeedPlusPctFinalFromMap));
+            {
+                int esRecInc = get(Stat.EnergyShieldRecoveryRatePlusPct);
+                double esMapMult = mapBase * FinalRecoverySpeedMultiplier(get, Stat.EnergyShieldRecoverySpeedPlusPctFinalFromMap);
+                double piousEs = lifeBeforeRecovery * Math.Max(0, 1 + esRecInc / 100.0) * esMapMult;
+                if (Quantities.HasOverrides)
+                    piousEs = Quantities.OfDouble("panel_pious_path_es_regen", piousEs, PiousPathEsInputs, [lifeBeforeRecovery, esRecInc, esMapMult]);
+                es += piousEs;
+            }
         }
-        return (life * FinalRecoverySpeedMultiplier(get, Stat.LifeRecoverySpeedPlusPctFinalFromMap), es);
+        return (life, es);
     }
 
     /// <summary>
@@ -774,18 +761,15 @@ public static class PanelStats
 
     public static double GrossManaRegenerationPerMinute(Func<uint, int> get, uint maxMana)
     {
-        double code = (maxMana * (BaseManaRegenPctPerMinute + (double)get(Stat.ManaRegenerationRatePerMinutePct)) / 100.0
-            + get(Stat.BaseManaRegenerationRatePerMinute))
-            * Math.Max(0, 1 + get(Stat.ManaRegenerationRatePlusPct) / 100.0)
-            * Math.Max(0, 1 + get(Stat.ManaRecoveryRatePlusPct) / 100.0);
-        double regen = Quantities.For("mana_regeneration_per_minute", ManaRegenerationInputs, inDoubles: true) is { } formula
-            ? Quantities.RunDouble(formula, code, [maxMana, get(Stat.ManaRegenerationRatePerMinutePct), get(Stat.BaseManaRegenerationRatePerMinute),
-                get(Stat.ManaRegenerationRatePlusPct), get(Stat.ManaRecoveryRatePlusPct)])
-            : code;
-        return regen * FinalRecoverySpeedMultiplier(get, Stat.ManaRecoverySpeedPlusPctFinalFromMap);
+        int pct = get(Stat.ManaRegenerationRatePerMinutePct);
+        int flat = get(Stat.BaseManaRegenerationRatePerMinute);
+        int regenInc = get(Stat.ManaRegenerationRatePlusPct);
+        int recInc = get(Stat.ManaRecoveryRatePlusPct);
+        double code = (maxMana * (BaseManaRegenPctPerMinute + (double)pct) / 100.0 + flat)
+            * Math.Max(0, 1 + regenInc / 100.0)
+            * Math.Max(0, 1 + recInc / 100.0);
+        if (Quantities.HasOverrides)
+            code = Quantities.OfDouble("mana_regeneration_per_minute", code, ManaRegenInputs, [maxMana, pct, flat, regenInc, recInc]);
+        return code * FinalRecoverySpeedMultiplier(get, Stat.ManaRecoverySpeedPlusPctFinalFromMap);
     }
-
-    // The inputs the regeneration formulas take (fx_quantities), after "code".
-    static readonly string[] LifeRegenerationInputs = ["flat", "maximum", "percent", "regeneration_increased", "recovery_increased", "factor", "map_multiplier"];
-    static readonly string[] ManaRegenerationInputs = ["maximum", "percent", "flat", "regeneration_increased", "recovery_increased"];
 }

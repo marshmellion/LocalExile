@@ -199,8 +199,9 @@ Part of [Status](../Status.md); what to build next in this area is in
   The client's side of Sirus (his action classes and the rows that pick his art) is in
   [game/sirus-client](../docs/game/sirus-client.md).
 - Dominus (Upper Sceptre of God): both forms fight to the end without a client crash (live 2026-11-05).
-  He swings `DominusLightningSlam` (bond, mark and souls effects are skipped); a far boss is created asleep and
-  woken when the player comes near. Code: `MavenNucleus.CombatEffect`, `SpawnMonster`.
+  He swings `DominusLightningSlam` (bond, mark and souls effects are skipped, and his Chilling Bond raises no
+  generic totem: #1952); a far boss is created asleep and woken when the player comes near. Code:
+  `MavenNucleus.CombatEffect`, `MonsterTotemOf`, `SpawnMonster`.
   Docs: [11](../docs/protocol/11-skills.md) §6.
 
 ## Partly working
@@ -223,6 +224,22 @@ Part of [Status](../Status.md); what to build next in this area is in
   Docs: [league encounters](../docs/game/league-encounters.md).
 - Bestiary: maps use their mission and Bestiary Atlas rules, including Bestial Rage on spawned beasts.
 - Abyss: pit, crack arms, wave, reward chest per instance. [Docs](../docs/game/league-encounters.md)
+  3.29: Abyss is the only source of Abyss Jewels and Stygian Vises (not checked in the client).
+  3.29: level 78+ final pits can open the Depths unaided (10% ESTIMATED), adding the Consort or a Crystal Spire.
+  The reward platform stands at the ground's height one cell behind the pit and fills it (robot-checked).
+  The Trove's items appear 10 frames after its open starts, one per frame, as retail's (robot-checked).
+  Abyss monsters climb out of the ground (Emerge) and wait for their clip before acting (robot-checked).
+  The reward chest and item bias follow the pit's Lich (Trove kind; bias 75% ESTIMATED; robot-checked).
+  3.29.2: elite Abyss monsters give 50% more experience and item quantity (amounts ESTIMATED; robot-checked).
+  Pit and crack minimap icons (row names, ESTIMATE; checked in the client); a pit that opened the Depths is Inactive.
+  Ulaman and Amanamu have +25% life; three Lightless chests appear in the room behind the arena (checked).
+  Each Lightless chest adds its type's bonus: a unique of its category, or Divine/Annulment (ESTIMATED; checked).
+  Ulaman's Depths: the Consort of the Depths drops 2-3 Abyss jewels (rarity ESTIMATED; robot-checked).
+  Amanamu's three Crystal Spires beam each other every 6 s (no immunity phase; timing ESTIMATED; checked).
+  Zorath: four different Eyes in the Map Device open The Lightless Hollow (checked in the client).
+  Eyes drop from Ulaman and Amanamu (20%); the Eye of the Inevitable has no source until Kurgal spawns.
+  Zorath is immune for 15 s at half life; drops one unique plus Crystalfall Support 10% (ESTIMATED; checked).
+  Historic Abyss jewels and Reclaimed Malevolence carry their mod (checked); their conquered passives are not applied.
 - Mercenaries & Luminary: Act 3+ campaign and map encounters (`0xa1`/`0xa2`, `0x7b` `0x60`/`0x61`, `0x010c`),
   Take Item/Rucksack, Rematch Warrants, temporary recruits, persistent 3-slot permanent roster (`Mercenary1..3`),
   full `CanMercenaryEquipItem` validation, companion owned-skills/weapon-scaled AI/auras/taunt/recoup/death/revive,
@@ -255,14 +272,18 @@ Part of [Status](../Status.md); what to build next in this area is in
   its strongest no-cooldown attack (Smite included) and uses cooldown set-up skills when ready. Cyclone is not in its kit.
   Its strikes release their follow-ups (Frost Blades, Lightning Strike, Molten Strike, Wild Strike, Elemental Hit),
   its projectiles fly at their row's speed, Frost Bomb is a pulsing crystal and spells are cast in place; its other
-  spells use the generic area and projectile shapes. Verified live on 3.29.3d.
+  spells use the generic area and projectile shapes. Companion auras apply gear aura area, per-aura effect, pool
+  bonuses (defences, resistances, speed, crit), and clear Blasphemy hexes when enemies leave range. Verified live on
+  3.29.3d.
   Docs: [league encounters](../docs/game/league-encounters.md).
 - Ritual: maps and Act 2 campaign altars, waves, Tribute, Favour window, Vessels, Scarabs, Atlas, and Omens.
   Docs: [league encounters](../docs/game/league-encounters.md).
 - Forbidden Sanctum: Foyer (Relic Altar and Locker, slot unlocks by league flag), 4 floors with airlocks and the
   Sanctum Map, Lycia (two halves, transformation) and Beyond, the final reward room (Gilded Font), Resolve/Inspiration/
   Aegis, fountains, Merchant, Offer (now/floor/Sanctum)/Pact windows, every Boon/Affliction/Pact
-  (`SanctumPersistentEffects`), and room hazards (server-run approximations of the `.arm` hazards). Not yet: retail
+  (`SanctumPersistentEffects`), and room hazards (server-run approximations of the `.arm` hazards). Unique Relic rules
+  (Resolve = 1, no Inspiration, no Resolve recovery/defences, no Boons, hidden rooms, level restriction) apply via a
+  cached catalog lookup. Not yet: retail
   numbers for Arcane Aegis, Musty Wine's duration and Lycia's phase timings, which the client data does not give.
 - Population follows local gates and waits for walkability; isolated pockets stay empty and cleared saves stay cleared.
 
@@ -344,6 +365,9 @@ Part of [Status](../Status.md); what to build next in this area is in
   attacks (verified live on The Faun), and the attack a boss had before is still its first, unchanged. Checked against
   the tables and in `BossKitsTests`; **not yet played against the real client**: which of the remaining list a client
   animates, and how the bosses' official AI weights compare, are unverified.
+  Brutus, Lord Incarcerator, was verified live with his kit: his spiked ground draws the boss's own spike art in even
+  rings (16 cells of area, a 0.15 s delay), his chain hook casts from 30 to 80 cells and drags a target that does not
+  step off its line, and his ground slam casts from range.
   Boss kits also cover teleports, movement moves, family summons, barrages, geyser hazards and second-form transitions.
   Grand Arena Gladiator Trio skills and monster ChargedBlast charging and explosion visuals are verified live.
   Code: `BossKits`, `BossMoves`, `BossSummons`, `BossForms`, `MonsterKitSkill`, `Monsters.PlanMonsterAi`.

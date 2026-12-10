@@ -91,6 +91,7 @@ public static partial class Game
         TickEssenceAurasLocked(player, now);
         TickRemnantAurasLocked(player, now);
         TickMinionStatBuffs(player, now);
+        MinionDelayedDeathsLocked(player, now);
         await GolemsTick(player, now);
         if (!Current()) return;
         await SummonsTick(player, now);
@@ -218,7 +219,7 @@ public static partial class Game
         void Include(PlayerMinions.Aura candidate)
         {
             string family = AuraCatalog.Family(candidate.EffectId);
-            long strength = candidate.Stats.Sum(stat => (long)stat.Value);
+            long strength = SharedAuraStrength(family, candidate.Stats, candidate.PoolBonus);
             strongest ??= new(StringComparer.Ordinal);
             if (!strongest.TryGetValue(family, out var current) || strength > current.Strength)
                 strongest[family] = (candidate, strength);
@@ -345,8 +346,8 @@ public static partial class Game
                 int damage = MonsterTakesMitigated(m, resisted, spell: false, now);
                 var cull = MinionIgniteKillRule(ownerStats, m, now);
                 int chaosDamage = MonsterHitChaosDamage(m, resisted, spell: false, now, damage);
-                if (ApplyMonsterHitLocked(player, m, damage, rampageSource: null, playerStats: null, allyAt: at,
-                    cull: cull, cullPlayer: null, chaosDamage: chaosDamage) is not { } hit) continue;
+                if (ApplyMonsterHitCoreLocked(player, m, damage, rampageSource: null, playerStats: null, allyAt: at,
+                    cull: cull, cullPlayer: null, chaosDamage: chaosDamage, breakdown: resisted) is not { } hit) continue;
                 if (hit.StageStarts)
                 {
                     CommitBossStage(player, id, m, ProjectileWorldTime(player));

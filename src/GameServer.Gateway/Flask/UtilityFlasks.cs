@@ -150,6 +150,18 @@ public static class UtilityFlasks
         (Stat.LocalFlaskSkillManaCostPlusPctDuringFlaskEffect, Stat.BaseManaCostMinusPct, -1, false),
         // The Sorrow of the Divine: "Zealot's Oath during Effect".
         (Stat.LocalFlaskZealotsOath, Stat.RegenerateEnergyShieldInsteadOfLife, 1, true),
+        // Batch 3: Magic / Utility / Unique flask during-effect mods.
+        (Stat.LocalFlaskAccuracyRatingPlusPctDuringEffect, Stat.AccuracyRatingPlusPct, 1, false),
+        (Stat.LocalSelfIgniteDurationPlusPctDuringFlaskEffect, Stat.BaseSelfIgniteDurationMinusPct, -1, false),
+        (Stat.LocalSelfBleedDurationPlusPctDuringFlaskEffect, Stat.SelfBleedDurationPlusPct, 1, false),
+        (Stat.LocalSelfPoisonDurationPlusPctDuringFlaskEffect, Stat.SelfPoisonDurationPlusPct, 1, false),
+        (Stat.LocalFlaskLifeLeechPermyriadWhileHealing, Stat.LifeLeechFromPhysicalAttackDamagePermyriad, 1, false),
+        (Stat.LocalFlaskManaLeechPermyriadWhileHealing, Stat.ManaLeechFromPhysicalAttackDamagePermyriad, 1, false),
+        (Stat.LocalUniqueFlaskAdditionalMaximumAllElementalResistancesPctWhileHealing,
+            Stat.AdditionalMaximumAllElementalResistancesPct, 1, false),
+        (Stat.LocalFlaskAdditionalPhysicalDamageReductionPct, Stat.BaseAdditionalPhysicalDamageReductionPct, 1, false),
+        (Stat.LocalFlaskLifeLeechIsInstantDuringFlaskEffect, Stat.BaseLifeLeechIsInstant, 1, true),
+        (Stat.LocalUniqueFlaskCannotRecoverLifeWhileHealing, Stat.CannotRecoverLife, 1, true),
     ];
 
     // The "during effect" flags modules handed over (HandOverDuringEffectFlags), in the order they were handed over.
@@ -222,15 +234,31 @@ public static class UtilityFlasks
         Stat.RegenerateEnergyShieldInsteadOfLife,   // The Sorrow of the Divine
         Stat.WardDoesNotBreak,   // Olroth's Resolve
         Stat.LifeLossPctToPreventToLoseOverTime,   // Progenesis
+        Stat.AccuracyRatingPlusPct,
+        Stat.BaseSelfIgniteDurationMinusPct, Stat.SelfBleedDurationPlusPct, Stat.SelfPoisonDurationPlusPct,
+        Stat.LifeLeechFromPhysicalAttackDamagePermyriad, Stat.ManaLeechFromPhysicalAttackDamagePermyriad,
+        Stat.AdditionalMaximumAllElementalResistancesPct,
+        Stat.BaseAdditionalPhysicalDamageReductionPct,
+        Stat.BaseLifeLeechIsInstant,
+        Stat.CannotRecoverLife,
     };
 
     /// <summary>The flask buff flag that stands for Onslaught (the Silver Flask's flask_utility_haste has no stats of its
     /// own), and the BuffTemplates row with the player's Onslaught values (20% attack, cast and movement speed).</summary>
     const uint OnslaughtFlag = Stat.SilverFlaskDisplayOnslaught;
     const string OnslaughtBuff = "onslaught", OnslaughtTemplate = "MapModPlayerOnslaught";
+    static readonly ExtraBuff FallbackOnslaught = new(0, OnslaughtBuff,
+        [(Stat.AttackSpeedPlusPct, 20), (Stat.BaseCastSpeedPlusPct, 20), (Stat.BaseMovementVelocityPlusPct, 20)]);
+    static volatile ExtraBuff? _defaultOnslaught;
+    public static ExtraBuff DefaultOnslaught => _defaultOnslaught ?? FallbackOnslaught;
 
     /// <summary>The utility flasks by BaseItemTypes row, from the client tables Flasks, BuffDefinitions, BuffTemplates,
     /// ComponentCharges and Stats: every one, whatever its stats do here (<see cref="SupportOf"/>).</summary>
+    static readonly string[] s_utilityFlaskBaseSecondsInputs = ["recovery_time"];
+    static readonly string[] s_utilityFlaskDurationSecondsInputs = ["base_sec", "local_dur", "char_dur", "quality", "local_more"];
+    static readonly string[] s_utilityFlaskOnslaughtEffectInputs = ["effect", "onslaught_pct"];
+    static readonly string[] s_utilityFlaskExpirySecondsInputs = ["started", "ends", "expiry_rate"];
+
     public static Dictionary<int, Utility> Load(string folder, IReadOnlyList<ItemCatalog.BaseType> rows, bool hardMode = false)
     {
         var result = new Dictionary<int, Utility>();
@@ -252,6 +280,7 @@ public static class UtilityFlasks
                     onslaughtBuff = new((ushort)onslaught, OnslaughtBuff,
                         [.. buffRows[onslaught].Ints("StatsKeys").Select(StatId)
                             .Zip(t.Ints("Buff_StatValues"))]);
+            if (onslaughtBuff is not null) _defaultOnslaught = onslaughtBuff;
         }
 
         var flasks = ClientTables.Table("Flasks");
@@ -269,42 +298,15 @@ public static class UtilityFlasks
             bool grantsOnslaught = buff.Ints("GrantedFlags").Any(s => StatId(s) == OnslaughtFlag);
             // RecoveryTime is in tenths of a second, as for life flasks (Quicksilver Flask: 60, 6 s; Path of Building and
             // RePoE 3.29 agree). RecoveryTime2 is the HardMode duration (Quicksilver 20, 2 s).
+            int recoveryTime = f.Int(hardMode && !f.IsNull("RecoveryTime2") ? "RecoveryTime2" : "RecoveryTime");
+            double baseSeconds = recoveryTime / 10.0;
+            if (Quantities.HasOverrides)
+                baseSeconds = Quantities.OfDouble("utility_flask_base_seconds", baseSeconds, s_utilityFlaskBaseSecondsInputs, [recoveryTime]);
             result.TryAdd(b, new Utility(b, (ushort)bk, buff.Text("Id") ?? "", values,
-                ComputeBaseSeconds(f.Int(hardMode && !f.IsNull("RecoveryTime2") ? "RecoveryTime2" : "RecoveryTime")),
+                baseSeconds,
                 use.PerUse, use.Max, grantsOnslaught ? onslaughtBuff : null));
         }
         return result;
-    }
-
-    public static Func<double, int, double, int, int, double, double>? DurationSecondsFormula;
-    public static Func<double, int, double, double>? OnslaughtEffectFormula;
-    public static Func<double, double, double, double, double>? ExpiryDeadlineFormula;
-    public static Func<int, double, double>? BaseSecondsFormula;
-
-    public static double ComputeBaseSeconds(int recoveryTime)
-    {
-        double code = recoveryTime / 10.0;
-        return BaseSecondsFormula is { } f ? f(recoveryTime, code) : code;
-    }
-
-    public static double ComputeDurationSeconds(double baseSec, int localDur, double charDur, int quality, int localMore)
-    {
-        double code = Math.Max(0.1, baseSec * (100.0 + localDur) / 100.0
-            * (100.0 + charDur) / 100.0 * (100.0 + quality) / 100.0
-            * (100.0 + localMore) / 100.0);
-        return DurationSecondsFormula is { } f ? f(baseSec, localDur, charDur, quality, localMore, code) : code;
-    }
-
-    public static double ComputeOnslaughtEffect(double effect, int onslaughtPct)
-    {
-        double code = effect + onslaughtPct / 100.0;
-        return OnslaughtEffectFormula is { } f ? f(effect, onslaughtPct, code) : code;
-    }
-
-    public static double ComputeExpiryDeadline(double started, double ends, double expiryRate)
-    {
-        double code = started + (ends - started) / expiryRate;
-        return ExpiryDeadlineFormula is { } f ? f(started, ends, expiryRate, code) : code;
     }
 
     /// <summary>One use of a flask: its stats scaled by increased effect, and its duration with increased duration and
@@ -316,11 +318,18 @@ public static class UtilityFlasks
     public static (IReadOnlyList<Source> Stats, double Seconds) For(Utility u, Item flask,
         IReadOnlyDictionary<uint, int> local, Func<uint, int> character, int playerLevel = 1, double finalMultiplier = 1)
     {
+        bool hasOverrides = Quantities.HasOverrides;
         int Get(uint name) => local.GetValueOrDefault(name);
         double durationInc = PanelStats.FlaskDurationIncrease(character, playerLevel);
+        int localDur = Get(Stat.LocalFlaskDurationPlusPct);
+        int localMore = Get(Stat.LocalFlaskDurationPlusPctFinal);
         // PoB Item.lua2421-2447 applies local duration/quality first; global FlaskDuration multiplies that result.
-        double seconds = ComputeDurationSeconds(u.Seconds, Get(Stat.LocalFlaskDurationPlusPct), durationInc,
-            flask.Quality, Get(Stat.LocalFlaskDurationPlusPctFinal));
+        double seconds = Math.Max(0.1, u.Seconds * (100.0 + localDur) / 100.0
+            * (100.0 + durationInc) / 100.0 * (100.0 + flask.Quality) / 100.0
+            * (100.0 + localMore) / 100.0);
+        if (hasOverrides)
+            seconds = Quantities.OfDouble("utility_flask_duration_seconds", seconds, s_utilityFlaskDurationSecondsInputs,
+                [u.Seconds, localDur, durationInc, flask.Quality, localMore]);
         double effect = FlaskEffectScaling.Multiplier(character, playerLevel, Get(Stat.LocalFlaskEffectPlusPct),
             flask.Rarity == ItemRarity.Magic ? character(Stat.MagicUtilityFlaskEffectPlusPct) : 0, finalMultiplier);
         bool Applies(uint stat) => SupportOf(stat) != Support.Unsupported;
@@ -331,8 +340,13 @@ public static class UtilityFlasks
                     : Scale(s.Value, effect)))];
         // A flask's Onslaught scales with the flask's effect modifiers (wiki Silver Flask, Onslaught: since 3.20 Onslaught is
         // a buff and flask effect applies when a flask grants it), added to the character's increased Onslaught effect.
-        double onslaughtEffect = ComputeOnslaughtEffect(effect, character(Stat.OnslaughtEffectPlusPct));
-        if (u.Extra is { } x) stats.AddRange(OnslaughtSources(x, onslaughtEffect));
+        int onslaughtPct = character(Stat.OnslaughtEffectPlusPct);
+        double onslaughtEffect = effect + onslaughtPct / 100.0;
+        if (hasOverrides)
+            onslaughtEffect = Quantities.OfDouble("utility_flask_onslaught_effect", onslaughtEffect, s_utilityFlaskOnslaughtEffectInputs,
+                [effect, onslaughtPct]);
+        if ((u.Extra ?? (Get(Stat.GainOnslaughtDuringFlaskEffect) != 0 ? DefaultOnslaught : null)) is { } x)
+            stats.AddRange(OnslaughtSources(x, onslaughtEffect));
         // The flask's "during effect" mods, scaled by increased effect too (poewiki, Quality: increased flask effect
         // improves "any of the mods that the flask has rolled"); flags stay as they are.
         stats.AddRange(DuringEffectSources(local, effect));
@@ -352,9 +366,68 @@ public static class UtilityFlasks
     {
         List<Source> stats = [];
         foreach (var (localStat, stat, sign, flag) in DuringEffect.Concat(_handedFlags.Select(f => (f.Local, f.Stat, 1, true))))
-            if (local.GetValueOrDefault(localStat) is int value and not 0 && SupportOf(stat) != Support.Unsupported)
-                stats.Add(new Source($"mod {stat}", stat, sign * (flag ? 1 : Scale(value, effect))));
+        {
+            if (SupportOf(stat) == Support.Unsupported) continue;
+            bool active = localStat == Stat.LocalUniqueFlaskCannotRecoverLifeWhileHealing
+                ? local.ContainsKey(localStat)
+                : local.TryGetValue(localStat, out int v) && v != 0;
+            if (!active) continue;
+            int value = local.GetValueOrDefault(localStat);
+            stats.Add(new Source($"mod {stat}", stat, sign * (flag ? 1 : Scale(value, effect))));
+        }
         return stats;
+    }
+
+    public readonly record struct DivinationBuffEntry(ushort BuffRow, IReadOnlyDictionary<uint, int> Stats);
+    sealed record DivinationBuffCache(object TableKey, int Revision, DivinationBuffEntry[] Entries);
+    static volatile DivinationBuffCache? _divinationBuffCache;
+    static readonly Lock DivinationCatalogLock = new();
+
+    /// <summary>Loads the DivinationBuffTemplates -> BuffTemplates -> BuffDefinitions entries from client tables.</summary>
+    public static DivinationBuffEntry[] DivinationBuffCatalog()
+    {
+        var tableKey = ClientTables.CacheKey;
+        int revision = GameData.Current.Revision;
+        if (_divinationBuffCache is { } cached && Equals(cached.TableKey, tableKey) && cached.Revision == revision)
+            return cached.Entries;
+        lock (DivinationCatalogLock)
+        {
+            tableKey = ClientTables.CacheKey;
+            revision = GameData.Current.Revision;
+            if (_divinationBuffCache is { } existing && Equals(existing.TableKey, tableKey) && existing.Revision == revision)
+                return existing.Entries;
+            if (!ClientTables.Has("DivinationBuffTemplates") || !ClientTables.Has("BuffTemplates")
+                || !ClientTables.Has("BuffDefinitions"))
+            {
+                DivinationBuffEntry[] empty = [];
+                _divinationBuffCache = new(tableKey, revision, empty);
+                return empty;
+            }
+            var templates = ClientTables.Table("BuffTemplates").ToList();
+            var defs = ClientTables.Table("BuffDefinitions").ToList();
+            List<DivinationBuffEntry> loaded = [];
+            foreach (var row in ClientTables.Table("DivinationBuffTemplates"))
+            {
+                if (row.IntOrNull("Buff") is not int btIdx || (uint)btIdx >= (uint)templates.Count) continue;
+                var bt = templates[btIdx];
+                if (bt.IntOrNull("BuffDefinitionsKey") is not int bdIdx || (uint)bdIdx >= (uint)defs.Count) continue;
+                var bd = defs[bdIdx];
+                var stats = new Dictionary<uint, int>();
+                var keys = bd.Ints("StatsKeys").ToArray();
+                var values = bt.Ints("Buff_StatValues").ToArray();
+                for (int i = 0; i < keys.Length && i < values.Length; i++)
+                {
+                    uint statId = (uint)keys[i] + 1;
+                    stats[statId] = ActorScale.Saturate((long)stats.GetValueOrDefault(statId) + values[i]);
+                }
+                foreach (int flagKey in bd.Ints("GrantedFlags"))
+                    stats[(uint)flagKey + 1] = 1;
+                loaded.Add(new((ushort)bdIdx, stats));
+            }
+            DivinationBuffEntry[] entries = [.. loaded];
+            _divinationBuffCache = new(tableKey, revision, entries);
+            return entries;
+        }
     }
 
     /// <summary>The BuffDefinitions row of each "during effect" suffix buff, by the character stat it grants:
@@ -472,6 +545,7 @@ public static class UtilityFlasks
         public int SelfChaosDamageLifePctPerMinute { get; set; }
         public int SelfChaosDamageFlatPerMinute { get; set; }
         public IReadOnlyDictionary<uint, int>? LocalStats { get; init; }
+        public double EffectPower { get; init; } = 1;
         public double PeriodicThrough { get; set; } = Started;
         public double Ends { get; set; } = Ends;
         public double ExpiryRate { get; set; } = 1;
@@ -653,7 +727,11 @@ public static class UtilityFlasks
             lock (_lock)
             {
                 effect.Activation = ++_activation;
-                effect.Ends = ComputeExpiryDeadline(effect.Started, effect.Ends, expiryRate);
+                double ends = effect.Started + (effect.Ends - effect.Started) / expiryRate;
+                if (Quantities.HasOverrides)
+                    ends = Quantities.OfDouble("utility_flask_expiry_seconds", ends, s_utilityFlaskExpirySecondsInputs,
+                        [effect.Started, effect.Ends, expiryRate]);
+                effect.Ends = ends;
                 effect.ExpiryRate = expiryRate;
                 _latest[effect.ItemId] = effect.Activation;
                 if (tracksManaRestrictions)
@@ -799,6 +877,7 @@ public static class UtilityFlasks
         if (s.Count == 0) return b;
         int Get(uint name) => s.GetValueOrDefault(name);
         int all = Get(Stat.BaseResistAllElementsPct);
+        int maxAll = Get(Stat.AdditionalMaximumAllElementalResistancesPct);
         // Preserve the complete product until the final defence rating is rounded.
         static decimal More(decimal a, int c) => (100m + a) * (100m + c) / 100m - 100m;
         return b with
@@ -807,10 +886,11 @@ public static class UtilityFlasks
             ColdResistance = b.ColdResistance + all + Get(Stat.BaseColdDamageResistancePct),
             LightningResistance = b.LightningResistance + all + Get(Stat.BaseLightningDamageResistancePct),
             ChaosResistance = b.ChaosResistance + Get(Stat.BaseChaosDamageResistancePct),
-            FireMaxResistance = b.FireMaxResistance + Get(Stat.BaseMaximumFireDamageResistancePct),
-            ColdMaxResistance = b.ColdMaxResistance + Get(Stat.BaseMaximumColdDamageResistancePct),
-            LightningMaxResistance = b.LightningMaxResistance + Get(Stat.BaseMaximumLightningDamageResistancePct),
+            FireMaxResistance = b.FireMaxResistance + maxAll + Get(Stat.BaseMaximumFireDamageResistancePct),
+            ColdMaxResistance = b.ColdMaxResistance + maxAll + Get(Stat.BaseMaximumColdDamageResistancePct),
+            LightningMaxResistance = b.LightningMaxResistance + maxAll + Get(Stat.BaseMaximumLightningDamageResistancePct),
             ChaosMaxResistance = b.ChaosMaxResistance + Get(Stat.BaseMaximumChaosDamageResistancePct),
+            AccuracyPct = b.AccuracyPct + Get(Stat.AccuracyRatingPlusPct),
             Armour = b.Armour + Get(Stat.BasePhysicalDamageReductionRating),
             Ward = b.Ward + Get(Stat.BaseWard), WardPct = b.WardPct + Get(Stat.WardPlusPct),
             WardMorePct = More(b.WardMorePct, Get(Stat.UniqueExpeditionFlaskWardPlusPctFinal)),
@@ -876,6 +956,10 @@ public static class UtilityFlasks
                 Stat.RegenerateEnergyShieldInsteadOfLife => stat,   // The Sorrow of the Divine
                 Stat.WardDoesNotBreak => stat,   // Olroth's Resolve
                 Stat.LifeLossPctToPreventToLoseOverTime => stat,   // Progenesis
+                Stat.BaseSelfIgniteDurationMinusPct or Stat.SelfBleedDurationPlusPct or Stat.SelfPoisonDurationPlusPct
+                    or Stat.LifeLeechFromPhysicalAttackDamagePermyriad or Stat.ManaLeechFromPhysicalAttackDamagePermyriad
+                    or Stat.AdditionalMaximumAllElementalResistancesPct or Stat.BaseAdditionalPhysicalDamageReductionPct
+                    or Stat.BaseLifeLeechIsInstant or Stat.CannotRecoverLife => stat,
                 _ when ActorScale.IsInput(stat) || PanelOnly.Contains(stat) || ElementalAilmentInputs.Contains(stat)
                     || HandedFlag(stat) => stat,
                 _ => null,

@@ -101,9 +101,7 @@ public static partial class Game
     // Read when the player stats are built, not per death: an area hit that kills a pack does not rebuild them per corpse.
     public static void ConfigureKillOnslaught(Player player, Func<uint, int> get)
     {
-        // The stats as its caller gives them: the stat build hands over EffectRules.Unhandled, where a stat an effect
-        // rule drives reads 0, so each gain is rolled once, by the row that replaced its line here (ours or main's).
-        var rules = ItemEffectRules.Enabled ? ItemEffectRules.Current : null;
+        var rules = ItemEffectRules.Enabled ? ItemEffectRules.For(player) : null;
         var rolls = rules is not null ? rules.OnslaughtRolls(get) : KillOnslaught.From(get);
         var onslaught = KillOnslaughtOf(player);
         onslaught.Rolls = rolls;

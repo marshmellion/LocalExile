@@ -69,7 +69,8 @@ public static partial class Game
         if (item.Corrupted || item.Mirrored || item.Vestigial || type.Stackable || type.Unmodifiable
             || type.Components.Contains("Charges")
             || type.Components.Contains("Quest") || type.Components.Contains("DeepwaterChart")
-            || type.Components.Contains("HeistBlueprint"))
+            || type.Components.Contains("HeistBlueprint")
+            || type.Components.Contains("HeistContract") || type.Components.Contains("HeistObjective"))
             return drop;
         bool wasUnidentified = !item.Identified;
         // VaalCorruption.Apply refuses unidentified items (manual Vaal Orb rule), so temporarily mark identified while
@@ -97,9 +98,9 @@ public static partial class Game
         {
             var d = drops[i];
             if (d.Item.Corrupted || d.Item.Mirrored || d.Item.Vestigial || d.Type.Stackable || d.Type.Unmodifiable
-                || d.Type.Components.Contains("Charges") || d.Type.Components.Contains("Quest")
-                || d.Type.Components.Contains("DeepwaterChart") || d.Type.Components.Contains("HeistBlueprint")
-                || d.Type.Components.Contains("HeistContract") || d.Type.Components.Contains("HeistObjective")) continue;
+                || d.Type.Components.Contains("Charges")
+                || d.Type.Components.Contains("Quest") || d.Type.Components.Contains("DeepwaterChart")
+                || d.Type.Components.Contains("HeistBlueprint")) continue;
             if (chance < 100 && rng.Next(100) >= chance) continue;
             drops[i] = CorruptOneDrop(catalog, rolls, uniques, maps, uniqueWeight, d, rng);
         }

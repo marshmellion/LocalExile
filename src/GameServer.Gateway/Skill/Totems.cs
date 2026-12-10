@@ -133,26 +133,17 @@ public sealed class TotemState
         PendingPlacements.Clear();
     }
 
-    public static Func<int, int, int, int, int>? SharedLimitFormula;
-    public static Func<int, int, uint, int, int>? RedirectShareFormula;
-
-    public static int ComputeSharedLimit(int limit, int ordinary, int maxBonus)
-    {
-        int code = Math.Max(limit, (int)Math.Min(int.MaxValue, (long)ordinary + maxBonus));
-        return SharedLimitFormula is { } f ? f(limit, ordinary, maxBonus, code) : code;
-    }
-
-    public static int ComputeRedirectShare(int damage, int pct, uint life)
-    {
-        int code = (int)Math.Min(life, Math.Max(0, (long)damage * Math.Clamp(pct, 0, 100) / 100));
-        return RedirectShareFormula is { } f ? f(damage, pct, life, code) : code;
-    }
+    static readonly string[] s_totemSharedLimitInputs = ["limit", "ordinary", "max_bonus"];
+    static readonly string[] s_totemRedirectShareInputs = ["damage", "pct", "life"];
 
     public static int SharedLimit(int limit, int? ordinaryLimit, int bonusSlots, IEnumerable<Totem> living)
     {
         if (ordinaryLimit is not int ordinary) return limit;
         int bonus = Math.Max(bonusSlots, living.Select(t => t.BonusSlots).DefaultIfEmpty(0).Max());
-        return ComputeSharedLimit(limit, ordinary, bonus);
+        int code = Math.Max(limit, (int)Math.Min(int.MaxValue, (long)ordinary + bonus));
+        return !Quantities.HasOverrides ? code
+            : (int)Math.Clamp(Quantities.OfDouble("totem_shared_limit", code, s_totemSharedLimitInputs, [limit, ordinary, bonus]),
+                0, int.MaxValue);
     }
 
     /// <summary>The bodies a placement replaces, in order. Each group's bonus raises the shared cap while that
@@ -247,7 +238,10 @@ public sealed class TotemState
     /// The totem's share is rounded down.</summary>
     public static (int Taken, uint Life) Redirect(int damage, int pct, uint life)
     {
-        int share = ComputeRedirectShare(damage, pct, life);
+        int share = (int)Math.Min(life, Math.Max(0, (long)damage * Math.Clamp(pct, 0, 100) / 100));
+        if (Quantities.HasOverrides)
+            share = (int)Math.Clamp(Quantities.Of("totem_redirect_share", share, s_totemRedirectShareInputs, [damage, pct, life]),
+                0m, int.MaxValue);
         return (damage - share, life - (uint)share);
     }
 }

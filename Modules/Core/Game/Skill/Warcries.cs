@@ -270,15 +270,9 @@ public static partial class Game
         int affectedAllies = rallying ? nearbyPlayers.Length + nearbyTotems + player.Area.Monsters.Values.Count(ally =>
             !ally.Hostile && !ally.Dead && ally.Life > 0 && RallyingCryAlly(ally) && Dist(ally.Walk.Position(now), at) <= radius) : 0;
         int power = WarcryPowerAt(player, at, radius, now, effectId, playerStats, nearbyPlayers.Length, nearbyTotems, own);
-        if (playerStats.GetValueOrDefault(Stat.WarcriesCostPctOfLife) is int warcryLifePct and > 0 && player.PlayerLife > 1)
-        {
-            uint lifeCost = (uint)Math.Min(player.PlayerLife - 1, (long)player.PlayerMaxLife * warcryLifePct / 100);
-            if (lifeCost > 0) player.PlayerLife -= lifeCost;
-        }
         OnUniqueTriggerWarcryLocked(player, power, playerStats, now);
         OnUniqueHitWarcryLocked(player, power, duration, playerStats, now);
         OnUniqueKeystoneWarcryLocked(player, radius, playerStats, now);
-        // Rage4 Mastery: "Warcries grant 1 Rage per 5 Power".
         if (WarcryRageGainedFromPower(playerStats, power) is int warcryRage and > 0)
         {
             int GetRageStat(uint k) => RageStat(playerStats, k);
@@ -410,6 +404,7 @@ public static partial class Game
             player.RecentEvents.RecordAmount(StatConditions.UsedWarcry, now);
             TriggerEarthshatterSpikesLocked(player, at, radius, now);
             stats = AreaPlayerStats(player);
+            OnWarcryReleasedLocked(player, at, radius, now, effectId, stats);
             GainValourLocked(player, stats, stats.GetValueOrDefault(Stat.BannerGainXResourcesOnWarcry));
             GrantWarcryMasteryRageLocked(player, at, radius, now, effectId, stats);
             // Warcry2 Mastery: "Recover 15% of Life when you use a Warcry".
@@ -455,8 +450,7 @@ public static partial class Game
             bool givesAlliesOnslaught = stats.GetValueOrDefault(Stat.YouAndNearbyAllysGainOnslaughtFor4SecondsOnWarcry) != 0;
             const double nearbyOnslaught = 4;
             double personalOnslaught = Math.Max(givesAlliesOnslaught ? nearbyOnslaught : 0,
-                // An effect rule live for the stat grants it itself (onslaught_on_warcry).
-                EffectRules.LiveFor(player, Stat.GainOnslaughtMsOnUsingAWarcry) ? 0 : stats.GetValueOrDefault(Stat.GainOnslaughtMsOnUsingAWarcry) / 1000d);
+                stats.GetValueOrDefault(Stat.GainOnslaughtMsOnUsingAWarcry) / 1000d);
             if (personalOnslaught > 0 && KillOnslaughtOf(player).Gain(now, personalOnslaught)
                 && Marked(player, PlayerStatStep.Onslaught))
                 (onslaught ??= []).Add(player);
@@ -616,7 +610,7 @@ public static partial class Game
                         MonsterTakenComponents(m, resisted, spell: false, now, taken), damage, leech!, targetId);
                     var cull = Cull.Of(stats, null, critical, spell: false, weaponHit: false);
                     if (ApplyTypedMonsterHitLocked(player, m, damage, chaosDamage, playerStats: stats, cull: cull, critical: critical,
-                        onAccepted: leech is null ? null : LeechFromExplosion) is not { } applied) continue;
+                        onAccepted: leech is null ? null : LeechFromExplosion, breakdown: resisted) is not { } applied) continue;
                     if (applied.Life > 0 && damage > 0)
                     {
                         if (canPoison)

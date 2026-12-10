@@ -37,36 +37,16 @@ public static class SpellDamage
     /// first. 0 leaves the hit alone (the default attack has no effectiveness) and so does 10000. A spell's own base
     /// damage is already final: its effectiveness only multiplies added damage in Packet/Hit.
     /// </summary>
-    public static Func<int, double, double>? EffectivenessFactorFormula;
-    public static Func<double, double, double, int, int>? DisplayPerUseFormula;
-    public static Func<double, double, double, double, int, int>? DisplayPerSecondFormula;
-
-    public static double ComputeEffectivenessFactor(int permyriad)
-    {
-        double code = permyriad is > 0 and not 10_000 ? permyriad / 10_000.0 : 1.0;
-        return EffectivenessFactorFormula is { } f ? f(permyriad, code) : code;
-    }
-
-    public static int ComputeDisplayPerUse(double min, double max, double damageFactor)
-    {
-        double average = (min + max) / 2.0 * Math.Max(0, damageFactor);
-        double value = 100 * average;
-        int code = double.IsNaN(value) || value <= 0 ? 0 : (int)Math.Min(int.MaxValue, Math.Round(value));
-        return DisplayPerUseFormula is { } f ? f(min, max, damageFactor, code) : code;
-    }
-
-    public static int ComputeDisplayPerSecond(double min, double max, double damageFactor, double usesPerSecond)
-    {
-        double average = (min + max) / 2.0 * Math.Max(0, damageFactor);
-        double value = 100 * average * Math.Max(0, usesPerSecond);
-        int code = double.IsNaN(value) || value <= 0 ? 0 : (int)Math.Min(int.MaxValue, Math.Round(value));
-        return DisplayPerSecondFormula is { } f ? f(min, max, damageFactor, usesPerSecond, code) : code;
-    }
+    static readonly string[] s_attackEffectivenessFactorInputs = ["permyriad"];
+    static readonly string[] s_spellDamagePerUseDisplayInputs = ["hit_min", "hit_max", "damage_factor"];
+    static readonly string[] s_spellDamageDpsDisplayInputs = ["hit_min", "hit_max", "damage_factor", "uses_per_sec"];
 
     public static GameServer.Core.World.DamagePacket WithEffectiveness(GameServer.Core.World.DamagePacket hit, int permyriad)
     {
-        double factor = ComputeEffectivenessFactor(permyriad);
-        return factor != 1.0 ? hit.Scale(factor) : hit;
+        double factor = permyriad is > 0 and not 10_000 ? permyriad / 10_000.0 : 1;
+        if (Quantities.HasOverrides)
+            factor = Quantities.OfDouble("attack_effectiveness_factor", factor, s_attackEffectivenessFactorInputs, [permyriad]);
+        return factor == 1 ? hit : hit.Scale(factor);
     }
 
     /// <summary>One hit: uniform between the minimum and the maximum, fraction dropped.</summary>
@@ -75,7 +55,23 @@ public static class SpellDamage
     /// <summary>Damage per Use and DPS (both × 100), retaining packet fractions and the exact action rate.
     /// The optional factor weights critical hits; ranges remain the noncritical packet. Saturate native integers.</summary>
     public static (int PerUse, int PerSecond) Display((double Min, double Max) hit, double usesPerSecond,
-        double damageFactor = 1) =>
-        (ComputeDisplayPerUse(hit.Min, hit.Max, damageFactor),
-         ComputeDisplayPerSecond(hit.Min, hit.Max, damageFactor, usesPerSecond));
+        double damageFactor = 1)
+    {
+        double average = (hit.Min + hit.Max) / 2.0 * Math.Max(0, damageFactor);
+        int perUse = Native(100 * average);
+        int perSecond = Native(100 * average * Math.Max(0, usesPerSecond));
+        if (Quantities.HasOverrides
+            && !double.IsNaN(hit.Min) && !double.IsNaN(hit.Max)
+            && !double.IsNaN(usesPerSecond) && !double.IsNaN(damageFactor))
+        {
+            perUse = (int)Math.Clamp(Quantities.OfDouble("spell_damage_per_use_display", perUse, s_spellDamagePerUseDisplayInputs,
+                [hit.Min, hit.Max, damageFactor]), 0, int.MaxValue);
+            perSecond = (int)Math.Clamp(Quantities.OfDouble("spell_damage_dps_display", perSecond, s_spellDamageDpsDisplayInputs,
+                [hit.Min, hit.Max, damageFactor, usesPerSecond]), 0, int.MaxValue);
+        }
+        return (perUse, perSecond);
+
+        static int Native(double value) => double.IsNaN(value) || value <= 0 ? 0
+            : (int)Math.Min(int.MaxValue, Math.Round(value));
+    }
 }

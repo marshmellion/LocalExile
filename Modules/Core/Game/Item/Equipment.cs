@@ -163,7 +163,7 @@ public static partial class Game
         if (hand is not var (item, type) || type is null || skills.WeaponBase(type.Row) is not var (ms, min, max, range)) return null;
         var handSubject = new StatConditions.Subject(Value: mainHand ? MainHandCondition : offHand ? OffHandCondition : null);
         var local = ItemWeaponStats.Calculate(item, (ms, min, max, range), catalog.Mods, handSubject,
-            mainHand || offHand ? Stats.Has : null, level, mainHand: !offHand);
+            mainHand || offHand ? Stats.Has : null, level);
         var physical = local.Damage[GameServer.Core.World.DamageType.Physical];
         var sources = SupportedAttackDamage.WeaponSources(item, catalog.Mods);
         // "+# to Weapon Range" is in the same tenths of a metre as WeaponTypes' range.

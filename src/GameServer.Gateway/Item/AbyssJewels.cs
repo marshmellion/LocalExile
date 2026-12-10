@@ -54,16 +54,12 @@ public static class AbyssJewels
     public static void Count(IReadOnlyList<Item> active, ItemCatalog catalog, StatCatalog stats, Dictionary<uint, int> sources)
     {
         var kinds = new HashSet<string>();
-        void Add(uint stat, int amount = 1)
+        void Add(uint stat)
         {
-            if (stat is var key && amount != 0) sources[key] = ActorScale.Saturate((long)sources.GetValueOrDefault(key) + amount);
+            if (stat is var key) sources[key] = sources.GetValueOrDefault(key) + 1;
         }
         foreach (var item in active)
         {
-            int minionAcc = ItemModStats.Local(item, catalog.Mods).GetValueOrDefault(Stat.LocalMinionAccuracyRatingWithMinionAbyssJewelSocketed);
-            if (minionAcc != 0 && item.Sockets.Any(s => s is { Colour: SocketColour.Abyss, Gem: { } j }
-                && catalog.ByHash(j.TypeHash)?.Id == "Metadata/Items/Jewels/JewelAbyssSummoner"))
-                Add(Stat.MinionAccuracyRating, minionAcc);
             if (catalog.ByHash(item.TypeHash) is not { Class: "AbyssJewel" } type) continue;
             Add(Stat.NumberOfAbyssJewels);
             if (item.Rarity is ItemRarity.Magic or ItemRarity.Rare or ItemRarity.Unique)

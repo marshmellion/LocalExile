@@ -8,13 +8,13 @@ public static partial class Game
     // (PresentStats), not on the player tick.
     static readonly Func<Player, Task>[] StatPresentations =
     [
-        SendWardBreak, SendKillOnslaught, SendTimedBuffs, SendChaoticMight, SendSoulEater, SendRecentEnemyHits,
+        SendWardBreak, SendKillOnslaught, SendChaoticMight, SendSoulEater, SendRecentEnemyHits,
         SendAvatarOfFire, SendHerEmbrace, SendElusive, SendConditionalItemStats, SendElementalAilmentChanges,
         SendIncomingAilmentChanges, SendLeechBuffs, SendSpreadPoisonRegeneration,
         SendSupportGemBuffs, SendLifetap, SendPetrifiedBloodLoss,
         SendPhysicalAegis, SendElementalAegis, SendVoidArrows, SendUnhinged, SyncPhasing, SendLifeAndManaEndings,
         SendAttackerSlows, SendExpandedInventory, SendQuestItems, SendRage, SendFortification, DrainFlaskTriggers,
-        SendConsumedCorpseCharges, SendPlayerStatsChanged,
+        SendConsumedCorpseCharges, SendTimedBuffs, SendPlayerStatsChanged,
     ];
 
     static Task SendPlayerStatsChanged(Player player) =>
@@ -151,29 +151,19 @@ public static partial class Game
         else if (player.BladefallTrarthus is { } bladefall)
         {
             var gem = SupportedSkill(player, bladefall.Skill);
-            var charStats = CharacterPlayerStats(player);
             if (gem.Effect >= 0 && IsBladefallTrarthus(gem.Effect))
             {
-                int percent = gem.Stats.GetValueOrDefault(Stat.BaseManaCostPctPerMinute);
-                bladefall.CostPerMinute = TrarthusCostPerMinute(charStats, gem.Stats, percent,
-                    bladefall.PaysLife ? player.Pools.Life : player.Pools.Mana);
+                var merged = SupportedStats(player, bladefall.Skill);
+                bladefall.CostPerMinute = BladefallCostPerMinute(player, gem.Effect, gem.Stats, merged, bladefall.PaysLife);
             }
             if (!bladefall.PaysLife)
             {
-                int noManaCost = ActorScale.Saturate((long)charStats.GetValueOrDefault(Stat.NoManaCost)
-                    + (gem.Effect >= 0 ? gem.Stats.GetValueOrDefault(Stat.NoManaCost) : 0));
-                bool freeMana = bladefall.CostPerMinute <= 0 || NoManaCostFor(player, noManaCost);
+                bool freeMana = bladefall.CostPerMinute <= 0
+                    || NoManaCostFor(player, CharacterPlayerStats(player).GetValueOrDefault(Stat.NoManaCost));
                 if (!freeMana && player.PlayerMana == 0)
                     await EndBladefallTrarthus(player, "out of mana");
                 else
-                {
-                    int shown = freeMana ? 0 : bladefall.CostPerMinute;
-                    if (shown != bladefall.ShownManaCostPerMinute)
-                    {
-                        bladefall.ShownManaCostPerMinute = shown;
-                        await SendBladefallCost(player, life: false, shown);
-                    }
-                }
+                    await SendBladefallCost(player, life: false, freeMana ? 0 : bladefall.CostPerMinute);
             }
             else
             {

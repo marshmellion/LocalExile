@@ -181,20 +181,19 @@ public static class PetrifiedBlood
     public static bool OnLowLife(Player player) =>
         LowLife.Is(player.PlayerLife, player.PlayerMaxLife, player.PetrifiedBlood.LowLifeThresholdPct);
 
-    public static Func<uint, int, uint, uint>? LowLifeMaxFormula;
-    public static Func<long, uint, int, int, int, int>? ImmediateLossFormula;
-    public static Func<long, uint, int, int, int, int, double, double>? DeferredLossFormula;
-    public static Func<int, int, int, int>? LifeCostFormula;
-    public static Func<uint, int, int, int, int, int>? RequiredFormula;
+    static readonly string[] LowLifeMaxInputs = ["max_life", "threshold_pct"];
+    static readonly string[] ImmediateLossInputs = ["life", "max_life", "life_loss", "prevent_pct"];
+    static readonly string[] DeferredLossInputs = ["life", "max_life", "life_loss", "prevent_pct", "lose_over_time_pct", "immediate"];
+    static readonly string[] CeilingLifeInputs = ["max_life", "ceiling_pct"];
+    static readonly string[] LifeCostInputs = ["mana_cost", "life_cost_pct"];
+    static readonly string[] ReservedTotalInputs = ["maximum", "efficiency_pct", "percent", "additional_efficiency"];
 
     /// <summary>The largest whole Life total that is still Low Life under the buff's threshold.</summary>
-    public static uint LowLifeMaximum(Player player) =>
-        LowLifeMaximum(player.PlayerMaxLife, player.PetrifiedBlood.LowLifeThresholdPct);
-
-    public static uint LowLifeMaximum(uint maxLife, int thresholdPct)
+    public static uint LowLifeMaximum(Player player)
     {
-        uint code = (uint)((long)maxLife * thresholdPct / 100);
-        return LowLifeMaxFormula is { } f ? f(maxLife, thresholdPct, code) : code;
+        uint code = (uint)((long)player.PlayerMaxLife * player.PetrifiedBlood.LowLifeThresholdPct / 100);
+        return !Quantities.HasOverrides ? code
+            : (uint)Math.Clamp(Quantities.Of("low_life_maximum", code, LowLifeMaxInputs, [player.PlayerMaxLife, player.PetrifiedBlood.LowLifeThresholdPct]), 0, uint.MaxValue);
     }
 
     /// <summary>Whether the buff currently stops non-flask recovery: it runs and Life is at or above Low Life.</summary>
@@ -214,14 +213,16 @@ public static class PetrifiedBlood
         long half = maxLife / 2;
         long aboveHalf = Math.Min(lifeLoss, Math.Max(0, life - half));
         long belowHalf = lifeLoss - aboveHalf;
-        if (belowHalf <= 0) return (lifeLoss, 0);
+        if (belowHalf <= 0 && !Quantities.HasOverrides) return (lifeLoss, 0);
         double prevented = belowHalf * preventPct / 100.0;
-        int immediateCode = (int)Math.Round(lifeLoss - prevented, MidpointRounding.AwayFromZero);
-        int immediate = ImmediateLossFormula is { } imf ? imf(life, maxLife, lifeLoss, preventPct, immediateCode) : immediateCode;
+        int immediate = (int)Math.Round(lifeLoss - prevented, MidpointRounding.AwayFromZero);
+        if (Quantities.HasOverrides)
+            immediate = (int)Math.Clamp(Quantities.OfDouble("petrified_blood_immediate_loss", immediate, ImmediateLossInputs, [life, maxLife, lifeLoss, preventPct]), int.MinValue, int.MaxValue);
         // The integer immediate part can move the split by less than one point; never defer more than the hit still
         // has left to lose, or a level-1 Petrified Blood could take more Life than the hit dealt.
-        double deferredCode = Math.Min(prevented * loseOverTimePct / 100.0, Math.Max(0, lifeLoss - immediate));
-        double deferred = DeferredLossFormula is { } def ? def(life, maxLife, lifeLoss, preventPct, loseOverTimePct, immediate, deferredCode) : deferredCode;
+        double deferred = Math.Min(prevented * loseOverTimePct / 100.0, Math.Max(0, lifeLoss - immediate));
+        if (Quantities.HasOverrides)
+            deferred = Quantities.OfDouble("petrified_blood_deferred_loss", deferred, DeferredLossInputs, [life, maxLife, lifeLoss, preventPct, loseOverTimePct, immediate]);
         return (immediate, deferred);
     }
 
@@ -286,22 +287,19 @@ public static class PetrifiedBlood
         return cap;
     }
 
-    public static Func<uint, int, uint, uint>? RecoveryCeilingLifeFormula;
-
-    public static uint ComputeRecoveryCeilingLife(uint maxLife, int ceilingPct)
-    {
-        uint code = (uint)((long)maxLife * ceilingPct / 100);
-        return RecoveryCeilingLifeFormula is { } f ? f(maxLife, ceilingPct, code) : code;
-    }
-
     /// <summary>The player's <see cref="RecoveryCeilingPct"/> from their current stats, for a <see cref="RecoverLife"/>
     /// caller that passes no ceiling (leech, on kill, on block, charges, banners, warcries...). Set by the rules that
     /// build player stats; without them no ceiling applies.</summary>
     public static Func<Player, int>? CeilingPctOf;
 
     /// <summary>The whole Life a "cannot recover above X%" ceiling allows, or null without one below the maximum.</summary>
-    public static uint? LifeCeiling(Player player, int ceilingPct) =>
-        ceilingPct is > 0 and < 100 ? ComputeRecoveryCeilingLife(player.PlayerMaxLife, ceilingPct) : null;
+    public static uint? LifeCeiling(Player player, int ceilingPct)
+    {
+        if (ceilingPct is not (> 0 and < 100)) return null;
+        uint code = (uint)((long)player.PlayerMaxLife * ceilingPct / 100);
+        return !Quantities.HasOverrides ? code
+            : (uint)Math.Clamp(Quantities.Of("petrified_blood_recovery_ceiling_life", code, CeilingLifeInputs, [player.PlayerMaxLife, ceilingPct]), 0, uint.MaxValue);
+    }
 
     /// <summary>Life is at, above, or within <paramref name="margin"/> of a "cannot recover above X%" ceiling: the
     /// client's own Life step only clamps to the maximum pool, so its recovery rate goes out as 0 (as Petrified Blood's
@@ -339,13 +337,9 @@ public static class PetrifiedBlood
     {
         var state = player.PetrifiedBlood;
         if (!state.Active || manaCost <= 0 || OnLowLife(player)) return 0;
-        return ComputeLifeCost(manaCost, state.LifeCostPct);
-    }
-
-    public static int ComputeLifeCost(int manaCost, int lifeCostPct)
-    {
-        int code = manaCost <= 0 ? 0 : (int)Math.Round(manaCost * (double)lifeCostPct / 100.0, MidpointRounding.AwayFromZero);
-        return LifeCostFormula is { } f ? f(manaCost, lifeCostPct, code) : code;
+        int code = (int)Math.Round(manaCost * (double)state.LifeCostPct / 100.0, MidpointRounding.AwayFromZero);
+        return !Quantities.HasOverrides ? code
+            : (int)Math.Clamp(Quantities.OfDouble("petrified_blood_life_cost", code, LifeCostInputs, [manaCost, state.LifeCostPct]), 0, int.MaxValue);
     }
 
     /// <summary>The mana the buff reserves, using the same efficiency and per-skill percent rounding as
@@ -363,14 +357,11 @@ public static class PetrifiedBlood
 
     public static int Required(uint maximum, int efficiencyPct, int percent, int additionalEfficiency)
     {
-        int code;
-        if (percent <= 0) code = 0;
-        else
-        {
-            double efficiency = Math.Max(-99L, (long)efficiencyPct + additionalEfficiency) / 100.0 + 1;
-            double reservedPercent = Math.Round(percent / 100.0 / efficiency, 2, MidpointRounding.AwayFromZero);
-            code = (int)Math.Clamp(Math.Ceiling(maximum * reservedPercent / 100.0), 0, int.MaxValue);
-        }
-        return RequiredFormula is { } f ? f(maximum, efficiencyPct, percent, additionalEfficiency, code) : code;
+        if (percent <= 0) return 0;
+        double efficiency = Math.Max(-99L, (long)efficiencyPct + additionalEfficiency) / 100.0 + 1;
+        double reservedPercent = Math.Round(percent / 100.0 / efficiency, 2, MidpointRounding.AwayFromZero);
+        int code = (int)Math.Clamp(Math.Ceiling(maximum * reservedPercent / 100.0), 0, int.MaxValue);
+        return !Quantities.HasOverrides ? code
+            : (int)Math.Clamp(Quantities.OfDouble("petrified_blood_reserved_total", code, ReservedTotalInputs, [maximum, efficiencyPct, percent, additionalEfficiency]), 0, int.MaxValue);
     }
 }

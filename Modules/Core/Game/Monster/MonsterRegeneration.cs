@@ -33,14 +33,13 @@ public static class MonsterRegeneration
                     int mastery = Game.PlayerStat(member, Stat.LifeMasteryNearbyEnemyLifeRegenerationRatePlusPct);
                     if (mastery < 0) (recoveryMasteries ??= []).Add((member.Walk.Position(now), mastery));
                 }
-                Game.RegenerateMonstersLocked(a, living, seconds, now, nearbyRegeneration:
+                Game.RegenerateMonstersLocked(living, seconds, now, nearbyRegeneration:
                     recoveryMasteries is null ? null : NearbyPct);
                 for (int i = 0; i < living.Count; i++)
                 {
                     var (id, m) = living[i];
                     Game.StepMonsterEnergyShieldLocked(a, id, m, seconds, now);
                     Game.StepMonsterWardLocked(a, id, m, now);
-                    Game.TrackMonsterFreezeSecondsLocked(m, seconds, now);
                 }
                 Game.StepMonsterChargesLocked(a, living, now, frames.Rng);
 
@@ -59,8 +58,8 @@ public static class MonsterRegeneration
                 }
             }
             Game.StepMonsterAurasForPlayersLocked(a, players, living, seconds, now);
-            Game.StepMonsterRulesLocked(a, living, now);
             Game.StepMonsterGroundTrailsLocked(a, living, now);
+            Game.StepMonsterRulesLocked(a, living, now, players);
         }, every: EveryFrames, source: source);
     }
 

@@ -6,7 +6,7 @@ public static partial class Game
     public static (int Life, int Mana, uint EnergyShield) BlockRecovery(Player player, IReadOnlyDictionary<uint, int> stats)
     {
         long Pct(uint key, long maximum) => maximum * Math.Max(0, stats.GetValueOrDefault(key)) / 100;
-        if (ItemEffectRules.Enabled && ItemEffectRules.Current is { HasBlockRecoveryRules: true } rules)
+        if (ItemEffectRules.Enabled && ItemEffectRules.For(player) is { HasBlockRecoveryRules: true } rules)
         {
             long life = 0, mana = 0, shield = 0;
             var list = rules.BlockRecoveryRules;
@@ -53,7 +53,7 @@ public static partial class Game
         WeaponProfile? weapon = null;
         WeaponProfile Weapon() => weapon ??= WeaponProfileFor(player, activeSet: true);
 
-        if (ItemEffectRules.Enabled && ItemEffectRules.Current is { HasBlockRecoveryRules: true } rules)
+        if (ItemEffectRules.Enabled && ItemEffectRules.For(player) is { HasBlockRecoveryRules: true } rules)
         {
             var list = rules.BlockRecoveryRules;
             for (int i = 0; i < list.Count; i++)
@@ -99,7 +99,7 @@ public static partial class Game
         OnUniqueHitPlayerBlockLocked(player, attacker, stats, now);
         OnUniqueKeystonePlayerBlockLocked(player, stats, now);
 
-        if (ItemEffectRules.Enabled && ItemEffectRules.Current is { HasBlockRecoveryRules: true } activeRules)
+        if (ItemEffectRules.Enabled && ItemEffectRules.For(player) is { HasBlockRecoveryRules: true } activeRules)
         {
             var list = activeRules.BlockRecoveryRules;
             for (int i = 0; i < list.Count; i++)

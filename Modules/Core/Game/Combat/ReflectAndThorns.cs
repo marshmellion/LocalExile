@@ -47,11 +47,10 @@ public static partial class Game
             || m.Effects[Stat.BaseCannotBeDamaged] > 0 || m.Effects[Stat.ImmuneToReflectedDamage] != 0)
             return;
         var raw = BuildMeleeThornsPacket(stats, panelResolved: true, player, null);
-        if (!ReferenceEquals(raw, DamagePacket.Empty)) ApplyMeleeThornsDamageLocked(player, id, m, raw, now, stats);
+        if (!ReferenceEquals(raw, DamagePacket.Empty)) ApplyMeleeThornsDamageLocked(player, id, m, raw, now);
     }
 
-    static void ApplyMeleeThornsDamageLocked(Player player, uint id, SpawnedMonster m, DamagePacket raw, double now,
-        IReadOnlyDictionary<uint, int>? stats = null)
+    static void ApplyMeleeThornsDamageLocked(Player player, uint id, SpawnedMonster m, DamagePacket raw, double now)
     {
         bool physImmune = m.Effects[Stat.CannotTakeReflectedPhysicalDamage] != 0
             || m.Effects[Stat.VirtualCannotTakeReflectedPhysicalDamage] != 0;
@@ -79,24 +78,18 @@ public static partial class Game
         int totalDamage = MonsterTakesMitigated(m, resisted, spell: false, now);
         if (totalDamage <= 0) return;
         int chaosDamage = MonsterHitChaosDamage(m, resisted, spell: false, now, totalDamage);
+        int initialChaosDamage = chaosDamage;
+        uint shieldBefore = CaptureMonsterShieldForHitLocked(player.Area, m);
         int afterShell = AbsorbSomaticShell(m, totalDamage, ref chaosDamage, now, bypassesShell: false);
         int lifeDamage = AbsorbMonsterEnergyShieldLocked(player.Area, m, afterShell, chaosDamage, now);
-        if (lifeDamage <= 0) return;
         uint before = m.Life;
-        (m.Life, bool stageStarts) = TakeOwnerDamageLocked(player, m, lifeDamage);
-        // "X% of Damage Reflected to Enemies is Leeched as Life" (e.g. Crown of the Pale King).
-        if (lifeDamage > 0 && player.PlayerLife > 0
-            && (stats ?? CharacterPlayerStats(player)).GetValueOrDefault(Stat.DamageReflectedToEnemiesPctGainedAsLife) is int reflectLeechPct and > 0
-            && m.Effects[Stat.MapMonstersCannotBeLeechedFrom] == 0
-            && m.Effects[Stat.CannotHaveLifeLeechedFrom] == 0)
+        if (lifeDamage <= 0)
         {
-            double leechLife = lifeDamage * (reflectLeechPct / 100.0);
-            if (leechLife > 0)
-                LeechOf(player).Hit(now, (leechLife, 0, 0),
-                    player.PlayerLife >= LifeCap(player),
-                    player.PlayerMana >= UnreservedMana(player),
-                    player.EnergyShield.Current >= player.EnergyShield.Maximum);
+            ReportMonsterHitLocked(player, id, m, totalDamage, 0, initialChaosDamage, before, shieldBefore,
+                critical: false, directPlayerHit: true, reflected: true, now, breakdown: resisted);
+            return;
         }
+        (m.Life, bool stageStarts) = TakeOwnerDamageLocked(player, m, lifeDamage);
         if (m.Kit.Count > 0) BossKits.TakeDamage(m, (long)before - m.Life);
         if (stageStarts) CommitBossStage(player, id, m, now);
         if (m.Life == 0)
@@ -109,6 +102,8 @@ public static partial class Game
             SetStats(player, id, [(Stat.HideMiniLifeBar, 1)]);
             player.KillShares.Enqueue(_ => MonsterKilled(player, id, m, byHit: false));
         }
+        ReportMonsterHitLocked(player, id, m, totalDamage, 0, initialChaosDamage, before, shieldBefore,
+            critical: false, directPlayerHit: true, reflected: true, now, breakdown: resisted);
     }
 
     static bool PunishmentCastReflectImmune(Player player, IReadOnlyDictionary<uint, int> playerStats, double now) =>
@@ -221,14 +216,6 @@ public static partial class Game
                 Stat.LocalLeftRingSlotMinusPctOfYourElementalDamageCannotBeReflected);
             reduction += ring != 0 ? ring
                 : -(long)playerStats.GetValueOrDefault(Stat.LocalLeftRingSlotMinusPctOfYourElementalDamageCannotBeReflected);
-            // Watcher's Eye Purity of Fire / Ice / Lightning element-specific reflect reduction (gated by StatConditions).
-            reduction -= type switch
-            {
-                DamageType.Fire => playerStats.GetValueOrDefault(Stat.MinusPctOfYourFireDamageCannotBeReflectedWhileAffectedByPurityOfFire),
-                DamageType.Cold => playerStats.GetValueOrDefault(Stat.MinusPctOfYourColdDamageCannotBeReflectedWhileAffectedByPurityOfIce),
-                DamageType.Lightning => playerStats.GetValueOrDefault(Stat.MinusPctOfYourLightningDamageCannotBeReflectedWhileAffectedByPurityOfLightning),
-                _ => 0,
-            };
         }
         return (int)Math.Clamp(reduction, 0L, 100L);
     }
@@ -389,8 +376,7 @@ public static partial class Game
         if (dps <= 0 || seconds <= 0 || player.PlayerLife == 0 || player.Closed || player.LeavingArea || player.Immune)
             return;
         var stats = playerStats ?? PlayerStatValues(player);
-        if (stats.GetValueOrDefault(Stat.ElementalAilmentsReflectedToSelf) == 0
-            && stats.GetValueOrDefault(Stat.IgnitesReflectedToSelf) == 0) return;
+        if (stats.GetValueOrDefault(Stat.ElementalAilmentsReflectedToSelf) == 0) return;
         var defences = PlayerElementalDefencesAt(player, now, stats.GetValueOrDefault);
         var rng = random ?? AreaRng(player);
         ApplyPlayerAilmentsLocked(player, now, ailments =>

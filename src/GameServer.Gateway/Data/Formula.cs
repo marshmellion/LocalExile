@@ -7,7 +7,7 @@ using System.Runtime.CompilerServices;
 /// A formula written in an <c>fx_quantities</c> row, compiled once to a delegate and evaluated in decimals or doubles.
 /// Numbers; names (letters, digits, underscores and dots); <c>+ - * / %</c>; <c>&lt; &lt;= &gt; &gt;= == !=</c>;
 /// <c>&amp;&amp; || !</c>; <c>a ? b : c</c>; parentheses; and
-/// <c>floor ceil trunc round round_even abs min max clamp pow sqrt log10 ln float32 safe_div</c>.
+/// <c>floor ceil trunc round round_even abs min max clamp pow sqrt cbrt log10 ln float32 safe_div</c>.
 /// </summary>
 public sealed class Formula
 {
@@ -83,6 +83,7 @@ public sealed class Formula
     // Helpers called by compiled expression trees.
     static decimal Pow(decimal x, decimal n) => SafeFromDouble(Math.Pow((double)x, (double)n));
     static decimal Sqrt(decimal x) => x <= 0m ? 0m : SafeFromDouble(Math.Sqrt((double)x));
+    static decimal Cbrt(decimal x) => SafeFromDouble(Math.Cbrt((double)x));
     static decimal Log10(decimal x) => x <= 0m ? 0m : SafeFromDouble(Math.Log10((double)x));
     static decimal Ln(decimal x) => x <= 0m ? 0m : SafeFromDouble(Math.Log((double)x));
     static decimal Divide(decimal a, decimal b) => b == 0m ? 0m : a / b;
@@ -97,6 +98,7 @@ public sealed class Formula
 
     static double Pow(double x, double n) => Math.Pow(x, n);
     static double Sqrt(double x) => x <= 0d ? 0d : Math.Sqrt(x);
+    static double Cbrt(double x) => Math.Cbrt(x);
     static double Log10(double x) => x <= 0d ? 0d : Math.Log10(x);
     static double Ln(double x) => x <= 0d ? 0d : Math.Log(x);
     static double Divide(double a, double b) => b == 0d ? 0d : a / b;
@@ -322,6 +324,7 @@ public sealed class Formula
                     "clamp" => Need(3, () => Call(nameof(Clamp), a[0], a[1], a[2])),
                     "pow" => Need(2, () => Call(nameof(Pow), a[0], a[1])),
                     "sqrt" => Need(1, () => Call(nameof(Sqrt), a[0])),
+                    "cbrt" => Need(1, () => Call(nameof(Cbrt), a[0])),
                     "log10" => Need(1, () => Call(nameof(Log10), a[0])),
                     "ln" => Need(1, () => Call(nameof(Ln), a[0])),
                     "float32" => Need(1, () => Call(nameof(Float32), a[0])),
@@ -356,9 +359,12 @@ public static class Quantities
     static readonly Dictionary<string, string> _set = new(StringComparer.Ordinal);
     static readonly List<ScopedEntry> _scoped = [];
     static CompiledTable _baseTable = CompiledTable.Empty;
+
+    static Quantities() => GameServer.Core.World.CoreQuantities.Connect(
+        (id, code, names, values) => Of(id, code, names, values),
+        (id, code, names, values) => OfDouble(id, code, names, values));
     static LeagueCache? _globalCache;
     static readonly ConditionalWeakTable<LeagueRuntime, LeagueCache> _leagueTables = new();
-    static volatile bool _useTable = true;
     static int _hasScoped;
     static int _hasAny;
     static int _version;
@@ -381,21 +387,8 @@ public static class Quantities
         }
     }
 
-    /// <summary>Off: every quantity is the code's own value again.</summary>
-    public static bool UseTable
-    {
-        get => _useTable;
-        set
-        {
-            if (_useTable == value) return;
-            _useTable = value;
-            Interlocked.Increment(ref _version);
-            NotifyChanged();
-        }
-    }
-
     /// <summary>True when at least one <c>fx_quantities</c> row uses <c>'table'</c> or a scoped override is registered.</summary>
-    public static bool HasOverrides => _useTable && Volatile.Read(ref _hasAny) != 0;
+    public static bool HasOverrides => Volatile.Read(ref _hasAny) != 0;
 
     /// <summary>Monotonic counter incremented whenever active formulas change.</summary>
     public static int Version => Volatile.Read(ref _version);
@@ -413,7 +406,9 @@ public static class Quantities
         Interlocked.Increment(ref _revision);
         Interlocked.Increment(ref _version);
         Volatile.Write(ref _hasScoped, _scoped.Count > 0 ? 1 : 0);
-        Volatile.Write(ref _hasAny, effective.Count > 0 || _scoped.Count > 0 ? 1 : 0);
+        bool any = effective.Count > 0 || _scoped.Count > 0;
+        Volatile.Write(ref _hasAny, any ? 1 : 0);
+        GameServer.Core.World.CoreQuantities.SetHasOverrides(any);
     }
 
     /// <summary>Validates all active <c>'table'</c> expressions before publishing a reload snapshot.</summary>
@@ -422,16 +417,6 @@ public static class Quantities
         foreach (var (id, expression) in rows)
             if (!string.IsNullOrWhiteSpace(expression) && expression != "code")
                 Formula.ValidateSyntax(expression, id);
-    }
-
-    /// <summary>Loads active <c>fx_quantities</c> rows from <c>(Id, Formula)</c> tuples.</summary>
-    public static void Load(IEnumerable<(string Id, string Formula)> rows)
-    {
-        var dict = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (id, formula) in rows)
-            if (!string.IsNullOrWhiteSpace(formula) && formula.Trim() != "code")
-                dict[id] = formula.Trim();
-        Load(dict);
     }
 
     /// <summary>Loads active <c>fx_quantities</c> rows from <c>world.db</c>.</summary>
@@ -564,16 +549,16 @@ public static class Quantities
 
     /// <summary>Whether <paramref name="id"/> currently resolves to a table or overlay formula in the active league.</summary>
     public static bool Active(string id, LeagueRuntime? league = null) =>
-        _useTable && Volatile.Read(ref _hasAny) != 0 && ActiveTable(league).Effective.ContainsKey(id);
+        Volatile.Read(ref _hasAny) != 0 && ActiveTable(league).Effective.ContainsKey(id);
 
     /// <summary>The active formula expression for <paramref name="id"/>, or null when using retail <c>'code'</c>.</summary>
     public static string? Text(string id, LeagueRuntime? league = null) =>
-        !_useTable || Volatile.Read(ref _hasAny) == 0 ? null : ActiveTable(league).Effective.GetValueOrDefault(id);
+        Volatile.Read(ref _hasAny) == 0 ? null : ActiveTable(league).Effective.GetValueOrDefault(id);
 
     /// <summary>Compiles and caches <paramref name="id"/> for <paramref name="names"/>, or returns null when inactive or invalid.</summary>
     public static Formula? For(string id, IReadOnlyList<string> names, bool inDoubles = false, LeagueRuntime? league = null)
     {
-        if (!_useTable || Volatile.Read(ref _hasAny) == 0) return null;
+        if (Volatile.Read(ref _hasAny) == 0) return null;
         var table = ActiveTable(league);
         if (!table.Effective.TryGetValue(id, out string? text)) return null;
         var key = (id, inDoubles);

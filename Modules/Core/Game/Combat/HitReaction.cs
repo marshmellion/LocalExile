@@ -19,6 +19,8 @@ public readonly record struct StunHit(double Damage, int ThresholdReductionPct =
     public Action? OnStun { get; init; }
     public Action<double>? OnStunAt { get; init; }
     public Action<double>? OnStunDuration { get; init; }
+    /// <summary>The stun was already rolled for this hit and failed (see <see cref="Game.StunCullsLocked"/>).</summary>
+    public bool Failed { get; init; }
 }
 
 /// <summary>
@@ -32,76 +34,62 @@ public static class HitReaction
 {
     const double BaseSeconds = .35;
     const double BossImmunitySeconds = 4;
-    static readonly string[] EffectiveDamageInputs = ["damage", "physical_share", "melee"],
-        ChanceInputs = ["damage", "threshold", "reduction", "guaranteed"],
-        DurationInputs = ["base_seconds", "duration_increased", "final_duration_pct", "melee", "target_recovery"];
-    static int _formulaVersion = -1;
-    static Formula? _effectiveDamageFormula, _chanceFormula, _durationFormula;
-
-    static void RefreshFormulas()
-    {
-        int version = Quantities.Version;
-        if (version == _formulaVersion) return;
-        _effectiveDamageFormula = Quantities.For("stun_effective_damage", EffectiveDamageInputs, inDoubles: true);
-        _chanceFormula = Quantities.For("stun_chance", ChanceInputs, inDoubles: true);
-        _durationFormula = Quantities.For("monster_stun_duration_seconds", DurationInputs, inDoubles: true);
-        _formulaVersion = version;
-    }
 
     /// <summary>The hit's damage as the stun chance counts it, by Metadata/Characters/Character.ot:
     /// melee_hit_damage_stun_multiplier_+% 25, non_physical_hit_damage_stun_multiplier_+% -25 and
     /// non_melee_hit_damage_stun_multiplier_+%_final -25. The client reads none of them: the formula is the server's.</summary>
     public static double StunningDamage(double damage, double physicalShare, bool melee)
     {
-        RefreshFormulas();
         double inherent = melee ? 1.25 : 1;
-        double code = damage * (physicalShare * inherent + (1 - physicalShare) * (inherent - .25)) * (melee ? 1 : .75);
-        return _effectiveDamageFormula is { } f
-            ? Quantities.RunDouble(f, code, [damage, physicalShare, melee ? 1 : 0]) : code;
+        return damage * (physicalShare * inherent + (1 - physicalShare) * (inherent - .25)) * (melee ? 1 : .75);
     }
+
+    static readonly string[] s_stunChanceInputs = ["damage", "threshold", "reduction", "guaranteed"];
+    static readonly string[] s_monsterStunDurationSecondsInputs = ["base_seconds", "duration_increased", "final_duration_pct", "melee", "target_recovery"];
 
     public static double Chance(StunHit hit, double maxLife)
     {
-        RefreshFormulas();
-        double code;
-        if (hit.Damage <= 0) code = 0;
-        else if (hit.Guaranteed) code = 100;
-        else
-        {
-            double reduction = hit.ThresholdReductionPct;
-            if (reduction > 75) reduction = 75 + 25 * (reduction - 75) / (reduction - 50);
-            double chance = 200 * hit.Damage / (maxLife * (1 - reduction / 100));
-            code = chance <= 20 ? 0 : Math.Min(100, chance);
-        }
-        return _chanceFormula is { } f
-            ? Quantities.RunDouble(f, code, [hit.Damage, maxLife, hit.ThresholdReductionPct, hit.Guaranteed ? 1 : 0]) : code;
+        if (hit.Damage <= 0 || hit.Failed) return 0;
+        double reduction = hit.ThresholdReductionPct;
+        if (reduction > 75) reduction = 75 + 25 * (reduction - 75) / (reduction - 50);
+        double chance = 200 * hit.Damage / (maxLife * (1 - reduction / 100));
+        double code = hit.Guaranteed ? 100 : (chance <= 20 ? 0 : Math.Min(100, chance));
+        return !Quantities.HasOverrides ? code
+            : Quantities.OfDouble("stun_chance", code, s_stunChanceInputs,
+                [hit.Damage, maxLife, hit.ThresholdReductionPct, hit.Guaranteed ? 1 : 0]);
     }
 
     // Character.ot's object_inherent_melee_hit_stun_duration_+%_final is 50.
     static double Seconds(StunHit hit, SpawnedMonster m, double now)
     {
-        RefreshFormulas();
-        double baseSec = hit.BaseSeconds > 0 ? hit.BaseSeconds : BaseSeconds;
-        long durationPct = hit.DurationPct + (long)Game.IntimidateStunDuration(m, now);
+        long durationInc = hit.DurationPct + (long)Game.IntimidateStunDuration(m, now);
         int targetRecovery = m.Mods.Effects[Stat.BaseStunRecoveryPlusPct];
-        double code = baseSec
-            * Math.Max(0, 1 + durationPct / 100.0)
+        double code = (hit.BaseSeconds > 0 ? hit.BaseSeconds : BaseSeconds)
+            * Math.Max(0, 1 + durationInc / 100.0)
             * Math.Max(0, 1 + hit.FinalDurationPct / 100.0)
             * (hit.Melee ? 1.5 : 1) / Math.Max(.01, 1 + targetRecovery / 100.0);
-        return _durationFormula is { } f
-            ? Quantities.RunDouble(f, code, [hit.BaseSeconds, durationPct, hit.FinalDurationPct, hit.Melee ? 1 : 0, targetRecovery]) : code;
+        return !Quantities.HasOverrides ? code
+            : Quantities.OfDouble("monster_stun_duration_seconds", code, s_monsterStunDurationSecondsInputs,
+                [hit.BaseSeconds, durationInc, hit.FinalDurationPct, hit.Melee ? 1 : 0, targetRecovery]);
     }
 
     /// <summary>Rolls the stun; true when a new recovery started (<c>FlinchUntil</c>), to present. Call in the area's frame.</summary>
-    public static bool TryFlinch(SpawnedMonster m, StunHit hit, double now, Random random)
+    public static bool CanStun(SpawnedMonster m, double now)
     {
         if (m.Invulnerable || m.CannotBeStunned || m.Effects.CannotBeStunned || now < m.StunImmuneUntil) return false;
         // cannot_be_stunned_while_stunned (the Atlas Memory Incarnations): no stun lands, or extends one, during recovery.
         if (now < m.FlinchUntil && BossMods.NoStunWhileStunned(m.Variety)) return false;
         if (m.StunImmuneSwing == m.ActionGeneration && m.SwingGeneration == m.ActionGeneration
             && now >= m.SwingOrderedAt && now < m.BusyUntil) return false;
-        double threshold = m.MaxLife * Math.Max(.01, 1 + m.Effects[Stat.StunThresholdPlusPct] / 100d);
-        if (random.NextDouble() * 100 >= Chance(hit, threshold)) return false;
+        return true;
+    }
+
+    public static double Threshold(SpawnedMonster m) => m.MaxLife * Math.Max(.01, 1 + m.Effects[Stat.StunThresholdPlusPct] / 100d);
+
+    public static bool TryFlinch(SpawnedMonster m, StunHit hit, double now, Random random)
+    {
+        if (!CanStun(m, now)) return false;
+        if (random.NextDouble() * 100 >= Chance(hit, Threshold(m))) return false;
         hit.OnStun?.Invoke();
         hit.OnStunAt?.Invoke(now);
         if (hit.Owner is { } owner)
@@ -111,17 +99,6 @@ public static class HitReaction
             if (hit.LifeGainedOnStun > 0) Game.GainLifeOnStunLocked(owner, hit.LifeGainedOnStun);
             if (m.Effects[Stat.EnemyGrantXRageOnStun] is > 0 and var rage)
                 Game.RageOnMarkedStunLocked(owner, rage, now);
-            // Mace6 Mastery: "Hits that Stun Enemies have Culling Strike".
-            if (!m.Dead && m.Life > 0 && m.MaxLife > 0 && Game.StunsHaveCullingStrike(Game.PlayerStatValues(owner))
-                && (long)m.Life * 10 <= m.MaxLife)
-            {
-                m.Life = 0;
-                m.Aggro = false;
-                m.Dead = true;
-                owner.RecentEvents.Record(StatConditions.Culled, now);
-                Game.CleanupDeadMonsterLocked(owner.Area, m.ObjectId, m, null);
-                Game.CollectVaalSoulAtDeathLocked(owner, m);
-            }
         }
         // Bleeding Mastery ("X% chance to Aggravate Bleeding on targets you Stun with Attack Hits"):
         // settle elapsed bleed damage before aggravating, and only aggravate bleeds that existed before this hit.
@@ -190,6 +167,26 @@ public static partial class Game
         int? localStunReduction = null, string? weaponClass = null) =>
         OwnerStun(player, -1, m, damage, mitigated, melee, spell, critical, playerStats, own, lifeBefore,
             localStunReduction, weaponClass);
+
+    /// <summary>"Hits that Stun Enemies have Culling Strike": the stun is rolled here, ahead of the hit's damage, so the
+    /// same hit can cull. A success makes the stun certain and lifts the cull threshold to 10%; a failure cancels it.
+    /// Returns the cull to apply. Call under the Monsters lock.</summary>
+    public static Cull StunCullsLocked(ref StunHit stun, Cull cull, SpawnedMonster m, IReadOnlyDictionary<uint, int> playerStats,
+        IReadOnlyDictionary<uint, int>? own, double now, Random random)
+    {
+        if (playerStats.GetValueOrDefault(Stat.StunsHaveCullingStrike) + (own?.GetValueOrDefault(Stat.StunsHaveCullingStrike) ?? 0) <= 0
+            || stun.Damage <= 0 || stun.Failed || cull.CannotKill)
+            return cull;
+        // A monster that cannot be stunned now is not stunned by this hit later either, so the pre-roll and the stun agree.
+        if (!HitReaction.CanStun(m, now)
+            || random.NextDouble() * 100 >= HitReaction.Chance(stun, HitReaction.Threshold(m)))
+        {
+            stun = stun with { Failed = true };
+            return cull;
+        }
+        stun = stun with { Guaranteed = true };
+        return cull with { Threshold = Math.Max(cull.Threshold, 10) };
+    }
 
     static StunHit OwnerStun(Player player, int effect, SpawnedMonster m, int damage, DamagePacket mitigated, bool melee,
         bool spell, bool critical, IReadOnlyDictionary<uint, int> playerStats, IReadOnlyDictionary<uint, int>? own,

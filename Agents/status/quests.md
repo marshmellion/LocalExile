@@ -75,6 +75,7 @@ Part of [Status](../Status.md); what to build next in this area is in
 - a1q2 "The Caged Brute": Brutus spawns in the Warden's
   section (`mapboss2`) with intro and chain-hook dialogue; Piety spawns in her room (`PietyPrison`) and plays her
   monologue on `SeenPietyPrison`; his death creates the exit to Prisoner's Gate, entered; Tarkleigh's reward is claimed.
+  The Warden's Chambers door beside him stays sealed until he dies (verified live).
   Docs: [12](../docs/protocol/12-quests.md) §9.
 - a1q6 "The Marooned Mariner": Fairgraves stands on his
   ship; "Marooned" gives the quest; the slave girl's chest in The Ship Graveyard Cave drops the Allflame; "Thank You"
@@ -146,8 +147,9 @@ Part of [Status](../Status.md); what to build next in this area is in
   Docs: [12](../docs/protocol/12-quests.md) §13–15; [act 4](../docs/game/campaign/act4.md),
   [act 5](../docs/game/campaign/act5.md), [act 6](../docs/game/campaign/act6.md).
 - The Pantheon: all 12 gods unlock from their boss kills, C→S 0x1ee saves and publishes major/minor choices, every god
-  power and upgrade stat evaluates in combat/recovery/flasks, Divine Vessels capture souls in maps into the Map Device,
-  and Sin's `UnlockPantheonPowerFromItem()` consumes filled vessels and opens the panel (not checked live).
+  power and upgrade stat evaluates in combat/recovery/flasks, Divine Vessels capture souls into the Map Device when the
+  owner is in the map at the boss kill, and Sin's `UnlockPantheonPowerFromItem()` consumes filled vessels and opens the
+  panel (not checked live).
   Code: `Modules/Core/Player/Pantheon`, Gateway `Player/PantheonCatalog.cs`, `World/MapDevice.cs`, Core
   `InstancePantheon.cs`.
   Docs: [pantheon](../docs/game/campaign/pantheon.md).
@@ -218,6 +220,7 @@ Part of [Status](../Status.md); what to build next in this area is in
   Direct and area hits leave the dialogue leader available until the instance starts a fight.
   An allied leader accepts both rivals' amulets for the reward, then offers the Apex; killing all three leads to Eramir.
   Bandit respec uses the Book of Reform recipe (20 Regrets + amulet) and right-click flag, stat and passive swap.
+  `/passives` names the current bandit choice.
 - Characters whose activated waypoints carry a quest flag as an access flag (a1q1's Hillock for the Coast) skip that
   flag's world changes: with OfflineWitch, The Twilight Strand's wall was not created and its gate stood open.
 - Merveil's Caverns Trick Chests (`AmarissaTrickChest` in `1_1_11_1`, `AmbrosiaTrickChest` in `1_1_11_2`) spawn in

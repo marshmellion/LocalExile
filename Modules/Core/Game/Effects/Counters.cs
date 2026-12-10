@@ -14,45 +14,81 @@ public static partial class EffectRules
     {
         public What[]? Events { get; init; }
         public bool IsLive => Live is not null;
+        internal Func<Player, CombatEvent?, Source?, double>? LiveWithSource { get; init; }
+        internal bool CanBuild => Build is not null || LiveWithSource is not null;
+        internal bool TryBuild(Player? player, Func<uint, int> get, out double value)
+        {
+            if (player is not null && Build is not null) { value = Build(player, get); return true; }
+            if (player is not null && LiveWithSource is not null) { value = LiveWithSource(player, null, null); return true; }
+            value = 0;
+            return false;
+        }
     }
 
     static readonly ConcurrentDictionary<string, Counter> Counters = new(StringComparer.Ordinal);
     static readonly ConcurrentDictionary<string, Func<string, Counter?>> CounterFamilies = new(StringComparer.Ordinal);
 
-    public static void RegisterCounter(Counter counter)
+    public static IDisposable RegisterCounter(Counter counter)
     {
-        Counters[counter.Name] = counter;
-        lock (Gate) _table = new(-1, [], [], new());
+        lock (Gate)
+        {
+            Counters[counter.Name] = counter;
+            InvalidateLocked();
+        }
+        return new CounterHandle(() =>
+        {
+            lock (Gate)
+            {
+                if (Counters.TryGetValue(counter.Name, out var existing) && ReferenceEquals(existing, counter))
+                {
+                    Counters.TryRemove(counter.Name, out _);
+                    InvalidateLocked();
+                }
+            }
+        });
     }
 
     /// <summary>Every name that starts with <paramref name="prefix"/> (its own ":" included) is asked of
     /// <paramref name="make"/> with the rest of the name; null when that name means nothing.</summary>
-    public static void RegisterCounterFamily(string prefix, Func<string, Counter?> make)
+    public static IDisposable RegisterCounterFamily(string prefix, Func<string, Counter?> make)
     {
-        CounterFamilies[prefix] = make;
-        lock (Gate) _table = new(-1, [], [], new());
+        lock (Gate)
+        {
+            CounterFamilies[prefix] = make;
+            InvalidateLocked();
+        }
+        return new CounterHandle(() =>
+        {
+            lock (Gate)
+            {
+                if (CounterFamilies.TryGetValue(prefix, out var existing) && ReferenceEquals(existing, make))
+                {
+                    CounterFamilies.TryRemove(prefix, out _);
+                    InvalidateLocked();
+                }
+            }
+        });
     }
 
-    public static Counter? FindCounter(string name)
+    sealed class CounterHandle(Action dispose) : IDisposable
     {
-        if (Counters.TryGetValue(name, out var known)) return known;
-        foreach (var (prefix, make) in CounterFamilies)
-            if (name.StartsWith(prefix, StringComparison.Ordinal) && make(name[prefix.Length..]) is { } made)
-                return Counters.GetOrAdd(name, made);
-        return null;
+        int _disposed;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0) dispose();
+        }
     }
+
+    public static Counter? FindCounter(string name) => VocabularyFor(null).FindCounter(name);
 
     /// <summary>The counter a rule names, refused when it is not there or the event cannot answer it.</summary>
-    static Counter CounterFor(string name, What when, string whenName)
+    static Counter CounterFor(string name, What when, string whenName, Vocabulary vocabulary)
     {
-        var counter = FindCounter(name) ?? throw new FormatException($"nothing counts \"{name}\"");
+        var counter = vocabulary.FindCounter(name) ?? throw new FormatException($"nothing counts \"{name}\"");
         if (counter.IsLive && when == What.Worn) throw new FormatException($"\"{name}\" is read when a rule fires, and a \"worn\" rule does not fire");
         if (counter.Events is { } events && !events.Contains(when)) throw new FormatException($"the event \"{whenName}\" has no \"{name}\"");
         return counter;
     }
-
-    static double CountNow(string name, CombatEvent e, Player player) =>
-        FindCounter(name) is { Live: { } live } ? live(player, e) : 0;
 
     // What the server counts itself. Live counts read the event's enemy at the event's own time where its site gave one.
     static readonly bool BuiltinCounters = AddBuiltinCounters();
@@ -90,7 +126,7 @@ public static partial class EffectRules
 
         // The area's level (value: area_level).
         Counters["area_level"] = new("area_level", (p, _) => ServerLevels.AreaLevel(p.Layout.Id), null);
-        // Any fx_quantities id evaluated on the actor (value: quantity).
+        // Value of a data-driven fx_quantities entry: "quantity:maximum_life".
         CounterFamilies["quantity:"] = name => string.IsNullOrWhiteSpace(name) ? null
             : new("quantity:" + name, (p, get) => Game.RuleQuantityValue(p, name, get), null);
         // Any stat of the actor (a carrier's first, for a carrier's rule): "stat:strength".

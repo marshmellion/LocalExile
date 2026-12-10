@@ -6,17 +6,13 @@ public static partial class Game
     /// ("Reflects # Damage to Melee Attackers", "... to Attackers on Block", "#% of Melee Physical Damage taken
     /// reflected to Attacker"). The monster mitigates it with its own resistances and armour; nothing of the
     /// character's scales it, and it is not a hit of the character's (no ailments, no leech, no on-hit effects).</summary>
-    internal static void DamageAttackerLocked(Player player, uint id, SpawnedMonster m, DamagePacket packet, double now)
+    internal static void DamageAttackerLocked(Player player, uint id, SpawnedMonster m, DamagePacket packet, double now,
+        IReadOnlyDictionary<uint, int>? stats = null)
     {
-        if (m.Dead || m.Life == 0 || !m.Hostile || m.Invulnerable || packet.MinTotal <= 0) return;
-        int damage = MonsterTakesRolled(m, packet, spell: false, now: now);
-        var at = player.Walk.Position(now);
-        if (damage <= 0 || ApplyTypedMonsterHitLocked(player, m, damage, (int)Math.Min(damage, packet[DamageType.Chaos].Min), allyAt: at) is not { } hit) return;
-        if (hit.StageStarts)
-        {
-            CommitBossStage(player, id, m, now);
-            hit = hit with { StageStarts = false };
-        }
-        CommitMinionHitLocked(player, id, m, hit, damage, now, "damage returned to the attacker");
+        if (!m.Hostile || m.Dead || m.Life == 0 || m.Invulnerable
+            || m.EntranceGrace || BanditChoices.IsProtectedLeader(player, m)
+            || m.Effects[Stat.BaseCannotBeDamaged] > 0 || m.Effects[Stat.ImmuneToReflectedDamage] != 0
+            || packet.MinTotal <= 0) return;
+        ApplyMeleeThornsDamageLocked(player, id, m, packet, now);
     }
 }

@@ -19,37 +19,5 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\GameServer.Gateway\GameServer.Gateway.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Game\Game.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\World\QuestObjects\QuestObjects.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Item\Cosmetics\Cosmetics.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Player\Chat\Chat.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Player\Commands\Commands.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Player\Social\Social.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\World\Portals\Portals.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Breach\Breach.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Deepwater\Deepwater.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Blight\Blight.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Delirium\Delirium.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Expedition\Expedition.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Abyss\Abyss.csproj" />
-    <!-- The Smuggler's Cache encounter (HeistCacheTests) and Heist module (HeistFullTests). -->
-    <ProjectReference Include="..\..\Modules\Core\Content\HeistCache\HeistCache.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Heist\Heist.csproj" />
-    <!-- The Atlas's completed maps (AtlasProgressTests). -->
-    <ProjectReference Include="..\..\Modules\Core\World\Atlas\Atlas.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\World\Shrines\Shrines.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\NPC\Vendors\Vendors.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Harvest\Harvest.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Bestiary\Bestiary.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Delve\Delve.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Incursion\Incursion.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Betrayal\Betrayal.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Mercenary\Mercenary.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Anarchy\Anarchy.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Ritual\Ritual.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Legion\Legion.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Sanctum\Sanctum.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Settlers\Settlers.csproj" />
-    <ProjectReference Include="..\..\Modules\Core\Content\Ultimatum\Ultimatum.csproj" />
   </ItemGroup>
 </Project>

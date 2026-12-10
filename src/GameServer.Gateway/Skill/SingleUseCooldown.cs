@@ -2,27 +2,16 @@
 /// consumes base-time units at RecoveryRate; it must not receive a pre-divided cooldown.</summary>
 public readonly record struct SingleUseCooldown(int BaseMilliseconds, int RecoveryPercent, int Uses = 1, int? SharedGroup = null)
 {
-    public static Func<int, double, double>? RecoveryRateFormula;
-    public static Func<int, int, int, int, int, int, int>? FinalRecoveryPctFormula;
-
-    public static int ComputeFinalRecoveryPct(int recoveryPercent, int finalPlayer, int finalOwn, int specificPlayer, int specificOwn)
-    {
-        double rate = Math.Max(0, 1 + recoveryPercent / 100.0);
-        if (finalPlayer != 0) rate *= Math.Max(0, 1 + finalPlayer / 100.0);
-        if (finalOwn != 0) rate *= Math.Max(0, 1 + finalOwn / 100.0);
-        if (specificPlayer != 0) rate *= Math.Max(0, 1 + specificPlayer / 100.0);
-        if (specificOwn != 0) rate *= Math.Max(0, 1 + specificOwn / 100.0);
-        int code = (int)Math.Clamp(Math.Round((rate - 1) * 100), -100, int.MaxValue - 100);
-        return FinalRecoveryPctFormula is { } f
-            ? f(recoveryPercent, finalPlayer, finalOwn, specificPlayer, specificOwn, code) : code;
-    }
+    static readonly string[] s_cooldownRecoveryRateInputs = ["recovery_percent"];
+    static readonly string[] s_cooldownFinalRecoveryPctInputs = ["recovery_pct", "final_player", "final_own", "specific_player", "specific_own"];
 
     public double RecoveryRate
     {
         get
         {
             double code = Math.Max(0, 1 + RecoveryPercent / 100.0);
-            return RecoveryRateFormula is { } f ? f(RecoveryPercent, code) : code;
+            return !Quantities.HasOverrides ? code
+                : Quantities.OfDouble("cooldown_recovery_rate", code, s_cooldownRecoveryRateInputs, [RecoveryPercent]);
         }
     }
 
@@ -57,12 +46,19 @@ public readonly record struct SingleUseCooldown(int BaseMilliseconds, int Recove
                 : native;
         int ms = ActorScale.Saturate((long)baseMs + additionalMilliseconds
             + Get(player, Stat.VirtualCooldownModifierMs) + Get(own, Stat.VirtualCooldownModifierMs));
+        // Attack Mastery: "Stance Skills have +6 seconds to Cooldown".
+        // Only that stat makes a stance skill castable here, so a stance without it keeps the old path.
+        int stanceMs = skills.HasType(effect, "Stance")
+            ? Get(player, Stat.StanceSwapCooldownModifierMs) + Get(own, Stat.StanceSwapCooldownModifierMs)
+            : 0;
+        if (stanceMs != 0) ms = ActorScale.Saturate((long)ms + stanceMs);
         long uses = Math.Max(skills.CooldownUses(effect, level), minimumUses);
         if (uses <= 0 && ms > 0) uses = 1;
         // The hidden "Trigger level X Summon Spirit of ..." skills (the Ancestral Spirit options and the Loyalty
         // tattoos) are neither spells, attacks nor warcries, but their shared cooldown is still a plain stored use.
         string? effectId = skills.EffectId(effect);
         bool castable = effectId == "Unhinge" || skills.IsSpell(effect) || skills.IsAttack(effect) || warcry
+            || ms > 0 && stanceMs > 0
             || effectId?.StartsWith("TriggerSummonedAncestor", StringComparison.Ordinal) == true;
         if (ms <= 0 || uses <= 0 || !castable || skills.CooldownPausesWhileActive(effect) && !managesActivePause)
             return null;
@@ -71,8 +67,7 @@ public readonly record struct SingleUseCooldown(int BaseMilliseconds, int Recove
         if (effectId is "Dash" or "DashHardMode" or "DashArborix" or "DashRoyale")
             uses += (long)Get(player, Stat.QuickDodgeAddedCooldownCount) + Get(own, Stat.QuickDodgeAddedCooldownCount);
         if (effectId is "SupportBluntWeaponShockwave" or "TriggeredSupportVoidShockwave" or "GoreShockwave")
-            uses += (long)Get(player, Stat.ShockwaveSupportAddedCooldownCount) + Get(own, Stat.ShockwaveSupportAddedCooldownCount)
-                + Get(player, Stat.LocalRightRingSlotShockwaveSupportAddedCooldownCount);
+            uses += (long)Get(player, Stat.ShockwaveSupportAddedCooldownCount) + Get(own, Stat.ShockwaveSupportAddedCooldownCount);
         // Second Wind adds a stored use only to a non-instant skill. Its recovery penalty still affects instant skills.
         if (!skills.IsInstant(effect)) uses += Math.Max(0, Get(own, Stat.SupportAddedCooldownCountIfNotInstant));
         if (Get(own, Stat.SupportDoubleNumberOfCooldownUses) != 0 || Get(player, Stat.SupportDoubleNumberOfCooldownUses) != 0)
@@ -94,13 +89,25 @@ public readonly record struct SingleUseCooldown(int BaseMilliseconds, int Recove
             recovery += (long)Get(player, Stat.GeneralsCryCooldownSpeedPlusPct) + Get(own, Stat.GeneralsCryCooldownSpeedPlusPct);
         if (effectId is { } id && id.StartsWith("Summon", StringComparison.Ordinal) && id.Contains("Golem", StringComparison.Ordinal))
             recovery += (long)Get(player, Stat.GolemSkillCooldownRecoveryPlusPct) + Get(own, Stat.GolemSkillCooldownRecoveryPlusPct);
-        int recoveryPercent = (int)Math.Clamp(recovery, -100, int.MaxValue - 100);
+        int preRecoveryPct = (int)Math.Clamp(recovery, -100, int.MaxValue - 100);
+        int recoveryPercent = preRecoveryPct;
         int finalPlayer = Get(player, Stat.BaseCooldownSpeedPlusPctFinal);
         int finalOwn = Get(own, Stat.BaseCooldownSpeedPlusPctFinal);
         int specificPlayer = Get(player, Stat.ActiveSkillCooldownSpeedPlusPctFinalFromSkillSpecificStat);
         int specificOwn = Get(own, Stat.ActiveSkillCooldownSpeedPlusPctFinalFromSkillSpecificStat);
         if (finalPlayer != 0 || finalOwn != 0 || specificPlayer != 0 || specificOwn != 0)
-            recoveryPercent = ComputeFinalRecoveryPct(recoveryPercent, finalPlayer, finalOwn, specificPlayer, specificOwn);
+        {
+            double rate = Math.Max(0, 1 + preRecoveryPct / 100.0);
+            if (finalPlayer != 0) rate *= Math.Max(0, 1 + finalPlayer / 100.0);
+            if (finalOwn != 0) rate *= Math.Max(0, 1 + finalOwn / 100.0);
+            if (specificPlayer != 0) rate *= Math.Max(0, 1 + specificPlayer / 100.0);
+            if (specificOwn != 0) rate *= Math.Max(0, 1 + specificOwn / 100.0);
+            recoveryPercent = (int)Math.Clamp(Math.Round((rate - 1) * 100), -100, int.MaxValue - 100);
+        }
+        if (Quantities.HasOverrides)
+            recoveryPercent = (int)Math.Clamp(Quantities.OfDouble("cooldown_final_recovery_pct", recoveryPercent,
+                s_cooldownFinalRecoveryPctInputs, [preRecoveryPct, finalPlayer, finalOwn, specificPlayer, specificOwn]),
+                -100, int.MaxValue - 100);
         // Native construction adds 100 in a signed i32. Zero recovery stalls rather than reversing the clock.
         return new(ms, recoveryPercent, (int)uses);
     }

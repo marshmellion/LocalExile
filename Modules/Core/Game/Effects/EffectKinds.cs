@@ -2,13 +2,16 @@
 /// parameters. A new kind is one entry here (or a mod's <see cref="EffectRules.Register"/>), then any row can use it.</summary>
 public static partial class Game
 {
+    static readonly object EffectKindsGate = new();
     static bool _effectKinds;
 
     /// <summary>Registers the kinds below, once. EffectRules calls this before it reads its rows.</summary>
     public static void EnsureEffectKinds()
     {
-        if (_effectKinds) return;
-        _effectKinds = true;
+        if (Volatile.Read(ref _effectKinds)) return;
+        lock (EffectKindsGate)
+        {
+            if (_effectKinds) return;
 
         static bool AllyTarget(string word) => word is "self" or "players_area" or "allies_near";
         static bool AllyOrMinionTarget(string word) => word is "self" or "players_area" or "allies_near" or "minions";
@@ -281,7 +284,7 @@ public static partial class Game
             {
                 double amount = (high > low ? low + rng.NextDouble() * (high - low) : low) + physTaken * pct / 100;
                 if (amount > 0)
-                    DamageAttackerLocked(fire.Conn, enemy.Id, enemy.Monster, GameServer.Core.World.DamagePacket.Of(type, amount, amount), now);
+                    DamageAttackerLocked(fire.Conn, enemy.Id, enemy.Monster, GameServer.Core.World.DamagePacket.Of(type, amount, amount), now, taken?.PlayerStats);
             }
         }, (parameter, word) => parameter switch
         {
@@ -346,7 +349,6 @@ public static partial class Game
             {
                 string name = effect.TryGetProperty("event", out var given) ? given.GetString() ?? "" : "";
                 if (name.Length == 0) throw new FormatException("the effect \"remember\" needs \"event\"");
-                TrackRecentEvents([name]);
                 return name;
             },
         });
@@ -368,8 +370,14 @@ public static partial class Game
         EffectRules.Register(new("phasing", ["seconds", "radius"], ["to", "flags"], fire =>
         {
             double seconds = fire.Number("seconds");
+            string target = fire.Word("to") ?? "self";
+            if (target == "self")
+            {
+                if (!fire.Conn.Closed && !fire.Conn.LeavingArea && fire.Conn.PlayerLife > 0) GainPhasing(fire.Conn, seconds);
+                return;
+            }
             bool excludeSelf = TargetFlag(fire.Word("flags"), "exclude_self");
-            foreach (var recipient in ResolvePlayersLocked(fire.Conn, fire.Word("to") ?? "self", fire.Number("radius"), excludeSelf, ProjectileWorldTime(fire.Conn)))
+            foreach (var recipient in ResolvePlayersLocked(fire.Conn, target, fire.Number("radius"), excludeSelf, ProjectileWorldTime(fire.Conn)))
                 GainPhasing(recipient, seconds);
         }, (parameter, word) => parameter != "to" || AllyTarget(word))
         {
@@ -387,7 +395,7 @@ public static partial class Game
             string does = fire.Word("does") ?? "gain";
             string to = fire.Word("to") ?? "self";
             int count = (int)Math.Round(fire.Number("count"));
-            if (IsCountedCharge(word))
+            if (EffectRules.CountedFor(fire.Conn).ContainsKey(word))
             {
                 if (to != "self") return true;
                 switch (does)
@@ -407,6 +415,8 @@ public static partial class Game
                 "lose_one" => new(type, -1, "effect rule"),
                 _ => count > 0 ? new(type, count, "effect rule") : null,
             };
+            if (does == "lose_one" && to == "self" && ChargesOf(fire.Conn).Effective(type) <= 0)
+                return false;
             double radius = fire.Number("radius");
             string? flags = fire.Word("flags");
             bool excludeSelf = TargetFlag(flags, "exclude_self");
@@ -424,7 +434,7 @@ public static partial class Game
         {
             "does" => word is "gain" or "to_maximum" or "lose_all" or "lose_one",
             "to" => AllyOrMinionTarget(word),
-            "type" => word == "random" || IsCountedCharge(word) || Enum.TryParse<ChargeType>(word, ignoreCase: true, out _),
+            "type" => word == "random" || Enum.TryParse<ChargeType>(word, ignoreCase: true, out _),
             _ => true,
         })
         {
@@ -490,26 +500,6 @@ public static partial class Game
             NameDefaults = new Dictionary<string, string> { ["change"] = "add", ["to"] = "self", ["of"] = "self", ["flags"] = "" },
         });
 
-        // Summons minion(s) for the actor at self, enemy, or ground point(s), respecting "limit".
-        EffectRules.Register(new("summon", ["count", "limit", "seconds", "spread"], ["which", "at", "of"], fire =>
-        {
-            double now = AreaTime(fire.Conn);
-            int count = Math.Max(1, (int)Math.Round(fire.Number("count")));
-            int limit = Math.Max(0, (int)Math.Round(fire.Number("limit")));
-            var points = GroundPointsLocked(fire.Conn, fire.Event, fire.Word("at") ?? "self", fire.Word("of") ?? "self",
-                count, fire.Number("spread"), now);
-            SummonByRuleLocked(fire.Conn, fire.Word("which") ?? "", points, count, limit, fire.Number("seconds"), now);
-        }, (parameter, word) => parameter switch
-        {
-            "at" => word is "self" or "enemy" or "random",
-            "of" => OriginWord(word),
-            _ => true,
-        })
-        {
-            Defaults = new Dictionary<string, double> { ["count"] = 1, ["limit"] = 0, ["seconds"] = 0, ["spread"] = 0 },
-            NameDefaults = new Dictionary<string, string> { ["at"] = "self", ["of"] = "self" },
-        });
-
         // Drops item(s) on walkable ground at self, enemy, or ground point(s).
         EffectRules.Register(new("drop", ["count", "stack", "spread"], ["what", "at", "of"], fire =>
         {
@@ -527,6 +517,26 @@ public static partial class Game
         })
         {
             Defaults = new Dictionary<string, double> { ["count"] = 1, ["stack"] = 1, ["spread"] = 0 },
+            NameDefaults = new Dictionary<string, string> { ["at"] = "self", ["of"] = "self" },
+        });
+
+        // Summons minion(s) for the actor at self, enemy, or ground point(s), respecting "limit".
+        EffectRules.Register(new("summon", ["count", "limit", "seconds", "spread"], ["which", "at", "of"], fire =>
+        {
+            double now = AreaTime(fire.Conn);
+            int count = Math.Max(1, (int)Math.Round(fire.Number("count")));
+            int limit = Math.Max(0, (int)Math.Round(fire.Number("limit")));
+            var points = GroundPointsLocked(fire.Conn, fire.Event, fire.Word("at") ?? "self", fire.Word("of") ?? "self",
+                count, fire.Number("spread"), now);
+            SummonByRuleLocked(fire.Conn, fire.Word("which") ?? "", points, count, limit, fire.Number("seconds"), now);
+        }, (parameter, word) => parameter switch
+        {
+            "at" => word is "self" or "enemy" or "random",
+            "of" => OriginWord(word),
+            _ => true,
+        })
+        {
+            Defaults = new Dictionary<string, double> { ["count"] = 1, ["limit"] = 0, ["seconds"] = 0, ["spread"] = 0 },
             NameDefaults = new Dictionary<string, string> { ["at"] = "self", ["of"] = "self" },
         });
 
@@ -681,5 +691,8 @@ public static partial class Game
             },
             StandOnly = true,
         });
+
+            Volatile.Write(ref _effectKinds, true);
+        }
     }
 }

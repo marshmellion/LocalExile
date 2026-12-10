@@ -8,33 +8,19 @@ public static partial class Game
         var stats = PlayerStatValues(player);
         int Get(uint stat) => stats.GetValueOrDefault(stat);
         if (player.Immune || Get(Stat.BaseCannotBeDamaged) != 0) return;
-        if (reflectedElemental)
-        {
-            if (Get(Stat.ImmuneToReflectedDamage) != 0
-                || Get(Stat.CannotTakeReflectedElementalDamage) != 0
-                || Get(Stat.VirtualCannotTakeReflectedElementalDamage) != 0
-                || Get(Stat.MapPlayersCannotTakeReflectedDamage) != 0
-                || (MapModsOf(player)?.Get(Stat.MapPlayersCannotTakeReflectedDamage) ?? 0) != 0)
-                return;
-            int cannotReflectPct = ActorScale.Saturate((long)Get(Stat.PctOfYourDamageCannotBeReflected)
-                + Get(Stat.MinusPctOfYourDamageCannotBeReflected));
-            if (cannotReflectPct >= 100) return;
-            if (cannotReflectPct > 0) hit = hit.Scale((100 - cannotReflectPct) / 100.0);
-        }
+        if (reflectedElemental && (Get(Stat.ImmuneToReflectedDamage) != 0
+            || Get(Stat.CannotTakeReflectedElementalDamage) != 0
+            || Get(Stat.VirtualCannotTakeReflectedElementalDamage) != 0
+            || Get(Stat.MapPlayersCannotTakeReflectedDamage) != 0
+            || (MapModsOf(player)?.Get(Stat.MapPlayersCannotTakeReflectedDamage) ?? 0) != 0))
+            return;
 
-        if (reflectedPhysical)
-        {
-            if (Get(Stat.ImmuneToReflectedDamage) != 0
-                || Get(Stat.CannotTakeReflectedPhysicalDamage) != 0
-                || Get(Stat.VirtualCannotTakeReflectedPhysicalDamage) != 0
-                || Get(Stat.MapPlayersCannotTakeReflectedDamage) != 0
-                || (MapModsOf(player)?.Get(Stat.MapPlayersCannotTakeReflectedDamage) ?? 0) != 0)
-                return;
-            int cannotReflectPct = ActorScale.Saturate((long)Get(Stat.PctOfYourDamageCannotBeReflected)
-                + Get(Stat.MinusPctOfYourDamageCannotBeReflected));
-            if (cannotReflectPct >= 100) return;
-            if (cannotReflectPct > 0) hit = hit.Scale((100 - cannotReflectPct) / 100.0);
-        }
+        if (reflectedPhysical && (Get(Stat.ImmuneToReflectedDamage) != 0
+            || Get(Stat.CannotTakeReflectedPhysicalDamage) != 0
+            || Get(Stat.VirtualCannotTakeReflectedPhysicalDamage) != 0
+            || Get(Stat.MapPlayersCannotTakeReflectedDamage) != 0
+            || (MapModsOf(player)?.Get(Stat.MapPlayersCannotTakeReflectedDamage) ?? 0) != 0))
+            return;
         using var defenceTime = FortificationOf(player).Capture(now);
         var shifted = PlayerDamageTaken.Shift(hit, Get);
         var immune = PlayerImmunities(player, stats);
@@ -159,44 +145,6 @@ public static partial class Game
             reductionPct, finalTakenPct);
     }
 
-    const string TakenFireElementHit = "taken_fire_element_hit";
-    const string TakenColdElementHit = "taken_cold_element_hit";
-    const string TakenLightningElementHit = "taken_lightning_element_hit";
-
-    sealed class DefyPainState { public int Stacks; public double NextGainAt = double.NegativeInfinity; }
-    static readonly Store<Player, DefyPainState> DefyPainStates = new();
-
-    sealed class FireDotHistory { public double LastAt = double.NegativeInfinity; public double StoppedAt = double.NegativeInfinity; }
-    static readonly Store<Player, FireDotHistory> FireDotHistories = new();
-
-    static bool HeartstopperReducesHits(double now) => ((int)Math.Floor(Math.Max(0, now) / 4.0) & 1) == 0;
-
-    internal static void ApplyDefyPainBeforeHitLocked(Player player, double now, IReadOnlyDictionary<uint, int> stats)
-    {
-        if (player.PlayerLife == 0 || !DefyPainStates.TryGetValue(player, out var state) || state.Stacks <= 0) return;
-        int pctPerStack = stats.GetValueOrDefault(Stat.MissingUnreservedLifePctGainedAsLifeBeforeHitPerDefiance);
-        if (pctPerStack <= 0 || stats.GetValueOrDefault(Stat.CannotRecoverLife) != 0) return;
-        uint cap = (uint)LifeCap(player);
-        if (player.PlayerLife >= cap) return;
-        long missing = cap - player.PlayerLife;
-        long gain = missing * pctPerStack * state.Stacks / 100;
-        if (gain > 0) player.PlayerLife = (uint)Math.Min(cap, (long)player.PlayerLife + gain);
-    }
-
-    internal static void RecordDefyPainAfterHitLocked(Player player, double now, IReadOnlyDictionary<uint, int> stats)
-    {
-        int cdMs = stats.GetValueOrDefault(Stat.GainDefianceWhenLoseLifeToHitOncePerXMs);
-        if (cdMs <= 0) return;
-        var state = DefyPainStates.GetOrCreateValue(player);
-        if (now < state.NextGainAt) return;
-        state.Stacks++;
-        state.NextGainAt = now + cdMs / 1000.0;
-        int loseAt = stats.GetValueOrDefault(Stat.LoseAllDefianceOnReachingXDefiance);
-        if (loseAt > 0 && state.Stacks >= loseAt) state.Stacks = 0;
-    }
-
-    internal static int DefianceStacksOf(Player player) => DefyPainStates.TryGetValue(player, out var s) ? s.Stacks : 0;
-
     internal static int DamagePlayerNonChaosOverTime(Player player, DamageType type, int damage, double now, Func<uint, int> stat) =>
         DamagePlayerNonChaosOverTime(player, type, damage, now, stat, ref player.NonChaosDotBypassCarry);
 
@@ -205,18 +153,6 @@ public static partial class Game
         bool reportDamage = true)
     {
         if (damage <= 0 || player.Immune) return 0;
-        if (type == DamageType.Fire)
-        {
-            var history = FireDotHistories.GetOrCreateValue(player);
-            if (double.IsFinite(history.LastAt) && now - history.LastAt > 0.5 && now - history.LastAt <= RecentEvents.WindowSeconds + 0.5)
-                history.StoppedAt = history.LastAt;
-            if (stat(Stat.TakeNoFireDamageOverTimeIfStoppedTakingFireDamageOverTimeRecently) != 0
-                && now - history.StoppedAt <= RecentEvents.WindowSeconds)
-                return 0;
-            history.LastAt = now;
-        }
-        if (stat(Stat.LocalDisplayTricksterHeartstopperRotatingBuff) != 0 && !HeartstopperReducesHits(now))
-            damage = (int)Math.Round(damage * 0.6);
         if (!ConvertsElementalDamageToHealing(type, stat))
         {
             if (reportDamage)
@@ -249,18 +185,13 @@ public static partial class Game
                 && (player.Pools.Mana == 0 || (ulong)player.PlayerMana * 2 > player.Pools.Mana));
     }
 
-    static bool CorruptedEnergyActive(IReadOnlyDictionary<uint, int> stats) =>
-        stats.GetValueOrDefault(Stat.HalfPhysicalBypassesEsHalfChaosDamagesEsWhenXCorruptedItemsEquipped) is int required and > 0
-        && stats.GetValueOrDefault(Stat.NumberOfEquippedCorruptedItems) >= required;
-
     /// <summary>Percentage of Chaos damage that bypasses Energy Shield (0..100). Full non-bypass stats return 0;
     /// partial EnergyShield5 Mastery (<c>base_chaos_damage_damages_energy_shield_% = 30</c>) returns 70.</summary>
     public static int ChaosEnergyShieldBypassPct(Player player, IReadOnlyDictionary<uint, int> stats)
     {
         if (!ChaosDamageBypassesEnergyShield(player, stats)) return 0;
         int protectedPct = Math.Max(0, stats.GetValueOrDefault(Stat.BaseChaosDamageDamagesEnergyShieldPct)
-            + stats.GetValueOrDefault(Stat.ChaosDamageDamagesEnergyShieldPct))
-            + (CorruptedEnergyActive(stats) ? 50 : 0);
+            + stats.GetValueOrDefault(Stat.ChaosDamageDamagesEnergyShieldPct));
         return Math.Clamp(100 - protectedPct, 0, 100);
     }
 
@@ -274,7 +205,7 @@ public static partial class Game
     static int DamagePlayerHitFrom(Player player, int physical, int other, int chaos, double at,
         IReadOnlyDictionary<uint, int> playerStats, DamagePacket types, uint attacker, bool enemyHit, bool reportHit,
         out (DamagePacket? Taken, int Damage, double LifeLeech) report, DamagePacket? lifeAndShieldRecoup = null,
-        bool recoupSuppressed = false, bool suppressed = false)
+        bool recoupSuppressed = false)
     {
         report = (reportHit ? DamagePacket.Empty : null, 0, 0);
         uint lifeBefore = player.PlayerLife;
@@ -305,25 +236,6 @@ public static partial class Game
             other = (int)Math.Min(int.MaxValue, other * factor);
             chaos = (int)Math.Min(int.MaxValue, chaos * factor);
         }
-        if (other > 0 && Get(Stat.ElementalDamageTakenPlusPctFinalPerRaisedZombie) is int zombieEleTaken and not 0
-            && Get(Stat.Of("active_zombie_count")) is int zombies and > 0)
-            other = ActorScale.Saturate((long)Math.Round(other * Math.Max(0, 1 + zombieEleTaken * zombies / 100d)));
-        if (Get(Stat.LocalDisplayTricksterHeartstopperRotatingBuff) != 0 && HeartstopperReducesHits(at))
-        {
-            physical = (int)Math.Round(physical * 0.6);
-            other = (int)Math.Round(other * 0.6);
-            chaos = (int)Math.Round(chaos * 0.6);
-        }
-        // The Caged Mammoth (Painshed): "#% less Damage taken per 5 Rage, up to 50% less".
-        if (Get(Stat.DamageTakenPlusPctFinalPer5RageFromPainshedCappedAt50PctLess) is int ragePer5 and not 0
-            && Get(Stat.CurrentRage) is int curRage and >= 5)
-        {
-            int pct = Math.Clamp((curRage / 5) * ragePer5, -50, 1000);
-            double rageFactor = Math.Max(0, 1 + pct / 100d);
-            physical = (int)Math.Round(physical * rageFactor);
-            other = (int)Math.Round(other * rageFactor);
-            chaos = (int)Math.Round(chaos * rageFactor);
-        }
         (physical, other) = ApplyLunarisAspectMitigation(player, physical, other, at);
         (physical, other, chaos) = MitigateTriggeredGuardHit(player, physical, other, chaos, at);
         (physical, other, chaos) = VaalArcticArmourHit(player, physical, other, chaos, at);
@@ -349,6 +261,7 @@ public static partial class Game
         physical = nonChaos == 0 ? 0 : (int)((long)physical * kept.NonChaos / nonChaos);
         other = kept.NonChaos - physical;
         chaos = kept.Chaos;
+        if (enemyHit && physical > 0) RecoverShieldOnPhysicalHitLocked(player, Get, at);
         // Recoup counts the mitigated hit damage before Aegis, guard absorption, Ward and Energy Shield absorb any of it.
         int recoupable = (int)Math.Min(int.MaxValue, (long)physical + other + chaos);
         // Physical, item Elemental, & Primal Aegis follow mitigation and totem redirection. Path of Exile's damage
@@ -390,16 +303,10 @@ public static partial class Game
         (physical, other, chaos) = InterceptSoulLinkHit(player, physical, other, chaos, at);
         CrabPhysicalHitLocked(player, physical, at, playerStats);
         bool divineFlesh = Get(Stat.KeystoneDivineFlesh) != 0;
-        bool emperorVigilance = Get(Stat.DamageFromHitsAlwaysAndOnlyBypassesEnergyShieldWhenNotBlocked) != 0;
         bool protectsMana = !divineFlesh
             && (Get(Stat.VirtualEnergyShieldProtectsMana) != 0 || Get(Stat.KeystoneEldritchBattery) != 0);
-        // Haunting Memories: "#% of Suppressed Spell Damage bypasses Energy Shield".
-        int suppressedBypass = suppressed ? Math.Max(0, Get(Stat.SuppressedSpellDamageBypassEnergyShieldPct)) : 0;
-        int bypass = divineFlesh || emperorVigilance ? 100
-            : ActorScale.Saturate((long)Get(IncomingResourceDefences.BypassStat) + suppressedBypass);
-        int physicalBypass = divineFlesh || emperorVigilance ? 100
-            : ActorScale.Saturate((long)bypass + Get(Stat.PctPhysicalDamageBypassesEnergyShield)
-                + (CorruptedEnergyActive(playerStats) ? 50 : 0));
+        int bypass = divineFlesh ? 100 : Get(IncomingResourceDefences.BypassStat);
+        int physicalBypass = divineFlesh ? 100 : ActorScale.Saturate((long)bypass + Get(Stat.PctPhysicalDamageBypassesEnergyShield));
         uint shieldBefore = player.EnergyShield.Current;
         int physicalLife = protectsMana ? player.EnergyShield.Damage(physical, true, at)
             : IncomingResourceDefences.Damage(player.EnergyShield, physical, physicalBypass, at);
@@ -408,7 +315,7 @@ public static partial class Game
         int nonChaosLife = (int)Math.Min(int.MaxValue, (long)physicalLife + otherLife);
         // Chaos bypasses Energy Shield by default; "Chaos Damage taken does not bypass Energy Shield", its conditional
         // forms, and EnergyShield5 Mastery's partial non-bypass opt out of that when ES still protects Life.
-        int chaosBypass = divineFlesh || emperorVigilance || protectsMana ? 100 : ChaosEnergyShieldBypassPct(player, playerStats);
+        int chaosBypass = divineFlesh || protectsMana ? 100 : ChaosEnergyShieldBypassPct(player, playerStats);
         int chaosLife = chaosBypass >= 100
             ? player.EnergyShield.Damage(chaos, true, at)
             : IncomingResourceDefences.Damage(player.EnergyShield, chaos, chaosBypass, at);
@@ -425,16 +332,6 @@ public static partial class Game
             if (warcryRecoup != 0 && player.RecentEvents.Happened(StatConditions.UsedWarcry, at))
                 manaRecoup = ActorScale.Saturate((long)manaRecoup + warcryRecoup);
             state.Mana.Hit(at, recoupable, manaRecoup, ManaRecoupSeconds(Get), ManaRecoupRate(Get));
-            int leechTakenPermyriad = Get(Stat.LocalFlaskLifeLeechOnDamageTakenPctPermyriadDuringFlaskEffect);
-            if (leechTakenPermyriad > 0 && recoupable > 0)
-            {
-                var leech = LeechOf(player);
-                leech.HitWithWeapon(at, (recoupable * (leechTakenPermyriad / 10_000d), 0, 0),
-                    player.PlayerLife >= LifeCap(player),
-                    player.PlayerMana >= UnreservedMana(player),
-                    player.EnergyShield.Current >= player.EnergyShield.Maximum,
-                    attack: false, melee: false, weaponLifeInstant: false, weaponInstantPercent: 0);
-            }
             int delayedPct = Get(Stat.FourSecondsAfterBeingHitLoseLifeEqualToXPctOfHit);
             long delayed = recoupable * (long)delayedPct / 100;
             if (delayed > 0) state.DelayedHitLifeLoss.Enqueue((uint)Math.Min(uint.MaxValue, delayed), at + 4);
@@ -477,6 +374,8 @@ public static partial class Game
             CollectVaalSoulAtDeathLocked(player, marked);
             CommitAcceptedKillLocked(player, marked.ObjectId, marked, now, playerKill: true);
         }
+        ReportMonsterHitLocked(player, marked.ObjectId, marked, damage, 0, 0, before, 0,
+            critical: false, directPlayerHit: true, reflected: false, now);
         return (int)Math.Min(damage, Math.Max(0, (long)before - marked.Life));
     }
 
@@ -497,14 +396,6 @@ public static partial class Game
             else ReportShiftedDot(player, DotShares.ShiftedChaos, observationWeights, DamageType.Chaos, chaosDamage, at);
         }
         int Get(uint key) => playerStats.GetValueOrDefault(key);
-        // Tainted Pact: Taking Chaos Damage over Time heals you instead while Leeching Life.
-        if (Get(Stat.ChaosDamageOverTimeHealsWhileLeechingLife) != 0 && LeechOf(player).Active(at).Life)
-        {
-            RecoverElementalDamageAsLife(player, chaosDamage, Get);
-            return 0;
-        }
-        if (Get(Stat.LocalDisplayTricksterHeartstopperRotatingBuff) != 0 && !HeartstopperReducesHits(at))
-            chaosDamage = (int)Math.Round(chaosDamage * 0.6);
         bool protectsMana = Get(Stat.VirtualEnergyShieldProtectsMana) != 0 || Get(Stat.KeystoneEldritchBattery) != 0;
         int chaosBypass = Get(Stat.KeystoneDivineFlesh) != 0 ? 100 : ChaosEnergyShieldBypassPct(player, playerStats);
         int remaining = IncomingResourceDefences.DamageOverTime(player.EnergyShield, chaosDamage,

@@ -19,70 +19,32 @@ public static class FlaskRecovery
     /// Life" (local_flask_additional_x%_life_recovery_per_second_over_10_seconds_if_not_on_full_life).</summary>
     public const double ExtraLifeSeconds = 10;
 
-    public static Func<uint, double, double, uint, uint, uint, uint>? InstantLifeFormula;
-    public static Func<uint, double, double, int, uint, uint>? InstantManaFormula;
-    public static Func<bool, int, double, double>? LowLifeMoreFormula;
-    public static Func<double, int, double, double, double>? OverTimeFormula;
-    public static Func<double, int, double, double>? InstantPortionFormula;
-    public static Func<int, int, double, double>? CommonRateFormula;
-    public static Func<double, int, double, double>? CrossPoolRemovalFormula;
-    public static Func<uint, uint, double, int, double, double>? ExtraLifeFormula;
-
-    public static uint ComputeInstantLife(uint life, double instantLife, double removesLife, uint maxLife, uint lifeCap)
-    {
-        uint code = (uint)Math.Clamp(Math.Floor(life + instantLife - removesLife), 1, Math.Min(maxLife, lifeCap));
-        return InstantLifeFormula is { } f ? f(life, instantLife, removesLife, maxLife, lifeCap, code) : code;
-    }
-
-    public static uint ComputeInstantMana(uint mana, double instantMana, double removesMana, int manaCap)
-    {
-        uint code = (uint)Math.Clamp(Math.Floor(mana + instantMana - removesMana), 0, Math.Max(0, manaCap));
-        return InstantManaFormula is { } f ? f(mana, instantMana, removesMana, manaCap, code) : code;
-    }
-
-    public static double ComputeLowLifeMore(bool lowLife, int lowLifeMorePct)
-    {
-        double code = lowLife ? 1 + lowLifeMorePct / 100.0 : 1;
-        return LowLifeMoreFormula is { } f ? f(lowLife, lowLifeMorePct, code) : code;
-    }
-
-    public static double ComputeOverTime(double baseTotal, int instantPct, double durationInc)
-    {
-        double code = baseTotal * (1 - instantPct / 100.0) * ((100 + durationInc) / 100.0);
-        return OverTimeFormula is { } f ? f(baseTotal, instantPct, durationInc, code) : code;
-    }
-
-    public static double ComputeInstantPortion(double baseTotal, int instantPct)
-    {
-        double code = baseTotal * instantPct / 100.0;
-        return InstantPortionFormula is { } f ? f(baseTotal, instantPct, code) : code;
-    }
-
-    public static double ComputeCommonRate(int localSpeed, int charSpeed)
-    {
-        double code = (100.0 + localSpeed) / 100.0 * (100.0 + charSpeed) / 100.0;
-        return CommonRateFormula is { } f ? f(localSpeed, charSpeed, code) : code;
-    }
-
-    public static double ComputeCrossPoolRemoval(double poolTotal, int removePct)
-    {
-        double code = poolTotal * removePct / 100.0;
-        return CrossPoolRemovalFormula is { } f ? f(poolTotal, removePct, code) : code;
-    }
-
-    public static double ComputeExtraLife(uint life, uint maxLife, double lifeTotal, int extraPct)
-    {
-        double code = life < maxLife ? lifeTotal * extraPct / 100.0 : 0;
-        return ExtraLifeFormula is { } f ? f(life, maxLife, lifeTotal, extraPct, code) : code;
-    }
+    static readonly string[] InstantLifeInputs = ["life", "instant_life", "removes_life", "max_life", "life_cap"];
+    static readonly string[] InstantManaInputs = ["mana", "instant_mana", "removes_mana", "mana_cap"];
+    static readonly string[] LowLifeMoreInputs = ["low_life", "pct"];
+    static readonly string[] AmountInputs = ["base_amount", "quality", "local_increased", "character_increased", "effect", "low_life_more"];
+    static readonly string[] CommonRateInputs = ["local_speed", "char_speed"];
+    static readonly string[] SecondsInputs = ["base_seconds", "local_duration", "character_duration", "common_rate", "typed_rate", "instant"];
+    static readonly string[] OverTimeInputs = ["base_total", "instant_pct", "duration_inc"];
+    static readonly string[] InstantPortionInputs = ["base_total", "instant_pct"];
+    static readonly string[] CrossRemovalInputs = ["pool_total", "remove_pct"];
+    static readonly string[] ExtraLifeInputs = ["life", "max_life", "life_total", "extra_pct"];
 
     /// <summary>A use's instant part and what it takes from the other pool, applied to <paramref name="life"/> and
     /// <paramref name="mana"/> (life never below 1, mana up to <paramref name="manaCap"/>): the new pools, or null when the
     /// player is dead (life 0) — a flask must not bring a dead player back to 1 life.</summary>
-    public static (uint Life, uint Mana)? Instant(Use r, uint life, uint mana, uint maxLife, uint lifeCap, int manaCap) =>
-        life == 0 ? null
-            : (ComputeInstantLife(life, r.InstantLife, r.RemovesLife, maxLife, lifeCap),
-               ComputeInstantMana(mana, r.InstantMana, r.RemovesMana, manaCap));
+    public static (uint Life, uint Mana)? Instant(Use r, uint life, uint mana, uint maxLife, uint lifeCap, int manaCap)
+    {
+        if (life == 0) return null;
+        uint nextLife = (uint)Math.Clamp(Math.Floor(life + r.InstantLife - r.RemovesLife), 1, Math.Min(maxLife, lifeCap));
+        uint nextMana = (uint)Math.Clamp(Math.Floor(mana + r.InstantMana - r.RemovesMana), 0, Math.Max(0, manaCap));
+        if (Quantities.HasOverrides)
+        {
+            nextLife = (uint)Math.Clamp(Quantities.OfDouble("flask_instant_life_pool", nextLife, InstantLifeInputs, [life, r.InstantLife, r.RemovesLife, maxLife, lifeCap]), 1, uint.MaxValue);
+            nextMana = (uint)Math.Clamp(Quantities.OfDouble("flask_instant_mana_pool", nextMana, InstantManaInputs, [mana, r.InstantMana, r.RemovesMana, manaCap]), 0, uint.MaxValue);
+        }
+        return (nextLife, nextMana);
+    }
 
     /// <summary>Low life is half of maximum life or less (Path of Building Data.lua LowPoolThreshold 0.5).</summary>
     public static bool LowLife(uint life, uint maxLife) => life * 2 <= maxLife;
@@ -101,9 +63,6 @@ public static class FlaskRecovery
         uint life, uint maxLife, int playerLevel = 1, double finalMultiplier = 1) =>
         For(type, flask, local, character, life, maxLife, playerLevel, finalMultiplier, lifeAmountMultiplier: 1);
 
-    public static Func<int, int, int, int, double, double, double, double>? AmountFormula;
-    public static Func<double, int, double, double, int, int, double, double>? SecondsFormula;
-
     public static Use For(Flasks.Flask type, Item flask, IReadOnlyDictionary<uint, int> local, Func<uint, int> character,
         uint life, uint maxLife, int playerLevel, double finalMultiplier, double lifeAmountMultiplier) =>
         For(type, flask, local, character, life, maxLife, playerLevel, finalMultiplier, lifeAmountMultiplier,
@@ -119,7 +78,9 @@ public static class FlaskRecovery
         bool lowLife = global::LowLife.Is(life, maxLife, lowLifeThreshold, countsAsLowLife);
         bool lowMana = maxMana > 0 && (long)mana * 2 <= maxMana;
         double quality = 1 + flask.Quality / 100.0;
-        double lowLifeMore = ComputeLowLifeMore(lowLife, L(Stat.LocalFlaskAmountToRecoverPlusPctWhenOnLowLife));
+        int lowLifePct = L(Stat.LocalFlaskAmountToRecoverPlusPctWhenOnLowLife);
+        double lowLifeMore = lowLife ? 1 + lowLifePct / 100.0 : 1;
+        if (Quantities.HasOverrides) lowLifeMore = Quantities.OfDouble("flask_low_life_more", lowLifeMore, LowLifeMoreInputs, [lowLife ? 1 : 0, lowLifePct]);
         int baseInstant = Math.Min(100, L(Stat.LocalFlaskRecoveryAmountPctToRecoverInstantly)
             + (L(Stat.LocalFlaskRecoversInstantly) > 0 ? 100 : 0)
             + (lowLife && L(Stat.LocalFlaskRecoverInstantlyWhenOnLowLife) > 0 ? 100 : 0));
@@ -136,43 +97,65 @@ public static class FlaskRecovery
             int localInc = L(Stat.LocalFlaskAmountToRecoverPlusPct) + L(localSpecific);
             int charInc = character(characterSpecific) + character(Stat.FlaskLifeAndManaToRecoverPlusPct) + extraCharacterPct;
             double code = baseAmount * quality * (100 + localInc) / 100.0 * (100 + charInc) / 100.0 * (effect + lowLifeMore - 1);
-            return AmountFormula is { } f ? f(baseAmount, flask.Quality, localInc, charInc, effect, lowLifeMore, code) : code;
+            return !Quantities.HasOverrides ? code : Quantities.OfDouble("flask_recovery_amount", code, AmountInputs, [baseAmount, flask.Quality, localInc, charInc, effect, lowLifeMore]);
         }
         double life0 = Amount(type.LifePerUse, Stat.LocalFlaskLifeToRecoverPlusPct, Stat.FlaskLifeToRecoverPlusPct,
             lowLife ? character(Stat.LifeRecoveryPlusPctFromFlasksWhileOnLowLife) : 0)
             * lifeAmountMultiplier
             * Math.Max(0, 100 + character(Stat.PathfinderFlaskLifeToRecoverPlusPctFinal)) / 100.0;
         double mana0 = Amount(type.ManaPerUse, Stat.LocalFlaskManaToRecoverPlusPct, Stat.FlaskManaToRecoverPlusPct);
-        double commonRate = ComputeCommonRate(L(Stat.LocalFlaskRecoverySpeedPlusPct), character(Stat.FlaskRecoverySpeedPlusPct));
+        int localSpeed = L(Stat.LocalFlaskRecoverySpeedPlusPct), charSpeed = character(Stat.FlaskRecoverySpeedPlusPct);
+        double commonRate = (100.0 + localSpeed) / 100.0 * (100.0 + charSpeed) / 100.0;
+        if (Quantities.HasOverrides) commonRate = Quantities.OfDouble("flask_common_recovery_rate", commonRate, CommonRateInputs, [localSpeed, charSpeed]);
         // Pinned PoB CalcPerform calculates each resource independently: generic rate × that pool's rate.
         // A hybrid's faster Mana recovery must not accelerate its Life recovery or shorten its remaining Life effect.
-        int localDur = L(Stat.LocalFlaskDurationPlusPct);
-        double Seconds(uint typedRate, int instantPct)
+        double Seconds(uint typedRate, int poolInstant)
         {
-            int typed = character(typedRate);
-            double code = instantPct >= 100 ? 0
+            int localDur = L(Stat.LocalFlaskDurationPlusPct), typed = character(typedRate);
+            double code = poolInstant >= 100 ? 0
                 : type.Seconds * (100.0 + localDur) / 100.0 * (100.0 + durationInc) / 100.0
                     / Math.Max(0.01, commonRate * (100.0 + typed) / 100.0);
-            return SecondsFormula is { } f ? f(type.Seconds, localDur, durationInc, commonRate, typed, instantPct, code) : code;
+            return !Quantities.HasOverrides ? code : Quantities.OfDouble("flask_recovery_seconds", code, SecondsInputs, [type.Seconds, localDur, durationInc, commonRate, typed, poolInstant]);
         }
         double lifeSeconds = type.LifePerUse > 0 ? Seconds(Stat.FlaskLifeRecoveryRatePlusPct, lifeInstant) : 0;
         double manaSeconds = type.ManaPerUse > 0 ? Seconds(Stat.FlaskManaRecoveryRatePlusPct, manaInstant) : 0;
         double seconds = Math.Max(lifeSeconds, manaSeconds);
         // Increased flask effect duration recovers for longer at the same rate: more in all (not for the instant part).
-        double lifeOverTime = ComputeOverTime(life0, lifeInstant, durationInc), manaOverTime = ComputeOverTime(mana0, manaInstant, durationInc);
-        double instantLife = ComputeInstantPortion(life0, lifeInstant), instantMana = ComputeInstantPortion(mana0, manaInstant);
-        double lifeTotal = lifeOverTime + instantLife, manaTotal = manaOverTime + instantMana;
+        double longer = (100 + durationInc) / 100.0;
+        double lifeOverTime = life0 * (1 - lifeInstant / 100.0) * longer;
+        double manaOverTime = mana0 * (1 - manaInstant / 100.0) * longer;
+        double lifeInstantAmount = life0 * lifeInstant / 100.0;
+        double manaInstantAmount = mana0 * manaInstant / 100.0;
+        if (Quantities.HasOverrides)
+        {
+            lifeOverTime = Quantities.OfDouble("flask_life_over_time", lifeOverTime, OverTimeInputs, [life0, lifeInstant, durationInc]);
+            manaOverTime = Quantities.OfDouble("flask_life_over_time", manaOverTime, OverTimeInputs, [mana0, manaInstant, durationInc]);
+            lifeInstantAmount = Quantities.OfDouble("flask_instant_portion", lifeInstantAmount, InstantPortionInputs, [life0, lifeInstant]);
+            manaInstantAmount = Quantities.OfDouble("flask_instant_portion", manaInstantAmount, InstantPortionInputs, [mana0, manaInstant]);
+        }
+        double lifeTotal = lifeOverTime + lifeInstantAmount, manaTotal = manaOverTime + manaInstantAmount;
+        int removeLifePct = L(Stat.LocalFlaskRemovesPctOfManaRecoveryFromLifeOnUse);
+        int removeManaPct = L(Stat.LocalFlaskRemovesPctOfLifeRecoveryFromManaOnUse);
+        int extraPct = L(Stat.LocalFlaskAdditionalXPctLifeRecoveryPerSecondOver10SecondsIfNotOnFullLife);
+        double removesLife = manaTotal * removeLifePct / 100.0;
+        double removesMana = lifeTotal * removeManaPct / 100.0;
+        double extraLife = life < maxLife ? lifeTotal * extraPct / 100.0 : 0;
+        if (Quantities.HasOverrides)
+        {
+            removesLife = Quantities.OfDouble("flask_cross_pool_removal", removesLife, CrossRemovalInputs, [manaTotal, removeLifePct]);
+            removesMana = Quantities.OfDouble("flask_cross_pool_removal", removesMana, CrossRemovalInputs, [lifeTotal, removeManaPct]);
+            extraLife = Quantities.OfDouble("flask_extra_life_over_10s", extraLife, ExtraLifeInputs, [life, maxLife, lifeTotal, extraPct]);
+        }
         bool manaAtEnd = L(Stat.LocalFlaskManaRecoveryOccursInstantlyAtEndOfFlaskEffect) > 0 && manaSeconds > 0;
         return new Use(
             Life: lifeOverTime, Mana: manaAtEnd ? 0 : manaOverTime, Seconds: seconds,
-            InstantLife: instantLife, InstantMana: instantMana,
-            RemovesLife: ComputeCrossPoolRemoval(manaTotal, L(Stat.LocalFlaskRemovesPctOfManaRecoveryFromLifeOnUse)),
-            RemovesMana: ComputeCrossPoolRemoval(lifeTotal, L(Stat.LocalFlaskRemovesPctOfLifeRecoveryFromManaOnUse)),
+            InstantLife: lifeInstantAmount, InstantMana: manaInstantAmount,
+            RemovesLife: removesLife, RemovesMana: removesMana,
             ManaAtEnd: manaAtEnd ? manaOverTime : 0,
             LifeStaysAtFull: character(Stat.LifeFlaskEffectsAreNotRemovedAtFullLife) > 0,
             ManaStaysAtFull: L(Stat.LocalFlaskEffectNotRemovedAtFullMana) > 0 || character(Stat.ManaFlaskEffectsAreNotRemovedAtFullMana) > 0,
             // "Recover an additional #% of Flask's Life Recovery Amount over 10 seconds if used while not on Full Life".
-            ExtraLife: ComputeExtraLife(life, maxLife, lifeTotal, L(Stat.LocalFlaskAdditionalXPctLifeRecoveryPerSecondOver10SecondsIfNotOnFullLife)),
+            ExtraLife: extraLife,
             // "Effect does not Queue": Enduring, and the character's "Life / Mana Flask Effects are not removed when … is
             // Filled / … do not Queue" on that kind of flask.
             NoQueue: L(Stat.LocalFlaskEffectNotRemovedAtFullMana) > 0

@@ -4,6 +4,7 @@ A combat effect rule in `world.db` names the source that supplies a value, the e
 the conditions it must pass, and the action and its recipient. The Game module validates enabled rules and compiles
 them once per world-data snapshot. Combat uses the compiled rules. If a rule fails validation on reload, the Gateway
 keeps the previous snapshot. [Compiler](../../../Modules/Core/Game/Combat/ItemEffectRules.Compile.cs) ·
+[Unified engine](../../../Modules/Core/Game/Effects/EffectRules.cs) ·
 [World-data reload](../../../src/GameServer.Gateway/Data/GameData.cs)
 
 ## Frenzy on skill hit
@@ -83,6 +84,22 @@ combat path that fills the event. An action for a different recipient also needs
 Adding a name to a SQL row alone will fail validation. The shipped [Onslaught, mark and block rules](../../../sql/updates/world/2026_11_26_233754_combat_effect_rules.sql)
 show the exact JSON shapes for those families.
 
+## Unified engine and mod overlays
+
+Beyond the typed fast path (`ItemEffectRules`), the unified engine (`Modules/Core/Game/Effects/`) compiles any rule
+not claimed by `ItemEffectRules.ClaimedRuleIds` so both paths never double-fire the same rule.
+
+- **Widened sources & lookup tables:** `fx_rule_sources.kind` supports `stat`, `item`, `area`, `buff`, `skill`,
+  `always`, `passive`, and `monster`. `fx_reads_as`, `effect_skills`, and `effect_buffs` configure monster stat
+  projections and item-triggered skills/buffs without code edits.
+- **Data-only mod overlays (`ModFxData`):** Mods can ship `fx_rules.json` or `fx_rules/*.json` with `rules`,
+  `disable_rules`, `reads_as`, `effect_skills`, and `effect_buffs`. Overlays are scoped per league through `ModHost`
+  and unload cleanly on hot-reload or mod removal.
+- **Bundle rule projection (`Bundles.ResolveBundleRules`):** Stat/unique/mod bundles project matching enabled
+  `fx_rules` (`stat`, `unique`, or `mod` sources) onto monster/minion recipients (`Grants` / `MonsterRules`) and
+  `enemies_area` map grants (`RegisterAreaMapMods`) when `IncludeRules` is true (default, opt-out via
+  `"include_rules": false`). Nested grants from projected rules clear `IncludeRules` to prevent recursion.
+
 ## Verify an edit in a disposable world
 
 Open PowerShell in the checkout folder that contains `GameServer.slnx`. Run these commands with the .NET 10 SDK.
@@ -127,7 +144,21 @@ existing combat handlers. The draft's wider stat catalog, always-on modifiers, a
 
 ## Opt-in quantity formulas (`Formula` and `fx_quantities`)
 
-Pending world update `03_fx_quantities_table.sql` adds `fx_quantities` with 28 live-wired formula definitions, all shipped with `formula = 'code'` so retail combat hot paths pay only the lock-free `Quantities.HasOverrides` branch unless overridden:
+World updates `2026_12_08_014617_fx_quantities_table.sql` (28 initial rows) and pending `01_fx_quantities_core.sql` (330 core rows) ship 358 live-wired formula definitions with `formula = 'code'` so retail combat hot paths pay only the lock-free `Quantities.HasOverrides` / `CoreQuantities.HasOverrides` branch unless overridden across Core damage/progression/accuracy/resistances, character pools/panel stats, item drops/mods, combat hits/ailments/auras/leech/recoup/mana/charges/ward, monsters, flasks/tinctures, totems, traps/mines, and cooldowns:
 
-- `Formula` enforces a parser nesting depth cap (`64`), rejects malformed or overflowing literals with `FormatException`, saturates non-finite or out-of-range `double`-to-`decimal` conversions via `SafeFromDouble`, keeps IEEE-754 division in double-mode formulas (`safe_div` for guarded division), and supports `float32` quantization for native attack-speed parity.
-- `Quantities` compiles formulas once per snapshot, raises `Changed` outside its internal lock, resets cleanly on `GameData.Close()`, and supports league-scoped mod overlays (`Quantities.SetScoped(owner, overrides)` registered with `GameEventOwners.Own`).
+- `Formula` enforces a parser nesting depth cap (`64`), rejects malformed or overflowing literals with `FormatException`, saturates non-finite or out-of-range `double`-to-`decimal` conversions via `SafeFromDouble`, keeps IEEE-754 division in double-mode formulas (`safe_div` for guarded division), and supports `float32` quantization and `cbrt`.
+- `Quantities` compiles formulas once per snapshot, raises `Changed` outside its internal lock, resets cleanly on `GameData.Close()`, and supports league-scoped mod overlays (`Quantities.SetScoped(owner, overrides)` registered with `GameEventOwners.Own`, and `ModFxData` `"fx_quantities"` entries in data-only `fx_rules.json` mods).
+
+## Modifier and alias tables (`fx_modifiers` and siblings)
+
+Pending world update `02_fx_modifier_tables.sql` adds five audited tables loaded at startup into `GameData` (`GameDataStore`) and evaluated by existing stat and combat paths:
+
+- `fx_modifiers`: 695 conditional `self` rows (JSON `conditions`, `scale`, `counts_as`), 10 `per`-charge rows (`ChargeEffects`, supporting `scale` and `HasAny`), 14 `enemies_area` rows, and 15 `players_area` rows (`MapModApply`, `MapPlayerEffects`, and `ApplyGroundDegenOverTime`).
+- `fx_aliases`: 15 unconditional stat aliases (`ItemStatAliases`).
+- `fx_per_attribute`: 19 attribute-scaled stat grants (`AttributeOffenceSources`).
+- `fx_item_local`: 17 slot-gated (`any`, `left_ring`, `right_ring`) local-to-global item stat projections (`Game.ApplyItemLocalRows` via `ItemModStats.LocalReadOnly`, deduplicated against `ItemStatAliases.RingSlotStats` and reflecting Kalandra's Touch).
+- `fx_skill_stats`: 478 skill-specific character-to-skill stat mappings (`Game.ApplySkillSpecificStats` applied during skill snapshot assembly in `GemSupports.Rules`, supporting per-league `"fx_skill_stats"` JSON overlays in `ModFxData` via `GameData.AddFxSkillStats`).
+- `fx_aura_effects`: per-aura effect link (`Smite`) in `AuraCatalog`, where non-Aura skills keep generic `auraEffectPct` zeroed before adding per-aura effect.
+- `fx_rules`: 289 active built effect rules (`109` baseline + `180` net-new audited item, flask, nearby, curse, buff, debuff, ground, recovery, skill, and monster/minion rules).
+
+Mods can register league-scoped runtime overlays via `StatConditions.AddOverlay(owner, rows)`, `GameData.AddFxTableOverlay(owner, ...)`, and `GameData.AddFxSkillStats(owner, rows)`, scoped by owner rank and league (`GameEventOwners.Own`) and released cleanly on unload or `GameData.Close()`.

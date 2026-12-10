@@ -12,17 +12,14 @@ public sealed class TimedLifeRecovery
         last = now; Until = now + Math.Max(0, seconds); rate = Math.Max(0, perSecond);
         Changed?.Invoke();
     }
-    public static Func<double, double, double, double, double, double>? IntegratedFormula;
-
-    public static double ComputeIntegrated(double now, double until, double lastAt, double ratePerSec)
-    {
-        double code = Math.Max(0, Math.Min(now, until) - lastAt) * ratePerSec;
-        return IntegratedFormula is { } f ? f(now, until, lastAt, ratePerSec, code) : code;
-    }
+    static readonly string[] s_timedRecoveryIntegratedInputs = ["now", "until", "last_at", "rate"];
 
     void Integrate(double now)
     {
-        pending += ComputeIntegrated(now, Until, last, rate);
+        double gain = Math.Max(0, Math.Min(now, Until) - last) * rate;
+        if (Quantities.HasOverrides)
+            gain = Quantities.OfDouble("timed_recovery_integrated", gain, s_timedRecoveryIntegratedInputs, [now, Until, last, rate]);
+        pending += gain;
         last = Math.Max(now, last);
     }
     public double Take(double now)
