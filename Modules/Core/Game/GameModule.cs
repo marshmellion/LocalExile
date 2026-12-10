@@ -476,6 +476,7 @@ public sealed class GameModule : IModule, IDisposable
         GameEvents.Kill.Add(module.Manifest.Id, Rules.GrantLinkedMinionRareModifiers);
         GameEvents.Kill.Add(module.Manifest.Id, Rules.ItemMinionsOnKill);
         GameEvents.Kill.Add(module.Manifest.Id, Rules.HonouredAllianceOnKill);
+        GameEvents.Kill.Add(module.Manifest.Id, kill => { if (kill.PlayerKill) { double t = Rules.AreaTime(kill.Player); Rules.OnUniqueTriggerKillLocked(kill.Player, kill.Monster, t); Rules.OnUniqueHitKillLocked(kill.Player, kill.Monster, t); Rules.OnUniqueKeystoneKillLocked(kill.Player, kill.Monster, t); Rules.OnCombatNotableKillLocked(kill.Player, kill.Monster, t); } });
         GameEvents.PlayerStatSources.Add(module.Manifest.Id, Rules.ItemMinionStatSources);
         GameEvents.PlayerStatSources.Add(module.Manifest.Id, Rules.ItemHarbingerStatSources);
         GameEvents.AreaTick.Add(id, GameEvents.Always((player, _) => global::Slayer.Tick(player)));

@@ -90,9 +90,9 @@ public static partial class Game
         }
         if (attack && target is not null && TrarthusAttachmentRage(player, target) is > 0 and var trarthusRage)
             inputs = inputs with { GainOnAttackHit = ActorScale.Saturate((long)inputs.GainOnAttackHit + trarthusRage) };
-        if (attack && Get(Stat.GloveImplicitGainRageOnAttackHitCooldownMs) > 0)
-            inputs = inputs with { GainOnAttackHit = ActorScale.Saturate((long)inputs.GainOnAttackHit + 1) };
         double now = ProjectileWorldTime(player);
+        if (attack && TryGloveImplicitRageOnAttackHitLocked(player, playerStats, now) is > 0 and var gloveRage)
+            inputs = inputs with { GainOnAttackHit = ActorScale.Saturate((long)inputs.GainOnAttackHit + gloveRage) };
         return player.Rage.Hit(now, inputs, attack, melee, critical, (random ?? AreaRng(player)).Next(100),
             soulGainPrevention: Get(Stat.HasSoulGainPrevention) != 0);
     }

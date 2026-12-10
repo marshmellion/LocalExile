@@ -202,6 +202,10 @@ public static partial class Game
                 }
             }
             MasteryMechanics.ApplyManaModifiersToShockEffect(stats);
+            ApplyUniqueTriggerPlayerStats(player, stats, now);
+            ApplyUniqueHitPlayerStats(player, stats, now);
+            ApplyUniqueKeystonePlayerStats(player, stats, now);
+            ApplyCombatNotablePlayerStats(player, stats, now);
             if (GetIn(stats, Stat.EsRegenerationPerMinutePctWhileStationary) is int stationaryRegen and not 0
                 && !player.Walk.Moving(now))
                 AddTo(stats, Stat.BaseEnergyShieldRegenerationRatePerMinutePct, stationaryRegen);

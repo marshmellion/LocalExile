@@ -95,6 +95,9 @@ public static partial class Game
         if (mana > 0 && !ManaRecoveryBlocked(player, now))
             player.PlayerMana = RecoveryPool.Advance(player.PlayerMana, (uint)UnreservedMana(player), mana, ref leech.ManaInstantCarry);
         if (shield > 0) player.EnergyShield.Gain(shield, EnergyShieldRecoveryCeiling(player, stats));
+        ScorchCloseEnemiesOnBlockLocked(player, stats, now);
+        OnUniqueHitPlayerBlockLocked(player, attacker, stats, now);
+        OnUniqueKeystonePlayerBlockLocked(player, stats, now);
 
         if (ItemEffectRules.Enabled && ItemEffectRules.For(player) is { HasBlockRecoveryRules: true } activeRules)
         {

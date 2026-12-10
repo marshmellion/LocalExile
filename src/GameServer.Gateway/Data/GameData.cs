@@ -26,6 +26,8 @@ public static class GameData
         public IReadOnlyList<GameDataStore.EffectSkillRow> EffectSkills { get; init; } = [];
         public IReadOnlyList<GameDataStore.EffectBuffRow> EffectBuffs { get; init; } = [];
         public IReadOnlyList<GameDataStore.FxReadsAsRow> FxReadsAs { get; init; } = [];
+        public IReadOnlyDictionary<string, bool> FxUnscalableStats { get; init; } = new Dictionary<string, bool>(StringComparer.Ordinal);
+        public IReadOnlyDictionary<string, bool> FxUnscalableLines { get; init; } = new Dictionary<string, bool>(StringComparer.Ordinal);
     }
 
     public static readonly GameEvent<Action<Snapshot>> Validating = new();
@@ -99,6 +101,7 @@ public static class GameData
         GameDataCatalog.Reset();
         SystemSettings.Reset();
         Quantities.Reset();
+        ModScaling.LoadTable(new Dictionary<string, bool>(), new Dictionary<string, bool>());
         old?.Dispose();
     }
 
@@ -129,6 +132,7 @@ public static class GameData
             .ToDictionary(row => (row.ModId, row.StatIndex), row => (row.Minimum, row.Maximum));
         var limits = store.LoadLimits()
             .ToDictionary(row => row.Key, row => row.Value, StringComparer.OrdinalIgnoreCase);
+        var (unscalableStats, unscalableLines) = store.LoadFxUnscalable();
         var snapshot = new Snapshot(Interlocked.Increment(ref _revision), ranges, limits)
         {
             FxRules = store.LoadFxRules(),
@@ -145,6 +149,8 @@ public static class GameData
             EffectSkills = store.LoadEffectSkills(),
             EffectBuffs = store.LoadEffectBuffs(),
             FxReadsAs = store.LoadFxReadsAs(),
+            FxUnscalableStats = unscalableStats,
+            FxUnscalableLines = unscalableLines,
         };
 
         // Build the catalogues and settings first: a bad payload leaves the previous ranges/limits and catalogues intact.
@@ -163,6 +169,7 @@ public static class GameData
         LimitSettings.Default.Replace(limits);
         Quantities.Load(snapshot.FxQuantities);
         Volatile.Write(ref _snapshot, snapshot);
+        ModScaling.LoadTable(snapshot.FxUnscalableStats, snapshot.FxUnscalableLines);
         StatConditions.ApplyBaseTable(snapshot.FxModifiers, compiledConditions, baseWindows);
         ChargeEffects.ApplyCompiledTable(compiledCharges);
         AuraCatalog.LoadEffectTable(snapshot.FxAuraEffects);

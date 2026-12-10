@@ -147,6 +147,9 @@ public static partial class Game
                 + own.GetValueOrDefault(Stat.SummonSkeletonsCooldownModifierMs))
             : focus ? ActorScale.Saturate(Bonus(Stat.FocusCooldownModifierMs))
             : own.GetValueOrDefault(Stat.ProjectileSpellCooldownModifierMs);
+        if (StanceCatalog.IsSource(skills.EffectId(effect)))
+            addedMilliseconds = ActorScale.Saturate((long)addedMilliseconds
+                + StanceSwapMasteryParams(playerStats).CooldownBonusMs);
         long dischargeCooldown = IsDischarge(skills.EffectId(effect))
             ? (long)playerStats.GetValueOrDefault(Stat.DischargeCooldownOverrideMs)
                 + own.GetValueOrDefault(Stat.DischargeCooldownOverrideMs) : 0;
@@ -472,8 +475,10 @@ public static partial class Game
                 GainRandomRetaliationRequirement(player, effect, AreaTime(player));
                 if (payer is null || paid is not null)
                 {
-                    player.RecentEvents.Record(StatConditions.UsedRetaliation, AreaTime(player));
-                    RecordRetaliationUse(player, effect, AreaTime(player));
+                    double retNow = AreaTime(player);
+                    player.RecentEvents.Record(StatConditions.UsedRetaliation, retNow);
+                    NoteRetaliationUsedLocked(player, retNow);
+                    RecordRetaliationUse(player, effect, retNow);
                 }
             }
             // Snapshot the charges still held after paying any cooldown bypass. A later charge gain or expiry

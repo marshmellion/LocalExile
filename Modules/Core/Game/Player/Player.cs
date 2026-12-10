@@ -1946,7 +1946,9 @@ public static partial class Game
                             * EnergyShield.RegenerationMultiplier(RecoveryStat) * seconds
                         : piousEsActive ? itemLifeRegen * piousScaledFactor : 0;
                     var (zerphiLife, coruscatingEs) = AdvanceUniqueFlaskOverTimeRecovery(player, recoveryFrom, now, RecoveryStat);
-                    player.EnergyShield.Gain(leeched.EnergyShield + shieldRecovery + periodicEs + periodicShield
+                    double masteryEsRecovery = RecoveryStat(Stat.CannotRecoverEnergyShield) == 0 && RecoveryStat(Stat.NoEnergyShieldRecovery) == 0
+                        ? TakeMasteryEsRecoveryLocked(player, recoveryFrom, now) : 0;
+                    player.EnergyShield.Gain(leeched.EnergyShield + shieldRecovery + masteryEsRecovery + periodicEs + periodicShield
                         + divineShieldEs + itemEsRegen + coruscatingEs, esCeiling);
                     var fortSession = FortificationOf(player);
                     double fortNow = AreaTime(player);

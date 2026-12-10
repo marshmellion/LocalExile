@@ -212,6 +212,14 @@ public static class Charges
             expiresAt[i] = held[i] > 0 ? now + limits.DurationMs / 1000.0 / expiryRate : double.NegativeInfinity;
         }
 
+        /// <summary>Goblinedge: extends the remaining duration of held charges of <paramref name="type"/> by <paramref name="seconds"/>.</summary>
+        public void Extend(ChargeType type, double seconds, double now)
+        {
+            int i = (int)type;
+            if (held[i] <= 0 || seconds <= 0 || expiresAt[i] <= now) return;
+            expiresAt[i] += seconds / expiryRate;
+        }
+
         /// <summary>The types whose duration ran out by <paramref name="now"/>: all their gained charges go at once (the
         /// minimum stays).</summary>
         public List<ChargeType> Expire(double now)

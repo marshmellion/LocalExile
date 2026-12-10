@@ -55,6 +55,7 @@ public static partial class Game
         if (mayTriggerMark && !ItemEffectRules.Enabled)
             TryTriggeredAssassinsMarkLocked(player, target, hitStats.GetValueOrDefault(Stat.CurseOnHitLevelAssassinsMark),
                 now, hitStats, "AssassinsMarkTriggered");
+        TryExtinguishOnHitLocked(player, target, hitStats, now, random);
     }
 
     readonly record struct SocketedHitHex(ushort Skill, SupportedGem Gem, int Chance);

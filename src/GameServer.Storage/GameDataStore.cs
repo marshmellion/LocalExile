@@ -363,6 +363,28 @@ public sealed class GameDataStore : IDisposable
         }
     }
 
+    public (IReadOnlyDictionary<string, bool> Stats, IReadOnlyDictionary<string, bool> Lines) LoadFxUnscalable()
+    {
+        lock (_gate)
+        {
+            var stats = new Dictionary<string, bool>(StringComparer.Ordinal);
+            var lines = new Dictionary<string, bool>(StringComparer.Ordinal);
+            if (TableExists("fx_stats") && ColumnExists("fx_stats", "unscalable"))
+            {
+                using var command = Command("SELECT stat, unscalable FROM fx_stats");
+                using var reader = command.ExecuteReader();
+                while (reader.Read()) stats[reader.GetString(0)] = reader.GetInt32(1) != 0;
+            }
+            if (TableExists("fx_lines"))
+            {
+                using var command = Command("SELECT mod, unscalable FROM fx_lines");
+                using var reader = command.ExecuteReader();
+                while (reader.Read()) lines[reader.GetString(0)] = reader.GetInt32(1) != 0;
+            }
+            return (stats, lines);
+        }
+    }
+
     public IReadOnlyList<LimitOverride> LoadLimits()
     {
         lock (_gate)

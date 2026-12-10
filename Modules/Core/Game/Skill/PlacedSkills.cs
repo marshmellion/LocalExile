@@ -623,7 +623,13 @@ public static partial class Game
                 int Get(uint n) => GolemStat(gem.Stats, n) + GolemStat(playerStats, n);
                 int count = vaalUse?.PlacedCopies ?? (PlacedSkillCount(player, gem, admission.Mine) + randomExtra);
                 if (admission.Mine) count = Math.Min(count, admittedMines);
-                int circle = Get(Stat.ThrowTrapsInCircleRadius);
+                int circle = Math.Max(Get(Stat.ThrowTrapsInCircleRadius), Get(Stat.UniqueSunblastThrowTrapsInCircleRadius));
+                if (!admission.Mine && Get(Stat.MovementSpeedPlusPctOnThrowingTrap) is int trapMovePct and not 0)
+                {
+                    int trapMoveMs = Get(Stat.MovementSpeedBonusWhenThrowingTrapMs);
+                    double trapMoveSec = trapMoveMs > 0 ? trapMoveMs / 1000d : 4d;
+                    RecordTrapThrowMoveBonus(player, trapMovePct, AreaTime(player) + trapMoveSec);
+                }
                 int limit = PlacedSkillLimit(player, gem, admission.Mine);
                 if (count <= 0 || limit <= 0) return null;
                 var context = ReservationContext(player, admission.Skill);
@@ -2120,6 +2126,18 @@ public static partial class Game
                             TrimLeechLocked(player);
                         }
                         if (triggeredByEnemy) MasteryMechanics.RecoverOnTrapTriggeredLocked(player, ownerStats);
+                        if (nearby && ownerStats.GetValueOrDefault(Stat.PhasingPctFor3SecondsOnTrapTriggeredByAnEnemy) is int trapPhaseChance and > 0
+                            && RandomRolls.Chance(trapPhaseChance, 100, AreaRng(player)))
+                        {
+                            int phaseMs = ownerStats.GetValueOrDefault(Stat.PhasingOnTrapTriggeredByAnEnemyMs);
+                            GainPhasing(player, phaseMs > 0 ? phaseMs / 1000d : 3d);
+                        }
+                        if (nearby && ownerStats.GetValueOrDefault(Stat.PctChanceToGainRandomChargeOnTrapTriggeredByAnEnemy) is int randChargeChance and > 0
+                            && RandomRolls.Chance(randChargeChance, 100, AreaRng(player)))
+                        {
+                            var chosen = (ChargeType)AreaRng(player).Next(3);
+                            ChargesOf(player).Enqueue(new ChargeEvent.Grant(chosen, 1, "Slavedriver's Hand"));
+                        }
                         TrapFogOfWarLocked(player, placed.At, now, ownerStats);
                     }
                     bool rearmMine = skitter && placed.Mine && GolemStat(placed.Own, Stat.MineCannotRearm) == 0;

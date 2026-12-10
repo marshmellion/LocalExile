@@ -14,6 +14,15 @@ public sealed class MonsterPoisons
             active[i] = active[i] with { Until = RecipientEffectTime.RetimedDeadline(active[i].Until, now, expiryRate, rate) };
         expiryRate = rate;
     }
+    static readonly string[] s_poisonBaseDurationInputs = ["base_seconds", "increased"];
+    static readonly string[] s_poisonFasterInputs = ["faster"];
+    static readonly string[] s_poisonDpsFromPerMinuteInputs = ["per_minute", "faster"];
+    static readonly string[] s_poisonEffectiveSecondsInputs = ["base_sec", "faster", "dur_mult"];
+    static readonly string[] s_poisonChanceInputs = ["raw_chance"];
+    static readonly string[] s_poisonEffectiveUntilInputs = ["now", "seconds", "expiry_rate"];
+    static readonly string[] s_poisonSegmentMitigatedInputs = ["sum_dps", "factor"];
+    static readonly string[] s_poisonRemainingDamageInputs = ["dps", "until", "at", "expiry_rate"];
+
     /// <param name="WeaponChance">The attacking weapon's own local_poison_on_hit_% ("X% chance to Poison on Hit" on
     /// it), which the panel's chance counts for that hand's attacks.</param>
     /// <param name="ProjectileChance">The qualified Yriel projectile-attack poison chance frozen at release. It is
@@ -42,15 +51,28 @@ public sealed class MonsterPoisons
             var r = rows.ToDictionary(x => x.Stat, x => x.Value);
             double faster = Faster(get);
             if (faster <= 0) return None;
-            double Row(string bound, string kind) =>
-                r.GetValueOrDefault(Stat.Of($"{bound}_poison_damage_to_deal_per_minute_from_{kind}_{hand}_damage")) / 60.0 * faster;
+            double Row(string bound, string kind)
+            {
+                int perMin = r.GetValueOrDefault(Stat.Of($"{bound}_poison_damage_to_deal_per_minute_from_{kind}_{hand}_damage"));
+                double code = perMin / 60.0 * faster;
+                return !Quantities.HasOverrides ? code
+                    : Quantities.OfDouble("poison_dps_from_per_minute", code, s_poisonDpsFromPerMinuteInputs, [perMin, faster]);
+            }
             long chance = (long)get(Stat.BaseChanceToPoisonOnHitPct) + get(Stat.ChaosDamageChanceToPoisonPct);
+            int rawProjChance = projectileAttack ? get(Stat.ProjectileAttacksChanceToPoisonOnHitPctIfYouHaveBeastMinion) : 0;
             int projectileChance = projectileAttack
-                ? Math.Clamp(get(Stat.ProjectileAttacksChanceToPoisonOnHitPctIfYouHaveBeastMinion), 0, 100) : 0;
-            double seconds = BaseSeconds(get, additionalDurationPct) / faster
-                * MonsterIgnites.DurationMultiplier(get)
-                * Math.Max(0, 1 + get(Stat.ActiveSkillPoisonDurationPlusPctFinal) / 100.0);
-            return new((int)Math.Clamp(chance, 0, 100), Row("minimum", "non_critical"), Row("maximum", "non_critical"),
+                ? (!Quantities.HasOverrides ? Math.Clamp(rawProjChance, 0, 100)
+                    : (int)Math.Clamp(Quantities.Of("poison_projectile_chance_clamped", Math.Clamp(rawProjChance, 0, 100), s_poisonChanceInputs, [rawProjChance]), 0, 100))
+                : 0;
+            double baseSec = BaseSeconds(get, additionalDurationPct);
+            double durMult = MonsterIgnites.DurationMultiplier(get) * Math.Max(0, 1 + get(Stat.ActiveSkillPoisonDurationPlusPctFinal) / 100.0);
+            double seconds = baseSec / faster * durMult;
+            if (Quantities.HasOverrides)
+                seconds = Quantities.OfDouble("poison_effective_seconds", seconds, s_poisonEffectiveSecondsInputs, [baseSec, faster, durMult]);
+            int finalChance = (int)Math.Clamp(chance, 0, 100);
+            if (Quantities.HasOverrides)
+                finalChance = (int)Math.Clamp(Quantities.Of("poison_chance_clamped", finalChance, s_poisonChanceInputs, [chance]), 0, 100);
+            return new(finalChance, Row("minimum", "non_critical"), Row("maximum", "non_critical"),
                 Row("minimum", "critical"), Row("maximum", "critical"), seconds,
                 local?.GetValueOrDefault(Stat.LocalPoisonOnHitPct) ?? 0, projectileChance, Secondary: hand == "secondary",
                 NeverFromCrit: get(Stat.KeystoneElementalOverload) != 0,
@@ -70,12 +92,22 @@ public sealed class MonsterPoisons
     public static bool Prohibited(Func<uint, int> get) =>
         get(Stat.NeverDamagingAilments) != 0 || DamageStats.Prohibited(DamageType.Chaos, get);
 
-    public static double BaseSeconds(Func<uint, int> get, int additionalDurationPct = 0) => Ailments.PoisonDurationSeconds
-        * Math.Max(0, 1 + ((double)get(Stat.BasePoisonDurationPlusPct) + get(Stat.PoisonDurationPlusPct)
-            + get(Stat.BaseAllAilmentDurationPlusPct) + additionalDurationPct) / 100);
+    public static double BaseSeconds(Func<uint, int> get, int additionalDurationPct = 0)
+    {
+        double increased = (double)get(Stat.BasePoisonDurationPlusPct) + get(Stat.PoisonDurationPlusPct)
+            + get(Stat.BaseAllAilmentDurationPlusPct) + additionalDurationPct;
+        double code = Ailments.PoisonDurationSeconds * Math.Max(0, 1 + increased / 100);
+        return !Quantities.HasOverrides ? code
+            : Quantities.OfDouble("poison_base_duration_seconds", code, s_poisonBaseDurationInputs, [Ailments.PoisonDurationSeconds, increased]);
+    }
 
-    public static double Faster(Func<uint, int> get) =>
-        Math.Max(0, 1 + ((double)get(Stat.FasterPoisonPct) + get(Stat.DamagingAilmentsDealDamagePlusPctFaster)) / 100.0);
+    public static double Faster(Func<uint, int> get)
+    {
+        double faster = (double)get(Stat.FasterPoisonPct) + get(Stat.DamagingAilmentsDealDamagePlusPctFaster);
+        double code = Math.Max(0, 1 + faster / 100.0);
+        return !Quantities.HasOverrides ? code
+            : Quantities.OfDouble("poison_faster_multiplier", code, s_poisonFasterInputs, [faster]);
+    }
 
     /// <summary>The target's poison duration multiplier. There is no <c>base_self_poison_duration_-%</c> row in the
     /// client Stats table. The player side already reads the real ones (<c>self_poison_duration_+%</c> and its
@@ -153,7 +185,10 @@ public sealed class MonsterPoisons
         if (!(perSecond > 0) || !(seconds > 0)) return false;
         cleared = advancedDeath = null; DiedPoisoned = false;
         if (active.Count == 0) { last = now; carry = 0; }
-        active.Add(new(now, now + seconds / expiryRate, perSecond, loot, owner));
+        double until = now + seconds / expiryRate;
+        if (Quantities.HasOverrides)
+            until = Quantities.OfDouble("poison_effective_until", until, s_poisonEffectiveUntilInputs, [now, seconds, expiryRate]);
+        active.Add(new(now, until, perSecond, loot, owner));
         return true;
     }
 
@@ -186,7 +221,10 @@ public sealed class MonsterPoisons
             double mid = (cuts[k - 1] + cuts[k]) / 2;
             double sumDps = active.Where(p => p.From <= mid && mid < p.Until).Sum(p => p.DamagePerSecond);
             double seconds = cuts[k] - cuts[k - 1];
-            double mitigated = sumDps * Math.Max(0, factorAt?.Invoke(mid) ?? factor);
+            double segFactor = Math.Max(0, factorAt?.Invoke(mid) ?? factor);
+            double mitigated = sumDps * segFactor;
+            if (Quantities.HasOverrides)
+                mitigated = Quantities.OfDouble("poison_segment_mitigated", mitigated, s_poisonSegmentMitigatedInputs, [sumDps, segFactor]);
             if (mitigated > 0 && seconds > 0) lastDamageAt = cuts[k];
 
             double stepDamage = mitigated * seconds;
@@ -262,7 +300,12 @@ public sealed class MonsterPoisons
         foreach (var poison in active)
         {
             if (poison.From <= at && at < poison.Until)
-                remaining += poison.DamagePerSecond * (poison.Until - at) * expiryRate;
+            {
+                double rem = poison.DamagePerSecond * (poison.Until - at) * expiryRate;
+                if (Quantities.HasOverrides)
+                    rem = Quantities.OfDouble("poison_remaining_damage", rem, s_poisonRemainingDamageInputs, [poison.DamagePerSecond, poison.Until, at, expiryRate]);
+                remaining += rem;
+            }
             if (!(poison.From <= sample && sample < poison.Until)) continue;
             if (first is null || poison.From < first.Value.From) first = poison;
             count++;

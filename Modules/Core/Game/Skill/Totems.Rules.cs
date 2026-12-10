@@ -546,6 +546,7 @@ public static partial class Game
             if (flamewood is not null) FlamewoodTotems.Add(placed, flamewood with { });
             if (CastingMasterDistiller(player, skillId) is { } distiller) TotemDistillers.Add(placed, distiller);
             var replaced = player.Totems.Place(placed, limit, now, singleTotem ? null : ordinaryLimit, perEffectLimit);
+            RecordUniqueHitTotemSummonedLocked(player, now);
             if (replaced.Count == 0 && playerStats.GetValueOrDefault(Stat.TotemsNearbyEnemiesDamageTakenPlusPct) != 0)
                 PresentNearby(player);
             // The owner's minion roster lists a placed totem, as the official servers do; the client's totem counter counts
@@ -800,6 +801,7 @@ public static partial class Game
         var (keptChaos, left) = TotemState.Redirect(chaos, pct, life);
         totem.Life = left;
         RecoupTotemHitLocked(player, before - left, clock, stats);
+        if (before > left) OnUniqueHitTotemHitLocked(player, totem, stats ?? StatSourceValues(player), clock);
         if (left == 0)
         {
             totem.DiedAt = clock;
@@ -816,6 +818,7 @@ public static partial class Game
     // has_trigger_on_totem_death_in_presence_of_unique; the shared Spirit cooldown decides).
     static void TotemsDiedLocked(Player player, double now, IReadOnlyDictionary<uint, int> stats)
     {
+        OnUniqueHitTotemDiedLocked(player, stats, now);
         if (player.PlayerLife == 0 || !UniqueInPresenceLocked(player, now)) return;
         TriggerSpiritChieftainLocked(player, TotemDeathInPresenceOfUniqueTrigger, stats);
     }

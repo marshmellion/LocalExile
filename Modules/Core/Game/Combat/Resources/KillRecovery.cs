@@ -132,6 +132,9 @@ public static partial class Game
             Mana = k.Mana + m.Curses[Stat.ManaGrantedWhenKilled] + (tincture?.Mana ?? 0) };
         if (k.FullLifeChance > 0 && GameServer.Core.World.RandomRolls.Chance(k.FullLifeChance, 100, AreaRng(player)))
             k = k with { LifePct = Math.Max(k.LifePct, 100) };
+        if (session.RecoversLife && !session.LifeGainOnHitBlocked
+            && RollRecoverFullLifeOnKill(PlayerStatValues(player), AreaRng(player)))
+            k = k with { LifePct = Math.Max(k.LifePct, 100) };
         static double Amount(int flat, int pct, uint maximum) => Math.Floor(flat + maximum * (double)pct / 100);
         uint life = player.PlayerLife, mana = player.PlayerMana;
         int medallionPct = session.RecoversLife && !session.LifeGainOnHitBlocked ? BloodsoakedRecoveryPct(player, attackHit: false) : 0;

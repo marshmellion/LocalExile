@@ -241,6 +241,9 @@ public static partial class Game
         };
         monster.Curses.Put(curse, limit);
         if (!ReferenceEquals(monster.Curses.All.GetValueOrDefault((curse.Caster, curse.Effect)), curse)) return false;
+        OnUniqueHitCurseAppliedLocked(monster, playerStats, now);
+        if (CursedEnemiesHave15PctHinder(playerStats))
+            ApplyHinderLocked(monster, now, seconds: double.IsFinite(until) ? Math.Max(0, until - now) : HinderSeconds);
         if (!aura && !curse.Mark && !fromPlacement && caster == player.Id && transferred is null
             && Get(Stat.CursesReflectedToSelf) != 0)
             ReflectSocketedHexLocked(player, effect, definition.Buff, curseStats, now,

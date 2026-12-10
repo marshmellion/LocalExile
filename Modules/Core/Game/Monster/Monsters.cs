@@ -3539,7 +3539,7 @@ public static partial class Game
             && Blinded(player, id, now))
             enemyCritAgainstSelf += blindEnemyCrit;
         rolled = MonsterModHitAgainstTarget(m, rolled, player.PlayerLife, player.PlayerMaxLife, player.IncomingHitRandom, out bool monsterCritical,
-            () => SelfCriticalReduction(player, m, now),
+            () => SelfCriticalReduction(player, m, now) - (m.HasCurses && m.Curses.HasActive(now) ? ExtraCritDamageTakenFromCursedEnemyPct(stats, true) : 0),
             now: now, cannotCrit: MonsterAttackCannotCrit(player, m, a)
                 // Stun Mastery: "Hits against you Cannot be Critical Strikes if you've been Stunned Recently" folds
                 // onto this stat. Only hits on the player: minions, totems and effigies use MonsterAttackCannotCrit too.
@@ -3805,6 +3805,8 @@ public static partial class Game
         RecordIncomingHitLocked(player, stats, now, spellHit, blocked, suppressed, lifeDamage, damage > 0, monsterCritical,
             projectile: projectile, attack: attackHit, attacker: m, fireDamage: Math.Clamp(fireDamage, 0, Math.Max(0, damage)),
             physicalDamage: Math.Max(0, physicalDamage));
+        if (fireDamage > 0) RecordUniqueTriggerFireHitTakenLocked(player, fireDamage, now);
+        if (monsterCritical) RecordUniqueTriggerCritHitLocked(player, stats, now);
         BarkskinOnEnemyHitLocked(player, attackHit, spellHit, now, stats);
         GameEvents.RunMonsterHitPlayer(player, id, m, now);
         if (report.Taken is { } hitTaken)
@@ -3813,6 +3815,7 @@ public static partial class Game
             && StatOf(Stat.DebilitateEnemiesForXMillisecondsWhenSuppressingTheirSpell) is > 0 and var debilitateMs)
             ApplyDebilitateLocked(player, id, m, now, debilitateMs / 1000d);
         if (suppressed) OnSuppressedEnemySpellLocked(player, m, stats, now);
+        if (suppressed && player.PlayerLife > 0) _ = GrantUniqueLifeFlaskChargesOnSuppress(player);
         if (suppressed && player.PlayerLife > 0 && StatOf(Stat.EnergyShieldRechargesOnSuppressPct) is int rechargeChance and > 0
             && GameServer.Core.World.RandomRolls.Chance(rechargeChance, 100, player.IncomingHitRandom))
             player.EnergyShield.StartRecharge(now, StatOf);
@@ -3835,7 +3838,18 @@ public static partial class Game
         {
             TriggerGloveEnchantsWhenHitLocked(player, now, id, incomingCritical: monsterCritical);
             TriggerItemElementalWhenHitLocked(player, now, id);
-            if (blocked) TriggerShieldShatterOnBlockLocked(player, now);
+            if (blocked)
+            {
+                TriggerShieldShatterOnBlockLocked(player, now);
+                OnUniqueHitPlayerBlockLocked(player, m, stats, now);
+            }
+            if (spellHit && !blocked && damage > 0)
+                OnUniqueHitPlayerHitBySpellLocked(player, damage, stats, now);
+            if (!blocked && damage > 0)
+            {
+                OnUniqueKeystonePlayerHitLocked(player, m, damage, monsterCritical, stats, now);
+                OnCombatNotablePlayerHitLocked(player, damage, wardBroken: false, stats, now);
+            }
         }
         // Retail PoE melee thorns (*_damage_to_return_to_melee_attacker): reflected flat damage to melee attackers on hit,
         // including blocked hits; mitigated by monster PDR/resistances; cannot crit/leech/inflict ailments/re-reflect.
@@ -3965,6 +3979,10 @@ public static partial class Game
                 Get(WardBreakEffects.StunRecoverySource));
             if (Get(Stat.GainAdrenalineForXMsPer100MsStunDurationOnYou) is > 0 and var adrenalinePer100)
                 AdrenalineOnStunnedLocked(player, now, seconds, adrenalinePer100);
+            RecordUniqueTriggerStunnedLocked(player, stats, now);
+            if (player.RecentEvents.Happened(StatConditions.CastSpell, now))
+                RecordUniqueHitPlayerStunnedWhileCastingLocked(player, now);
+            StunNearbyEnemiesMasteryLocked(player, stats, now);
             stunnedNearby = StunNearbyEnemiesWhenStunnedLocked(player, now, Get(Stat.StunNearbyEnemiesWhenStunnedChancePct));
         }
         bool uninterruptible = ActiveSkillCannotBeInterrupted(player, now);

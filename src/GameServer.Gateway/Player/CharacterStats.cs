@@ -177,6 +177,8 @@ public static class CharacterStats
         public int BaseSpellDodgeChance { get; init; }
         public int MeleeDamageBonusAttributesFromJewels { get; init; }
         public bool NoEnergyShield { get; init; }
+        public bool DefencesAreZero { get; init; }
+        public int AccuracyMorePct { get; init; }
         public bool NoEnergyShieldFromIntelligence { get; init; }
         public bool EnergyShieldAdditiveModifiersInsteadApplyToWard { get; init; }
         public int GlobalDefencesPct { get; init; }
@@ -199,6 +201,10 @@ public static class CharacterStats
         public decimal GlovesBootsWard { get; init; }
         public int EquipmentWardPct { get; init; }
         public decimal WardMorePct { get; init; }
+        public int? FireResistanceOverride { get; init; }
+        public int? ColdResistanceOverride { get; init; }
+        public int? LightningResistanceOverride { get; init; }
+        public bool NoArmourOrEnergyShield { get; init; }
         public int FireOvercapArmourPct { get; init; }
         public static readonly Bonus None = new();
     }
@@ -225,6 +231,7 @@ public static class CharacterStats
     static readonly string[] s_maximumLifeInputs = ["base", "level", "strength", "no_life_from_strength", "flat", "increased", "more", "to_energy_shield", "chaos_inoculation"];
     static readonly string[] s_maximumManaInputs = ["base", "level", "intelligence", "no_mana_from_intelligence", "flat", "increased"];
     static readonly string[] s_accuracyRatingBaseInputs = ["level", "per_level_extra", "dexterity", "no_dexterity_bonuses", "dexterity_triple", "flat", "from_intelligence", "from_strength"];
+    static readonly string[] s_characterAccuracyAfterMoreInputs = ["accuracy", "more_pct"];
     static readonly string[] s_defenceScaledInputs = ["basis", "increased"];
     static readonly string[] s_characterDefenceMoreScaledInputs = ["value", "more_pct"];
     static readonly string[] s_charRatingRoundedInputs = ["value"];
@@ -365,6 +372,10 @@ public static class CharacterStats
                 [level, b.AccuracyPerLevel, dex, b.NoDexterityBonuses ? 1m : 0m, b.DexterityAccuracyTriple ? 1m : 0m,
                     b.Accuracy, accuracyFromInt, accuracyFromStr]);
         int accuracy = (resolveAccuracy ?? AccuracyRating.Calculate)(accuracyBase, b.AccuracyPct);
+        int accuracyAfterMore = (int)Math.Clamp(Math.Floor(accuracy * Math.Max(0.0, 1.0 + b.AccuracyMorePct / 100.0)), 0, int.MaxValue);
+        accuracy = !hasOverrides ? accuracyAfterMore
+            : (int)Math.Clamp(Quantities.OfDouble("character_accuracy_after_more", accuracyAfterMore, s_characterAccuracyAfterMoreInputs,
+                [accuracy, b.AccuracyMorePct]), 0, int.MaxValue);
         // PoB CalcDefence: armour and evasion are flat defences raised by their increased modifiers. Evasion keeps the
         // character's 15 base and gains 1% per 5 dexterity; armour has no base outside items and passives. The
         // overcapped cold resistance's increase is one of the evasion increases (it applies before the conversion, so
@@ -527,6 +538,19 @@ public static class CharacterStats
         if (hasOverrides)
             ward = (uint)Math.Clamp(Quantities.Of("character_ward_final", ward, s_characterWardFinalInputs, [wardTotal, b.WardMorePct]),
                 0m, int.MaxValue);
+        if (b.DefencesAreZero)
+        {
+            armour = 0;
+            evasion = 0;
+            evasionWhileMoving = evasionWhileMoving.HasValue ? 0 : null;
+            energyShield = 0;
+            ward = 0;
+        }
+        else if (b.NoArmourOrEnergyShield)
+        {
+            armour = 0;
+            energyShield = 0;
+        }
         int Max(int bonus)
         {
             int code = Math.Min(DamageModel.MaxResistCap, DamageModel.DefaultMaxResistance + bonus);
@@ -588,8 +612,10 @@ public static class CharacterStats
             EnergyShieldPct: energyShieldPct, EnergyShield: energyShield,
             MeleePhysicalDamagePct: meleePhysDamagePct,
             Strength: str, Dexterity: dex, Intelligence: intel,
-            FireResistance: BaseResistance + b.FireResistance, ColdResistance: BaseResistance + b.ColdResistance,
-            LightningResistance: BaseResistance + b.LightningResistance, ChaosResistance: BaseResistance + b.ChaosResistance,
+            FireResistance: b.FireResistanceOverride ?? BaseResistance + b.FireResistance,
+            ColdResistance: b.ColdResistanceOverride ?? BaseResistance + b.ColdResistance,
+            LightningResistance: b.LightningResistanceOverride ?? BaseResistance + b.LightningResistance,
+            ChaosResistance: BaseResistance + b.ChaosResistance,
             FireMaxResistance: Max(b.FireMaxResistance), ColdMaxResistance: Max(b.ColdMaxResistance),
             LightningMaxResistance: Max(b.LightningMaxResistance), ChaosMaxResistance: Max(b.ChaosMaxResistance),
             SpellSuppressionChance: suppressCapped,

@@ -1326,6 +1326,9 @@ public static partial class Game
             if (!shot.Spell && shot.FarShot) more *= WardBreakEffects.FarShot(contact.Projectile.Distance);
             if (!shot.Spell && shot.PointBlank) more *= WardBreakEffects.PointBlank(contact.Projectile.Distance);
             more *= deadeyeFarShotMore;
+            more *= ProjectileDistanceDamageFactor(contact.Projectile.Distance,
+                player.GetValueOrDefault(Stat.ProjectileDamagePlusPctMaxBeforeDistanceIncrease),
+                player.GetValueOrDefault(Stat.ProjectileDamagePlusPctMaxAsDistanceTravelledIncreases));
             if (shot.ShatteringSteelAmmoHitBonus > 0)
                 more *= 1 + shot.ShatteringSteelAmmoHitBonus * Math.Clamp((70 - contact.Projectile.Distance) / 60, 0, 1);
             var baseHit = contact.IsArea ? shot.AreaHit ?? shot.Hit : shot.Hit;
@@ -2161,6 +2164,24 @@ public static partial class Game
     static readonly PlayerStatStep[] ProjectileClockSteps = [PlayerStatStep.PanelDefaults, PlayerStatStep.VaalPrevention, PlayerStatStep.Rage, PlayerStatStep.Rampage, PlayerStatStep.Resonance];
 
     public static void AdvanceProjectiles(Player player) => player.ProjectileRuntime?.Advance();
+
+    static readonly string[] ProjDistInputs = ["distance", "max_close_pct", "max_far_pct"];
+
+    /// <summary>Longshot (<c>projectile_damage_+%_max_as_distance_travelled_increases</c>) and Adjacent Animosity
+    /// (<c>projectile_damage_+%_max_before_distance_increase</c>): linearly scales between 0 and 70 cells.</summary>
+    public static double ProjectileDistanceDamageFactor(double distance, int maxClosePct, int maxFarPct)
+    {
+        double code;
+        if (maxClosePct == 0 && maxFarPct == 0) code = 1.0;
+        else
+        {
+            double frac = Math.Clamp(distance / 70.0, 0.0, 1.0);
+            double bonus = maxClosePct * (1.0 - frac) + maxFarPct * frac;
+            code = Math.Max(0.0, 1.0 + bonus / 100.0);
+        }
+        return !Quantities.HasOverrides ? code
+            : Quantities.OfDouble("projectile_distance_damage_factor", code, ProjDistInputs, [distance, maxClosePct, maxFarPct]);
+    }
 
     // Advance and replace actor motion/life in one step of the area's frame: the runtime is advanced to now before the
     // change, so the pump cannot read the replacement as past movement.

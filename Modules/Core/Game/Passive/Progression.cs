@@ -402,6 +402,9 @@ public static partial class Game
         if (player.Frames.Area is { } statArea) statArea.AddStatBuffs(new EntityId(player.Id), sources);
         AddAugyreResoluteTechniqueDamage(sources);
         AddWarcryStats(player, sources);
+        if (ArmourPerRetaliationPast10sPct(player, sources, AreaTime(player)) is int retArmour and not 0)
+            sources[Stat.PhysicalDamageReductionRatingPlusPct] = ActorScale.Saturate(
+                (long)sources.GetValueOrDefault(Stat.PhysicalDamageReductionRatingPlusPct) + retArmour);
         sources = WithSummonBuffs(player, sources);
         sources = WithRighteousFireBonuses(player, sources);
         sources = WithSpreadPoisonRegeneration(player, sources);
@@ -1409,6 +1412,7 @@ public static partial class Game
             if (markLevel > 0) sources[itemMark] = markLevel;
         }
         ApplyMinionSocketConversions(active, catalog, sources);
+        ApplySocketCountStats(active, catalog, sources);
         // Clamp only this outgoing integer view; the authoritative attribute inputs remain wide beside it.
         foreach (var (name, value) in rawAttributes)
             sources[name] = AttributeModifiers.Signed(value);
@@ -2915,6 +2919,12 @@ public static partial class Game
             BaseSpellDodgeChance = Get(Stat.ChanceToDodgeSpellsPct),
             NoEnergyShield = Get(Stat.KeystoneMiracleOfThaumaturgy) != 0 || Get(Stat.KeystoneVoranasAdaption) != 0
                 || Get(Stat.NoEnergyShield) != 0,
+            DefencesAreZero = Get(Stat.DefencesAreZero) != 0,
+            NoArmourOrEnergyShield = Get(Stat.YouHaveNoArmourOrEnergyShield) != 0,
+            FireResistanceOverride = Get(Stat.FireDamageResistanceIsPct) is int cowlFire and not 0 ? cowlFire : null,
+            ColdResistanceOverride = Get(Stat.ColdDamageResistanceIsPct) is int cowlCold and not 0 ? cowlCold : null,
+            LightningResistanceOverride = Get(Stat.LightningDamageResistanceIsPct) is int cowlLightning and not 0 ? cowlLightning : null,
+            AccuracyMorePct = Get(Stat.ReliquarianAccuracyRatingPlusPctFinalWhileAtMaximumFrenzyCharges),
             NoEnergyShieldFromIntelligence = Get(Stat.KeystoneSolipsism) != 0,
             GlobalDefencesPct = globalDefencesPct,
             EnergyShieldAdditiveModifiersInsteadApplyToWard = Get(Stat.EnergyShieldAdditiveModifiersInsteadApplyToWard) != 0,

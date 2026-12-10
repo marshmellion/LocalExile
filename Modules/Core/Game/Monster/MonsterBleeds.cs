@@ -283,14 +283,18 @@ public static partial class Game
     /// stacks.</summary>
     public static double BleedTaken(SpawnedMonster m, double now) => BleedTaken(m, now, preventsMovingBonus: false);
 
-    static double BleedTaken(SpawnedMonster m, double now, bool preventsMovingBonus) =>
-        MonsterDotTaken(m, DamageType.Physical, now) * m.Ruptures.More(now)
-        * (!preventsMovingBonus && m.Bleeds.Stacks == 1 && (m.Walk.Moving(now) || IsEnsnared(m, now)) ? BleedMovingMore : 1);
+    static double BleedTaken(SpawnedMonster m, double now, bool preventsMovingBonus)
+    {
+        double movingMult = !Quantities.HasOverrides ? BleedMovingMore : Quantities.Constant("bleed_moving_multiplier", BleedMovingMore);
+        return MonsterDotTaken(m, DamageType.Physical, now) * m.Ruptures.More(now)
+            * (!preventsMovingBonus && m.Bleeds.Stacks == 1 && (m.Walk.Moving(now) || IsEnsnared(m, now)) ? movingMult : 1);
+    }
 
     /// <summary>Extra damage factor for an aggravated bleed on a standing, non-ensnared monster (total 3x base,
     /// competing as a single strongest bleed); moving or ensnared already deals 3x and does not stack (wiki Bleeding, Aggravate).</summary>
     public static double AggravatedExtra(SpawnedMonster m, double now) =>
-        m.Bleeds.Stacks == 1 && !m.Walk.Moving(now) && !IsEnsnared(m, now) ? BleedMovingMore - 1 : 0;
+        m.Bleeds.Stacks == 1 && !m.Walk.Moving(now) && !IsEnsnared(m, now)
+            ? (!Quantities.HasOverrides ? BleedMovingMore : Quantities.Constant("bleed_moving_multiplier", BleedMovingMore)) - 1 : 0;
 
     // Rupture changes the target's running bleed clocks, including the bleed from the hit that applied it.
     // GGG's mechanics Q&A: https://www.pathofexile.com/forum/view-thread/3123794

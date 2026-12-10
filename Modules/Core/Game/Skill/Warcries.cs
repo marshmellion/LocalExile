@@ -270,6 +270,15 @@ public static partial class Game
         int affectedAllies = rallying ? nearbyPlayers.Length + nearbyTotems + player.Area.Monsters.Values.Count(ally =>
             !ally.Hostile && !ally.Dead && ally.Life > 0 && RallyingCryAlly(ally) && Dist(ally.Walk.Position(now), at) <= radius) : 0;
         int power = WarcryPowerAt(player, at, radius, now, effectId, playerStats, nearbyPlayers.Length, nearbyTotems, own);
+        OnUniqueTriggerWarcryLocked(player, power, playerStats, now);
+        OnUniqueHitWarcryLocked(player, power, duration, playerStats, now);
+        OnUniqueKeystoneWarcryLocked(player, radius, playerStats, now);
+        if (WarcryRageGainedFromPower(playerStats, power) is int warcryRage and > 0)
+        {
+            int GetRageStat(uint k) => RageStat(playerStats, k);
+            player.Rage.Gain(warcryRage, ProjectileWorldTime(player),
+                RageStats.Inputs(player, GetRageStat), GetRageStat(Stat.HasSoulGainPrevention) != 0);
+        }
         bool givesSelf = playerStats.GetValueOrDefault(Stat.KeystoneCallToArms) == 0;
         if (row == EnduringCryBuffRow)
         {

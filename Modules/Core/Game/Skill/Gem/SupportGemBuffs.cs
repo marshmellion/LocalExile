@@ -161,7 +161,8 @@ public static partial class Game
             flaskEffect = (long)Math.Clamp((decimal)increase * flaskShare / 100, int.MinValue, int.MaxValue);
         }
         long effect = Math.Clamp(100L + Get(Stat.ArcaneSurgeEffectPlusPct) + Get(Stat.BuffEffectOnSelfPlusPct) + flaskEffect
-            + (long)Get(Stat.ArcaneSurgeEffectPlusPctPerActiveTotem) * Hierophant.TotemCount(player), 0, int.MaxValue);
+            + (long)Get(Stat.ArcaneSurgeEffectPlusPctPerActiveTotem) * Hierophant.TotemCount(player)
+            + BrinerotArcaneSurgeBonusEffect(player, now), 0, int.MaxValue);
         long Buff(int value) => value * effect / 100;
         Add(Stat.HasArcaneSurge, 1);
         int castSpeed = Math.Max(timedSurge.CastSpeedPct, fromFlask ? ArcaneSurgeCastSpeed : 0);

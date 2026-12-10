@@ -866,10 +866,11 @@ public static partial class Game
                     AttackCriticalChanceVsGround(player, playerStats, release: false, hand, defaultExertedBaseCrit, extraIncreasedCrit: distiller.CriticalChancePct),
                     applyTargetStateFactors: false),
                     playerStats, ownPenetration, spell: false, includeFullLifeIncrease: true, at: contactAt, targetId: targetId, melee: weapon.Melee);
-                critical = !m.Effects.CannotBeCrit
+                critical = (!m.Effects.CannotBeCrit
                     && RollCriticalStrike(player, WeaponCriticalChanceOverride(defaultCritChance, weapon.LocalSources),
                         ownPenetration, skillRoll: criticalRoll)
-                    && GameServer.Core.World.EvasionEntropy.ConfirmsCritical(hitChance, player.AttackAccuracyRandom);
+                    && GameServer.Core.World.EvasionEntropy.ConfirmsCritical(hitChance, player.AttackAccuracyRandom))
+                    || ConsumeLashOfRetributionCritLocked(player, attack: true, channelled: false, contactAt);
                 ownRolled = damageRoll.CompleteCriticalMultiplier(ownRolled, AreaRng(player), critical, criticalDoubleDamage, lightningLuck);
                 if (exertedMore != 1) ownRolled = ownRolled.Scale(exertedMore);
                 long weaponMultiplier = (long)AttackCriticalMultiplier(player, playerStats)
@@ -981,6 +982,13 @@ public static partial class Game
                 RecordOwnerEnemyHitLocked(player, m, m.PlayerHitAt);
                 // The "recently" stats (issue #504): hit an enemy, and crit with it when the roll was a critical one.
                 player.RecentEvents.RecordHit(m.PlayerHitAt, critical, attack: true);
+                ClawStealChargeOnHitLocked(player, weapon, playerStats, m);
+                OnUniqueHitPlayerHitMonsterLocked(player, m, playerStats, isAttack: true, isChaosSkill: false,
+                    isCrit: critical, isShieldAttackFirstTarget: false, inflictedElementalAilment: false, at);
+                OnUniqueKeystonePlayerHitMonsterLocked(player, m, playerStats, isAttack: true, isSpell: false,
+                    isChannelled: false, isVaalSkill: false, inflictedIgnite: false, at);
+                OnCombatNotablePlayerHitMonsterLocked(player, m, playerStats, isRetaliation: false, isMelee: weapon.Melee, at);
+                _ = GrantUniqueLifeFlaskChargeOnHit(player, at);
                 if (m.Hostile)
                 {
                     player.RecentEvents.Record(OwnedEnemyHitRecently, m.PlayerHitAt);
@@ -4937,7 +4945,7 @@ public static partial class Game
         }
         if (MonsterGrantsKillFlaskCharges(m))
             await GainKillCharges(player, m.Rarity, $"{m.Rarity} {m.Label} 0x{id:x} killed",
-                flaskChargesPct, MarkedKillFlaskGain(player, m));
+                flaskChargesPct, ActorScale.Saturate((long)MarkedKillFlaskGain(player, m) + AilmentKillFlaskGain(player, m)));
         await DropLoot(player, m, at, firstBossKill);
     }
 
