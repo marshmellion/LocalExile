@@ -2364,7 +2364,7 @@ public static partial class Game
 
     /// <summary>The result of applying a currency item (preserving per-item socket state such as Delve Resonators) to
     /// a target, or null when the currency refuses the target.</summary>
-    internal static Item? CurrencyResult(Player player, Item target, Item currency, Random random)
+    public static Item? CurrencyResult(Player player, Item target, Item currency, Random random)
     {
         var catalog = ItemsFor(player);
         if (catalog.ByHash(currency.TypeHash) is { } type
@@ -2375,7 +2375,7 @@ public static partial class Game
 
     /// <summary>The result of applying a currency to an item, or null when the currency refuses the target. The random is
     /// AreaRng(player) normally and <see cref="ItemRolls.ForeseeRandom"/> for a Hinekora preview/commit.</summary>
-    internal static Item? CurrencyResult(Player player, Item target, uint currencyTypeHash, Random random)
+    public static Item? CurrencyResult(Player player, Item target, uint currencyTypeHash, Random random)
     {
         const string Wisdom = "Metadata/Items/Currency/CurrencyIdentification";
         var type = ItemsFor(player).ByHash(currencyTypeHash);
@@ -2449,7 +2449,10 @@ public static partial class Game
             _ when type is not null && GameEvents.ResolveItemCurrencyEffect(player, type) is { } effect => effect(target, random),
             // Rows the Id list above does not name, by their CurrencyItems.Action (CurrencyEffects.TryAction): the map
             // chisels (add_map_alt_quality, Cartographer's and the Maven's ones) and any future row with that action.
-            _ => type is not null && CurrencyEffects.TryAction(ItemsFor(player), RollsFor(player), target, type, random,
+            // Custom mod currencies (LocalExile*) copy a vanilla CurrencyItems row purely for the client's target cursor
+            // and must never fall through to that copied row's vanilla effect.
+            _ => type is not null && !type.Id.Contains("/LocalExile", StringComparison.Ordinal)
+                    && CurrencyEffects.TryAction(ItemsFor(player), RollsFor(player), target, type, random,
                     out var byAction, UniquesFor(player).RollsOf(target)) ? byAction : null,
         };
     }
@@ -2524,9 +2527,20 @@ public static partial class Game
         }
         bool foreseeing = target.Item.Foreseeing;
         var random = foreseeing ? ItemRolls.ForeseeRandom(target.Item, used.Item.TypeHash) : AreaRng(player);
-        Item? result = null;
-        bool handledByCurrencyUse = false;
-        if (!target.Item.Mirrored
+        // A module's or a mod's own currency first (GameEvents.CurrencyOnItem), before the server's refusals (the corrupted
+        // and mirrored ones here included): it decides for itself what it may change. Its answer is the new item, the target
+        // itself to refuse (nothing is spent and the server's own currencies are not asked), or null when the currency is
+        // not its.
+        Item? own = type is null || type.Id == CurrencyEffects.HinekorasLock ? null
+            : GameEvents.RunCurrencyOnItem(player, target.Item, used.Item, type, random);
+        Item? result = own is not null ? (ReferenceEquals(own, target.Item) ? null : own) : null;
+        bool handledByCurrencyUse = own is not null;
+        if (handledByCurrencyUse && GameEvents.FirstCurrencyRefusal(player, target.Item, used.Item.TypeHash) is { } ownRefusal)
+        {
+            Console.WriteLine($"[gateway] {player.Connection.Remote} <= 0x0071 use {type?.Name ?? "item"} on item {use.TargetId}: refused, {ownRefusal}{where}");
+            return;
+        }
+        if (!handledByCurrencyUse && !target.Item.Mirrored
             && type?.Id is not (CurrencyEffects.HinekorasLock or CurrencyEffects.MirrorOfKalandra)
             && GameEvents.CurrencyUse.Any
             && GameEvents.FirstCurrencyRefusal(player, target.Item, used.Item.TypeHash) is null)

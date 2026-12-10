@@ -1,0 +1,36 @@
+{
+  // Eternal Orbs and the Labyrinth's Enchant orb were taken out of the game with no stash tab home: they belong to the
+  // currency tab (its spare cells, like the Rhoa Feather), so Ctrl + click and Deposit all put them there.
+  // Orb of Horizons and Harbinger's Orb were retired in 3.29 (CurrencyUseType 3, Action ""): restore usable targeting so
+  // the client lets you pick them up and click them onto maps again.
+  "edits": [
+    {
+      "table": "CurrencyItems",
+      "where": { "BaseItemTypesKey": { "row": { "table": "BaseItemTypes", "Id": "Metadata/Items/Currency/CurrencyRerollMapType" } } },
+      "set": {
+        "CurrencyUseType": 2,
+        "Action": "corrupt_item",
+        "Description": "Reforges a map item as another of the same tier",
+        "Directions": "Right click this item then left click a map to apply it."
+      }
+    },
+    {
+      "table": "CurrencyItems",
+      "where": { "BaseItemTypesKey": { "row": { "table": "BaseItemTypes", "Id": "Metadata/Items/Currency/CurrencyUpgradeMapTier" } } },
+      "set": {
+        "CurrencyUseType": 2,
+        "Action": "corrupt_item",
+        "Description": "Reforges a map item as another of a higher tier",
+        "Directions": "Right click this item then left click a map to apply it."
+      }
+    }
+  ],
+  "rows": [
+    { "table": "StashTabAffinityByBaseItemType",
+      "copyOf": { "BaseItemType": { "row": { "table": "BaseItemTypes", "Id": "Metadata/Items/Currency/CurrencyRhoaFeather" } } },
+      "set": { "BaseItemType": { "row": { "table": "BaseItemTypes", "Id": "Metadata/Items/Currency/CurrencyImprintOrb" } }, "StashTabAffinityId": [3] } },
+    { "table": "StashTabAffinityByBaseItemType",
+      "copyOf": { "BaseItemType": { "row": { "table": "BaseItemTypes", "Id": "Metadata/Items/Currency/CurrencyRhoaFeather" } } },
+      "set": { "BaseItemType": { "row": { "table": "BaseItemTypes", "Id": "Metadata/Items/Currency/CurrencyLabyrinthEnchant" } }, "StashTabAffinityId": [3] } }
+  ]
+}

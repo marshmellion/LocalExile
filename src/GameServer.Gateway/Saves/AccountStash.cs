@@ -123,6 +123,8 @@ public sealed partial class AccountStash
     bool _publicTabsDirty;  // set only when a tab's Public flag changes
     bool _itemNotesDirty;   // set only when an item's Note is changed or a noted item moves/leaves
     StashRules _rules = new();  // what each tab type holds (the catalog's)
+    /// <summary>Tab capacity and slot rules for this stash (exposed for mods extending currency/expanded tabs).</summary>
+    public StashRules Rules => _rules;
     const string PublicTabsModuleKey = "stash.public-tabs.v1";
     const string ItemNotesModuleKey = "stash.item-notes.v1";
 

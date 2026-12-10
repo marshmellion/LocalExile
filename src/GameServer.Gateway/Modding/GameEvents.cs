@@ -14,7 +14,8 @@ public sealed class GameEvent<T> : GameEventOwners.IOwned where T : Delegate
     internal readonly record struct Subscriber(string Owner, int Rank, T Run, long Id)
     {
         // A league's code by the league alone: its list may hold a mod of its name in another case (the mod that brings it).
-        public bool AppliesTo(LeagueRuntime league) => GameEventOwners.AppliesTo(Owner, Rank, league);
+        public bool AppliesTo(LeagueRuntime league, Player? player = null, AreaStatsRequest? request = null) =>
+            GameEventOwners.AppliesTo(Owner, Rank, league, player, request);
     }
 
     ImmutableArray<Subscriber> _subscribers = [];
@@ -66,21 +67,28 @@ public sealed class GameEvent<T> : GameEventOwners.IOwned where T : Delegate
     }
 
     /// <summary>The subscribers for this connection's league, with their owners (for <see cref="GameEventOwners.Guard"/>).</summary>
-    public IEnumerable<(string Owner, T Run)> Subscribers(Player player) => Subscribers(Program.LeagueFor(player));
+    public IEnumerable<(string Owner, T Run)> Subscribers(Player player)
+    {
+        var subscribers = Snapshot;
+        if (subscribers.IsEmpty) yield break;
+        var league = Program.LeagueFor(player);
+        foreach (var subscriber in subscribers)
+            if (subscriber.AppliesTo(league, player)) yield return (subscriber.Owner, subscriber.Run);
+    }
 
     /// <summary>The subscribers for a league, before a connection exists (an area's inputs are decided first).</summary>
-    public IEnumerable<T> For(LeagueRuntime league)
+    public IEnumerable<T> For(LeagueRuntime league, AreaStatsRequest? request = null)
     {
-        foreach (var (_, run) in Subscribers(league)) yield return run;
+        foreach (var (_, run) in Subscribers(league, request)) yield return run;
     }
 
     /// <summary>The subscribers for a league, with their owners, before a connection exists.</summary>
-    public IEnumerable<(string Owner, T Run)> Subscribers(LeagueRuntime league)
+    public IEnumerable<(string Owner, T Run)> Subscribers(LeagueRuntime league, AreaStatsRequest? request = null)
     {
         var subscribers = Snapshot;
         if (subscribers.IsEmpty) yield break;
         foreach (var subscriber in subscribers)
-            if (subscriber.AppliesTo(league)) yield return (subscriber.Owner, subscriber.Run);
+            if (subscriber.AppliesTo(league, request: request)) yield return (subscriber.Owner, subscriber.Run);
     }
 
     void GameEventOwners.IOwned.Release(string owner, int rank)
@@ -109,6 +117,37 @@ public static class GameEventOwners
 
     static ImmutableArray<IOwned> _events = [];
     static ImmutableDictionary<(int Rank, string Owner), ImmutableList<IDisposable>> _held = ImmutableDictionary<(int, string), ImmutableList<IDisposable>>.Empty;
+    static ImmutableDictionary<string, ImmutableArray<Func<LeagueRuntime, Player?, AreaStatsRequest?, bool>>> _leagueModOverrides =
+        ImmutableDictionary<string, ImmutableArray<Func<LeagueRuntime, Player?, AreaStatsRequest?, bool>>>.Empty.WithComparers(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Allows a mod (such as Atlas Tree Expansion) to conditionally enable a listed league mod (e.g. Crucible)
+    /// for players outside that mod's own league.</summary>
+    public static IDisposable RegisterLeagueModOverride(string modId, Func<LeagueRuntime, Player?, AreaStatsRequest?, bool> predicate)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(modId);
+        ArgumentNullException.ThrowIfNull(predicate);
+        ImmutableInterlocked.AddOrUpdate(ref _leagueModOverrides, modId,
+            _ => [predicate],
+            (_, list) => list.Add(predicate));
+        return new OverrideHandle(() =>
+            ImmutableInterlocked.AddOrUpdate(ref _leagueModOverrides, modId,
+                _ => [],
+                (_, list) => list.Remove(predicate)));
+    }
+
+    internal static bool IsLeagueModAllowed(string modId, LeagueRuntime league, Player? player, AreaStatsRequest? request)
+    {
+        var map = _leagueModOverrides;
+        if (map.IsEmpty || !map.TryGetValue(modId, out var list) || list.IsEmpty) return false;
+        for (int i = 0; i < list.Length; i++)
+        {
+            try { if (list[i](league, player, request)) return true; }
+            catch (Exception ex) { Failed(modId, nameof(RegisterLeagueModOverride), ex); }
+        }
+        return false;
+    }
+
+    sealed class OverrideHandle(Action remove) : IDisposable { public void Dispose() => remove(); }
 
     /// <summary>The ranks: a league's code, a module, a mod of the leagues that list it, a mod of every league. A host releases
     /// only its own rank, so a league and a module of the same name (Ruthless) do not release each other's.</summary>
@@ -120,8 +159,10 @@ public static class GameEventOwners
     public static long OutsideRuns => Handed;
 
     /// <summary>Whether a registration made at this host rank runs in the given league.</summary>
-    public static bool AppliesTo(string owner, int rank, LeagueRuntime league) =>
-        AppliesTo(owner, rank, league.Id, league.Modules);
+    public static bool AppliesTo(string owner, int rank, LeagueRuntime league, Player? player = null, AreaStatsRequest? request = null) =>
+        rank == LeagueRank ? league.Id.Equals(owner, StringComparison.OrdinalIgnoreCase)
+        : rank == ModRank || league.Modules.Contains(owner)
+            || (rank == LeagueModRank && IsLeagueModAllowed(owner, league, player, request));
 
     public static bool AppliesTo(string owner, int rank, string league, IReadOnlySet<string> modules) =>
         rank == LeagueRank ? league.Equals(owner, StringComparison.OrdinalIgnoreCase)
@@ -756,7 +797,7 @@ public static class GameEvents
             List<(string Owner, Func<Player, double, Task> Run)> work = [];
             foreach (var subscriber in AreaTick.Snapshot)
             {
-                if (!subscriber.AppliesTo(league)) continue;
+                if (!subscriber.AppliesTo(league, player)) continue;
                 // Other subscribers keep the state they already bound, including ones that opted out of the area.
                 if (!_bindings.TryGetValue(subscriber.Id, out var run))
                     GameEventOwners.Guard(subscriber.Owner, nameof(AreaTick), () => { run = subscriber.Run(player); });
@@ -1188,6 +1229,25 @@ public static class GameEvents
     /// currency <see cref="Item"/> (for <see cref="Item.GemExperience"/> / <see cref="Item.ContentData"/>). Runs before
     /// vanilla corrupted-target gates so mods can handle custom currencies on corrupted items; stops once a subscriber
     /// sets <see cref="CurrencyUseContext.Result"/> or <see cref="CurrencyUseContext.Refusal"/>.</summary>
+    /// <summary>A currency used on an item: the item the target becomes, the target itself to refuse (nothing is spent
+    /// and nothing else is asked), or null when the currency is not this subscriber's. Asked before the server's own
+    /// currencies and before its refusals (a mirrored or corrupted target): the subscriber decides. The first answer wins.
+    /// The arguments: the target, the currency item itself, the currency's type, and the use's random (seeded while the
+    /// target is under Hinekora's Lock, so the preview and the use agree).</summary>
+    public static readonly GameEvent<Func<Player, Item, Item, ItemCatalog.BaseType, Random, Item?>> CurrencyOnItem = new();
+
+    /// <summary>What a subscriber's currency makes of the item (<see cref="CurrencyOnItem"/>); null when none answers.</summary>
+    public static Item? RunCurrencyOnItem(Player player, Item target, Item used, ItemCatalog.BaseType currency, Random random)
+    {
+        foreach (var (owner, run) in CurrencyOnItem.Subscribers(player))
+        {
+            Item? answer = null;
+            if (GameEventOwners.Guard(owner, nameof(CurrencyOnItem), () => answer = run(player, target, used, currency, random))
+                && answer is not null) return answer;
+        }
+        return null;
+    }
+
     public static readonly GameEvent<Func<CurrencyUseContext, Task>> CurrencyUse = new();
     /// <summary>A currency craft transformed a target item (normal crafting, Hinekora's Lock foresight preview, or
     /// bench rolls such as Ancient Orb / Vaal corruption). Runs after the result is built so mods can carry,
@@ -1488,7 +1548,7 @@ public static class GameEvents
         for (int i = 0; i < subscribers.Length; i++)
         {
             var subscriber = subscribers[i];
-            if (!subscriber.AppliesTo(league)) continue;
+            if (!subscriber.AppliesTo(league, player)) continue;
             try
             {
                 int spent = subscriber.Run(player, preset);
@@ -1507,7 +1567,7 @@ public static class GameEvents
         for (int i = 0; i < subscribers.Length; i++)
         {
             var subscriber = subscribers[i];
-            if (!subscriber.AppliesTo(league)) continue;
+            if (!subscriber.AppliesTo(league, player)) continue;
             try { subscriber.Run(player, preset); }
             catch (Exception ex) { GameEventOwners.Failed(subscriber.Owner, nameof(AtlasPresetChanged), ex); }
         }
@@ -1772,13 +1832,14 @@ public static class GameEvents
         var subscribers = ItemModsWire.Snapshot;
         if (subscribers.IsEmpty) return default;
         var league = CurrentLeague();
+        var actor = Program.ViewOf.Value ?? Program.ActingPlayer.Value;
         ushort extraFlags = 0;
         byte[]? beforeRelic = null;
         byte[]? afterMagic = null;
         for (int i = 0; i < subscribers.Length; i++)
         {
             var subscriber = subscribers[i];
-            if (league is not null ? !subscriber.AppliesTo(league)
+            if (league is not null ? !subscriber.AppliesTo(league, actor)
                 : subscriber.Rank is GameEventOwners.LeagueRank or GameEventOwners.LeagueModRank)
                 continue;
             ItemModsWireExtension ext;
@@ -1796,12 +1857,13 @@ public static class GameEvents
         var subscribers = ItemExtraMods.Snapshot;
         if (subscribers.IsEmpty) return null;
         var league = CurrentLeague();
+        var actor = Program.ViewOf.Value ?? Program.ActingPlayer.Value;
         IReadOnlyList<ItemMod>? single = null;
         List<ItemMod>? combined = null;
         for (int i = 0; i < subscribers.Length; i++)
         {
             var subscriber = subscribers[i];
-            if (league is not null ? !subscriber.AppliesTo(league)
+            if (league is not null ? !subscriber.AppliesTo(league, actor)
                 : subscriber.Rank is GameEventOwners.LeagueRank or GameEventOwners.LeagueModRank)
                 continue;
             IReadOnlyList<ItemMod>? added;
@@ -1828,7 +1890,7 @@ public static class GameEvents
         for (int i = 0; i < subscribers.Length; i++)
         {
             var subscriber = subscribers[i];
-            if (!subscriber.AppliesTo(league)) continue;
+            if (!subscriber.AppliesTo(league, player)) continue;
             granted ??= [];
             try { subscriber.Run(player, activeItems, granted); }
             catch (Exception ex) { GameEventOwners.Failed(subscriber.Owner, nameof(GrantedPassives), ex); }

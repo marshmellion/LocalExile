@@ -1,0 +1,17 @@
+{
+  "id": "bodyauras",
+  "name": "Body Auras",
+  "description": "Wear any of the game's 245 weapon effects as a full-body Character Effect aura, and dress your Spectres, Minions, Pets, Totems, Traps, and Mines with Body Auras or Character Effects via settings or /aura.",
+  "author": "marshmellion",
+  "version": "0.4.3",
+  "compatibleClientVersions": [
+    "0.6.1-beta",
+    "0.7.0-beta",
+    "0.7.1-beta",
+    "0.7.3-beta"
+  ],
+  "kind": "feature",
+  "depends": [
+    "Game"
+  ]
+}
