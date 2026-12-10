@@ -149,10 +149,12 @@ World updates `2026_12_08_014617_fx_quantities_table.sql` (28 initial rows) and 
 
 Pending world update `02_fx_modifier_tables.sql` adds five audited tables loaded at startup into `GameData` (`GameDataStore`) and evaluated by existing stat and combat paths:
 
-- `fx_modifiers`: 663 conditional `self` rows across 640 distinct stats (JSON `conditions`, `scale`, `counts_as`), 10 `per`-charge rows (`ChargeEffects`, supporting `scale` and `HasAny`), 13 `enemies_area` rows, and 15 `players_area` rows (`MapModApply`, `MapPlayerEffects`, and `ApplyGroundDegenOverTime`).
-- `fx_aliases`: 8 unconditional stat aliases (`ItemStatAliases`).
+- `fx_modifiers`: 695 conditional `self` rows (JSON `conditions`, `scale`, `counts_as`), 10 `per`-charge rows (`ChargeEffects`, supporting `scale` and `HasAny`), 14 `enemies_area` rows, and 15 `players_area` rows (`MapModApply`, `MapPlayerEffects`, and `ApplyGroundDegenOverTime`).
+- `fx_aliases`: 15 unconditional stat aliases (`ItemStatAliases`).
 - `fx_per_attribute`: 19 attribute-scaled stat grants (`AttributeOffenceSources`).
-- `fx_item_local`: 15 slot-gated (`any`, `left_ring`, `right_ring`) local-to-global item stat projections (`Game.ApplyItemLocalRows` via `ItemModStats.LocalReadOnly`, deduplicated against `ItemStatAliases.RingSlotStats` and reflecting Kalandra's Touch).
+- `fx_item_local`: 17 slot-gated (`any`, `left_ring`, `right_ring`) local-to-global item stat projections (`Game.ApplyItemLocalRows` via `ItemModStats.LocalReadOnly`, deduplicated against `ItemStatAliases.RingSlotStats` and reflecting Kalandra's Touch).
+- `fx_skill_stats`: 478 skill-specific character-to-skill stat mappings (`Game.ApplySkillSpecificStats` applied during skill snapshot assembly in `GemSupports.Rules`, supporting per-league `"fx_skill_stats"` JSON overlays in `ModFxData` via `GameData.AddFxSkillStats`).
 - `fx_aura_effects`: per-aura effect link (`Smite`) in `AuraCatalog`, where non-Aura skills keep generic `auraEffectPct` zeroed before adding per-aura effect.
+- `fx_rules`: 289 active built effect rules (`109` baseline + `180` net-new audited item, flask, nearby, curse, buff, debuff, ground, recovery, skill, and monster/minion rules).
 
-Mods can register league-scoped runtime overlays via `StatConditions.AddOverlay(owner, rows)` and `GameData.AddFxTableOverlay(owner, ...)`, scoped by owner rank and league (`GameEventOwners.Own`) and released cleanly on unload or `GameData.Close()`.
+Mods can register league-scoped runtime overlays via `StatConditions.AddOverlay(owner, rows)`, `GameData.AddFxTableOverlay(owner, ...)`, and `GameData.AddFxSkillStats(owner, rows)`, scoped by owner rank and league (`GameEventOwners.Own`) and released cleanly on unload or `GameData.Close()`.
