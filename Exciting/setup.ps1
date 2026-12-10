@@ -69,22 +69,20 @@ if ($Update) {
 }
 
 if (Test-Path 'data\world.db') {
-    $hasBaseScript = $false
+    $hasRebuiltMarker = $false
     $hasTable = $false
-    $hasQtyBase = $false
     foreach ($dbFile in @('data\world.db', 'data\world.db-wal')) {
         if (-not (Test-Path $dbFile)) { continue }
         $raw = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path $dbFile).Path))
-        if ($raw.Contains('base/world/fx_stats.sql')) { $hasBaseScript = $true }
+        if ($raw.Contains('updates/pending_world/99_exciting_data_driven_full.sql')) { $hasRebuiltMarker = $true }
         if ($raw.Contains('CREATE TABLE fx_stats')) { $hasTable = $true }
-        if ($raw.Contains('base/world/fx_quantities.sql')) { $hasQtyBase = $true }
     }
-    if ($hasQtyBase -or -not ($hasBaseScript -and $hasTable)) {
+    if (-not ($hasRebuiltMarker -and $hasTable)) {
         Step 'Resetting data\world.db for the EX-citing Build'
         foreach ($dbFile in @('data\world.db', 'data\world.db-wal', 'data\world.db-shm')) {
             if (Test-Path $dbFile) { Remove-Item $dbFile -Force }
         }
-        Ok 'removed standard LocalExile world.db so the Gateway rebuilds it cleanly (accounts and characters untouched)'
+        Ok 'removed outdated world.db so the Gateway rebuilds it cleanly (accounts and characters untouched)'
     }
 }
 
