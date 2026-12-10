@@ -69,7 +69,8 @@ public static partial class Game
         if (item.Corrupted || item.Mirrored || item.Vestigial || type.Stackable || type.Unmodifiable
             || type.Components.Contains("Charges")
             || type.Components.Contains("Quest") || type.Components.Contains("DeepwaterChart")
-            || type.Components.Contains("HeistBlueprint"))
+            || type.Components.Contains("HeistBlueprint")
+            || type.Components.Contains("HeistContract") || type.Components.Contains("HeistObjective"))
             return drop;
         bool wasUnidentified = !item.Identified;
         // VaalCorruption.Apply refuses unidentified items (manual Vaal Orb rule), so temporarily mark identified while

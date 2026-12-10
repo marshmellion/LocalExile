@@ -108,7 +108,7 @@ public static partial class Game
         session.Runtime.Schedule(fallAt, () =>
         {
             if (session.Active && player.PlayerLife != 0)
-                session.RainArt(at, "Metadata/Effects/Spells/blast_rain/arrow_drop.ao", 1, rotation: facing, clip: 0);
+                session.SlantedRainArt(use.Origin, at, "Metadata/Effects/Spells/blast_rain/arrow_drop.ao", .33, 1, slantCells: 20, clip: 0);
         });
         session.Runtime.Schedule(landAt, () =>
         {

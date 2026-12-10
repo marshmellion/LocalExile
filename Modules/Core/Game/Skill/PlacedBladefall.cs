@@ -71,6 +71,10 @@ public static partial class Game
             direction = direction.Length > 0 ? direction.Unit : new(1, 0);
             long start = Runtime.Now;
             float angle = (float)Math.Atan2(direction.X, -direction.Y);
+            int variation = SkillArtVariation(Player, GemSkillEffects(Player).FirstOrDefault(g => g.Id == skill).Gem);
+            string volleyArt = Art.Animated("bladefall", variation) ?? Art.Animated("bladefall_lite", variation) ?? BladefallVolleyArt;
+            var groundBladeRows = variation != 0 ? Art.MiscAnimatedRows("bladefall_ground_blade", variation) : [];
+            var rng = AreaRng(Player);
             for (int i = 0; i < pattern.Count; i++)
             {
                 int volley = i;
@@ -82,13 +86,16 @@ public static partial class Game
                     if (!Active || !current()) return;
                     // The Volleys variant grows after each impact. The widening coefficient is a server estimate.
                     int radius = pattern.Expanding ? (int)Math.Round(pattern.Radius * SkillArea.RadiusMultiplier(8 * volley)) : pattern.Radius;
-                    Effect(centre.X, centre.Y, BladefallVolleyArt, ProjectileRuntime.Time(.5), radius);
+                    Effect(centre.X, centre.Y, volleyArt, ProjectileRuntime.Time(.5), radius);
                     hit(new(volley, centre, radius, Math.Max(0, 1 + (double)pattern.StageMore * volley / 100),
                         pattern.CriticalIncrease(volley)));
                     if (pattern.BladeEvery <= 0 || (volley + 1) % pattern.BladeEvery != 0 || pattern.BladeLifetime <= 0
                         || !Player.Layout.WalkableFor(centre.X, centre.Y, 0)) return;
                     var blades = placedBladefallBlades ??= new(0, 0, skill) { Ended = true };
-                    LeaveProjectileBlade(blades, centre, angle, 1, pattern.BladeLimit, due + ProjectileRuntime.Time(pattern.BladeLifetime));
+                    uint? customBladeRow = groundBladeRows.Count > 0
+                        ? (uint)groundBladeRows[groundBladeRows.Count == 1 ? 0 : rng.Next(groundBladeRows.Count)]
+                        : null;
+                    LeaveProjectileBlade(blades, centre, angle, 1, pattern.BladeLimit, due + ProjectileRuntime.Time(pattern.BladeLifetime), customBladeRow);
                 });
             }
             return start + ProjectileRuntime.Time(BladefallVolleyInterval * pattern.Count);

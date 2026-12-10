@@ -45,6 +45,8 @@ public static class SettlersMapOres
         // Area lifecycle & encounter ticks.
         GameEvents.AreaPopulated.Add(id, area =>
         {
+            if (!SettlersModule.Settings.MapOresInMaps)
+                return Task.CompletedTask;
             if (encounter.Populate(area) is { } why)
                 module.Log($"Settlers MapOres: none in {area.Player.Layout.Id} ({why})");
             return Task.CompletedTask;

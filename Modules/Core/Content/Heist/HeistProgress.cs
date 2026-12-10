@@ -143,7 +143,7 @@ public static class HeistProgress
         var items = ItemsOf(player);
         var catalog = ItemsFor(player);
         bool IsContract(InventoryItem entry) =>
-            catalog.ByHash(entry.Item.TypeHash) is { Class: "HeistContract" };
+            HeistTables.IsAnyContract(catalog.ByHash(entry.Item.TypeHash));
         return items.Items(HeistTables.ContractMissionRow).Any(IsContract)
             || items.Items(PlayerInventories.MainInventory).Any(IsContract);
     }
@@ -179,5 +179,81 @@ public static class HeistProgress
             case 1: if (progress.GiannaReveals > 0) progress.GiannaReveals--; break;
             case 2: if (progress.NilesReveals > 0) progress.NilesReveals--; break;
         }
+    }
+
+    public static void GrantReveal(ProgressData progress, byte revealerRow, byte count = 1)
+    {
+        if (count == 0) return;
+        switch (revealerRow)
+        {
+            case 0: progress.WhakanoReveals = (byte)Math.Min(255, progress.WhakanoReveals + count); break;
+            case 1: progress.GiannaReveals = (byte)Math.Min(255, progress.GiannaReveals + count); break;
+            case 2: progress.NilesReveals = (byte)Math.Min(255, progress.NilesReveals + count); break;
+        }
+    }
+
+    public static (byte OldLevel, byte NewLevel, uint AddedXp) AddJobXp(ProgressData progress, byte rogueRow, byte jobRow, uint amount)
+    {
+        if (!HeistTables.TryFindRogueJobSlot(rogueRow, jobRow, out int slot, out byte maxLevel))
+            return (0, 0, 0);
+        int idx = rogueRow * InstanceHeist.JobSlotsPerRogue + slot;
+        byte before = HeistTables.JobLevelFromXp(jobRow, progress.JobXp[idx], maxLevel);
+        ulong next = (ulong)progress.JobXp[idx] + amount;
+        progress.JobXp[idx] = next >= uint.MaxValue ? uint.MaxValue : (uint)next;
+        byte after = HeistTables.JobLevelFromXp(jobRow, progress.JobXp[idx], maxLevel);
+        return (before, after, amount);
+    }
+
+    /// <summary>
+    /// Awards Job XP and Blueprint reveals on completing a Contract or Grand Heist wing:
+    /// Method #1 of earning reveals — every completed Contract awards +1 Whakano reveal, plus +1 Gianna reveal (40% discount)
+    /// if Gianna ran the contract, plus +1 Niles reveal (10% discount) if Niles ran it, plus Rogue gear bonus Whakano chance.
+    /// </summary>
+    public static (ProgressData Data, List<string> Notices) RecordMissionComplete(
+        Player player,
+        bool isBlueprint,
+        IReadOnlyList<(byte RogueRow, byte JobRow)> crewJobs,
+        int areaLevel,
+        int bonusXpPct,
+        int bonusWhakanoChancePct,
+        Random rng)
+    {
+        var notices = new List<string>();
+        var updated = Update(player, p =>
+        {
+            if (!isBlueprint) p.CompletedContracts++;
+            foreach (var (rogue, job) in crewJobs)
+            {
+                uint xp = HeistTables.MissionJobXpGain(areaLevel, isBlueprint, bonusXpPct);
+                var (oldLvl, newLvl, added) = AddJobXp(p, rogue, job, xp);
+                if (added > 0 && newLvl > oldLvl)
+                    notices.Add($"{HeistTables.RogueName(rogue)} reached {HeistTables.JobName(job)} Level {newLvl}!");
+            }
+
+            if (!isBlueprint)
+            {
+                // Unveil Method #1: Contract completion always earns +1 Whakano reveal.
+                GrantReveal(p, 0, 1);
+                string revealMsg = "+1 Whakano reveal";
+                if (bonusWhakanoChancePct > 0 && rng.Next(100) < bonusWhakanoChancePct)
+                {
+                    GrantReveal(p, 0, 1);
+                    revealMsg = "+2 Whakano reveals (bonus!)";
+                }
+                // Gianna earns +1 Gianna 40%-discount reveal; Niles earns +1 Niles 10%-discount reveal.
+                if (crewJobs.Any(c => HeistTables.RogueName(c.RogueRow).Contains("Gianna", StringComparison.OrdinalIgnoreCase)))
+                {
+                    GrantReveal(p, 1, 1);
+                    revealMsg += ", +1 Gianna reveal (40% off)";
+                }
+                if (crewJobs.Any(c => HeistTables.RogueName(c.RogueRow).Contains("Niles", StringComparison.OrdinalIgnoreCase)))
+                {
+                    GrantReveal(p, 2, 1);
+                    revealMsg += ", +1 Niles reveal (10% off)";
+                }
+                notices.Add($"Blueprint reveals earned: {revealMsg}.");
+            }
+        });
+        return (updated, notices);
     }
 }

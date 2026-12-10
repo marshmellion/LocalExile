@@ -56,6 +56,8 @@ public static class CharacterSaves
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Guid? SkillBarGemId { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, string>? ContentData { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MapKeyData? MapKey { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public HeistContractState? HeistContract { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public HeistObjectiveState? HeistObjective { get; init; }
     }
 
     public sealed record SavedPlacement(uint Id, byte X, byte Y, SavedItem Item);
@@ -385,6 +387,20 @@ public static class CharacterSaves
     /// aura).</summary>
     public static void SetPetrifiedBlood(string character, bool active) =>
         Update(character, save => save with { PetrifiedBlood = active });
+
+    const string EnergyBladeModuleKey = "core.energy_blade";
+
+    /// <summary>Whether Energy Blade should be restored when entering a non-town area.</summary>
+    public static bool EnergyBladeRemembered(string character) =>
+        Saves.IsOpen && !string.IsNullOrEmpty(character) && ModuleData(character, EnergyBladeModuleKey) == "1";
+
+    /// <summary>Persists Energy Blade toggle intent across areas, relogs, and server restarts.</summary>
+    public static void SetEnergyBlade(string character, bool active)
+    {
+        if (!Saves.IsOpen || string.IsNullOrEmpty(character)) return;
+        if (active) ChangeModuleData(character, EnergyBladeModuleKey, _ => "1");
+        else RemoveModuleData(character, EnergyBladeModuleKey);
+    }
 
     /// <summary>What the character's save remembers to restore outside a town: the auras that were on (GrantedEffects
     /// Ids), the stance and whether Petrified Blood was on.</summary>
@@ -1011,7 +1027,8 @@ public static class CharacterSaves
             BrequelFruitLevel = i.BrequelFruitLevel, Foulborn = i.Foulborn,
             MercenaryContract = i.MercenaryContract, MercenaryLocked = i.MercenaryLocked,
             Note = i.Note, CustomName = i.CustomName, SkillBarGemId = i.SkillBarGemId,
-            ContentData = i.ContentData is { Count: > 0 } data ? new(data, StringComparer.Ordinal) : null, MapKey = i.MapKey };
+            ContentData = i.ContentData is { Count: > 0 } data ? new(data, StringComparer.Ordinal) : null, MapKey = i.MapKey,
+            HeistContract = i.HeistContract, HeistObjective = i.HeistObjective };
 
     /// <summary>The item again, with its socketed gems and mods. A type, gem or mod the game data doesn't know throws
     /// <see cref="UnknownSavedItemException"/>: dropping it would lose it at the next save.</summary>
@@ -1047,7 +1064,7 @@ public static class CharacterSaves
             SkinTransferSource = s.SkinTransferSource is not { } source ? null : source.SkinTransferSource is null
                 ? FromSaved(source, catalog) : throw new InvalidDataException("Nested skin transfers are not supported"),
             Influences = s.Influences, Split = s.Split, Synthesised = s.Synthesised, Vestigial = s.Vestigial, Foulborn = s.Foulborn,
-            HeistBlueprint = s.HeistBlueprint, Chart = s.Chart, RitualEncounter = s.RitualEncounter, UltimatumTrial = s.UltimatumTrial,
+            HeistBlueprint = s.HeistBlueprint, HeistContract = s.HeistContract, HeistObjective = s.HeistObjective, Chart = s.Chart, RitualEncounter = s.RitualEncounter, UltimatumTrial = s.UltimatumTrial,
             IncursionTemple = s.IncursionTemple, ExpeditionSaga = s.ExpeditionSaga, BrequelFruitLevel = s.BrequelFruitLevel,
             MercenaryContract = s.MercenaryContract, MercenaryLocked = s.MercenaryLocked,
             Foreseeing = s.Foreseeing, ForeseeSeed = s.ForeseeSeed, AlternateQualityType = s.AlternateQualityType,

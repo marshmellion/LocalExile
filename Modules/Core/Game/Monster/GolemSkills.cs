@@ -565,6 +565,11 @@ public static partial class Game
             bool spell = catalog.IsSpell(effect) && !catalog.IsAttack(effect);
             var projectile = effect == ElementalHitCloneShot ? ElementalHitCloneArrow(catalog, prismatic) : null;
             projectile ??= catalog.MonsterProjectile(effect, includeWeaponAttacks: true) ?? GolemProjectile(effect, catalog);
+            // A spectre's skill on a player skill's row (a Flame Sentinel's MonsterMultiFireball is fireball) has no monster
+            // projectile row: its shot is the one its art names, as for the same monster as an enemy (BossKits.ArtShot).
+            // Without it the spell went off as an unseen area at the target and no fireball flew.
+            if (projectile is null && golem.Definition.Kind == "Spectre" && (catalog.IsProjectile(effect) || Raw(Stat.BaseIsProjectile) != 0))
+                projectile = BossKits.ArtShot(catalog, effect, level);
             // Hostile monster profiles use Count as a simultaneous volley. Only the minion launcher
             // expands a spiral into separately timed shots.
             if (projectile is { SpiralAngle: not 0 } && Raw(Stat.NumberOfProjectilesOverride) <= 0
@@ -596,6 +601,14 @@ public static partial class Game
                 {
                     string slug = type.ToString().ToLowerInvariant();
                     int min = Raw(Stat.Of($"spell_minimum_base_{slug}_damage")), max = Raw(Stat.Of($"spell_maximum_base_{slug}_damage"));
+                    if (max > 0) damage = damage.Add(type, new(min, max));
+                }
+            // A monster spell whose hit is its secondary damage only (Brutus's Spiked Ground): that is its hit.
+            if (spell && damage.MaxTotal <= 0 && Raw(Stat.BaseDealNoDamage) == 0)
+                foreach (var type in DamageTypes.ConversionOrder)
+                {
+                    string slug = type.ToString().ToLowerInvariant();
+                    int min = Raw(Stat.Of($"secondary_minimum_base_{slug}_damage")), max = Raw(Stat.Of($"secondary_maximum_base_{slug}_damage"));
                     if (max > 0) damage = damage.Add(type, new(min, max));
                 }
             else if (catalog.IsAttack(effect) && Raw(Stat.BaseDealNoDamage) == 0)
@@ -1060,7 +1073,7 @@ public static partial class Game
             m.MaxLife = 1; m.Life = 1;
             golem.ShieldPool.SetMaximum(0);
             golem.ShieldPool.Empty();
-            golem.Abilities = []; golem.Skills = [];
+            golem.Abilities = []; golem.Skills = []; golem.LastSkillsBytes = null;
             golem.OwnerBuff.Clear();
             foreach (var hazard in golem.Hazards)
                 if (hazard.Object is uint art) player.Minions.OutputQueue.Add(new(InstanceProtocol.RemoveObject(art), null, WorldId: art, RemovesObject: true));
@@ -1095,7 +1108,13 @@ public static partial class Game
         {
             golem.Abilities = GolemAbilities(player, m.Variety!, m.Level, golem, playerStats, now, ownerResistances);
             golem.Skills = GolemNativeSkills(player, m.Level, golem.Abilities);
-            player.Minions.OutputQueue.Add(new(InstanceEntities.PlayerSkillsChange(golem.Id, golem.Skills, []), "golem abilities updated", golem.Id, m, WorldId: golem.Id));
+            byte[] skillsBytes = InstanceEntities.PlayerSkillsChange(golem.Id, golem.Skills, []);
+            if (golem.LastSkillsBytes is not { } prevSkills || !prevSkills.AsSpan().SequenceEqual(skillsBytes))
+            {
+                // Keep a private copy: the network send path encrypts queued packet buffers in place.
+                golem.LastSkillsBytes = skillsBytes.ToArray();
+                player.Minions.OutputQueue.Add(new(skillsBytes, "golem abilities updated", golem.Id, m, WorldId: golem.Id));
+            }
         }
         if (!m.MaimedMovementShown || m.Mods.Effects[Stat.ActiveSkillMinionMovementVelocityPlusPctFinal] == 0)
             SetStats(player, golem.Id, [(Stat.MovementVelocityPlusPct,

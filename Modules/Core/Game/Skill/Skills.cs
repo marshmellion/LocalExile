@@ -970,8 +970,8 @@ public static partial class Game
             void Publish(uint stat, int value) { if (stat is var key) stats[key] = value; }
             // A cost of a share of maximum mana over time (Bladefall of Trarthus): its final, virtual per-minute amount.
             bool paysLife = Lifetap.ConvertsCostToLife(own, stats);
-            if (Get(Stat.BaseManaCostPctPerMinute) is int costPct and > 0)
-                Publish(Stat.ManaCostPerMinute, BladefallVolleys.ManaPerMinute(costPct, paysLife ? player.Pools.Life : player.Pools.Mana));
+            if (Get(Stat.BaseManaCostPctPerMinute) > 0)
+                Publish(Stat.ManaCostPerMinute, BladefallCostPerMinute(player, effect, own, stats, paysLife));
             else if ((skills.HasType(effect, "Link") || IsLinkSkill(player, effect)) && Get(Stat.ManaCostPerMinute) is int linkCost and > 0)
                 Publish(Stat.ManaCostPerMinute, EffectiveLinkCostPerMinute(linkCost, playerStats.GetValueOrDefault, own.GetValueOrDefault));
             // Network skill stats skip the client's cost-conversion calculators (0x141eedb80 reads mana_cost and
@@ -2157,7 +2157,8 @@ public static partial class Game
         // so the bar stays frozen; a zero-rate refresh replaces the entry without restarting its animation.
         // Built at the send gate: a guard that ended while this send waited has its counting entry queued behind, and a
         // held entry built before would go out after it and freeze the bar with no buff.
-        if (TriggeredGuards.TryGetValue(player, out _))
+        if (TriggeredGuards.TryGetValue(player, out var runningGuard) && runningGuard.Until > AreaTime(player)
+            && TriggeredGuardCurrent(player, runningGuard))
             await SendOwnWorldRecord(player, [], "0x02bc guard cooldown re-held after its skill refresh",
                 atGate: () => HeldGuardCooldownRefresh(player));
         if (gone.Count > 0) await EndSkillEffects(player, gone);
@@ -2287,6 +2288,7 @@ public static partial class Game
         }
         if (CurrentEnergyBlade(player) is { } blade && gone.Contains(blade.Skill) && ClearEnergyBlade(player))
         {
+            if (!InTown(player)) CharacterSaves.SetEnergyBlade(CharacterName(player), false);
             EnergyBladeChanged(player);
             _ = PublishEnergyBlade(player);
         }

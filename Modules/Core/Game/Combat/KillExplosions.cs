@@ -171,6 +171,19 @@ public static partial class Game
         get(Stat.BaseChanceToPoisonOnHitPct) > 0 || get(Stat.ChaosDamageChanceToPoisonPct) > 0
         || get(Stat.ChanceToPoisonPctVsCursedEnemies) > 0 || get(Stat.ChanceToIgniteFreezeShockAndPoisonPlusPctVsCursedEnemies) > 0;
 
+    static readonly IReadOnlyDictionary<uint, int> InpulsaCannotShockSkill = new Dictionary<uint, int> { [Stat.NeverShock] = 1 };
+
+    static MonsterIgnites.Settings SecondaryExplosionIgnite(Player player, DamagePacket basis, DamageConversion conversion,
+        IReadOnlyDictionary<uint, int> playerStats)
+    {
+        if (basis.IsZero) return default;
+        var context = new AilmentPanelStats.Context("secondary", Spell: false);
+        var rows = AilmentPanelStats.Compute(context, basis, conversion, playerStats.GetValueOrDefault);
+        return WithIgniteSpread(
+            IgniteWithTargetCondition(rows, context, basis, conversion, playerStats.GetValueOrDefault, playerStats.GetValueOrDefault, 0, player: player),
+            playerStats, null, spell: false, "secondary", includeActorBaseArea: true);
+    }
+
     static MonsterPoisons.Settings SecondaryExplosionPoison(DamagePacket basis, DamageConversion conversion, Func<uint, int> get)
     {
         var profile = AilmentPanelStats.Compute(new("secondary", Spell: false), basis, conversion, get);
@@ -274,6 +287,7 @@ public static partial class Game
     /// <summary>The explosion's art: the server effect's MiscAnimated row 2877, `HolyExplosion` (official 3.29.3b,
     /// 2026-11-05). It plays for about two seconds at the corpse.</summary>
     public const string KillExplosionAo = "Metadata/Effects/Spells/holy_explode/holy_explode.ao";
+    public const string FireExplosionAo = "Metadata/Effects/Spells/infernal_blow/new_explosion_big.ao";
     public const string LightningExplosionAo = "Metadata/Effects/Spells/lightning_explode_02/lightning_explode.ao";
     /// <summary>How long each explosion art plays, read from the client's own rig for it: the .ao's single animation
     /// (`explode`, once), which is what the client plays on the EffectObject. HolyExplosion's
@@ -284,6 +298,7 @@ public static partial class Game
     static readonly Dictionary<string, int> KillExplosionArtMs = new(StringComparer.OrdinalIgnoreCase)
     {
         [KillExplosionAo] = 2000,
+        [FireExplosionAo] = 2000,
         [LightningExplosionAo] = 2000,
         [ChaosExplosionAo] = 2000,
     };
@@ -314,12 +329,21 @@ public static partial class Game
         if (stats.GetValueOrDefault(Stat.EnemiesExplodeForPctLifeAsPhysicalDamage) > 0
             || stats.GetValueOrDefault(Stat.BleedingEnemiesExplodeForPctLifeAsPhysicalDamage) > 0
             || stats.GetValueOrDefault(Stat.ExplodeEnemiesFor10PctLifeAsPhysicalOnKillChancePct) > 0
+            || stats.GetValueOrDefault(Stat.ExplodeFor10PctLifeAsPhysicalOnKillChancePct) > 0
             || stats.GetValueOrDefault(Stat.ExplodeEnemiesFor25PctLifeAsChaosOnKillChancePct) > 0
+            || stats.GetValueOrDefault(Stat.ExplodeOnKillPctChaosDamageToDeal) > 0
             || stats.GetValueOrDefault(Stat.ExplodeEnemiesFor10PctLifeAsRandomElementOnKillChancePct) > 0
+            || stats.GetValueOrDefault(Stat.MapPlayerExplodeEnemiesFor10PctLifeAsRandomElementOnKillChancePct) > 0
             || stats.GetValueOrDefault(Stat.ExplodeEnemiesFor10PctLifeAsFireOnKillChancePct) > 0
+            || (stats.GetValueOrDefault(Stat.ExplodeEnemiesFor10PctLifeAsFireOnTincturedWeaponKillChancePct) > 0
+                && stats.GetValueOrDefault(Stat.TinctureApplied) != 0)
             || stats.GetValueOrDefault(Stat.ExplodeEnemiesFor500PctLifeAsFireOnKillPctChance) > 0
             || stats.GetValueOrDefault(Stat.ShockedEnemiesExplodeForPctLifeAsLightningDamage) > 0
             || stats.GetValueOrDefault(Stat.ExplodeBurningEnemiesFor10PctLifeAsFireOnKillChancePct) > 0
+            || stats.GetValueOrDefault(Stat.IgnitedEnemiesExplodeForPctLifeAsFireDamage) > 0
+            || stats.GetValueOrDefault(Stat.ExplodeEnemiesFor100PctLifeAsFireOnKillChancePct) > 0
+            || stats.GetValueOrDefault(Stat.ExplodeEnemiesFor100PctLifeAsColdOnKillChancePct) > 0
+            || stats.GetValueOrDefault(Stat.ExplodeEnemiesFor100PctLifeAsLightningOnKillChancePct) > 0
             || stats.GetValueOrDefault(Stat.EnemiesTauntedByWarcryExplodeOnDeathPctChanceDealing8PctLifeAsChaosDamage) > 0)
             return true;
         if (equipment is not null) return false;
@@ -328,6 +352,24 @@ public static partial class Game
             || stats.GetValueOrDefault(Stat.BannerAffectedEnemiesExplodeFor10PctLifeAsPhysicalOnKillChancePct) > 0
             || stats.GetValueOrDefault(Stat.ExplodeCursedEnemiesFor25PctLifeAsChaosOnKillChancePct) > 0
             || stats.GetValueOrDefault(Stat.EnemiesKilledOnFungalGroundExplodeFor10PctChaosDamagePctChance) > 0;
+    }
+
+    static bool ProfaneBloomScales() => SystemSettings.Default.GetIntOrDefault("profane_bloom_area_scaling", 1) != 0;
+
+    /// <summary>A Profane Bloom radius: the base radius times the area scale, at most profane_bloom_max_radius cells (a
+    /// guard against huge chains: a far larger blast floods kills, loot and packets, as the fixed radius's note says).</summary>
+    static int ProfaneBloomRadius(int baseRadius, double scale) =>
+        (int)Math.Clamp(Math.Round(baseRadius * scale), 1, Math.Max(baseRadius, SystemSettings.Default.GetIntOrDefault("profane_bloom_max_radius", 60)));
+
+    /// <summary>The player's area of effect as a radius factor: the square root of (1 + increased area) times each more
+    /// multiplier (SkillArea), and the "radius more" final stat. The player's base increase is in the panel total
+    /// skill_area_of_effect_+%, so the base form counts only when there is no total.</summary>
+    static double PlayerKillExplosionAreaScale(IReadOnlyDictionary<uint, int> stats)
+    {
+        int total = stats.GetValueOrDefault(SkillArea.Increase);
+        int Get(uint key) => key == SkillArea.BaseIncreased && total != 0 ? 0 : stats.GetValueOrDefault(key);
+        return Math.Sqrt(SkillArea.Modifier(Get, spell: false))
+            * Math.Max(0, 1 + Get(Stat.ActiveSkillAreaOfEffectRadiusPlusPctFinal) / 100.0);
     }
 
     public static async Task<bool> ExplodeOnKill(Player player, uint corpseId, SpawnedMonster corpse, (int X, int Y) at,
@@ -344,11 +386,15 @@ public static partial class Game
 
         long percent = 0;
         int chaosPercent = 0;
+        bool profaneBloom = false;   // a cursed victim's quarter-life chaos explosion (Profane Bloom) is among the sources
         int inpulsaPercent = 0;
+        int runesurgeColdPercent = 0;
+        int runesurgeLightningPercent = 0;
         DamageType? element = null;
         DamageType? annihilationElement = null;
         bool bleeding = false;
         long totalFirePercent = hinekoraProc ? 500L : 0L;
+        long cannotIgniteFirePercent = 0;
 
         if (!totemOnly)
         {
@@ -361,8 +407,10 @@ public static partial class Game
             var captured = equipment ?? CaptureKillEquipment(player, corpse, at, now, playerStats);
             percent = (long)generic + (bleeding ? bleedingPercent : 0) + captured.CursedCorpsePhysicalPct;
             long physicalChance = (long)Get(Stat.ExplodeEnemiesFor10PctLifeAsPhysicalOnKillChancePct)
+                + Get(Stat.ExplodeFor10PctLifeAsPhysicalOnKillChancePct)
                 + captured.PrideChance + captured.BannerPhysicalChance;
             long chaosChance = (long)Get(Stat.ExplodeEnemiesFor25PctLifeAsChaosOnKillChancePct) + captured.CursedVictimChaosChance;
+            profaneBloom = captured.CursedVictimChaosChance > 0;
             if (AttackKillExplosions.TryGetValue(corpse, out var attack))
             {
                 physicalChance += attack.PhysicalChance;
@@ -375,14 +423,17 @@ public static partial class Game
                 ? Get(Stat.EnemiesTauntedByWarcryExplodeOnDeathPctChanceDealing8PctLifeAsChaosDamage) : 0;
             bool warcryTauntChaos = warcryTauntChance > 0 && rng.Next(100) < warcryTauntChance;
             int fungalChaosPercent = captured.FungalChaosChance > 0 && rng.Next(100) < captured.FungalChaosChance ? 10 : 0;
+            int chaosDirectPercent = Math.Max(0, Get(Stat.ExplodeOnKillPctChaosDamageToDeal));
             chaosPercent = (chaosChance > 0 && rng.Next(100) < chaosChance ? 25 : 0)
-                + (warcryTauntChaos ? 8 : 0) + fungalChaosPercent;
+                + (warcryTauntChaos ? 8 : 0) + fungalChaosPercent + chaosDirectPercent;
             // Oriath's End: "(20-30)% chance for Enemies you Kill during Effect to Explode, dealing 10% of their maximum
             // Life as Damage of a Random Element" (the flask's local stat becomes this one while it runs, UtilityFlasks).
             // K'Tash's Magnificence (Demonic Power): 40% chance for killed enemies to explode for 10% of life as fire.
             // Roll Oriath's End and 10% Fire independently so having both can trigger both explosions on the same kill.
-            int elementalChance = Get(Stat.ExplodeEnemiesFor10PctLifeAsRandomElementOnKillChancePct);
-            int fireChance = Get(Stat.ExplodeEnemiesFor10PctLifeAsFireOnKillChancePct);
+            long elementalChance = (long)Get(Stat.ExplodeEnemiesFor10PctLifeAsRandomElementOnKillChancePct)
+                + Get(Stat.MapPlayerExplodeEnemiesFor10PctLifeAsRandomElementOnKillChancePct);
+            long fireChance = (long)Get(Stat.ExplodeEnemiesFor10PctLifeAsFireOnKillChancePct)
+                + (Get(Stat.TinctureApplied) != 0 ? Get(Stat.ExplodeEnemiesFor10PctLifeAsFireOnTincturedWeaponKillChancePct) : 0);
             element = elementalChance > 0 && rng.Next(100) < elementalChance
                 ? (DamageType)rng.Next((int)DamageType.Lightning, (int)DamageType.Fire + 1)
                 : null;
@@ -396,15 +447,23 @@ public static partial class Game
             bool burning = corpse.Ignites.Burning || corpse.Ignites.DiedBurning || BurningTarget(player, corpse, now);
             int burningChance = burning ? Get(Stat.ExplodeBurningEnemiesFor10PctLifeAsFireOnKillChancePct) : 0;
             bool burningFireProc = burningChance > 0 && rng.Next(100) < burningChance;
+            bool ignited = corpse.Ignites.Burning || corpse.Ignites.DiedBurning;
+            cannotIgniteFirePercent = ignited ? Math.Max(0, Get(Stat.IgnitedEnemiesExplodeForPctLifeAsFireDamage)) : 0;
+            int runesurgeFireChance = Get(Stat.ExplodeEnemiesFor100PctLifeAsFireOnKillChancePct);
+            int runesurgeColdChance = Get(Stat.ExplodeEnemiesFor100PctLifeAsColdOnKillChancePct);
+            int runesurgeLightningChance = Get(Stat.ExplodeEnemiesFor100PctLifeAsLightningOnKillChancePct);
+            long runesurgeFire = runesurgeFireChance > 0 && rng.Next(100) < runesurgeFireChance ? 100L : 0L;
+            if (runesurgeColdChance > 0 && rng.Next(100) < runesurgeColdChance) runesurgeColdPercent += 100;
+            if (runesurgeLightningChance > 0 && rng.Next(100) < runesurgeLightningChance) runesurgeLightningPercent += 100;
             // Inpulsa's Broken Heart: shocked enemies you kill explode for X% of their maximum Life as Lightning Damage (cannot shock).
             bool shocked = corpse.ShockedAtDeath ?? corpse.Ailments.ShockedAtDeath(now);
             inpulsaPercent = shocked ? Get(Stat.ShockedEnemiesExplodeForPctLifeAsLightningDamage) : 0;
             int fireOnHit = corpse.HitFireExplosionPercent;
             corpse.HitFireExplosionPercent = 0;
-            totalFirePercent += (fireTen ? 10L : 0L) + (burningFireProc ? 10L : 0L) + fireOnHit;
+            totalFirePercent += (fireTen ? 10L : 0L) + (burningFireProc ? 10L : 0L) + fireOnHit + cannotIgniteFirePercent + runesurgeFire;
         }
-        if (percent <= 0 && chaosPercent <= 0 && inpulsaPercent <= 0 && element is null
-            && annihilationElement is null && totalFirePercent <= 0)
+        if (percent <= 0 && chaosPercent <= 0 && inpulsaPercent <= 0 && runesurgeColdPercent <= 0
+            && runesurgeLightningPercent <= 0 && element is null && annihilationElement is null && totalFirePercent <= 0)
             return false;
         var conversion = DamageStats.Conversion(playerStats, Stats, attack: null);
         // The modifiers can trigger on the same kill; scale each base component as secondary area damage and preserve
@@ -414,8 +473,11 @@ public static partial class Game
             totalPacket = totalPacket.Add(SecondaryKillExplosionPacket(corpse.MaxLife, DamageType.Physical, percent, playerStats, conversion));
         if (chaosPercent > 0)
             totalPacket = totalPacket.Add(SecondaryKillExplosionPacket(corpse.MaxLife, DamageType.Chaos, chaosPercent, playerStats, conversion));
-        if (inpulsaPercent > 0)
-            totalPacket = totalPacket.Add(SecondaryKillExplosionPacket(corpse.MaxLife, DamageType.Lightning, inpulsaPercent, playerStats, conversion));
+        long totalLightningPercent = (long)inpulsaPercent + runesurgeLightningPercent;
+        if (totalLightningPercent > 0)
+            totalPacket = totalPacket.Add(SecondaryKillExplosionPacket(corpse.MaxLife, DamageType.Lightning, totalLightningPercent, playerStats, conversion));
+        if (runesurgeColdPercent > 0)
+            totalPacket = totalPacket.Add(SecondaryKillExplosionPacket(corpse.MaxLife, DamageType.Cold, runesurgeColdPercent, playerStats, conversion));
         if (element is { } oriathElement)
             totalPacket = totalPacket.Add(SecondaryKillExplosionPacket(corpse.MaxLife, oriathElement, 10, playerStats, conversion));
         if (annihilationElement is { } annElement)
@@ -429,94 +491,130 @@ public static partial class Game
         var blind = BlindHitInput.CaptureSecondary(playerStats);
         bool canPoison = CanPoisonWithSecondaryExplosion(Get);
         var poisonBasis = DamagePacket.Empty;
+        var igniteBasis = DamagePacket.Empty;
         MonsterPoisons.Settings? poison = null;
-        void AddPoisonBase(DamageType type, long pct)
+        MonsterIgnites.Settings? ignite = null;
+        static DamagePacket AddBasePercent(DamagePacket basis, uint maxLife, DamageType dt, long pct)
         {
-            double amount = corpse.MaxLife * (double)pct / 100;
-            if (amount > 0) poisonBasis = poisonBasis.Add(type, new(amount, amount));
+            double amount = maxLife * (double)pct / 100;
+            return amount > 0 ? basis.Add(dt, new(amount, amount)) : basis;
         }
         if (canPoison)
         {
-            AddPoisonBase(DamageType.Physical, percent);
-            AddPoisonBase(DamageType.Chaos, chaosPercent);
-            AddPoisonBase(DamageType.Lightning, inpulsaPercent);
-            if (element is { } poisonElement) AddPoisonBase(poisonElement, 10);
-            if (annihilationElement is { } poisonAnnihilation) AddPoisonBase(poisonAnnihilation, 10);
-            AddPoisonBase(DamageType.Fire, totalFirePercent);
+            poisonBasis = AddBasePercent(poisonBasis, corpse.MaxLife, DamageType.Physical, percent);
+            poisonBasis = AddBasePercent(poisonBasis, corpse.MaxLife, DamageType.Chaos, chaosPercent);
+            poisonBasis = AddBasePercent(poisonBasis, corpse.MaxLife, DamageType.Lightning, totalLightningPercent);
+            poisonBasis = AddBasePercent(poisonBasis, corpse.MaxLife, DamageType.Cold, runesurgeColdPercent);
+            if (element is { } poisonElement) poisonBasis = AddBasePercent(poisonBasis, corpse.MaxLife, poisonElement, 10);
+            if (annihilationElement is { } poisonAnnihilation) poisonBasis = AddBasePercent(poisonBasis, corpse.MaxLife, poisonAnnihilation, 10);
+            poisonBasis = AddBasePercent(poisonBasis, corpse.MaxLife, DamageType.Fire, totalFirePercent);
         }
+        igniteBasis = AddBasePercent(igniteBasis, corpse.MaxLife, DamageType.Physical, percent);
+        igniteBasis = AddBasePercent(igniteBasis, corpse.MaxLife, DamageType.Chaos, chaosPercent);
+        igniteBasis = AddBasePercent(igniteBasis, corpse.MaxLife, DamageType.Lightning, totalLightningPercent);
+        igniteBasis = AddBasePercent(igniteBasis, corpse.MaxLife, DamageType.Cold, runesurgeColdPercent);
+        if (element is { } igniteElement) igniteBasis = AddBasePercent(igniteBasis, corpse.MaxLife, igniteElement, 10);
+        if (annihilationElement is { } igniteAnnihilation) igniteBasis = AddBasePercent(igniteBasis, corpse.MaxLife, igniteAnnihilation, 10);
+        long ignitableFirePercent = Math.Max(0L, totalFirePercent - cannotIgniteFirePercent);
+        igniteBasis = AddBasePercent(igniteBasis, corpse.MaxLife, DamageType.Fire, ignitableFirePercent);
+        bool inpulsaOnly = inpulsaPercent > 0 && percent == 0 && chaosPercent == 0 && element is null
+            && annihilationElement is null && totalFirePercent == 0 && runesurgeColdPercent == 0 && runesurgeLightningPercent == 0;
         var penetration = Penetration.Of(playerStats, Stats, attack: false);
         int cannotPenetrate = Get(Stat.CannotPenetrateOrIgnoreElementalResistances);
         bool lowestResist = Get(Stat.ElementalDamageResistedByLowestElementalResistance) != 0;
         long basePhysical = percent > 0 ? (long)Math.Clamp(corpse.MaxLife * (long)percent / 100, 0, int.MaxValue) : 0;
         long baseChaos = chaosPercent > 0 ? (long)Math.Clamp(corpse.MaxLife * (long)chaosPercent / 100, 0, int.MaxValue) : 0;
-        long baseLightning = inpulsaPercent > 0 ? (long)Math.Clamp(corpse.MaxLife * (long)inpulsaPercent / 100, 0, int.MaxValue) : 0;
+        long baseLightning = totalLightningPercent > 0 ? (long)Math.Clamp((long)corpse.MaxLife * totalLightningPercent / 100, 0, int.MaxValue) : 0;
+        long baseCold = runesurgeColdPercent > 0 ? (long)Math.Clamp((long)corpse.MaxLife * runesurgeColdPercent / 100, 0, int.MaxValue) : 0;
         long baseElemental = (element is null ? 0 : Math.Clamp((long)corpse.MaxLife / 10, 0, int.MaxValue))
             + (annihilationElement is null ? 0 : Math.Clamp((long)corpse.MaxLife / 10, 0, int.MaxValue));
         long baseFire = totalFirePercent > 0 ? (long)Math.Clamp((long)corpse.MaxLife * totalFirePercent / 100, 0, int.MaxValue) : 0;
-        long amount = basePhysical + baseChaos + baseLightning + baseElemental + baseFire;
+        long amount = basePhysical + baseChaos + baseLightning + baseCold + baseElemental + baseFire;
         string type = string.Join(" and ", new[] { percent > 0 ? "physical" : null, chaosPercent > 0 ? "chaos" : null,
-            inpulsaPercent > 0 ? "lightning" : null, element is { } t ? t.ToString().ToLowerInvariant() : null,
+            totalLightningPercent > 0 ? "lightning" : null, runesurgeColdPercent > 0 ? "cold" : null,
+            element is { } t ? t.ToString().ToLowerInvariant() : null,
             annihilationElement is { } at2 ? at2.ToString().ToLowerInvariant() : null,
             totalFirePercent > 0 ? "fire" : null }.Where(x => x is not null).Distinct());
         int radius = KillExplosionRadius;
+        float artScale = 1;
+        bool scaleArea = SystemSettings.Default.GetIntOrDefault("kill_explosion_area_scaling", 1) != 0 && (!profaneBloom || ProfaneBloomScales());
+        if (scaleArea)
+        {
+            double scale = PlayerKillExplosionAreaScale(playerStats);
+            radius = ProfaneBloomRadius(KillExplosionRadius, scale);
+            artScale = (float)((double)radius / KillExplosionRadius);
+        }
         var hits = new List<(uint Id, SpawnedMonster M, MonsterHit Hit)>();
         uint effect;
         bool showArt;
         bool removeCorpse;
-        foreach (var (id, m) in player.Area.Monsters.ToArray())
+        using (ProjectileMutation(player, advance: false))
         {
-            if (!m.Hostile || m.Dead || m.Life == 0 || ReferenceEquals(m, corpse)) continue;
-            if (Dist(m.Walk.Position(now), at) > radius) continue;
-            var added = PoachersAddedPhysical(m, now);
-            DamagePacket contact;
-            if (added.IsZero) contact = hitRolls.WithPerHitChances(totalPacket, rng);
-            else
+            foreach (var (id, m) in player.Area.Monsters.ToArray())
             {
-                var addedPacket = PlayerHitDamage.Resolve(DamagePacket.Of(DamageType.Physical, added), Get,
-                    conversion, spell: false, area: true, secondary: true);
-                contact = totalPacket.PendingChaosGain.IsZero && addedPacket.PendingChaosGain.IsZero && hitRolls.MoreAreaDamageChance <= 0
-                    ? totalPacket.Add(addedPacket.Roll(rng))
-                    : hitRolls.RollWithExtraRolls(totalPacket.Add(addedPacket), rng, 0);
-            }
-            if (damageFactor != 1) contact = contact.Scale(damageFactor);
-            contact = hitRolls.Against(m, now).ApplyDamageMultiplier(contact, rng);
-            var mitigated = MitigateMonsterHit(m, contact, now, PenetrationAgainst(player, id, now, penetration),
-                cannotPenetrate, lowestResist);
-            int witheredElemental = WitheredElementalHitTaken(m, player.Id, now, playerStats);
-            int damage = MonsterTakesMitigated(m, mitigated, false, now, additionalElementalTakenPct: witheredElemental);
-            var taken = new HitTakenRules(0, witheredElemental, false);
-            int bypass = MonsterHitChaosDamage(m, mitigated, false, now, damage, taken);
-            void LeechFromExplosion() => LeechOnHitTargetLocked(player, m,
-                MonsterTakenComponents(m, mitigated, spell: false, now, taken), damage, leech!, id);
-            if (ApplyTypedMonsterHitLocked(player, m, damage, bypass, allyAt: at, playerStats: playerStats, cull: cull,
-                onAccepted: leech is null ? null : LeechFromExplosion) is not { } hit) continue;
-            if (damage > 0)
-            {
-                GainConvergenceOnHitLocked(player, m, now, playerStats);
-                if (hit.Life > 0)
+                if (!m.Hostile || m.Dead || m.Life == 0 || ReferenceEquals(m, corpse)) continue;
+                if (Dist(m.Walk.Position(now), at) > radius) continue;
+                var added = PoachersAddedPhysical(m, now);
+                DamagePacket contact;
+                if (added.IsZero) contact = hitRolls.WithPerHitChances(totalPacket, rng);
+                else
                 {
-                    if (canPoison)
-                    {
-                        var poisonOnTarget = added.IsZero ? poison ??= SecondaryExplosionPoison(poisonBasis, conversion, Get)
-                            : SecondaryExplosionPoison(poisonBasis.Add(DamageType.Physical, added), conversion, Get);
-                        ApplySecondaryExplosionPoison(player, id, m, mitigated, critical: false, playerStats, poisonOnTarget, now, rng);
-                    }
-                    InflictMonsterBlind(player, id, m, now, blind, spell: false, critical: false, rng);
+                    var addedPacket = PlayerHitDamage.Resolve(DamagePacket.Of(DamageType.Physical, added), Get,
+                        conversion, spell: false, area: true, secondary: true);
+                    contact = totalPacket.PendingChaosGain.IsZero && addedPacket.PendingChaosGain.IsZero && hitRolls.MoreAreaDamageChance <= 0
+                        ? totalPacket.Add(addedPacket.Roll(rng))
+                        : hitRolls.RollWithExtraRolls(totalPacket.Add(addedPacket), rng, 0);
                 }
+                if (damageFactor != 1) contact = contact.Scale(damageFactor);
+                contact = hitRolls.Against(m, now).ApplyDamageMultiplier(contact, rng);
+                var mitigated = MitigateMonsterHit(m, contact, now, PenetrationAgainst(player, id, now, penetration),
+                    cannotPenetrate, lowestResist);
+                int witheredElemental = WitheredElementalHitTaken(m, player.Id, now, playerStats);
+                int damage = MonsterTakesMitigated(m, mitigated, false, now, additionalElementalTakenPct: witheredElemental);
+                var taken = new HitTakenRules(0, witheredElemental, false);
+                int bypass = MonsterHitChaosDamage(m, mitigated, false, now, damage, taken);
+                void LeechFromExplosion() => LeechOnHitTargetLocked(player, m,
+                    MonsterTakenComponents(m, mitigated, spell: false, now, taken), damage, leech!, id);
+                if (ApplyTypedMonsterHitLocked(player, m, damage, bypass, allyAt: at, playerStats: playerStats, cull: cull,
+                    onAccepted: leech is null ? null : LeechFromExplosion) is not { } hit) continue;
+                if (damage > 0)
+                {
+                    GainConvergenceOnHitLocked(player, m, now, playerStats);
+                    AilmentsOnHitLocked(player, id, m, mitigated, spell: false, critical: false, criticalMultiplier: 100, playerStats,
+                        inpulsaOnly ? InpulsaCannotShockSkill : null, now, rng, sourceEffect: -1, blind: blind, hitOrigin: at,
+                        playerHit: !totemOnly, playerAilmentOwned: true);
+                    if (hit.Life > 0)
+                    {
+                        if (!igniteBasis.IsZero || !added.IsZero)
+                        {
+                            var igniteOnTarget = added.IsZero ? ignite ??= SecondaryExplosionIgnite(player, igniteBasis, conversion, playerStats)
+                                : SecondaryExplosionIgnite(player, igniteBasis.Add(DamageType.Physical, added), conversion, playerStats);
+                            if (igniteOnTarget.Seconds > 0)
+                                IgniteOnHitLocked(player, id, m, igniteOnTarget, critical: false, now, default(AttackAilmentGains),
+                                    out _, playerIgnite: true, ownIgnite: !totemOnly, playerStats: playerStats);
+                        }
+                        if (canPoison)
+                        {
+                            var poisonOnTarget = added.IsZero ? poison ??= SecondaryExplosionPoison(poisonBasis, conversion, Get)
+                                : SecondaryExplosionPoison(poisonBasis.Add(DamageType.Physical, added), conversion, Get);
+                            ApplySecondaryExplosionPoison(player, id, m, mitigated, critical: false, playerStats, poisonOnTarget, now, rng);
+                        }
+                    }
+                }
+                hits.Add((id, m, hit));
             }
-            hits.Add((id, m, hit));
+            // A corpse that explodes shows the explosion whether or not anyone stood in it: the art is the corpse's
+            // consumption, and skipping the empty ones left about 85 % of a pack's explosions invisible (live
+            // 2026-11-17: 63 of 432). The burst cap stays only as a bound on a pathological chain.
+            showArt = TakeExplosionArt(player, now);
+            effect = showArt ? player.TakeObjectId() : 0;
+            // The explosion consumes the killed monster: the native client removes its corpse at once (0x2bd), and a
+            // warcry may not use a corpse that an explosion already took. When the killing blow already consumed it
+            // (the Kitava Heart Eater tattoo), the corpse is off the client's list and this is no second removal.
+            removeCorpse = !corpse.CorpseConsumed;
+            corpse.CorpseConsumed = true;
+            player.Area.Monsters.Remove(corpseId);
         }
-        // A corpse that explodes shows the explosion whether or not anyone stood in it: the art is the corpse's
-        // consumption, and skipping the empty ones left about 85 % of a pack's explosions invisible (live
-        // 2026-11-17: 63 of 432). The burst cap stays only as a bound on a pathological chain.
-        showArt = TakeExplosionArt(player, now);
-        effect = showArt ? player.TakeObjectId() : 0;
-        // The explosion consumes the killed monster: the native client removes its corpse at once (0x2bd), and a
-        // warcry may not use a corpse that an explosion already took. When the killing blow already consumed it
-        // (the Kitava Heart Eater tattoo), the corpse is off the client's list and this is no second removal.
-        removeCorpse = !corpse.CorpseConsumed;
-        corpse.CorpseConsumed = true;
-        player.Area.Monsters.Remove(corpseId);
         // Per corpse and per monster hit: a pack kill wrote about 900 lines a second from inside the combat lock
         // (2026-11-17). Only under Game_TRACE=combat.
         if (ServerTrace.Combat)
@@ -524,10 +622,11 @@ public static partial class Game
                 $" {hits.Count} hit, {hits.Count(h => h.Hit.Life == 0)} killed" +
                 (showArt ? "" : ", no art (burst budget)"));
         string art = chaosPercent > 0 ? ChaosExplosionAo
-            : inpulsaPercent > 0 && percent <= 0 && totalFirePercent <= 0 ? LightningExplosionAo
+            : inpulsaPercent > 0 && percent <= 0 && totalFirePercent <= 0 && runesurgeColdPercent <= 0 && element is null && annihilationElement is null ? LightningExplosionAo
+            : totalFirePercent > 0 && percent <= 0 ? FireExplosionAo
             : KillExplosionAo;
         var effectBytes = showArt ? InstanceEntities.CreateObject(effect, InstanceEntities.ObjectTypeHash(EffectObject.TypePath),
-            new EffectObject(at.X, at.Y, art).Blob()) : null;
+            new EffectObject(at.X, at.Y, art) { Scale = artScale }.Blob()) : null;
         try
         {
             await SendKillExplosionBatch(player, effect, effectBytes, at, art,
@@ -559,10 +658,10 @@ public static partial class Game
         return removeCorpse;
     }
 
-    static void QueueExplosionEffect(Player player, (int X, int Y) at, string ao, string log)
+    static void QueueExplosionEffect(Player player, (int X, int Y) at, string ao, string log, float scale = 1)
     {
         uint effect = player.TakeObjectId();
-        var art = new EffectObject(at.X, at.Y, ao);
+        var art = new EffectObject(at.X, at.Y, ao) { Scale = scale };
         player.Minions.OutputQueue.Add(new(InstanceEntities.CreateObject(effect,
             InstanceEntities.ObjectTypeHash(EffectObject.TypePath), art.Blob()), log,
             WorldId: effect, CreatesObject: true));
@@ -585,6 +684,12 @@ public static partial class Game
 
         double factor = MinionAreaDamageFactor(source, DamageType.Chaos, skill);
         double radius = 22 * Math.Sqrt(Math.Max(0, 1 + source.Effects[Stat.BaseSkillAreaOfEffectPlusPct] / 100d));
+        float artScale = 1;
+        if (ProfaneBloomScales())
+        {
+            radius = ProfaneBloomRadius(22, radius / 22);
+            artScale = (float)(radius / 22);
+        }
         var pending = new Queue<(uint Id, SpawnedMonster Monster)>();
         pending.Enqueue((corpseId, corpse));
         while (pending.TryDequeue(out var entry))
@@ -596,7 +701,7 @@ public static partial class Game
             player.Area.Monsters.Remove(id);
             player.Minions.OutputQueue.Add(new([], "minion kill explosion removes corpse", WorldId: id, RemovesObject: true));
             if (player.Connection.Connected && TakeExplosionArt(player, now))
-                QueueExplosionEffect(player, at, ChaosExplosionAo, "minion chaos kill explosion");
+                QueueExplosionEffect(player, at, ChaosExplosionAo, "minion chaos kill explosion", artScale);
             double raw = factor <= 0 ? 0 : dead.MaxLife * .25 * factor;
             var packet = DamagePacket.Of(DamageType.Chaos, raw, raw);
             foreach (var (targetId, target) in player.Area.MonstersNear(at, radius))
@@ -709,9 +814,6 @@ public static partial class Game
         // such target dropped every other victim's life update, and those monsters stayed alive on the client.
         var output = player.Connection.WorldOutput;
         bool corpseBorn = removeCorpse && await output.AwaitBirths([output.PublishedObject(corpseId)]);
-        var born = new HashSet<uint>();
-        foreach (var (id, _, _) in hits)
-            if (await output.AwaitBirths([output.PublishedObject(id)])) born.Add(id);
         await SendWorldBatch(player, [], admission =>
         {
             var records = new List<OutputRecord>();

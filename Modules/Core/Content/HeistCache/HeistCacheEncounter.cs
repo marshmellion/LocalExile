@@ -305,7 +305,7 @@ public sealed class HeistCacheEncounter
         // 2. Contracts (DropLevel <= areaLevel, L48-60+; scaled by Atlas map_heist_contract_item_drop_chance_+% and league rules).
         double leagueScale = Math.Max(0, LeagueFor(player).Rules.ItemDropMultiplier);
         var contracts = catalog.All
-            .Where(t => t.Class == "HeistContract" && t.Supported && t.DropLevel <= level
+            .Where(t => t.Class == "HeistContract" && t.Supported && t.DropLevel <= Math.Max(level, 60)
                 && !t.Id.Contains("/QuestContracts/", StringComparison.OrdinalIgnoreCase))
             .ToArray();
         if (contracts.Length > 0)
@@ -317,9 +317,27 @@ public sealed class HeistCacheEncounter
             for (int i = 0; i < contractCount; i++)
             {
                 var cType = contracts[rng.Next(contracts.Length)];
-                var item = ItemCatalog.Create(cType) with { ItemLevel = (byte)level };
+                var item = BuildContract(cType, level, rng);
                 item = RollHeistItemRarity(item, rolls, rng);
                 drops.Add(new(item, cType));
+            }
+        }
+
+        // 2b. Rogue Equipment (Weapons, Tools, Cloaks, Brooches) so players can gear their Rogues organically.
+        if (level >= 48 && rng.Next(100) < 28)
+        {
+            var equipTypes = catalog.All
+                .Where(t => t.Supported
+                    && t.Class is "HeistEquipmentWeapon" or "HeistEquipmentTool" or "HeistEquipmentUtility" or "HeistEquipmentReward"
+                    && !t.Id.Contains("Test", StringComparison.OrdinalIgnoreCase)
+                    && t.DropLevel <= level + 8)
+                .ToArray();
+            if (equipTypes.Length > 0)
+            {
+                var eqType = equipTypes[rng.Next(equipTypes.Length)];
+                var eq = ItemCatalog.Create(eqType) with { ItemLevel = (byte)Math.Clamp(level, 48, 85) };
+                eq = rolls.Roll(eq, rng.Next(100) < 35 ? ItemRarity.Rare : ItemRarity.Magic, rng) with { Identified = true };
+                drops.Add(new(eq, eqType));
             }
         }
 
@@ -340,7 +358,8 @@ public sealed class HeistCacheEncounter
                 if (blueprints.Length > 0)
                 {
                     var bpType = blueprints[rng.Next(blueprints.Length)];
-                    if (BuildBlueprint(bpType, level, hardMode, rng) is { } bpItem)
+                    bool fullyRevealed = !isCampaign && rng.Next(100) < (10 + Math.Clamp(increasedChance / 10, 0, 25));
+                    if (BuildBlueprint(bpType, level, hardMode, rng, fullyRevealed) is { } bpItem)
                     {
                         bpItem = RollHeistItemRarity(bpItem, rolls, rng);
                         if (!isCampaign && RandomRolls.Chance(stats.GetValueOrDefault(
@@ -349,6 +368,19 @@ public sealed class HeistCacheEncounter
                         drops.Add(new(bpItem, bpType));
                     }
                 }
+            }
+        }
+
+        // Unveil Method #2: Smuggler's Caches in maps grant Blueprint Reveals (Whakano / Gianna / Niles) directly.
+        if (!isCampaign)
+        {
+            int extraReveals = Math.Max(0, stats.GetValueOrDefault(Stat.MapHeistContractAdditionalRevealsGranted));
+            int revealChance = Math.Clamp(35 + extraReveals * 25, 0, 100);
+            if (rng.Next(100) < revealChance)
+            {
+                int bonus = 1 + (extraReveals > 0 ? 1 : 0);
+                GrantCacheBlueprintReveal(player, bonus);
+                await PlayerOf(player).Tell($"Smuggler's Cache intel: +{bonus} Whakano Blueprint Reveal(s) gained!");
             }
         }
 
@@ -389,7 +421,47 @@ public sealed class HeistCacheEncounter
         return pool.Length == 0 ? item : item with { Mods = [.. item.Mods, pool[rng.Next(pool.Length)].Roll(ModSection.Implicit, rng)] };
     }
 
-    static Item? BuildBlueprint(ItemCatalog.BaseType type, int areaLevel, bool hardMode, Random rng)
+    static Item BuildContract(ItemCatalog.BaseType type, int areaLevel, Random rng)
+    {
+        byte lvl = (byte)Math.Clamp(areaLevel, 45, 83);
+        byte jobRow = 0;
+        if (ClientTables.Has("HeistAreas"))
+        {
+            foreach (var area in ClientTables.Table("HeistAreas"))
+            {
+                if (area.IntOrNull("Contract_BaseItemTypesKey") != type.Row) continue;
+                var jobs = area.Ints("HeistJobsKeys").Where(j => j is >= 0 and < 255).ToArray();
+                if (jobs.Length > 0) jobRow = (byte)jobs[rng.Next(jobs.Length)];
+                break;
+            }
+        }
+        int maxJobLevel = Math.Clamp((lvl - 43) / 9 + 1, 1, 5);
+        byte jobLevel = (byte)Math.Clamp(rng.Next(1, maxJobLevel + 1), 1, 5);
+        int objCount = ClientTables.Has("HeistObjectives") ? ClientTables.Table("HeistObjectives").Count : 1;
+        byte objectiveRow = (byte)rng.Next(Math.Max(1, Math.Min(objCount, 255)));
+        uint seed = (uint)rng.NextInt64(1, (long)uint.MaxValue + 1);
+        return ItemCatalog.Create(type) with
+        {
+            ItemLevel = lvl,
+            HeistContract = new HeistContractState(seed, lvl, objectiveRow, [new HeistJob(jobRow, jobLevel)]),
+        };
+    }
+
+    static void GrantCacheBlueprintReveal(Player player, int amount)
+    {
+        PersonalStashOf(player).ChangeModuleData("Heist.Progress", raw =>
+        {
+            var opts = new System.Text.Json.JsonSerializerOptions { TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver() };
+            var node = string.IsNullOrEmpty(raw)
+                ? new System.Text.Json.Nodes.JsonObject()
+                : System.Text.Json.Nodes.JsonNode.Parse(raw) as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
+            int cur = node["WhakanoReveals"]?.GetValue<int>() ?? 3;
+            node["WhakanoReveals"] = Math.Min(255, cur + amount);
+            return node.ToJsonString(opts);
+        });
+    }
+
+    static Item? BuildBlueprint(ItemCatalog.BaseType type, int areaLevel, bool hardMode, Random rng, bool fullyRevealed = false)
     {
         if (!ClientTables.Has("HeistAreas") || !ClientTables.Has("HeistChestRewardTypes")) return null;
         var areas = ClientTables.Table("HeistAreas").Where(r => r.IntOrNull("Blueprint_BaseItemTypesKey") == type.Row).ToArray();
@@ -417,7 +489,7 @@ public sealed class HeistCacheEncounter
         var wings = new List<HeistWing>(wingCount);
         for (int w = 0; w < wingCount; w++)
         {
-            bool revealed = w == 0;
+            bool revealed = fullyRevealed || w == 0;
             int jobCount = Math.Min(jobs.Length, rng.Next(2, 4));
             var pickedJobs = jobs.OrderBy(_ => rng.Next()).Take(jobCount).ToArray();
             var allowed = rooms.Where(r => r.Min <= bpLevel && r.Max >= bpLevel && r.Jobs.Overlaps(pickedJobs)).ToArray();
@@ -433,10 +505,10 @@ public sealed class HeistCacheEncounter
                 var selected = allowed[^1];
                 foreach (var candidate in allowed)
                     if ((draw -= candidate.Weight) < 0) { selected = candidate; break; }
-                wingRooms.Add(new((byte)selected.Row, revealed && r < 2));
+                wingRooms.Add(new((byte)selected.Row, fullyRevealed || (revealed && r < 2)));
             }
-            wingRooms.Add(new((byte)escape, revealed));
-            wingRooms.Add(new((byte)escape, false));
+            wingRooms.Add(new((byte)escape, fullyRevealed || revealed));
+            wingRooms.Add(new((byte)escape, fullyRevealed));
 
             wings.Add(new(
                 revealed,

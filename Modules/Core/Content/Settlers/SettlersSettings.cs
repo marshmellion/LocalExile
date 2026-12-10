@@ -20,7 +20,8 @@ public sealed record SettlersSettings(
     double MappingDeathChanceMultiplier = 1.0,
     double OreFoundMultiplier = 1.0,
     double BossAmbushChanceMultiplier = 1.0,
-    bool OfflineCatchupEnabled = true)
+    bool OfflineCatchupEnabled = true,
+    bool MapOresInMaps = false)
 {
     public static readonly SettlersSettings Default = new();
 }
