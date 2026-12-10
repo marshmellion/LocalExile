@@ -141,6 +141,7 @@ public static class ModFxData
         var readsAs = new List<GameDataStore.FxReadsAsRow>();
         var effectSkills = new List<GameDataStore.EffectSkillRow>();
         var effectBuffs = new List<GameDataStore.EffectBuffRow>();
+        var skillStats = new List<GameDataStore.FxSkillStatRow>();
 
         if (root.TryGetProperty("rules", out var rulesEl) && rulesEl.ValueKind == JsonValueKind.Array)
             foreach (var r in rulesEl.EnumerateArray())
@@ -236,11 +237,36 @@ public static class ModFxData
             overlay = EffectRules.ApplyOverlay(owner, rules, disableRules, register: null, rankOverride: rankOverride,
                 readsAs: readsAs, effectSkills: effectSkills, effectBuffs: effectBuffs);
 
-        Console.WriteLine($"[rules] mod '{owner}' loaded data overlay: {rules.Count} rule(s), {disableRules.Count} disabled, " +
-            $"{readsAs.Count} reads_as, {effectSkills.Count} effect_skill(s), {effectBuffs.Count} effect_buff(s)");
+        if (root.TryGetProperty("fx_skill_stats", out var ssEl) && ssEl.ValueKind == JsonValueKind.Array)
+            foreach (var row in ssEl.EnumerateArray())
+            {
+                try
+                {
+                    double scale = row.TryGetProperty("scale", out var sc) ? sc.GetDouble() : 1.0;
+                    if (!double.IsFinite(scale)) throw new FormatException("fx_skill_stats scale must be finite");
+                    skillStats.Add(new(
+                        RequiredString(row, "stat"),
+                        RequiredString(row, "skill"),
+                        RequiredString(row, "gives"),
+                        scale));
+                }
+                catch (Exception ex) when (ex is FormatException or JsonException or InvalidOperationException or ArgumentException)
+                { Console.WriteLine($"[rules] mod '{owner}' skipped invalid fx_skill_stats entry: {ex.Message}"); }
+            }
 
-        IDisposable result = overlay ?? NoopDisposable.Instance;
-        if (ownHandle && overlay is not null && !string.IsNullOrWhiteSpace(owner))
+        IDisposable? skillOverlay = skillStats.Count > 0 ? GameData.AddFxSkillStats(owner, skillStats) : null;
+        IDisposable result = (overlay, skillOverlay) switch
+        {
+            (not null, not null) => new CompositeDisposable([overlay, skillOverlay]),
+            (not null, null) => overlay,
+            (null, not null) => skillOverlay,
+            _ => NoopDisposable.Instance,
+        };
+
+        Console.WriteLine($"[rules] mod '{owner}' loaded data overlay: {rules.Count} rule(s), {disableRules.Count} disabled, " +
+            $"{readsAs.Count} reads_as, {effectSkills.Count} effect_skill(s), {effectBuffs.Count} effect_buff(s), {skillStats.Count} skill_stat(s)");
+
+        if (ownHandle && !ReferenceEquals(result, NoopDisposable.Instance) && !string.IsNullOrWhiteSpace(owner))
             GameEventOwners.Own(owner, result);
         return result;
     }
