@@ -4,7 +4,7 @@
 
 DROP VIEW IF EXISTS fx_stats;
 
-CREATE TABLE fx_stats (
+CREATE TABLE IF NOT EXISTS fx_stats (
     stat TEXT PRIMARY KEY,
     kind TEXT NOT NULL,
     handled TEXT NOT NULL CHECK (handled IN ('modifier', 'rule', 'item', 'code', 'display', 'deferred', 'none')),
@@ -17,9 +17,9 @@ CREATE TABLE fx_stats (
     checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1))
 , unscalable INTEGER NOT NULL DEFAULT 0 CHECK (unscalable IN (0, 1))) STRICT;
 
-CREATE INDEX fx_stats_handled ON fx_stats (handled, kind);
+CREATE INDEX IF NOT EXISTS fx_stats_handled ON fx_stats (handled, kind);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('%_chance_to_blind_on_critical_strike', 'trigger', 'rule', 'blind_on_hit', 'Blind.cs, HitDebuffs.cs', 2, '{0}% chance to Blind Enemies on Critical Strike', NULL, NULL, 0, 0),
     ('%_chance_to_blind_on_critical_strike_while_you_have_cats_stealth', 'conditional number', 'modifier', 'counts as %_chance_to_blind_on_critical_strike', 'StatConditions.cs', 1, 'Critical Strikes have {0}% chance to Blind Enemies while you have Cat''s Stealth', NULL, NULL, 0, 0),
     ('%_chance_to_cause_bleeding_enemies_to_flee_on_hit', 'trigger', 'code', 'MonsterAilments.cs', NULL, 1, '{0}% Chance to cause Bleeding Enemies to Flee on hit', NULL, NULL, 0, 0),
@@ -271,7 +271,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('always_ignite_while_burning', 'conditional number', 'modifier', 'fx_modifiers', NULL, 1, 'You always Ignite while Burning', NULL, 'approximate', 1, 1),
     ('always_pierce_burning_enemies', 'flag', 'code', 'Wave8UniqueEffects.cs (3-line chase uniques)', NULL, 1, 'Projectiles Pierce all Burning Enemies', NULL, NULL, 0, 1);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('always_sap_while_affected_by_wrath', 'conditional number', 'modifier', 'fx_modifiers', 'StatConditions.cs', 1, 'Always Sap while affected by Wrath', NULL, NULL, 0, 0),
     ('always_scorch_while_affected_by_anger', 'conditional number', 'modifier', 'fx_modifiers', 'StatConditions.cs', 1, 'Always Scorch while affected by Anger', NULL, NULL, 0, 0),
     ('always_shock', 'flag', 'modifier', 'always_shock flag', 'PlayerAilments.cs, Monsters.cs, MonsterElementalAilments.cs (+1)', 8, 'Hits always Shock', NULL, NULL, 0, 1),
@@ -523,7 +523,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('attack_cast_movement_speed_+%_if_taken_a_savage_hit_recently', 'conditional number', 'modifier', 'counts as attack_cast_movement_speed_+%', 'StatConditions.cs', 0, '{0}% increased Attack, Cast and Movement Speed if you''ve taken a Savage Hit Recently', NULL, NULL, 0, 0),
     ('attack_chance_to_blind_on_hit_%_vs_bleeding_enemies', 'trigger', 'rule', 'blind_attack_vs_bleeding', NULL, 2, 'Attack Hits against Bleeding Enemies have {0}% chance to Blind', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('attack_chance_to_maim_on_hit_%_vs_blinded_enemies', 'trigger', 'rule', 'maim_attack_vs_blinded', NULL, 2, 'Attack Hits against Blinded Enemies have {0}% chance to Maim', NULL, NULL, 0, 0),
     ('attack_critical_strike_chance_+%', 'number', 'modifier', 'attack_critical_strike_chance increased', 'Tinctures.cs, AttackBaseCriticalStrike.cs', 19, '{0}% increased Critical Strike Chance for Attacks', NULL, NULL, 0, 0),
     ('attack_critical_strike_chance_+%_per_200_accuracy_rating', 'conditional number', 'code', NULL, 'Progression.cs, AttackBaseCriticalStrike.cs', 1, '{0}% increased Attack Critical Strike Chance per 200 Accuracy Rating', NULL, NULL, 0, 0),
@@ -775,7 +775,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('axe_ailment_damage_+%', 'conditional number', 'code', NULL, 'read through a built name', 0, 'Axe Attacks deal {0}% increased Damage with Ailments', NULL, NULL, 0, 0),
     ('axe_attack_speed_+%', 'conditional number', 'code', NULL, 'Progression.cs', 4, '{0}% increased Attack Speed with Axes', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('axe_critical_strike_chance_+%', 'conditional number', 'code', NULL, 'AttackBaseCriticalStrike.cs', 1, '{0}% increased Critical Strike Chance with Axes', NULL, NULL, 0, 0),
     ('axe_critical_strike_multiplier_+', 'conditional number', 'code', NULL, 'Progression.cs', 3, '{0:+d}% to Critical Strike Multiplier with Axes', NULL, NULL, 0, 0),
     ('axe_damage_+%', 'conditional number', 'code', 'WeaponTypeDamage.cs Family.Damage (axe_damage_+%)', NULL, 1, '{0}% increased Damage with Axes', NULL, NULL, 0, 0),
@@ -1027,7 +1027,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('base_physical_damage_%_to_convert_to_chaos', 'number', 'modifier', 'physical_damage_%_to_convert_to_chaos flat', 'MonsterMods.cs', 62, '{0}% of Physical Damage Converted to Chaos Damage', NULL, NULL, 0, 0),
     ('base_physical_damage_%_to_convert_to_chaos_per_level', 'conditional number', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 1, '{0}% of Physical Damage Converted to Chaos Damage per Level', 'No code reads this stat.', 'Needs: condition: per something', 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('base_physical_damage_%_to_convert_to_cold', 'number', 'modifier', 'physical_damage_%_to_convert_to_cold flat', 'MonsterMods.cs', 73, '{0}% of Physical Damage Converted to Cold Damage', NULL, NULL, 0, 0),
     ('base_physical_damage_%_to_convert_to_cold_while_affected_by_hatred', 'conditional number', 'modifier', 'counts as base_physical_damage_%_to_convert_to_cold', 'StatConditions.cs', 1, '{0}% of Physical Damage Converted to Cold Damage while affected by Hatred', NULL, NULL, 0, 0),
     ('base_physical_damage_%_to_convert_to_fire', 'number', 'modifier', 'physical_damage_%_to_convert_to_fire flat', 'PassiveBuffAuras.Rules.cs, MonsterMods.cs', 79, '{0}% of Physical Damage Converted to Fire Damage', NULL, NULL, 0, 0),
@@ -1279,7 +1279,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('block_%_while_affected_by_determination', 'conditional number', 'modifier', 'counts as additional_block_%', 'StatConditions.cs', 1, '{0:+d}% Chance to Block Attack Damage while affected by Determination', NULL, NULL, 0, 0),
     ('block_causes_monster_flee_%', 'trigger', 'code', 'Wave7UniqueEffects.cs', NULL, 1, '{0}% Chance to Cause Monster to Flee on Block', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('block_chance_%_per_50_strength', 'conditional number', 'code', NULL, 'AttributeDefenceSources.cs', 2, '{0:+d}% Chance to Block Attack Damage per 50 Strength', NULL, NULL, 0, 0),
     ('block_chance_%_vs_cursed_enemies', 'number', 'code', 'Monsters.cs', NULL, 2, '{0:+d}% Chance to Block Attack Damage from Cursed Enemies', NULL, NULL, 0, 0),
     ('block_chance_%_vs_taunted_enemies', 'number', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 1, '{0:+d}% Chance to Block Attack Damage from Taunted Enemies', 'No code reads this stat.', 'Needs: trigger: on block; effect: buff or debuff', 0, 0),
@@ -1531,7 +1531,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('cannot_be_used_as_minion', 'no text', 'code', 'Summons.cs', NULL, 2, NULL, NULL, NULL, 0, 1),
     ('cannot_block_attacks', 'flag', 'modifier', 'cannot_block_attacks flag', 'GolemDamage.cs', 3, 'Cannot Block Attack Damage', NULL, NULL, 0, 1);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('cannot_block_spells', 'flag', 'code', 'Progression (spell block total)', NULL, 5, 'Cannot Block Spell Damage', NULL, NULL, 0, 1),
     ('cannot_block_while_no_energy_shield', 'conditional number', 'modifier', 'fx_modifiers', 'StatConditions.cs', 1, 'Cannot Block while you have no Energy Shield', NULL, NULL, 0, 1),
     ('cannot_cast_spells', 'flag', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 1, 'Cannot Cast Spells', 'No code reads this stat.', 'Needs: a number or flag the calculator does not read', 0, 1),
@@ -1783,7 +1783,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('chance_to_gain_arohonguis_embrace_%_on_kill', 'trigger', 'code', 'SpiritChieftains.Rules.cs', NULL, 1, '{0}% chance to Trigger Summon Spirit of Ikiaho on Kill', NULL, NULL, 0, 0),
     ('chance_to_gain_chaotic_might_on_crit_for_4_seconds_%', 'trigger', 'rule', 'chaotic_might_on_crit', NULL, 1, 'Gain Chaotic Might for 4 seconds on Critical Strike', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('chance_to_gain_endurance_charge_on_block_%', 'trigger', 'rule', 'chance_to_gain_endurance_charge_on_block_%', 'ChargeGains.cs', 3, '{0}% chance to gain an Endurance Charge when you Block', NULL, NULL, 0, 0),
     ('chance_to_gain_endurance_charge_on_crit_%', 'trigger', 'rule', 'chance_to_gain_endurance_charge_on_crit_%', 'ChargeGains.cs', 1, '{0}% chance to gain an Endurance Charge on Critical Strike', NULL, NULL, 0, 0),
     ('chance_to_gain_endurance_charge_on_hit_%_vs_bleeding_enemy', 'trigger', 'rule', 'chance_to_gain_endurance_charge_on_hit_%_vs_bleeding_enemy', 'ChargeGains.cs', 1, '{0}% chance to gain an Endurance Charge when you Hit a Bleeding Enemy', NULL, NULL, 0, 0),
@@ -2035,7 +2035,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('chest_drop_additional_divination_cards_from_current_world_area', 'flag', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 2, 'Contains additional Divination Cards from the current Area', 'No code reads this stat.', 'Needs: a number or flag the calculator does not read', 0, 0),
     ('chest_drop_additional_divination_cards_from_same_set', 'flag', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 1, 'Contains additional Divination Cards from the same set', 'No code reads this stat.', 'Needs: a number or flag the calculator does not read', 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('chest_drop_additional_divination_scarabs', 'no text', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 1, NULL, 'No code reads this stat.', 'Needs: area: other modifier', 0, 0),
     ('chest_drop_additional_domination_scarabs', 'no text', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 1, NULL, 'No code reads this stat.', 'Needs: area: other modifier', 0, 0),
     ('chest_drop_additional_essence_scarabs', 'no text', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 1, NULL, 'No code reads this stat.', 'Needs: area: other modifier', 0, 0),
@@ -2287,7 +2287,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('create_enemy_meteor_daemon_on_flask_use_%_chance', 'trigger', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 1, '{0}% chance to be targeted by a Meteor when you use a Flask', 'No code reads this stat.', 'Needs: flask system; trigger: on skill use', 0, 0),
     ('create_fungal_ground_instead_of_consecrated_ground', 'flag', 'code', 'BlightSpores.cs', NULL, 0, 'Create Fungal Ground instead of Consecrated Ground', NULL, NULL, 0, 1);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('create_herald_of_thunder_storm_on_shocking_enemy', 'trigger', 'code', NULL, NULL, 1, 'Herald of Thunder also creates a storm when you Shock an Enemy', NULL, NULL, 0, 1),
     ('create_profane_ground_instead_of_consecrated_ground', 'flag', 'code', 'ConsecratedPath.cs, FlaskGrounds.cs', NULL, 3, 'Create Profane Ground instead of Consecrated Ground', NULL, NULL, 0, 1),
     ('create_sand_mirage_on_contact_for_damaging_non_channel_spells', 'grants a skill', 'code', 'Wave8UniqueEffects.cs', NULL, 1, 'Trigger level 20 Suspend in Time on Casting a Spell', NULL, NULL, 0, 0),
@@ -2539,7 +2539,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('damage_over_time_+%_per_100_max_life', 'conditional number', 'code', 'named in code (main, 2026-11-25)', NULL, 1, 'Deal {0}% increased Damage Over Time per 100 Player Maximum Life', NULL, NULL, 0, 0),
     ('damage_over_time_+%_while_affected_by_a_herald', 'conditional number', 'modifier', 'counts as damage_over_time_+%', 'StatConditions.cs', 0, '{0}% increased Damage over Time while affected by a Herald', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('damage_over_time_+%_while_dual_wielding', 'conditional number', 'modifier', 'counts as damage_over_time_+%', 'StatConditions.cs', 2, '{0}% increased Damage over Time while Dual Wielding', NULL, NULL, 0, 0),
     ('damage_over_time_+%_while_holding_a_shield', 'conditional number', 'modifier', 'counts as damage_over_time_+%', 'StatConditions.cs', 2, '{0}% increased Damage over Time while holding a Shield', NULL, NULL, 0, 0),
     ('damage_over_time_+%_while_wielding_two_handed_weapon', 'conditional number', 'modifier', 'counts as damage_over_time_+%', 'WeaponTypeDamage.cs, StatConditions.cs', 2, '{0}% increased Damage over Time while wielding a Two Handed Weapon', NULL, NULL, 0, 0),
@@ -2791,7 +2791,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('display_cast_decree_of_winter_when_hit_%', 'trigger', 'display', 'Display/cosmetic/legacy marker', NULL, 4, '{0}% chance to Trigger Decree of Winter when Hit', NULL, NULL, 0, 1),
     ('display_cast_edict_of_blades_on_hit_%_', 'trigger', 'display', 'Display/cosmetic/legacy marker', NULL, 4, '{0}% chance to Trigger Edict of Blades on Hit', NULL, NULL, 0, 1);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('display_cast_edict_of_flames_on_hit_%', 'trigger', 'display', 'Display/cosmetic/legacy marker', NULL, 4, '{0}% chance to Trigger Edict of Flames on Hit', NULL, NULL, 0, 1),
     ('display_cast_edict_of_frost_on_kill_%', 'trigger', 'display', 'Display/cosmetic/legacy marker', NULL, 4, '{0}% chance to Trigger Edict of Frost on Kill', NULL, NULL, 0, 1),
     ('display_cast_edict_of_inferno_on_kill_%', 'trigger', 'display', 'Display/cosmetic/legacy marker', NULL, 4, '{0}% chance to Trigger Edict of Inferno on Kill', NULL, NULL, 0, 1),
@@ -3043,7 +3043,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('elemental_penetration_%_while_chilled', 'conditional number', 'modifier', 'counts as base_penetrate_elemental_resistances_%', 'StatConditions.cs', 1, 'Damage Penetrates {0}% Elemental Resistances while you are Chilled', NULL, NULL, 0, 0),
     ('elemental_reflect_damage_taken_+%', 'number', 'modifier', 'elemental_reflect_damage_taken increased', 'MapThorns.cs', 3, '{0}% increased Reflected Elemental Damage taken', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('elemental_reflect_damage_taken_and_minion_elemental_reflect_damage_taken_+%', 'number', 'modifier', 'elemental_reflect_damage_taken_and_minion_elemental_reflect_damage_taken increased', 'MapThorns.cs', 11, 'You and your Minions take {0}% increased Reflected Elemental Damage', NULL, NULL, 0, 0),
     ('elemental_resistance_%_per_10_devotion', 'conditional number', 'code', NULL, 'DevotionStats.cs', 1, '{0:+d}% to all Elemental Resistances per 10 Devotion', NULL, NULL, 0, 0),
     ('elemental_resistance_%_per_empty_white_socket', 'flag', 'code', NULL, 'SocketCountItemStats.cs', 1, '{:+d}% to all Elemental Resistances for each Empty White Socket on any Equipped Item', NULL, NULL, 0, 0),
@@ -3295,7 +3295,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('expedition_chest_%_to_drop_breachsplinters', 'no text', 'code', 'ExpeditionEncounter.cs', NULL, 2, NULL, NULL, NULL, 0, 0),
     ('expedition_chest_%_to_drop_currency', 'no text', 'code', 'ExpeditionEncounter.cs', NULL, 1, NULL, NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('expedition_chest_%_to_drop_deliriumsplinters', 'no text', 'code', 'ExpeditionEncounter.cs', NULL, 2, NULL, NULL, NULL, 0, 0),
     ('expedition_chest_%_to_drop_divination', 'no text', 'code', 'ExpeditionEncounter.cs', NULL, 1, NULL, NULL, NULL, 0, 0),
     ('expedition_chest_%_to_drop_essences', 'no text', 'code', 'ExpeditionEncounter.cs', NULL, 2, NULL, NULL, NULL, 0, 0),
@@ -3547,7 +3547,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('flask_charges_used_+%', 'number', 'modifier', 'flask_charges_used increased', 'MinionFlasks.cs, FlaskCharges.cs', 10, '{0}% increased Flask Charges used', NULL, NULL, 0, 0),
     ('flask_duration_+%', 'number', 'modifier', 'flask_duration increased', 'MinionFlasks.cs, PanelStats.cs', 24, '{0}% increased Flask Effect Duration', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('flask_duration_+%_per_level', 'conditional number', 'code', NULL, 'PanelStats.cs', 1, '{0}% increased Flask Effect Duration per Level', NULL, NULL, 0, 0),
     ('flask_duration_on_minions_+%', 'number', 'modifier', 'flask_duration_on_minions increased', 'MinionFlasks.cs', 1, 'Minions have {0}% increased Flask Effect Duration', NULL, NULL, 0, 0),
     ('flask_effect_+%', 'number', 'modifier', 'flask_effect increased', 'Madness.cs, Mageblood.cs, UtilityFlasks.cs (+3)', 57, 'Flasks applied to you have {0}% increased Effect', NULL, NULL, 0, 0),
@@ -3799,7 +3799,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('gain_phasing_for_4_seconds_on_begin_es_recharge', 'flag', 'code', 'Player.cs, Phasing.cs', NULL, 1, 'You have Phasing if Energy Shield Recharge has started Recently', NULL, NULL, 0, 1),
     ('gain_phasing_if_enemy_killed_recently', 'conditional number', 'code', NULL, 'SourcePhasing.cs, StatConditions.cs', 1, 'You have Phasing if you''ve Killed Recently', NULL, NULL, 0, 1);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('gain_phasing_while_affected_by_haste', 'conditional number', 'code', NULL, 'SourcePhasing.cs, StatConditions.cs', 1, 'You have Phasing while affected by Haste', NULL, NULL, 0, 1),
     ('gain_phasing_while_you_have_cats_stealth', 'conditional number', 'code', NULL, 'CatAspect.cs, StatConditions.cs', 1, 'You have Phasing while you have Cat''s Stealth', NULL, NULL, 0, 1),
     ('gain_phasing_while_you_have_low_life', 'conditional number', 'code', NULL, 'SourcePhasing.cs', 1, 'You have Phasing while on Low Life', 'its condition is not modelled: the stat counts whether or not the condition holds', 'add the condition to fx_conditions and a modifier onto its plain stat', 0, 1),
@@ -4051,7 +4051,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('graft_skill_xoph_geyser_explosion_number_of_geysers_to_spawn', 'no text', 'modifier', 'fx_skill_stats', NULL, 2, NULL, NULL, NULL, 0, 0),
     ('graft_skill_xoph_geyser_explosion_number_of_projectiles_to_erupt', 'no text', 'modifier', 'fx_skill_stats', NULL, 1, NULL, NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('graft_skill_xoph_molten_shell_absorb_limit', 'no text', 'modifier', 'fx_skill_stats', NULL, 3, NULL, NULL, NULL, 0, 0),
     ('graft_skill_xoph_molten_shell_additional_%_armour_during_buff', 'no text', 'modifier', 'fx_skill_stats', NULL, 2, NULL, NULL, NULL, 0, 0),
     ('graft_skill_xoph_molten_shell_damage_absorbed_%', 'no text', 'modifier', 'fx_skill_stats', NULL, 1, NULL, NULL, NULL, 0, 0),
@@ -4303,7 +4303,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('heist_job_perception_level_+', 'number', 'code', 'HeistProgress.cs', NULL, 1, '+{0} to Perception Level for Heists', NULL, NULL, 0, 0),
     ('heist_job_perception_speed_+%', 'no text', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 8, NULL, 'No code reads this stat.', 'Needs: league content', 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('heist_job_trap_disarmament_avoid_alarm_chance_%_on_open_chest', 'no text', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 4, NULL, 'No code reads this stat.', 'Needs: league content', 0, 0),
     ('heist_job_trap_disarmament_level_+', 'number', 'code', 'HeistProgress.cs', NULL, 1, '+{0} to Trap Disarmament Level for Heists', NULL, NULL, 0, 0),
     ('heist_job_trap_disarmament_speed_+%', 'number', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 8, '{0}% increased Trap Disarmament speed', 'No code reads this stat.', 'Needs: league content', 0, 0),
@@ -4555,7 +4555,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('intelligence_is_0', 'flag', 'modifier', 'intelligence_is_0 flag', 'AttributeModifiers.cs', 1, 'You have no Intelligence', NULL, NULL, 0, 1),
     ('intelligence_skill_gem_level_+', 'number', 'modifier', 'intelligence_skill_gem_level_+ flat', 'SkillGemLevel.cs', 1, '{0:+d} to Level of all Intelligence Skill Gems', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('intensity_loss_frequency_while_moving_+%', 'conditional number', 'code', NULL, 'SupportIntensity.cs, StatConditions.cs', 1, 'Spells lose Intensity with {0}% increased frequency while moving', NULL, NULL, 0, 0),
     ('interrupt_for_X_ms_after_skill_use', 'no text', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 1, NULL, 'No code reads this stat.', 'Needs: no tooltip: internal or skill data', 0, 0),
     ('intimidate_enemies_on_hit_if_cast_punishment_in_past_10_seconds', 'conditional number', 'modifier', 'counts as chance_to_intimidate_on_hit_%', 'StatConditions.cs', 1, 'Intimidate Enemies on Hit if you''ve cast Punishment in the past 10 seconds', NULL, NULL, 0, 0),
@@ -4807,7 +4807,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('life_loss_%_per_minute_per_rage_while_not_losing_rage', 'conditional number', 'code', 'Rage.cs', NULL, 0, 'Lose {0}% of Life per second per Rage while you are not losing Rage', NULL, NULL, 0, 0),
     ('life_mana_es_leech_speed_+%', 'conditional number', 'code', NULL, 'LeechSession.cs, PanelStats.cs', 2, '{0}% increased total Recovery per second from Life, Mana, or Energy Shield Leech', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('life_mana_es_recovery_rate_+%_per_endurance_charge', 'conditional number', 'modifier', 'fx_modifiers', NULL, 1, '{0}% increased Recovery Rate of Life, Mana and Energy Shield per Endurance Charge', NULL, NULL, 0, 0),
     ('life_mastery_nearby_enemy_life_regeneration_rate_+%', 'no text', 'code', 'Wave10MasteriesAndEldritch.cs (Passive Masteries)', NULL, 1, NULL, NULL, NULL, 0, 0),
     ('life_per_level', 'conditional number', 'code', NULL, 'LifeManaPoolSources.cs', 1, '{0:+d} Maximum Life per Level', NULL, NULL, 0, 0),
@@ -5059,7 +5059,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('local_affliction_notable_brand_loyalty', 'item property', 'item', 'ClusterJewelStats', NULL, 1, '1 Added Passive Skill is Brand Loyalty', NULL, NULL, 0, 1),
     ('local_affliction_notable_brewed_for_potency', 'item property', 'item', 'ClusterJewelStats', NULL, 1, '1 Added Passive Skill is Brewed for Potency', NULL, NULL, 0, 1);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('local_affliction_notable_broadside', 'item property', 'item', 'ClusterJewelStats', NULL, 1, '1 Added Passive Skill is Broadside', NULL, NULL, 0, 1),
     ('local_affliction_notable_brush_with_death', 'item property', 'item', 'ClusterJewelStats', NULL, 1, '1 Added Passive Skill is Brush with Death', NULL, NULL, 0, 1),
     ('local_affliction_notable_brutal_infamy', 'item property', 'item', 'ClusterJewelStats', NULL, 1, '1 Added Passive Skill is Brutal Infamy', NULL, NULL, 0, 1),
@@ -5311,7 +5311,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('local_affliction_notable_vivid_hues', 'item property', 'item', 'ClusterJewelStats', NULL, 1, '1 Added Passive Skill is Vivid Hues', NULL, NULL, 0, 1),
     ('local_affliction_notable_wall_of_muscle', 'item property', 'item', 'ClusterJewelStats', NULL, 1, '1 Added Passive Skill is Wall of Muscle', NULL, NULL, 0, 1);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('local_affliction_notable_wardbreaker', 'item property', 'item', 'ClusterJewelStats', NULL, 1, '1 Added Passive Skill is Forbidden Words', NULL, NULL, 0, 1),
     ('local_affliction_notable_warning_call', 'item property', 'item', 'ClusterJewelStats', NULL, 1, '1 Added Passive Skill is Warning Call', NULL, NULL, 0, 1),
     ('local_affliction_notable_wasting_affliction', 'item property', 'item', 'ClusterJewelStats', NULL, 1, '1 Added Passive Skill is Wasting Affliction', NULL, NULL, 0, 1),
@@ -5563,7 +5563,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('local_display_item_found_rarity_+%_for_you_and_nearby_allies', 'item property', 'rule', 'nearby_allies_item_rarity', NULL, 1, 'You and Nearby Allies have {0}% increased Item Rarity', NULL, NULL, 0, 1),
     ('local_display_manifest_dancing_dervish_destroy_on_end_rampage', 'item property', 'code', 'DancingDervish.cs', NULL, 1, 'Manifested Dancing Dervishes die when Rampage ends', NULL, NULL, 0, 1);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('local_display_manifest_dancing_dervish_disables_weapons', 'item property', 'code', 'DancingDervish.cs', NULL, 1, 'Manifested Dancing Dervishes disables both weapon slots', NULL, NULL, 0, 1),
     ('local_display_mod_aura_mana_regeration_rate_+%', 'item property', 'rule', 'nearby_allies_mana_regeneration', NULL, 2, 'You and nearby Allies have 30% increased Mana Regeneration Rate', NULL, NULL, 0, 1),
     ('local_display_molten_burst_on_melee_hit_%', 'item property', 'rule', 'the granted skill''s own trigger (GrantedSkillRules)', NULL, 1, '{0}% chance to Trigger Level 16 Molten Burst on Melee Hit', NULL, NULL, 0, 1),
@@ -5815,7 +5815,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('local_display_socketed_gems_supported_by_level_x_overexertion', 'item property', 'item', 'the mod''s own granted support (GemSupports.ItemCandidates)', NULL, 1, 'Socketed Gems are Supported by Level {0} Overexertion', NULL, NULL, 0, 1),
     ('local_display_socketed_gems_supported_by_level_x_overheat', 'item property', 'item', 'the mod''s own granted support (GemSupports.ItemCandidates)', NULL, 1, 'Socketed Gems are Supported by Level {0} Overheat', NULL, NULL, 0, 1);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('local_display_socketed_gems_supported_by_level_x_overloaded_intensity', 'item property', 'item', 'the mod''s own granted support (GemSupports.ItemCandidates)', NULL, 1, 'Socketed Gems are Supported by Level {0} Overloaded Intensity', NULL, NULL, 0, 1),
     ('local_display_socketed_gems_supported_by_level_x_pacifism', 'item property', 'item', 'the mod''s own granted support (GemSupports.ItemCandidates)', NULL, 1, 'Socketed Gems are Supported by Level {0} Pacifism', NULL, NULL, 0, 1),
     ('local_display_socketed_gems_supported_by_level_x_parallel_projectiles', 'item property', 'item', 'the mod''s own granted support (GemSupports.ItemCandidates)', NULL, 8, 'Socketed Gems are Supported by Level {0} Volley', NULL, NULL, 0, 1),
@@ -6067,7 +6067,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('local_fire_resistance_%_per_2%_quality', 'item property', 'item', 'Items.cs (local item property)', NULL, 1, 'Grants {0:+d}% to Fire Resistance per 2% Quality', NULL, NULL, 0, 0),
     ('local_flask_-%_of_your_damage_cannot_be_reflected', 'item property', 'code', 'ReflectAndThorns.cs', NULL, 2, 'Prevent {0:+d}% of Reflected Damage during Effect', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('local_flask_accuracy_rating_+%_during_effect', 'item property', 'rule', 'flask_accuracy', NULL, 3, '{0}% increased Accuracy Rating during Effect', NULL, NULL, 0, 0),
     ('local_flask_additional_physical_damage_reduction_%', 'item property', 'item', 'Items.cs (local item property)', NULL, 1, '{0}% additional Physical Damage Reduction during Effect', NULL, NULL, 0, 0),
     ('local_flask_additional_x%_life_recovery_per_second_over_10_seconds_if_not_on_full_life', 'conditional number', 'code', NULL, 'FlaskRecovery.cs', 5, 'Recover an additional {0}% of Flask''s Life Recovery Amount over 10 seconds if used while not on Full Life', 'its condition is not modelled: the stat counts whether or not the condition holds', 'add the condition to fx_conditions and a modifier onto its plain stat', 0, 0),
@@ -6319,7 +6319,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('local_life_leech_is_instant', 'item property', 'item', 'item_life_leech_is_instant flag', 'LeechSources.cs', 2, 'Life Leech from Hits with this Weapon is instant', NULL, NULL, 0, 1),
     ('local_life_loss_%_to_prevent_during_flask_effect_to_lose_over_time', 'item property', 'code', 'UtilityFlasks.cs', NULL, 1, 'When Hit during effect, {0}% of Life loss from Damage taken occurs over 4 seconds instead', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('local_lightning_penetration_%', 'item property', 'item', 'item_lightning_penetration_% flat', 'PanelStats.cs', 18, 'Attacks with this Weapon Penetrate {0}% Lightning Resistance', NULL, NULL, 0, 0),
     ('local_lightning_resistance_%_per_2%_quality', 'item property', 'item', 'Items.cs (local item property)', NULL, 1, 'Grants {0:+d}% to Lightning Resistance per 2% Quality', NULL, NULL, 0, 0),
     ('local_maim_on_hit', 'item property', 'code', 'fx_item_local', 'HitDebuffs.cs', 1, 'Attacks with this Weapon Maim on hit', NULL, 'approximate', 0, 1),
@@ -6571,7 +6571,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('local_unique_flask_shock_nearby_enemies_during_flask_effect', 'conditional number', 'rule', 'vinktar_shock_nearby_during_flask', 'StatConditions.cs', 1, 'Shocks nearby Enemies during Effect, causing 10% increased Damage taken', NULL, NULL, 0, 1),
     ('local_unique_flask_shocked_during_flask_effect', 'conditional number', 'rule', 'vinktar_self_shock_during_flask', 'StatConditions.cs', 1, 'You are Shocked during Effect, causing 50% increased Damage taken', NULL, NULL, 0, 1);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('local_unique_flask_spell_block_%_while_healing', 'conditional number', 'code', NULL, 'UtilityFlasks.cs', 2, '{0:+d}% Chance to Block Spell Damage during Effect', 'its condition is not modelled: the stat counts whether or not the condition holds', 'add the condition to fx_conditions and a modifier onto its plain stat', 0, 0),
     ('local_unique_flask_start_energy_shield_recharge', 'item property', 'code', NULL, 'UtilityFlasks.cs', 1, 'Starts Energy Shield Recharge when Used', NULL, NULL, 0, 0),
     ('local_unique_flask_vaal_skill_critical_strike_chance_+%_during_flask_effect', 'conditional number', 'code', NULL, 'ItemUtilityFlaskSources.cs, StatConditions.cs', 1, '{0}% increased Critical Strike Chance with Vaal Skills during effect', NULL, NULL, 0, 0),
@@ -6823,7 +6823,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('magic_flask_effect_+%_if_no_flasks_adjacent', 'conditional number', 'code', 'Wave11ItemModPools.cs MagicFlaskEffectNoAdjacentBonusPct', NULL, 1, 'Equipped Magic Flasks have {0}% increased effect on you if no Flasks are Adjacent to them', NULL, NULL, 0, 0),
     ('magic_items_drop_identified', 'flag', 'code', 'KillRewards.cs, Progression.cs', NULL, 1, 'Found Magic Items drop Identified', NULL, NULL, 0, 1);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('magic_monster_chance_to_drop_currency_item_permillage', 'no text', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 4, NULL, 'No code reads this stat.', 'Needs: no tooltip: internal or skill data', 0, 0),
     ('magic_monster_chance_to_drop_quality_gem_permillage', 'no text', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 4, NULL, 'No code reads this stat.', 'Needs: no tooltip: internal or skill data', 0, 0),
     ('magic_monster_chance_to_drop_rare_armour_permillage', 'no text', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 4, NULL, 'No code reads this stat.', 'Needs: no tooltip: internal or skill data', 0, 0),
@@ -7075,7 +7075,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('map_bestiary_beasts_X_additional_modifiers', 'no text', 'code', 'Wave13PassiveAndAtlas.cs / AtlasStats.Compose', NULL, 1, NULL, NULL, NULL, 0, 0),
     ('map_bestiary_league', 'flag', 'code', 'named in code (main, 2026-11-25)', NULL, 12, '', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('map_bestiary_monster_damage_+%_final', 'number', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Beasts in Area deal {0}% more Damage', 'No code reads this stat.', 'Needs: area: other modifier', 0, 0),
     ('map_bestiary_monster_life_+%_final', 'number', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Beasts in Area have {0}% more Maximum Life', 'No code reads this stat.', 'Needs: area: other modifier', 0, 0),
     ('map_bestiary_scarab_more_likely_%', 'number', 'code', 'Wave13PassiveAndAtlas.cs / AtlasStats.Compose', NULL, 1, 'Scarabs dropped in Area have {0}% increased chance to be Bestiary Scarabs', NULL, NULL, 0, 0),
@@ -7327,7 +7327,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('map_chance_for_area_%_to_duplicate_breach_boss', 'no text', 'code', 'BreachAtlas.cs', NULL, 0, NULL, NULL, NULL, 0, 0),
     ('map_chance_for_area_%_to_duplicate_breach_boss_chayula', 'no text', 'code', 'BreachAtlas.cs', NULL, 1, NULL, NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('map_chance_for_area_%_to_duplicate_breach_boss_esh', 'no text', 'code', 'BreachAtlas.cs', NULL, 1, NULL, NULL, NULL, 0, 0),
     ('map_chance_for_area_%_to_duplicate_breach_boss_tul', 'no text', 'code', 'BreachAtlas.cs', NULL, 1, NULL, NULL, NULL, 0, 0),
     ('map_chance_for_area_%_to_duplicate_breach_boss_uul_netol', 'no text', 'code', 'BreachAtlas.cs', NULL, 1, NULL, NULL, NULL, 0, 0),
@@ -7579,7 +7579,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('map_endgame_affliction_reward_5', 'number', 'code', NULL, 'read through a built name', 1, 'Delirium Reward Type: {0}', NULL, NULL, 0, 1),
     ('map_endgame_affliction_reward_6', 'number', 'code', NULL, 'read through a built name', 1, 'Delirium Reward Type: {0}', NULL, NULL, 0, 1);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('map_endgame_affliction_reward_7', 'number', 'code', NULL, 'read through a built name', 1, 'Delirium Reward Type: {0}', NULL, NULL, 0, 1),
     ('map_endgame_affliction_reward_8', 'number', 'code', NULL, 'read through a built name', 1, 'Delirium Reward Type: {0}', NULL, NULL, 0, 1),
     ('map_endgame_affliction_reward_9', 'number', 'code', NULL, 'read through a built name', 1, 'Delirium Reward Type: {0}', NULL, NULL, 0, 1),
@@ -7831,7 +7831,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('map_inscribed_ultimatum_reward_unique_items_chance_+%', 'number', 'code', 'Wave13PassiveAndAtlas.cs / AtlasStats.Compose', NULL, 1, 'Inscribed Ultimatums found in your Maps have {0}% increased chance to reward Unique Items', NULL, NULL, 0, 0),
     ('map_invasion_bosses_are_twinned', 'flag', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Invasion Bosses are Duplicated', 'No code reads this stat.', 'Needs: area: other modifier', 0, 1);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('map_invasion_bosses_drop_x_additional_vaal_orbs', 'flag', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Invasion Bosses drop an additional Vaal Orb', 'No code reads this stat.', 'Needs: area: drops and rewards', 0, 0),
     ('map_invasion_bosses_dropped_items_are_fully_linked', 'flag', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Items dropped by Invasion Bosses are fully Linked', 'No code reads this stat.', 'Needs: area: drops and rewards', 0, 1),
     ('map_invasion_bosses_dropped_items_have_x_additional_sockets', 'flag', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Items dropped by Invasion Bosses have an additional Socket', 'No code reads this stat.', 'Needs: area: drops and rewards', 0, 0),
@@ -8083,7 +8083,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('map_monster_skills_chain_X_additional_times', 'number', 'code', NULL, 'MapModApply.cs', 22, 'Monsters'' skills Chain {0} additional times', NULL, NULL, 0, 0),
     ('map_monster_slain_experience_+%', 'number', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Monsters grant {0}% increased Experience', 'No code reads this stat.', 'Needs: area: monsters as actors', 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('map_monster_unaffected_by_shock', 'flag', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Monsters are Unaffected by Shock', 'No code reads this stat.', 'Needs: area: monsters as actors', 0, 0),
     ('map_monsters_%_chance_to_inflict_status_ailments', 'trigger', 'code', 'named in code (main, 2026-11-25)', NULL, 24, 'Monsters have a {0}% chance to Ignite, Freeze and Shock on Hit', NULL, NULL, 0, 0),
     ('map_monsters_%_physical_damage_to_add_as_chaos', 'number', 'modifier', 'map_monsters_%_physical_damage_to_add_as_chaos flat', 'MapModApply.cs', 31, 'Monsters gain {0}% of their Physical Damage as Extra Chaos Damage', NULL, NULL, 0, 0),
@@ -8335,7 +8335,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('map_player_damage_+%_vs_breach_monsters', 'number', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Players deal {0}% increased Damage with Hits to Breach Monsters', 'No code reads this stat.', 'Needs: area: players in the area as target', 0, 0),
     ('map_player_damage_taken_+%_vs_breach_monsters', 'number', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Players take {0}% increased Damage from Breach Monsters', 'No code reads this stat.', 'Needs: area: players in the area as target', 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('map_player_damage_taken_+%_while_rampaging', 'conditional number', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Players with at least 50 Rampage Kills take {0}% increased Damage', 'its condition is not modelled: the stat counts whether or not the condition holds', 'add the condition to fx_conditions and a modifier onto its plain stat', 0, 0),
     ('map_player_damage_while_dead_+%', 'conditional number', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Players deal {0}% increased Damage while Dead', 'its condition is not modelled: the stat counts whether or not the condition holds', 'add the condition to fx_conditions and a modifier onto its plain stat', 0, 0),
     ('map_player_death_mark_on_rare_unique_kill_ms', 'trigger', 'code', 'named in code (main, 2026-11-25)', NULL, 1, 'Players are Marked for Death for {0} seconds / after killing a Rare or Unique monster', NULL, NULL, 0, 0),
@@ -8587,7 +8587,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('map_smugglers_cache_contract_drop_chance_+%', 'no text', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, NULL, 'No code reads this stat.', 'Needs: area: other modifier', 0, 0),
     ('map_solo_mode', 'flag', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Maximum number of Players in Area is one', 'No code reads this stat.', 'Needs: area: other modifier', 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('map_spawn_20_additional_exiles_chance_%', 'no text', 'code', NULL, 'AnarchyModule.cs', 1, NULL, NULL, NULL, 0, 0),
     ('map_spawn_X_additional_incursion_architects', 'number', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Area contains memories of {0} Atzoatl Architects', 'No code reads this stat.', 'Needs: area: content when the area is made', 0, 0),
     ('map_spawn_abysses', 'flag', 'code', 'named in code (main, 2026-11-25)', NULL, 9, 'Areas contain [ContainsAbyss|Abysses]', NULL, NULL, 0, 1),
@@ -8839,7 +8839,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('map_ultimatum_monster_experience_+%', 'number', 'code', 'UltimatumModule.cs', NULL, 7, 'Ultimatum Monsters in Area grant {0}% increased Experience', NULL, NULL, 0, 0),
     ('map_ultimatum_monster_quantity_+%', 'number', 'code', 'Wave13PassiveAndAtlas.cs / AtlasStats.Compose', NULL, 2, 'Ultimatum Encounters in your Maps spawn {0}% increased number of Monsters', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('map_ultimatum_reward_abyss_chance_+%', 'number', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Ultimatum Rewards in your Maps have {0}% increased chance to be Abyssal Items', 'No code reads this stat.', 'Needs: area: drops and rewards', 0, 0),
     ('map_ultimatum_reward_blight_chance_+%', 'number', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Ultimatum Rewards in your Maps have {0}% increased chance to be Blight Oils', 'No code reads this stat.', 'Needs: area: other modifier', 0, 0),
     ('map_ultimatum_reward_breach_chance_+%', 'number', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, 'Ultimatum Rewards in your Maps have {0}% increased chance to be Breach Items', 'No code reads this stat.', 'Needs: area: drops and rewards', 0, 0),
@@ -9091,7 +9091,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('maximum_es_leech_rate_+1%_per_6_stat_value_while_affected_by_zealotry', 'conditional number', 'code', 'LeechLimits.cs', 'StatConditions.cs', 1, '{0}% increased Maximum total Energy Shield Recovery per second from Leech while affected by Zealotry', NULL, NULL, 0, 0),
     ('maximum_es_taken_as_physical_damage_on_minion_death_%', 'number', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 1, '{0}% of Maximum Energy Shield taken as Physical Damage on Minion Death', 'No code reads this stat.', 'Needs: minions and totems as actors', 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('maximum_fanaticism_charges', 'number', 'code', 'Wave8UniqueEffects.cs + GemSupports.Rules.cs', NULL, 0, '{0:+d} to Maximum Fanatic Charges', NULL, NULL, 0, 0),
     ('maximum_fire_damage_resistance_%_while_affected_by_herald_of_ash', 'conditional number', 'modifier', 'counts as base_maximum_fire_damage_resistance_%', 'StatConditions.cs', 1, '{0:+d}% to maximum Fire Resistance while affected by Herald of Ash', NULL, NULL, 0, 0),
     ('maximum_frenzy_charges_+_while_affected_by_grace', 'conditional number', 'modifier', 'fx_modifiers', 'StatConditions.cs', 1, '{:+d} to Maximum Frenzy Charges while affected by Grace', NULL, NULL, 1, 0),
@@ -9343,7 +9343,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('minion_base_physical_damage_%_to_convert_to_lightning', 'number', 'modifier', 'minion_base_physical_damage_%_to_convert_to_lightning flat', 'GolemSkills.cs, MinionSocketConversions.cs', 10, 'Minions convert {0}% of Physical Damage to Lightning Damage', NULL, NULL, 0, 0),
     ('minion_base_physical_damage_%_to_convert_to_lightning_per_blue_socket_on_item', 'conditional number', 'code', NULL, 'MinionSocketConversions.cs', 1, 'Minions convert {0}% of Physical Damage to Lightning Damage per Blue Socket', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('minion_base_physical_damage_%_to_convert_to_lightning_per_socketed_blue_gem', 'conditional number', 'code', NULL, 'MinionSocketConversions.cs', 1, 'Minions convert {0}% of Physical Damage to Lightning Damage per Socketed Blue Gem', NULL, NULL, 0, 0),
     ('minion_bleed_on_hit_with_attacks_%', 'trigger', 'code', NULL, 'given to minions under its plain name', 5, 'Minions have {0}% chance to cause Bleeding with Attacks', NULL, NULL, 0, 0),
     ('minion_block_%', 'number', 'modifier', 'minion_block_% flat', 'GolemDamage.cs', 16, 'Minions have {0:+d}% Chance to Block Attack Damage', NULL, NULL, 0, 0),
@@ -9595,7 +9595,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('monster_drops_X_additional_scarabs_expedition', 'no text', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, NULL, 'No code reads this stat.', 'Needs: area: other modifier', 0, 0),
     ('monster_drops_X_additional_scarabs_harvest', 'no text', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, NULL, 'No code reads this stat.', 'Needs: area: other modifier', 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('monster_drops_X_additional_scarabs_incursion', 'no text', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, NULL, 'No code reads this stat.', 'Needs: area: other modifier', 0, 0),
     ('monster_drops_X_additional_scarabs_influence', 'no text', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, NULL, 'No code reads this stat.', 'Needs: area: other modifier', 0, 0),
     ('monster_drops_X_additional_scarabs_legion', 'no text', 'code', 'Wave19MapAndMonsterStats.cs', NULL, 1, NULL, 'No code reads this stat.', 'Needs: area: other modifier', 0, 0),
@@ -9847,7 +9847,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('non_damaging_ailment_effect_+%_per_equipped_elder_item', 'conditional number', 'modifier', 'counts as non_damaging_ailment_effect_+%', 'StatConditions.cs', 1, '{0}% increased Effect of Non-Damaging Ailments per Elder Item Equipped', NULL, NULL, 0, 0),
     ('non_damaging_ailment_effect_+%_with_critical_strikes', 'number', 'code', 'MonsterAilments.cs', NULL, 3, '{0}% increased Effect of non-Damaging Ailments you inflict with Critical Strikes', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('non_damaging_ailment_effect_+%_with_critical_strikes_per_100_max_player_life', 'conditional number', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 1, '{0}% increased Effect of Non-Damaging Ailments you inflict with Critical Strikes per 100 Player Maximum Life', 'No code reads this stat.', 'Needs: trigger: on critical strike; condition: per something', 0, 0),
     ('non_damaging_ailments_as_though_damage_+%_final', 'number', 'modifier', 'non_damaging_ailments_as_though_damage more', 'MonsterAlternateAilments.cs, MonsterElementalAilments.cs', 2, 'Inflict non-Damaging Ailments as though dealing {0}% more Damage', NULL, NULL, 0, 0),
     ('non_damaging_ailments_reflected_to_self', 'flag', 'code', 'MonsterAilments.cs', NULL, 1, 'Non-Damaging Ailments you inflict are reflected back to you', NULL, NULL, 0, 0),
@@ -10099,7 +10099,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('physical_damage_reduction_rating_per_5_evasion_on_shield', 'conditional number', 'code', 'Progression.cs', NULL, 1, '{0:+d} to Armour per 5 Evasion Rating on Equipped Shield', NULL, NULL, 0, 0),
     ('physical_damage_reduction_rating_per_endurance_charge', 'conditional number', 'modifier', 'base_physical_damage_reduction_rating flat, per endurance charge', 'ChargeEffects.cs', 1, '{0:+d} to Armour per Endurance Charge', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('physical_damage_reduction_rating_while_frozen', 'conditional number', 'modifier', 'counts as physical_damage_reduction_rating', 'StatConditions.cs', 1, '{0:+d} to Armour while Frozen', NULL, NULL, 0, 0),
     ('physical_damage_taken_%_as_chaos', 'number', 'modifier', 'physical_damage_taken_%_as_chaos flat', 'PlayerDamageTaken.cs', 50, '{0}% of Physical Damage from Hits taken as Chaos Damage', NULL, NULL, 0, 0),
     ('physical_damage_taken_%_as_cold', 'number', 'modifier', 'physical_damage_taken_%_as_cold flat', 'PlayerDamageTaken.cs, ItemUtilityFlaskSources.cs', 58, '{0}% of Physical Damage from Hits taken as Cold Damage', NULL, NULL, 0, 0),
@@ -10351,7 +10351,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('raised_beast_spectres_have_x_random_modifiers_per_area', 'number', 'code', 'Wave13PassiveAndAtlas.cs', NULL, 0, 'Raised Beast Spectres have {0} additional modifiers randomly chosen in each Area', NULL, NULL, 0, 0),
     ('raised_zombie_%_chance_to_taunt', 'trigger', 'code', NULL, 'MinionTactics.cs', 0, 'Raised Zombies have {0}% chance to Taunt Enemies on Hit', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('raised_zombies_are_usable_as_corpses_when_alive', 'flag', 'modifier', 'raised_zombies_are_usable_as_corpses_when_alive flag', 'GolemSkills.cs, MinionUtility.cs', 1, 'Your Raised Zombies count as corpses', NULL, NULL, 0, 1),
     ('raised_zombies_cover_in_ash_on_hit_%', 'trigger', 'code', NULL, 'GolemSkills.cs', 1, 'Raised Zombies Cover Enemies in Ash on Hit', NULL, NULL, 0, 0),
     ('raised_zombies_fire_damage_%_of_maximum_life_taken_per_minute', 'conditional number', 'code', 'MinionFire.cs', NULL, 1, 'Raised Zombies take {0}% of their Maximum Life per second as Fire Damage', NULL, NULL, 0, 0),
@@ -10603,7 +10603,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('sentinel_drone_player_gains_endurance_charge_on_summon_ms', 'no text', 'none', NULL, NULL, 1, NULL, 'No code reads this stat.', 'Needs: minions and totems as actors', 0, 0),
     ('sentinel_drone_player_gains_evolution_shrine_on_summon_ms', 'no text', 'none', NULL, NULL, 1, NULL, 'No code reads this stat.', 'Needs: minions and totems as actors', 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('sentinel_drone_player_gains_frenzy_charge_on_summon_ms', 'no text', 'none', NULL, NULL, 1, NULL, 'No code reads this stat.', 'Needs: minions and totems as actors', 0, 0),
     ('sentinel_drone_player_gains_gloom_shrine_on_summon_ms', 'no text', 'none', NULL, NULL, 3, NULL, 'No code reads this stat.', 'Needs: minions and totems as actors', 0, 0),
     ('sentinel_drone_player_gains_hunter_shrine_on_summon_ms', 'no text', 'none', NULL, NULL, 1, NULL, 'No code reads this stat.', 'Needs: minions and totems as actors', 0, 0),
@@ -10855,7 +10855,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('spawn_monster_on_death_variation', 'no text', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 9, NULL, 'No code reads this stat.', 'Needs: no tooltip: internal or skill data', 0, 1),
     ('spectral_helix_damage_+%', 'number', 'modifier', 'fx_skill_stats: a general stat of one skill', NULL, 2, '{0}% increased Spectral Helix Damage', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('spectral_helix_projectile_speed_+%', 'number', 'modifier', 'fx_skill_stats: a general stat of one skill', NULL, 2, '{0}% increased Spectral Helix Projectile Speed', NULL, NULL, 0, 0),
     ('spectral_helix_rotations_%', 'number', 'code', 'SpectralHelix.cs', NULL, 1, 'Spectral Helix Projectile spirals through {0:+d} rotations', NULL, NULL, 0, 0),
     ('spectral_shield_throw_damage_+%', 'number', 'modifier', 'fx_skill_stats: a general stat of one skill', NULL, 2, '{0}% increased Spectral Shield Throw Damage', NULL, NULL, 0, 0),
@@ -11107,7 +11107,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('strength_applies_to_fish_reel_speed_at_20%_value', 'flag', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 1, 'Strength''s Damage bonus also applies to Reeling Speed at 20% of its value', 'No code reads this stat.', 'Needs: a number or flag the calculator does not read', 0, 1),
     ('strength_damage_bonus_grants_melee_physical_damage_+3%_per_10_strength_instead', 'flag', 'code', NULL, 'AttributeOffenceSources.cs', 1, 'Strength''s Damage Bonus instead grants 3% increased Melee / Physical Damage per 10 Strength', NULL, NULL, 0, 1);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('strength_skill_gem_level_+', 'number', 'modifier', 'strength_skill_gem_level_+ flat', 'SkillGemLevel.cs', 1, '{0:+d} to Level of all Strength Skill Gems', NULL, NULL, 0, 0),
     ('strike_skills_fortify_on_hit', 'trigger', 'code', NULL, 'FortificationAuras.cs', 1, 'Melee Hits from Strike Skills Fortify', 'Fortification is built up from the hit''s damage against the monster''s life, in its own session.', 'A rule on a melee hit with a Fortification action that takes the hit''s damage.', 0, 0),
     ('strike_skills_knockback_on_melee_hit', 'flag', 'code', 'MonsterAilments.cs', NULL, 1, 'Melee Hits with Strike Skills always Knockback', NULL, NULL, 0, 1),
@@ -11359,7 +11359,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('travel_skills_cannot_be_exerted', 'flag', 'modifier', 'travel_skills_cannot_be_exerted flag', 'IntimidatingCry.cs', 1, 'Warcries cannot Exert Travel Skills', NULL, NULL, 0, 1),
     ('travel_skills_cooldown_speed_+%_per_frenzy_charge', 'conditional number', 'code', NULL, 'Cooldowns.cs', 1, '{0}% increased Cooldown Recovery Rate of Travel Skills per Frenzy Charge', 'its condition is not modelled: the stat counts whether or not the condition holds', 'add the condition to fx_conditions and a modifier onto its plain stat', 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('travel_skills_crit_every_X_uses', 'flag', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 1, 'Your Travel Skills Critically Strike', 'No code reads this stat.', 'Needs: a number or flag the calculator does not read', 0, 0),
     ('travel_skills_poison_reflected_to_self_up_to_5_poisons', 'flag', 'code', 'MonsterAilments.cs', NULL, 1, 'Poison you inflict with Travel Skills is Reflected to you if you / have fewer than 5 Poisons on you', NULL, NULL, 0, 0),
     ('treasure_pile_damage_+%_final', 'no text', 'code', 'Wave20CombatProxyAndLeagueStats.cs', NULL, 2, NULL, 'No code reads this stat.', 'Needs: no tooltip: internal or skill data', 0, 0),
@@ -11611,7 +11611,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('warcries_knock_back_enemies', 'flag', 'code', 'Charges.cs', NULL, 1, 'Warcries Knock Back and Interrupt Enemies in a smaller Area', NULL, NULL, 0, 1),
     ('warcry_buff_effect_+%', 'number', 'modifier', 'warcry_buff_effect increased', 'Charges.cs, IntimidatingCry.cs', 32, '{0}% increased Warcry Buff Effect', NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('warcry_chance_to_gain_frenzy_power_endurance_charge_%_per_power', 'conditional number', 'code', 'GolemDamage.cs + GemSupports.Rules.cs + Wave7UniqueEffects.cs', NULL, 0, 'Warcries have {0}% Chance to grant an Endurance, Frenzy or Power Charge per Power', NULL, NULL, 0, 0),
     ('warcry_cooldown_modifier_ms', 'flag', 'code', 'Cooldowns.cs', NULL, 3, 'Warcry Skills have {:+d} seconds to Cooldown', NULL, NULL, 0, 0),
     ('warcry_cooldown_speed_+%', 'number', 'modifier', 'warcry_cooldown_speed increased', 'SingleUseCooldown.cs', 13, '{0}% increased Warcry Cooldown Recovery Rate', NULL, NULL, 0, 0),
@@ -11863,7 +11863,7 @@ INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text"
     ('enemies_near_link_skill_target_have_exposure', 'flag', 'code', 'Wave12MasteriesAndPassives.cs', NULL, 0, NULL, NULL, NULL, 0, 0),
     ('linked_targets_share_endurance_frenzy_power_charges_with_you', 'flag', 'code', 'Wave12MasteriesAndPassives.cs', NULL, 0, NULL, NULL, NULL, 0, 0);
 
-INSERT INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
+INSERT OR IGNORE INTO "fx_stats" ("stat", "kind", "handled", "ref", "code", "mods", "text", "why", "fit", "checked", "unscalable") VALUES
     ('movement_speed_is_equal_to_highest_linked_party_member', 'flag', 'code', 'Wave12MasteriesAndPassives.cs', NULL, 0, NULL, NULL, NULL, 0, 0),
     ('area_of_effect_+%_if_have_crit_recently', 'conditional number', 'code', 'Wave12MasteriesAndPassives.cs', NULL, 0, NULL, NULL, NULL, 0, 0),
     ('hits_from_maces_and_sceptres_crush_enemies', 'flag', 'code', 'Wave12MasteriesAndPassives.cs', NULL, 0, NULL, NULL, NULL, 0, 0),
@@ -12056,7 +12056,7 @@ CREATE TABLE fx_lines (
     note TEXT
 ) STRICT;
 
-INSERT INTO "fx_lines" ("mod", "unscalable", "note") VALUES
+INSERT OR IGNORE INTO "fx_lines" ("mod", "unscalable", "note") VALUES
     ('AnyRingMagicDamageExtraRollUnique__1', 1, 'Mods IsUnscalable'),
     ('AvoidInterruptionWhileCastingUnique__1', 1, 'Mods IsUnscalable'),
     ('BlockIsLuckyUnique__1', 1, 'Mods IsUnscalable'),
@@ -12119,7 +12119,7 @@ CREATE TABLE fx_actions (
     note TEXT NOT NULL
 ) STRICT;
 
-INSERT INTO "fx_actions" ("id", "takes", "built", "origin", "note") VALUES
+INSERT OR IGNORE INTO "fx_actions" ("id", "takes", "built", "origin", "note") VALUES
     ('quantity', 'quantity: an fx_quantities id; how: flat, increased, more...; value: a percent of the listed numbers (100 unless given), so the line''s roll can set them', 1, 'every plain number mod; the "stats" kind of the first rules', 'Changes one of the target''s numbers by the value for the timer''s length. The long form of an fx_modifiers row.'),
     ('buff', 'buff: a BuffDefinitions Id or an effect_buffs row; stats; or buff: onslaught, phasing, arcane_surge (the game''s own buffs of those names); values: the buff''s stat values, each a number or a value', 1, 'Onslaught on kill, Blood Rage', 'Gives the target a buff for the timer''s length.'),
     ('charge', 'type: endurance, frenzy, power, random; does: gain (the default), to_maximum, lose_all, lose_one; the value is how many to gain; or type: spirit (one Spirit Charge, up to the limit)', 1, 'gain a Frenzy Charge on kill', 'Gives the target charges, or takes them: through the charge rules, with the maximum and the refresh they give any gain.'),
@@ -12152,7 +12152,7 @@ CREATE TABLE fx_conditions (
     note TEXT NOT NULL
 ) STRICT;
 
-INSERT INTO "fx_conditions" ("id", "takes", "built", "origin", "note") VALUES
+INSERT OR IGNORE INTO "fx_conditions" ("id", "takes", "built", "origin", "note") VALUES
     ('chance', 'percent: a value', 1, 'chance to gain Onslaught on kill', 'Passes that often, rolled each time the rule fires.'),
     ('cooldown', 'seconds: a value; uses: a value (how many uses the cooldown holds)', 1, 'triggered spells (0.25 s on Storm Cascade)', 'Passes only if the rule has not fired for that long.'),
     ('uses', 'count: a value (how many uses the rule holds; refills with cooldown if cooldown is present, otherwise finite)', 1, 'triggered marks', 'Passes while the rule has uses left.'),
@@ -12196,7 +12196,7 @@ CREATE TABLE fx_givers (
     note TEXT
 ) STRICT;
 
-INSERT INTO "fx_givers" ("id", "key_is", "built", "origin", "note") VALUES
+INSERT OR IGNORE INTO "fx_givers" ("id", "key_is", "built", "origin", "note") VALUES
     ('stat', 'Stats.Id (global actor stat)', 1, 'gear, passives, buffs', 'The actor''s summed global stats from equipment, passives, ascendancies, buffs, and area modifiers.'),
     ('item', 'Stats.Id (local item/flask stat)', 1, 'worn items, utility and recovery flasks', 'Local stats on worn items and on flasks in the flask bar. Standing ("active") flask rules hold while either a utility flask or a recovery (life/mana/hybrid) flask is active, scaled by flask effect.'),
     ('skill', 'Stats.Id on granted skill', 1, 'item-granted skills', 'Stats on an item-granted skill carrier (cooldown, uses, level exposed as source data).'),
@@ -12215,7 +12215,7 @@ CREATE TABLE fx_limits (
     note TEXT NOT NULL
 ) STRICT;
 
-INSERT INTO "fx_limits" ("id", "action", "built", "origin", "note") VALUES
+INSERT OR IGNORE INTO "fx_limits" ("id", "action", "built", "origin", "note") VALUES
     ('curse_limit', 'curse', 1, 'Ylfeban''s Trickery ("ignoring Curse Limit")', 'The hex takes a place of its own on the enemy beyond the actor''s curse limit.'),
     ('maximum_charges', 'charge', 0, '"can gain charges beyond the maximum" lines', 'A gained charge is kept above the actor''s maximum for that charge.'),
     ('buff_stacks', 'buff', 0, 'stacking buffs with a maximum number of stacks', 'A stack is added above the buff''s own maximum.'),
@@ -12230,7 +12230,7 @@ CREATE TABLE fx_targets (
     note TEXT NOT NULL
 ) STRICT;
 
-INSERT INTO "fx_targets" ("id", "takes", "built", "origin", "note") VALUES
+INSERT OR IGNORE INTO "fx_targets" ("id", "takes", "built", "origin", "note") VALUES
     ('self', '', 1, 'every mod', 'The actor the rule belongs to.'),
     ('enemy', '', 1, 'curse on hit', 'The enemy of the trigger: the one hit, killed, or that hit the actor.'),
     ('enemies_near', 'radius, of: self or enemy, count', 1, 'area skills on kill, Death Aura', 'Enemies within the radius (10 cells are 1 metre). Supports standing grants (with optional template reach and count cap) and event actions (grant, debuff, curse, ailment, damage) around self or the trigger''s enemy.'),
@@ -12251,7 +12251,7 @@ CREATE TABLE fx_timers (
     note TEXT NOT NULL
 ) STRICT;
 
-INSERT INTO "fx_timers" ("id", "takes", "built", "origin", "note") VALUES
+INSERT OR IGNORE INTO "fx_timers" ("id", "takes", "built", "origin", "note") VALUES
     ('duration', 'seconds: a value', 1, 'Onslaught for 4 seconds', 'How long the action''s result lasts.'),
     ('cooldown', 'seconds: a value', 1, 'triggered spells', 'How long before the rule can fire again (the condition "cooldown" names it).'),
     ('source', '', 1, 'flask suffixes "during Effect"', 'For as long as the rule''s source lasts, and no longer: a flask''s effect, a buff, an item worn.'),
@@ -12267,7 +12267,7 @@ CREATE TABLE fx_triggers (
     note TEXT NOT NULL
 ) STRICT;
 
-INSERT INTO "fx_triggers" ("id", "takes", "built", "origin", "note") VALUES
+INSERT OR IGNORE INTO "fx_triggers" ("id", "takes", "built", "origin", "note") VALUES
     ('active', '', 1, 'always-on rules (Death Aura''s Death''s Oath)', 'For as long as the rule''s source lasts: starts when the source appears on the actor (an item worn, a flask in effect, a buff, an area modifier) and stops when it goes. No chance, cooldown or use limit.'),
     ('hit', 'who: self, totem, trap, mine (default self)', 1, 'chance to gain Onslaught on hit', 'The actor''s hit landed on an enemy. Gives the enemy hit, whether it was critical, a spell or melee, and the skill. "who": "minion" makes it the hit of one of the actor''s minions; "any" is the actor and its totems, traps and mines, never its minions.'),
     ('kill', '', 1, 'chance to gain Onslaught on kill', 'The actor killed an enemy. Gives the enemy killed and its rarity.'),
@@ -12294,7 +12294,7 @@ CREATE TABLE fx_values (
     note TEXT NOT NULL
 ) STRICT;
 
-INSERT INTO "fx_values" ("id", "takes", "built", "origin", "note") VALUES
+INSERT OR IGNORE INTO "fx_values" ("id", "takes", "built", "origin", "note") VALUES
     ('roll', 'skill: true to add what the trigger''s own skill has of the same stat (a support''s chance with the character''s)', 1, 'every mod', 'The value the rule''s source stat has on the actor: the mod''s roll, summed over everything that gives the stat.'),
     ('fixed', 'number', 1, 'Onslaught for 4 seconds', 'A number written in the rule.'),
     ('stat', 'stat, scale, fallback', 1, 'onslaught_time_granted_on_kill_ms', 'Another stat of the actor, times the scale; the fallback when the actor does not have it.'),
@@ -12316,7 +12316,7 @@ CREATE TABLE effect_rules (
     PRIMARY KEY (stat, ord)
 ) STRICT;
 
-INSERT INTO "effect_rules" ("stat", "ord", "rule", "enabled", "reviewed", "note") VALUES
+INSERT OR IGNORE INTO "effect_rules" ("stat", "ord", "rule", "enabled", "reviewed", "note") VALUES
     ('chance_to_gain_onslaught_on_kill_%', 0, '{"when":"kill","chance":{"from":"stat"},"do":[{"kind":"onslaught","seconds":{"stat":"onslaught_time_granted_on_kill_ms","scale":0.001,"fallback":4}}]}', 1, 1, '% chance to gain Onslaught for 4 seconds on Kill; onslaught_time_granted_on_kill_ms replaces the 4 seconds'),
     ('onslaught_buff_duration_on_kill_ms', 0, '{"when":"kill","do":[{"kind":"onslaught","seconds":{"from":"stat","scale":0.001}}]}', 1, 1, 'You gain Onslaught for X seconds on Kill'),
     ('chance_to_gain_onslaught_on_kill_for_4_seconds_%', 0, '{"when":"kill","chance":{"from":"stat"},"do":[{"kind":"onslaught","seconds":{"fixed":4}}]}', 1, 1, '% chance to gain Onslaught for 4 seconds on Kill'),
@@ -12348,7 +12348,7 @@ INSERT INTO "effect_rules" ("stat", "ord", "rule", "enabled", "reviewed", "note"
     ('cast_on_gain_skill', 0, '{"carrier":"skill","when":"worn","do":[{"kind":"skill","at":"self"}]}', 1, 1, 'A skill that is on while its item is worn: as its effect_skills row has it (aura, pulse)'),
     ('cast_on_gain_skill', 1, '{"carrier":"skill","when":"worn","only":"BlindingAura","do":[{"kind":"stats","stats":{"local_display_nearby_enemies_are_blinded":1,"virtual_nearby_enemies_are_blinded":1}}]}', 1, 1, 'Blinding Aura: nearby enemies are blinded while it is worn');
 
-INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
+INSERT OR IGNORE INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
     ('action_speed', '%', 'code', '', 1, 'Action Speed cannot be modified to below base value', 'How fast the actor acts: a multiplier on its attack, cast and movement speed.', NULL),
     ('movement_speed', '%', 'code', '', 1, '#% increased Movement Speed', 'How fast the actor moves.', NULL),
     ('knockback_taken', '', 'code', '', 1, 'Cannot be Knocked Back', 'Whether and how far the actor is knocked back.', NULL),
@@ -12600,7 +12600,7 @@ INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin"
     ('cold_and_lightning_damage_resistance_%', '', 'code', '', 1, 'cold_and_lightning_damage_resistance_%', '{0:+d}% to Cold and Lightning Resistances. Changed by cold_and_lightning_damage_resistance_% (flat).', NULL),
     ('cold_and_lightning_damage_taken_%_as_fire', '', 'code', '', 1, 'cold_and_lightning_damage_taken_%_as_fire', '{0}% of Cold and Lightning Damage from Hits taken as Fire Damage. Changed by cold_and_lightning_damage_taken_%_as_fire (flat).', NULL);
 
-INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
+INSERT OR IGNORE INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
     ('cold_attack_damage', '', 'code', '', 1, 'cold_attack_damage_+%', '{0}% increased Attack Cold Damage. Changed by cold_attack_damage_+% (increased).', NULL),
     ('cold_critical_strike_multiplier_+', '', 'code', '', 1, 'cold_critical_strike_multiplier_+', '{0:+d}% to Critical Strike Multiplier with Cold Skills. Changed by cold_critical_strike_multiplier_+ (flat).', NULL),
     ('cold_damage', '', 'code', '', 1, 'cold_damage_+%', '{0}% increased Cold Damage. Changed by cold_damage_+% (increased).', NULL),
@@ -12852,7 +12852,7 @@ INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin"
     ('life_regeneration_rate', '', 'code', '', 1, 'life_regeneration_rate_+%', '{0}% increased Life Regeneration rate. Changed by life_regeneration_rate_+% (increased).', NULL),
     ('life_regeneration_rate_per_minute', '', 'code', '', 1, 'base_life_regeneration_rate_per_minute', 'Regenerate {0} Life per second. Changed by base_life_regeneration_rate_per_minute (flat).', NULL);
 
-INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
+INSERT OR IGNORE INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
     ('life_regeneration_rate_per_minute_%', '', 'code', '', 1, 'life_regeneration_rate_per_minute_%', 'Regenerate {0}% of Life per second. Changed by life_regeneration_rate_per_minute_% (flat).', NULL),
     ('life_reserved_by_stat_%', '', 'code', '', 1, 'life_reserved_by_stat_%', 'Reserves {0}% of Life. Changed by life_reserved_by_stat_% (flat).', NULL),
     ('light_radius', '', 'code', '', 1, 'light_radius_+%', '{0}% increased Light Radius. Changed by light_radius_+% (increased).', NULL),
@@ -13104,7 +13104,7 @@ INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin"
     ('non_curse_aura_effect', '', 'code', '', 1, 'non_curse_aura_effect_+%', '{0}% increased effect of Non-Curse Auras from your Skills. Changed by non_curse_aura_effect_+% (increased).', NULL),
     ('non_damaging_ailment_effect', '', 'code', '', 1, 'non_damaging_ailment_effect_+%', '{0}% increased Effect of Non-Damaging Ailments. Changed by non_damaging_ailment_effect_+% (increased).', NULL);
 
-INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
+INSERT OR IGNORE INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
     ('non_damaging_ailment_effect_on_self', '', 'code', '', 1, 'non_damaging_ailment_effect_+%_on_self', '{0}% increased Effect of Non-Damaging Ailments on you. Changed by non_damaging_ailment_effect_+%_on_self (increased).', NULL),
     ('non_damaging_ailments_as_though_damage', '', 'code', '', 1, 'non_damaging_ailments_as_though_damage_+%_final', 'Changed by non_damaging_ailments_as_though_damage_+%_final (more).', NULL),
     ('non_exceptional_support_gem_level_+', '', 'code', '', 1, 'non_exceptional_support_gem_level_+', '{0:+d} to Level of all non-Exceptional Support Gems. Changed by non_exceptional_support_gem_level_+ (flat).', NULL),
@@ -13356,7 +13356,7 @@ INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin"
     ('trap_skill_area_of_effect', '', 'code', '', 1, 'trap_skill_area_of_effect_+%', 'Skills used by Traps have {0}% increased Area of Effect. Changed by trap_skill_area_of_effect_+% (increased).', NULL),
     ('trap_throwing_speed', '', 'code', '', 1, 'trap_throwing_speed_+%', '{0}% increased Trap Throwing Speed. Changed by trap_throwing_speed_+% (increased).', NULL);
 
-INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
+INSERT OR IGNORE INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
     ('travel_skill_cooldown_speed', '', 'code', '', 1, 'travel_skill_cooldown_speed_+%', '{0}% increased Cooldown Recovery Rate of Travel Skills. Changed by travel_skill_cooldown_speed_+% (increased).', NULL),
     ('treat_enemy_resistances_as_negated_on_elemental_damage_hit_%_chance', '', 'code', '', 1, 'treat_enemy_resistances_as_negated_on_elemental_damage_hit_%_chance', 'Hits have {0}% chance to treat Enemy Monster Elemental Resistance values as inverted. Changed by treat_enemy_resistances_as_negated_on_elemental_damage_hit_%_chance (flat).', NULL),
     ('two_handed_melee_accuracy_rating', '', 'code', '', 1, 'two_handed_melee_accuracy_rating_+%', '{0}% increased Accuracy Rating with Two Handed Melee Weapons. Changed by two_handed_melee_accuracy_rating_+% (increased).', NULL),
@@ -13608,7 +13608,7 @@ INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin"
     ('item_affliction_jewel_small_nodes_grant_maximum_mana', '', 'code', '', 1, 'local_affliction_jewel_small_nodes_grant_maximum_mana', 'Added Small Passive Skills also grant: {0:+d} to Maximum Mana. A property of the item itself. Changed by local_affliction_jewel_small_nodes_grant_maximum_mana.', NULL),
     ('item_affliction_jewel_small_nodes_grant_minion_life_regeneration_rate_per_minute_%', '', 'code', '', 1, 'local_affliction_jewel_small_nodes_grant_minion_life_regeneration_rate_per_minute_%', 'Added Small Passive Skills also grant: Minions Regenerate {0}% of Life per Second. A property of the item itself. Changed by local_affliction_jewel_small_nodes_grant_minion_life_regeneration_rate_per_minute_%.', NULL);
 
-INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
+INSERT OR IGNORE INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
     ('item_affliction_jewel_small_nodes_grant_sigil_target_search_range', '', 'code', '', 1, 'local_affliction_jewel_small_nodes_grant_sigil_target_search_range_+%', 'Added Small Passive Skills also grant: {0}% increased Brand Attachment range. A property of the item itself. Changed by local_affliction_jewel_small_nodes_grant_sigil_target_search_range_+%.', NULL),
     ('item_affliction_jewel_small_nodes_grant_str', '', 'code', '', 1, 'local_affliction_jewel_small_nodes_grant_str', 'Added Small Passive Skills also grant: {0:+d} to Strength. A property of the item itself. Changed by local_affliction_jewel_small_nodes_grant_str.', NULL),
     ('item_affliction_jewel_small_nodes_grant_summon_totem_cast_speed', '', 'code', '', 1, 'local_affliction_jewel_small_nodes_grant_summon_totem_cast_speed_+%', 'Added Small Passive Skills also grant: {0}% increased Totem Placement speed. A property of the item itself. Changed by local_affliction_jewel_small_nodes_grant_summon_totem_cast_speed_+%.', NULL),
@@ -13860,7 +13860,7 @@ INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin"
     ('keystone_soul_tether', '', 'code', '', 1, 'keystone_soul_tether', 'Immortal Ambition. Changed by keystone_soul_tether.', NULL),
     ('keystone_strong_bowman', '', 'code', '', 1, 'keystone_strong_bowman', 'Iron Grip. Changed by keystone_strong_bowman.', NULL);
 
-INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
+INSERT OR IGNORE INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
     ('keystone_unwavering_stance', '', 'code', '', 1, 'keystone_unwavering_stance', 'Unwavering Stance. Changed by keystone_unwavering_stance.', NULL),
     ('keystone_vaal_pact', '', 'code', '', 1, 'keystone_vaal_pact', 'Vaal Pact. Changed by keystone_vaal_pact.', NULL),
     ('keystone_versatile_combatant', '', 'code', '', 1, 'keystone_versatile_combatant', 'Versatile Combatant. Changed by keystone_versatile_combatant.', NULL),
@@ -14112,7 +14112,7 @@ INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin"
     ('wave11_life_degen_per_second', 'life/s', 'table', 'code; max_life, pct_per_min, in_grace', 1, 'Wave11ItemModPools.cs', 'Kalandra mirrored life percentage degen per second when not in grace period', '(in_grace != 0 || pct_per_min <= 0 || max_life <= 0) ? 0 : max_life * pct_per_min / 6000'),
     ('wave11_es_degen_per_second', 'es/s', 'table', 'code; max_es, pct_per_min, in_grace', 1, 'Wave11ItemModPools.cs', 'Kalandra mirrored energy shield percentage degen per second when not in grace period', '(in_grace != 0 || pct_per_min <= 0 || max_es <= 0) ? 0 : max_es * pct_per_min / 6000');
 
-INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
+INSERT OR IGNORE INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
     ('wave11_cold_taken_per_frenzy', '%', 'table', 'code; per_charge, frenzy_charges', 1, 'Wave11ItemModPools.cs', 'Kalandra increased cold damage taken per active Frenzy Charge', 'clamp(max(0, per_charge) * max(0, frenzy_charges), 0, 2147483647)'),
     ('wave11_lose_10pct_max_mana', 'mana', 'table', 'code; max_mana', 1, 'Wave11ItemModPools.cs', 'Kalandra 10% of maximum mana lost on skill use', 'trunc(max_mana * 10 / 100)'),
     ('wave11_enemy_phys_chaos_leech', 'life', 'table', 'code; phys, phys_pm, chaos, chaos_pm', 1, 'Wave11ItemModPools.cs', 'Kalandra life leeched by enemy from physical and chaos damage dealt to player', 'max(0, phys) * max(0, phys_pm) / 10000 + max(0, chaos) * max(0, chaos_pm) / 10000'),
@@ -14364,7 +14364,7 @@ INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin"
     ('wave18_sanctum_armour_mit_pct', 'percent', 'table', 'code; armour, bonus_pct', 1, 'SanctumCombat.cs', 'Logarithmic Armour -> Sanctum Resolve Mitigation %', 'clamp((armour <= 0 ? 0 : min(40, 40 * log10(1 + armour / 250) / log10(1 + 3000000 / 250))) + bonus_pct, 0, 75)'),
     ('wave18_sanctum_evasion_avoid_pct', 'percent', 'table', 'code; evasion', 1, 'SanctumCombat.cs', 'Logarithmic Evasion -> Sanctum Resolve Avoidance %', 'evasion <= 0 ? 0 : clamp(40 * log10(1 + evasion / 250) / log10(1 + 3000000 / 250), 0, 40)');
 
-INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
+INSERT OR IGNORE INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin", "note", "expression") VALUES
     ('wave18_sanctum_es_aegis', 'aegis', 'table', 'code; max_es', 1, 'SanctumCombat.cs', 'Logarithmic Max ES -> Sanctum Resolve Aegis cap', 'max_es <= 0 ? 0 : max(1, round_even(65 * log10(1 + max_es / 80) / log10(1 + 160000 / 80)))'),
     ('wave18_sanctum_hit_resolve_loss', 'resolve', 'table', 'code; base_dmg, mit_pct', 1, 'SanctumCombat.cs', 'Final Sanctum Resolve loss from enemy hit after armour mitigation', 'max(1, round_even(base_dmg * (1 - mit_pct / 100)))'),
     ('wave18_sanctum_aegis_absorb', 'resolve', 'table', 'code; current_aegis, resolve_loss', 1, 'SanctumCombat.cs', 'Resolve Aegis absorbs up to 50% of hit Resolve loss', 'min(max(0, current_aegis), floor(max(0, resolve_loss) * 0.5))'),
@@ -14444,7 +14444,7 @@ INSERT INTO "fx_quantities" ("id", "unit", "formula", "takes", "built", "origin"
     ('wave18_torment_spirit_speed', 'percent', 'table', 'code; base_pct, atlas_inc_pct', 1, 'Torment', 'Tormented Spirit movement speed bonus', 'max(10, base_pct + atlas_inc_pct)'),
     ('wave18_deepwater_pressure_dps', 'damage/s', 'table', 'code; base_dps, depth_tier', 1, 'Deepwater', 'Deepwater encounter depth pressure scaling', 'max(0, base_dps) * (1 + clamp(depth_tier, 0, 20) * 0.15)');
 
-INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
+INSERT OR IGNORE INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
     ('%_number_of_raging_spirits_allowed', 0, '%_number_of_raging_spirits_allowed', 'flat', 1.0, '[]', 'self', 1, 0, '{0}% increased Maximum number of Summoned Raging Spirits', NULL, NULL),
     ('-%_of_your_damage_cannot_be_reflected', 0, '-%_of_your_damage_cannot_be_reflected', 'flat', 1.0, '[]', 'self', 1, 0, 'Prevent {0:+d}% of Reflected Damage', NULL, NULL),
     ('accuracy_rating', 0, 'accuracy_rating', 'flat', 1.0, '[]', 'self', 1, 0, '{0:+d} to Accuracy Rating', NULL, NULL),
@@ -14696,7 +14696,7 @@ INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditio
     ('blood_sand_stance_buff_effect_+%', 0, 'blood_sand_stance_buff_effect', 'increased', 1.0, '[]', 'self', 1, 0, 'Blood and Sand has {0}% increased Buff Effect', NULL, NULL),
     ('blood_sand_stance_melee_skills_area_damage_+%_final', 0, 'blood_sand_stance_melee_skills_area_damage', 'more', 1.0, '[]', 'self', 1, 0, NULL, NULL, NULL);
 
-INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
+INSERT OR IGNORE INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
     ('blood_sand_stance_melee_skills_area_of_effect_+%_final', 0, 'blood_sand_stance_melee_skills_area_of_effect', 'more', 1.0, '[]', 'self', 1, 0, NULL, NULL, NULL),
     ('body_armour_implicit_gain_endurance_charge_every_x_ms', 0, 'body_armour_implicit_gain_endurance_charge_every_x_ms', 'flat', 1.0, '[]', 'self', 1, 0, 'Gain an Endurance Charge every {0} seconds', NULL, NULL),
     ('body_armour_implicit_gain_frenzy_charge_every_x_ms', 0, 'body_armour_implicit_gain_frenzy_charge_every_x_ms', 'flat', 1.0, '[]', 'self', 1, 0, 'Gain a Frenzy Charge every {0} seconds', NULL, NULL),
@@ -14948,7 +14948,7 @@ INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditio
     ('gloves_ignite_proliferation_radius', 0, 'gloves_ignite_proliferation_radius', 'flat', 1.0, '[]', 'self', 1, 0, 'Ignites you inflict spread to other Enemies within {0} metre', NULL, NULL),
     ('gloves_shock_proliferation_radius', 0, 'gloves_shock_proliferation_radius', 'flat', 1.0, '[]', 'self', 1, 0, 'Shocks you inflict spread to other Enemies within {0} metre', NULL, NULL);
 
-INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
+INSERT OR IGNORE INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
     ('golem_attack_and_cast_speed_+%', 0, 'golem_attack_and_cast_speed', 'increased', 1.0, '[]', 'self', 1, 0, 'Golems have {0}% increased Attack and Cast Speed', NULL, NULL),
     ('golem_buff_effect_+%', 0, 'golem_buff_effect', 'increased', 1.0, '[]', 'self', 1, 0, '{0}% increased Effect of Buffs granted by your Golems', NULL, NULL),
     ('golem_cooldown_recovery_+%', 0, 'golem_cooldown_recovery', 'increased', 1.0, '[]', 'self', 1, 0, 'Summoned Golems have {0}% increased Cooldown Recovery Rate', NULL, NULL),
@@ -15200,7 +15200,7 @@ INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditio
     ('mine_critical_strike_chance_+%', 0, 'mine_critical_strike_chance', 'increased', 1.0, '[]', 'self', 1, 0, '{0}% increased Critical Strike Chance with Mines', NULL, NULL),
     ('mine_critical_strike_multiplier_+', 0, 'mine_critical_strike_multiplier_+', 'flat', 1.0, '[]', 'self', 1, 0, '{0:+d}% to Critical Strike Multiplier with Mines', NULL, NULL);
 
-INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
+INSERT OR IGNORE INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
     ('mine_damage_+%', 0, 'mine_damage', 'increased', 1.0, '[]', 'self', 1, 0, '{0}% increased Mine Damage', NULL, NULL),
     ('mine_damage_leeched_as_life_to_you_permyriad', 0, 'mine_damage_leeched_as_life_to_you_permyriad', 'flat', 1.0, '[]', 'self', 1, 0, '{0}% of Damage dealt by your Mines is Leeched to you as Life', NULL, NULL),
     ('mine_detonation_speed_+%', 0, 'mine_detonation_speed', 'increased', 1.0, '[]', 'self', 1, 0, 'Mines have {0}% increased Detonation Speed', NULL, NULL),
@@ -15452,7 +15452,7 @@ INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditio
     ('support_anticipation_rapid_fire_count', 0, 'support_anticipation_rapid_fire_count', 'flat', 1.0, '[]', 'self', 1, 0, 'Skills supported by Unleash have {2:+d} to maximum number of Seals', NULL, NULL),
     ('support_storm_barrier_damage_taken_when_hit_+%_final', 0, 'support_storm_barrier_damage_taken_when_hit', 'more', 1.0, '[]', 'self', 1, 0, NULL, NULL, NULL);
 
-INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
+INSERT OR IGNORE INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
     ('sword_attack_speed_+%', 0, 'sword_attack_speed', 'increased', 1.0, '[]', 'self', 1, 0, '{0}% increased Attack Speed with Swords', NULL, NULL),
     ('sword_critical_strike_chance_+%', 0, 'sword_critical_strike_chance', 'increased', 1.0, '[]', 'self', 1, 0, '{0}% increased Critical Strike Chance with Swords', NULL, NULL),
     ('sword_critical_strike_multiplier_+', 0, 'sword_critical_strike_multiplier_+', 'flat', 1.0, '[]', 'self', 1, 0, '{0:+d}% to Critical Strike Multiplier with Swords', NULL, NULL),
@@ -15704,7 +15704,7 @@ INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditio
     ('number_of_additional_curses_allowed_if_6_hunter_items', 0, 'number_of_additional_curses_allowed', 'flat', 1.0, '[{"if":"count","of":"equipped_hunter"}]', 'self', 1, 0, 'You can apply one fewer Curse if 6 Hunter Items are Equipped', 'number_of_additional_curses_allowed', NULL),
     ('off_hand_attack_speed_+%_while_dual_wielding', 0, 'off_hand_attack_speed', 'increased', 1.0, '[{"if":"weapon","is":"dual wielding"}]', 'self', 1, 0, '{0}% increased Attack Speed with Off Hand while Dual Wielding', 'off_hand_attack_speed_+%', NULL);
 
-INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
+INSERT OR IGNORE INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
     ('physical_damage_+%_while_life_leeching', 0, 'physical_damage', 'increased', 1.0, '[{"if":"state","is":"while_life_leeching"}]', 'self', 1, 0, '{0}% increased Physical Damage while Leeching Life', 'physical_damage_+%', NULL),
     ('physical_damage_over_time_taken_+%_while_moving', 0, 'physical_damage_over_time_taken', 'increased', 1.0, '[{"if":"state","is":"while_moving"}]', 'self', 1, 0, '{0}% increased Physical Damage over Time taken while moving', 'physical_damage_over_time_taken_+%', NULL),
     ('physical_damage_taken_%_as_cold_if_4_redeemer_items', 0, 'physical_damage_taken_%_as_cold', 'flat', 1.0, '[{"if":"count","of":"equipped_redeemer"}]', 'self', 1, 0, '{0}% of Physical Damage taken as Cold Damage if 4 Redeemer Items are Equipped', 'physical_damage_taken_%_as_cold', NULL),
@@ -15956,7 +15956,7 @@ INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditio
     ('local_affliction_jewel_small_nodes_grant_base_projectile_speed_+%', 0, 'item_affliction_jewel_small_nodes_grant_base_projectile_speed', 'increased', 1.0, '[]', 'item_self', 1, 0, 'Added Small Passive Skills also grant: {0}% increased Projectile Speed', NULL, NULL),
     ('local_affliction_jewel_small_nodes_grant_base_skill_area_of_effect_+%', 0, 'item_affliction_jewel_small_nodes_grant_base_skill_area_of_effect', 'increased', 1.0, '[]', 'item_self', 1, 0, 'Added Small Passive Skills also grant: {0}% increased Area of Effect', NULL, NULL);
 
-INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
+INSERT OR IGNORE INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
     ('local_affliction_jewel_small_nodes_grant_chaos_resistance_%', 0, 'item_affliction_jewel_small_nodes_grant_chaos_resistance_%', 'flat', 1.0, '[]', 'item_self', 1, 0, 'Added Small Passive Skills also grant: {0:+d}% to Chaos Resistance', NULL, NULL),
     ('local_affliction_jewel_small_nodes_grant_charges_gained_+%', 0, 'item_affliction_jewel_small_nodes_grant_charges_gained', 'increased', 1.0, '[]', 'item_self', 1, 0, 'Added Small Passive Skills also grant: {0}% increased Flask Charges gained', NULL, NULL),
     ('local_affliction_jewel_small_nodes_grant_cold_resistance_%', 0, 'item_affliction_jewel_small_nodes_grant_cold_resistance_%', 'flat', 1.0, '[]', 'item_self', 1, 0, 'Added Small Passive Skills also grant: {0:+d}% to Cold Resistance', NULL, NULL),
@@ -16208,7 +16208,7 @@ INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditio
     ('map_contains_additional_tormented_heretics', 0, 'map_contains_additional_tormented_heretics', 'flag', 1.0, '[]', 'self', 1, 0, 'Area is haunted by an additional Tormented Heretic', NULL, NULL),
     ('map_contains_x_additional_magic_packs', 0, 'map_contains_x_additional_magic_packs', 'flag', 1.0, '[]', 'self', 1, 0, 'Area contains an additional Magic Monster pack', NULL, NULL);
 
-INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
+INSERT OR IGNORE INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
     ('map_contains_x_additional_rare_packs', 0, 'map_contains_x_additional_rare_packs', 'flag', 1.0, '[]', 'self', 1, 0, 'Area contains an additional pack with a Rare monster', NULL, NULL),
     ('map_cursed_ducat_enabled', 0, 'map_cursed_ducat_enabled', 'flag', 1.0, '[]', 'self', 1, 0, 'Monsters in Area have increased [Toughness] and Reward', NULL, NULL),
     ('map_essence_corruption_cannot_release_monsters', 0, 'map_essence_corruption_cannot_release_monsters', 'flag', 1.0, '[]', 'self', 1, 0, 'Corrupting Imprisoned Monsters cannot release them', NULL, NULL),
@@ -16460,7 +16460,7 @@ INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditio
     ('cold_damage_+%_per_frenzy_charge', 0, 'cold_damage_+%', 'flat', 1.0, '[]', 'self', 1, 0, NULL, NULL, '{"of":"frenzy_charge"}'),
     ('elemental_damage_+%_per_frenzy_charge', 0, 'elemental_damage_+%', 'flat', 1.0, '[]', 'self', 1, 0, NULL, NULL, '{"of":"frenzy_charge"}');
 
-INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
+INSERT OR IGNORE INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditions", "target", "enabled", "checked", "note", "counts_as", "per") VALUES
     ('evasion_rating_+%_per_frenzy_charge', 0, 'evasion_rating_+%', 'flat', 1.0, '[]', 'self', 1, 0, NULL, NULL, '{"of":"frenzy_charge"}'),
     ('global_defences_+%_per_frenzy_charge', 0, 'global_defences_+%', 'flat', 1.0, '[]', 'self', 1, 0, NULL, NULL, '{"of":"frenzy_charge"}'),
     ('spell_suppression_chance_%_per_frenzy_charge', 0, 'base_spell_suppression_chance_%', 'flat', 1.0, '[]', 'self', 1, 0, NULL, NULL, '{"of":"frenzy_charge"}'),
@@ -16619,7 +16619,7 @@ INSERT INTO "fx_modifiers" ("stat", "ord", "quantity", "how", "scale", "conditio
     ('damage_recouped_as_life_%_if_leech_removed_by_filling_recently', 0, 'damage_taken_goes_to_life_over_4_seconds_%', 'flat', 1.0, '[{"if":"recently","event":"leech_removed_by_filling"}]', 'self', 1, 1, 'Leech Mastery: 25% of Damage taken Recouped as Life if Leech was removed by Filling Unreserved Life Recently', 'damage_taken_goes_to_life_over_4_seconds_%', NULL),
     ('maximum_total_life_recovery_per_second_from_leech_+%_while_at_max_rage', 0, 'maximum_life_leech_rate_+%', 'increased', 1.0, '[{"if":"state","is":"while_you_are_at_maximum_rage"}]', 'self', 1, 1, 'Rage Mastery: 25% increased Maximum total Life Recovery per second from Leech while at Maximum Rage', 'maximum_life_leech_rate_+%', NULL);
 
-INSERT INTO "fx_skill_stats" ("stat", "ord", "skill", "gives", "scale", "enabled", "checked", "note") VALUES
+INSERT OR IGNORE INTO "fx_skill_stats" ("stat", "ord", "skill", "gives", "scale", "enabled", "checked", "note") VALUES
     ('ambush_cooldown_speed_+%', 0, 'ambush', 'base_cooldown_speed_+%', 1.0, 1, 0, NULL),
     ('armageddon_brand_damage_+%', 0, 'armageddon_brand', 'damage_+%', 1.0, 1, 0, NULL),
     ('artillery_ballista_num_additional_arrows', 0, 'artillery_ballista', 'number_of_additional_arrows', 1.0, 1, 0, NULL),
@@ -16695,7 +16695,7 @@ INSERT INTO "fx_skill_stats" ("stat", "ord", "skill", "gives", "scale", "enabled
     ('wrath_mana_reservation_+%', 0, 'wrath', 'base_mana_cost_+%', 1.0, 1, 0, 'Wrath has {0}% increased Reservation'),
     ('zealotry_mana_reservation_+%', 0, 'zealotry', 'base_mana_cost_+%', 1.0, 1, 0, 'Zealotry has {0}% increased Reservation');
 
-INSERT INTO "fx_aliases" ("stat", "ord", "counts_as", "scale", "enabled", "checked", "note") VALUES
+INSERT OR IGNORE INTO "fx_aliases" ("stat", "ord", "counts_as", "scale", "enabled", "checked", "note") VALUES
     ('on_weapon_global_damage_+%', 0, 'damage_+%', 1.0, 1, 0, '{0}% increased Global Damage'),
     ('base_physical_damage_reduction_and_evasion_rating', 0, 'base_physical_damage_reduction_rating', 1.0, 1, 0, '{0:+d} to Armour and Evasion Rating'),
     ('base_physical_damage_reduction_and_evasion_rating', 1, 'base_evasion_rating', 1.0, 1, 0, NULL),
@@ -16713,7 +16713,7 @@ INSERT INTO "fx_aliases" ("stat", "ord", "counts_as", "scale", "enabled", "check
     ('additional_fire_resistance_against_damage_over_time_%', 0, 'base_fire_damage_resistance_%', 1.0, 1, 0, 'Fire resistance against DoT'),
     ('ailment_threshold_+%', 0, 'stun_threshold_+%', 1.0, 1, 0, 'Ailment threshold scaling');
 
-INSERT INTO "fx_aura_effects" ("family", "ord", "stat", "note") VALUES
+INSERT OR IGNORE INTO "fx_aura_effects" ("family", "ord", "stat", "note") VALUES
     ('HeraldOfAsh', 0, 'herald_of_ash_buff_effect_+%', NULL),
     ('HeraldOfIce', 0, 'herald_of_ice_buff_effect_+%', NULL),
     ('HeraldOfThunder', 0, 'herald_of_thunder_buff_effect_+%', NULL),
@@ -16722,7 +16722,7 @@ INSERT INTO "fx_aura_effects" ("family", "ord", "stat", "note") VALUES
     ('ArcticArmour', 0, 'arctic_armour_buff_effect_+%', NULL),
     ('TempestShield', 0, 'tempest_shield_buff_effect_+%', NULL);
 
-INSERT INTO "fx_item_local" ("stat", "ord", "slot", "counts_as", "scale", "enabled", "checked", "note") VALUES
+INSERT OR IGNORE INTO "fx_item_local" ("stat", "ord", "slot", "counts_as", "scale", "enabled", "checked", "note") VALUES
     ('local_left_ring_slot_energy_shield', 0, 'left_ring', 'base_maximum_energy_shield', 1.0, 1, 1, 'Shavronne''s Revelation. Left ring slot: +# to maximum Energy Shield'),
     ('local_left_ring_slot_mana_regeneration_rate_per_minute', 0, 'left_ring', 'base_mana_regeneration_rate_per_minute', 1.0, 1, 0, 'Left ring slot: Regenerate # Mana per Second'),
     ('local_left_ring_slot_no_energy_shield_recharge_or_regeneration', 0, 'left_ring', 'no_energy_shield_recharge_or_regeneration', 1.0, 1, 0, 'Left ring slot: You cannot Recharge or Regenerate Energy Shield'),
@@ -16742,7 +16742,7 @@ INSERT INTO "fx_item_local" ("stat", "ord", "slot", "counts_as", "scale", "enabl
     ('local_left_ring_slot_mana_regeneration_rate_+%', 0, 'left_ring', 'mana_regeneration_rate_+%', 1.0, 1, 0, 'Left ring slot: #% increased Mana Regeneration Rate'),
     ('local_right_ring_slot_number_of_additional_chains_for_spell_projectiles', 0, 'right_ring', 'number_of_chains', 1.0, 1, 0, 'Snakepit right ring slot: Projectiles from Spells Chain +# additional times');
 
-INSERT INTO "fx_per_attribute" ("stat", "ord", "counts_as", "attribute", "every", "scale", "enabled", "checked", "note") VALUES
+INSERT OR IGNORE INTO "fx_per_attribute" ("stat", "ord", "counts_as", "attribute", "every", "scale", "enabled", "checked", "note") VALUES
     ('area_damage_+%_per_12_strength', 0, 'area_damage_+%', 'strength', 12, 1.0, 0, 0, 'Disabled: handled natively by upstream/main 3919e2ca7'),
     ('maximum_mana_+_per_2_intelligence', 0, 'base_maximum_mana', 'intelligence', 2, 1.0, 1, 0, NULL),
     ('accuracy_rating_+_per_2_dexterity', 0, 'accuracy_rating', 'dexterity', 2, 1.0, 0, 0, 'Disabled: handled natively by upstream/main 3919e2ca7'),
@@ -16752,7 +16752,7 @@ INSERT INTO "fx_per_attribute" ("stat", "ord", "counts_as", "attribute", "every"
     ('dominance_defences_+%_on_nearby_allies_per_100_strength', 0, 'dominance_defences_+%_on_nearby_allies', 'strength', 100, 1.0, 1, 0, 'Nearby Allies have {0}% increased Defences per 100 Strength you have'),
     ('volatile_dead_and_cremation_penetrate_%_fire_resistance_per_100_dexterity', 0, 'volatile_dead_and_cremation_penetrate_%_fire_resistance', 'dexterity', 100, 1.0, 1, 0, 'Volatile Dead and Cremation Penetrate {0}% Fire Resistance per 100 Dexterity');
 
-INSERT INTO "fx_rules" ("id", "book", "title", "replaces", "status", "enabled", "checked", "origin", "note", "position") VALUES
+INSERT OR IGNORE INTO "fx_rules" ("id", "book", "title", "replaces", "status", "enabled", "checked", "origin", "note", "position") VALUES
     ('chance_to_gain_onslaught_on_kill_%', 'items', '% chance to gain Onslaught for 4 seconds on Kill; onslaught_time_granted_on_kill_ms replaces the 4 seconds', 'chance_to_gain_onslaught_on_kill_%', 'built', 1, 0, NULL, NULL, NULL),
     ('chance_to_gain_onslaught_on_kill_for_10_seconds_%', 'items', '% chance to gain Onslaught for 10 seconds on Kill', 'chance_to_gain_onslaught_on_kill_for_10_seconds_%', 'built', 1, 0, NULL, NULL, NULL),
     ('chance_to_gain_onslaught_on_kill_for_4_seconds_%', 'items', '% chance to gain Onslaught for 4 seconds on Kill', 'chance_to_gain_onslaught_on_kill_for_4_seconds_%', 'built', 1, 0, NULL, NULL, NULL),
@@ -16828,7 +16828,7 @@ INSERT INTO "fx_rules" ("id", "book", "title", "replaces", "status", "enabled", 
     ('brittle_attacker_on_block', 'ailments', 'Chance to inflict Brittle on Enemies when you Block their Damage', 'chance_to_inflict_brittle_on_enemy_on_block_%', 'built', 1, 0, 'MonsterAlternateAilments.cs', NULL, NULL),
     ('sap_attacker_on_block', 'ailments', 'Chance to Sap Enemies when you Block their Damage', 'chance_to_inflict_sap_on_enemy_on_block_%', 'built', 1, 0, 'MonsterAlternateAilments.cs', NULL, NULL),
     ('blind_attacker_when_hit', 'ailments', 'Chance to Blind Enemies when they Hit you', 'blind_enemies_when_hit_%_chance', 'built', 1, 0, 'Monsters.cs', NULL, NULL),
-    ('curse_vulnerability_on_hit_chance', 'curses', 'Chance to Curse Enemies with Vulnerability on Hit', NULL, 'built', 1, 0, 'parts', 'Built from parts alone: no code handled this stat before.', NULL),
+    ('curse_vulnerability_on_hit_chance', 'curses', 'Chance to Curse Enemies with Vulnerability on Hit', 'ClassicUniquesRound5Mechanics.cs', 'built', 0, 0, 'parts', 'Disabled after merge: upstream ClassicUniquesRound5Mechanics.cs handles curse_on_hit_%_vulnerability.', NULL),
     ('arcane_surge_on_kill', 'buffs', 'Chance to gain Arcane Surge when you Kill an Enemy', NULL, 'built', 1, 0, 'parts', 'Built from parts alone: no code handled this stat before.', NULL),
     ('arcane_surge_on_hit_vs_unique', 'buffs', 'Chance to gain Arcane Surge when you Hit a Unique enemy', NULL, 'built', 1, 0, 'parts', 'Built from parts alone: no code handled this stat before.', NULL),
     ('onslaught_on_warcry', 'buffs', 'Gain Onslaught for X seconds when you Warcry', NULL, 'built', 1, 0, 'parts', 'Built from parts alone: no code handled this stat before.', NULL),
@@ -16854,7 +16854,7 @@ INSERT INTO "fx_rules" ("id", "book", "title", "replaces", "status", "enabled", 
     ('remember_taken_crit', 'events', 'Remembers for 4 seconds that you took a Critical Strike', NULL, 'built', 1, 0, 'parts', 'Built from parts alone: no code handled this before.', NULL),
     ('recover_life_on_flask_use', 'flasks', 'Recover #% of Life when you use a Flask', NULL, 'built', 1, 0, 'parts', 'Built from parts alone: no code handled this before.', NULL);
 
-INSERT INTO "fx_rules" ("id", "book", "title", "replaces", "status", "enabled", "checked", "origin", "note", "position") VALUES
+INSERT OR IGNORE INTO "fx_rules" ("id", "book", "title", "replaces", "status", "enabled", "checked", "origin", "note", "position") VALUES
     ('recover_life_on_mana_flask_use', 'flasks', 'Recover #% of Life when you use a Mana Flask', NULL, 'built', 0, 0, 'parts', 'Built from parts alone: no code handled this before. | Disabled: handled natively by upstream/main 3919e2ca7', NULL),
     ('power_charge_on_mana_flask_use', 'flasks', '#% chance to gain a Power Charge when you use a Mana Flask', NULL, 'built', 1, 0, 'parts', 'Built from parts alone: no code handled this before.', NULL),
     ('remove_chill_and_freeze_on_flask_use', 'recovery', 'Remove Chill and Freeze when you use a Flask', NULL, 'built', 1, 0, 'parts', 'Built from parts alone: no code handled this before.', NULL),
@@ -16913,7 +16913,7 @@ INSERT INTO "fx_rules" ("id", "book", "title", "replaces", "status", "enabled", 
     ('wave14_aoe_fire_max_life_when_hit', 'combat', 'Deal % of Maximum Life as Fire Damage When Hit', NULL, 'built', 0, 0, 'parts', 'Deals fire damage to nearby enemies when hit. | Disabled: handled natively by upstream/main 3919e2ca7', NULL),
     ('wave14_apply_random_curses_on_hit', 'curses', 'Apply Random Curses on Hit', NULL, 'built', 1, 0, 'parts', 'Applies unnerved debuff pressure on hit.', NULL);
 
-INSERT INTO "fx_rule_sources" ("rule", "ord", "kind", "key") VALUES
+INSERT OR IGNORE INTO "fx_rule_sources" ("rule", "ord", "kind", "key") VALUES
     ('chance_to_gain_onslaught_on_kill_%', 0, 'stat', 'chance_to_gain_onslaught_on_kill_%'),
     ('chance_to_gain_onslaught_on_kill_for_10_seconds_%', 0, 'stat', 'chance_to_gain_onslaught_on_kill_for_10_seconds_%'),
     ('chance_to_gain_onslaught_on_kill_for_4_seconds_%', 0, 'stat', 'chance_to_gain_onslaught_on_kill_for_4_seconds_%'),
@@ -17085,7 +17085,7 @@ INSERT INTO "fx_rule_sources" ("rule", "ord", "kind", "key") VALUES
     ('wave14_aoe_fire_max_life_when_hit', 0, 'stat', 'base_%_maximum_life_inflicted_as_aoe_fire_damage_when_hit'),
     ('wave14_apply_random_curses_on_hit', 0, 'stat', 'apply_X_random_curses_on_hit');
 
-INSERT INTO "fx_rule_when" ("rule", "ord", "trigger", "args") VALUES
+INSERT OR IGNORE INTO "fx_rule_when" ("rule", "ord", "trigger", "args") VALUES
     ('chance_to_gain_onslaught_on_kill_%', 0, 'kill', '{}'),
     ('chance_to_gain_onslaught_on_kill_for_10_seconds_%', 0, 'kill', '{}'),
     ('chance_to_gain_onslaught_on_kill_for_4_seconds_%', 0, 'kill', '{}'),
@@ -17244,7 +17244,7 @@ INSERT INTO "fx_rule_when" ("rule", "ord", "trigger", "args") VALUES
     ('wave14_aoe_fire_max_life_when_hit', 0, 'when_hit', '{}'),
     ('wave14_apply_random_curses_on_hit', 0, 'hit', '{}');
 
-INSERT INTO "fx_rule_if" ("rule", "grp", "ord", "condition", "negate", "args") VALUES
+INSERT OR IGNORE INTO "fx_rule_if" ("rule", "grp", "ord", "condition", "negate", "args") VALUES
     ('chance_to_gain_onslaught_on_kill_%', 0, 0, 'chance', 0, '{"percent":{"from":"roll"}}'),
     ('chance_to_gain_onslaught_on_kill_for_10_seconds_%', 0, 0, 'chance', 0, '{"percent":{"from":"roll"}}'),
     ('chance_to_gain_onslaught_on_kill_for_4_seconds_%', 0, 0, 'chance', 0, '{"percent":{"from":"roll"}}'),
@@ -17385,7 +17385,7 @@ INSERT INTO "fx_rule_if" ("rule", "grp", "ord", "condition", "negate", "args") V
     ('wave14_aoe_fire_max_life_when_hit', 0, 0, 'cooldown', 0, '{"seconds":0.25}'),
     ('wave14_apply_random_curses_on_hit', 0, 0, 'cooldown', 0, '{"seconds":0.5}');
 
-INSERT INTO "fx_rule_do" ("rule", "ord", "action", "args", "target", "target_args", "value", "timers") VALUES
+INSERT OR IGNORE INTO "fx_rule_do" ("rule", "ord", "action", "args", "target", "target_args", "value", "timers") VALUES
     ('chance_to_gain_onslaught_on_kill_%', 0, 'buff', '{"buff":"onslaught"}', 'self', '{}', '{}', '[{"timer":"duration","seconds":{"from":"stat","stat":"onslaught_time_granted_on_kill_ms","scale":0.001,"fallback":4}}]'),
     ('chance_to_gain_onslaught_on_kill_for_10_seconds_%', 0, 'buff', '{"buff":"onslaught"}', 'self', '{}', '{}', '[{"timer":"duration","seconds":{"fixed":10}}]'),
     ('chance_to_gain_onslaught_on_kill_for_4_seconds_%', 0, 'buff', '{"buff":"onslaught"}', 'self', '{}', '{}', '[{"timer":"duration","seconds":{"fixed":4}}]'),

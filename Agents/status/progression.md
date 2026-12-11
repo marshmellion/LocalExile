@@ -72,7 +72,10 @@ Part of [Status](../Status.md); what to build next in this area is in
 - Cluster Jewel notables (checked offline, not live): Overlord mace/sceptre/staff Fortify, Supercharge non-crit
   Lightning luck, Titanic Swings 2H melee global Area Damage, Unwaveringly Evil chaos stun immunity, Vicious Skewering
   bleed-impale scaling, Mob Mentality warcry charges, Holy Word / Fiery Aegis Hallowing Flame, Smoking Remains smoke
-  clouds, bow AoE, attribute-scaled Cold damage, and flask/burning/max-charge condition aliases.
+  clouds, bow AoE, attribute-scaled Cold damage, flask/burning/max-charge condition aliases, Overwhelming Malice
+  Unholy Might on crit, Master of Fear / Doedre's Apathy Unnerve on cursed enemies, Touch of Cruelty Chaos spell
+  Hinder, Stormrider Power Charge on shocking chilled enemies, Disease Vector poison no-regen, Arcane Pyrotechnics
+  Arcane Surge on trap/mine triggers, and Cover in Ash on hit.
 - Dual Wielding Mastery's different-weapon-types damage. Docs: [20](../docs/protocol/20-damage.md) §2b.
 - Passive mastery effects on defences, attributes and equipment: slot increases (helmet ES, gloves and boots armour,
   body evasion), the all-equipment and socket conditions, per-mastery attributes, six Life masteries, the full-life
@@ -130,5 +133,6 @@ Part of [Status](../Status.md); what to build next in this area is in
 - Tattoos: 91 rows work in the client and 7 are partial (the seven Forbidden ascendancy tattoos, whose client use
   flow is untraced); two are inert. Replace, tattoo persistence across refund/reallocate and the 50-tattoo cap are
   client-verified (the 51st tattoo is refused). The vendor recipe works (three same-tribe tattoos for one weighted
-  random tattoo of that tribe; not live-checked).
+  random tattoo of that tribe; the weights are not live-checked). The offer shows "A random <tribe> Tattoo" and the
+  tattoo is drawn on accept (live 2026-12-09).
   Docs: [tattoos](../docs/game/tattoos.md).

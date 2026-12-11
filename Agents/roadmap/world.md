@@ -80,7 +80,7 @@ Items keep the Roadmap's priority groups, and are in rough priority order within
 
 - **Known:** items, equipment, the skill bar, experience and passives are saved per character in `data/characters.db`
   ([saves](../docs/saves.md)) ([13](../docs/protocol/13-items.md) §7, [11](../docs/protocol/11-skills.md) §11,
-  [15](../docs/protocol/15-progression.md)), and every login starts at the last town's spawn point
+  [15](../docs/protocol/15-progression.md)), and every login starts at the last town's waypoint
   ([09](../docs/protocol/09-area-change.md) §4).
   This follows the real game on purpose: the area and position a character was in are not saved, because the real
   client never logs anyone into them.
@@ -136,7 +136,7 @@ Items keep the Roadmap's priority groups, and are in rough priority order within
      Presentation left: dynamic placement weights for barnacle/sea-mine traps, altars, shrines, and brine coral
      (server-only spawn weights), miniboss burrow states, rowboat animation, encounter chest open-clip loot waits,
      and live checks of Cressie's pool leap and the party cases.
-  3. Deferred niche crafting orbs: Resonator leftovers, Orb of Intention, Reflecting Mist, Memory orbs.
+  3. Deferred niche crafting orbs: Resonator leftovers, Orb of Intention, Orb of Unravelling.
   4. Global `NPCTalk` league-flag enforcement for the other 139 non-Deepwater NPCs (currently opt-in via
      `GameEvents.NpcUsesLeagueFlags` for NPCs 789–795).
 - **Done when:** an Allflame character plays the full league progression (Coast → The Sovereign → Charts & Voyages →
@@ -200,10 +200,11 @@ Items keep the Roadmap's priority groups, and are in rough priority order within
      damage (no values in the data), the circles' and their skills' radii, the Spirit Mortars' landing radius, and
      her Guardians' mortars, which the server throws (her `SummonSpecificMonstersFromMortars` action would pick its
      own landing spots, where the server places the guardians).
+     Curse Fonts (Cruel/Merciless/Eternal) and their surviving return objects are implemented.
   2. Done: Izaro's chests in the last arena (LabyrinthIzaroChests at the IzaroChestMarkers), opened by Treasure Keys.
      Left: their themed contents (a chest drops a rich chest's roll).
   3. The Merciless Labyrinth (its select-window choice) and trials, then the secret rooms' objects (hidden doors, the Gauntlet, and the Payload room's cart `LabyrinthTrapKeyDelivery`, `pushed_by_player`, whose rail leads to the door: live, the user, it goes on while the player stands in its radius, goes back a little slower when they leave, and monsters seem to spawn round it) and darkshrines, the Divine Font (LabyrinthCraftOptions),
-     enchantments and the Eternal Labyrinth with its map trials (a dev command opens them while maps are missing).
+     enchantments, and remaining polish for the Eternal Labyrinth.
      Those two have Sentinel traps (wiki, 2.3.0): monsters (`Metadata/Monsters/Totems/LabyrinthPopUpTotem*`, type
      `LabyrinthMonsterTotem`: Endless Pain, Hazard, Drought, Sting, Unending Lethargy, Frost, Fire, Storm, Vaal Totem,
      some with Proximity Shield) that rise from the floor and debuff by an aura, sink when damaged and rise again

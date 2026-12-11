@@ -715,11 +715,11 @@ public static partial class Game
         int exertedBaseCrit = spell ? 0 : ActorScale.Saturate((long)ExertedAttackBonusCritPermyriad(totalExertWarcries, playerStats, own)
             + criticalRoll.AmbushBaseCrit);
         long exertedAccuracyIncrease = spell ? 0 : ExertedAttackAccuracyIncrease(totalExertWarcries, playerStats, own);
-        var ailmentRows = hitInputs is null ? [] : SupportedAilmentRowsFrom(hitInputs, hand, exertedIncreased);
+        var ailmentRows = hitInputs is null ? [] : SupportedAilmentRowsFrom(hitInputs, hand, exertedIncreased, capturePoisonAgainstVines: true);
         long additionalBlindedIncreased = (long)Player(PlayerHitDamage.VsBlindedDamageStat)
             + Own(PlayerHitDamage.VsBlindedDamageStat);
         var blindedRows = hitInputs is null || additionalBlindedIncreased == 0 ? null
-            : SupportedAilmentRowsFrom(hitInputs, hand, exertedIncreased + additionalBlindedIncreased);
+            : SupportedAilmentRowsFrom(hitInputs, hand, exertedIncreased + additionalBlindedIncreased, capturePoisonAgainstVines: true);
         var ignite = hitInputs is null ? IgniteSettingsFrom(ailmentRows, hand, Get, player)
             : IgniteWithTargetCondition(ailmentRows, hitInputs, hand, Get, exertedIncreased, player);
         bool weaponAttack = !spell && local is not null && SkillsFor(player).IsAttack(gem.Effect) && !SkillsFor(player).RequiresShield(gem.Effect);
@@ -762,6 +762,7 @@ public static partial class Game
             DistanceCritical = distanceCritical,
             WeaponAttack = weaponAttack,
             DirectAttackContact = hitInputs is { Attack: true, Secondary: false },
+            Secondary = hitInputs?.Secondary == true,
             FreezingBowTrigger = weaponAttack && totem is null && swingHand == AttackHand.Main && attackSource?.Bow == true
                 ? CaptureFreezingBowTrigger(player, skillId, Player(Stat.MainHandTriggerSocketedSpellOnFreezingHit)) : null,
             OffHandWeapon = swingHand == AttackHand.Off,
@@ -850,7 +851,7 @@ public static partial class Game
             LocalStunThresholdReduction = spell ? 0 : local?.GetValueOrDefault(Stat.LocalStunThresholdReductionPlusPct) ?? 0,
             WeaponClass = spell ? null : (handWeapon ?? WeaponFor(player)).ItemClass ?? "",
             AccuracyMoreClose = player.Pools.AccuracyMoreInCloseRangePct,
-            AlwaysHits = Get(Stat.GlobalAlwaysHit) != 0, FarShot = projectileDamage && Get(Stat.PlayerFarShot) != 0,
+            AlwaysHits = AttackAccuracyProfile.AlwaysHits(playerStats, own, spell ? null : local), FarShot = projectileDamage && Get(Stat.PlayerFarShot) != 0,
             PointBlank = projectileDamage && Get(Stat.KeystonePointBlank) != 0,
             ReturnMultiplier = ProjectileReturn.DamageMore(Get), Blind = BlindHitInput.Capture(playerStats, own, local),
             // A spell's action spawns its projectiles itself, every one of a volley, from where it stands (Frida
@@ -910,7 +911,7 @@ public static partial class Game
 
             ProjectileOffense.AreaAilments CaptureConeAilments(long additionalIncreased)
             {
-                var rows = SupportedAilmentRowsFrom(coneInputs, hand, additionalIncreased);
+                var rows = SupportedAilmentRowsFrom(coneInputs, hand, additionalIncreased, capturePoisonAgainstVines: true);
                 var ignite = IgniteWithTargetCondition(rows, coneInputs, hand, Get, additionalIncreased, player);
                 return new(WithOverheat(player, skillId, WithIgniteSpread(ignite, playerStats, own, spell, hand)),
                     WithOverheat(player, skillId, BleedSettings(rows, hand, Get, local, melee: false, bow: true, projectileAttack: true, player: player)),
@@ -933,8 +934,6 @@ public static partial class Game
             {
                 DotProfileMore = shot.DotProfileMore * totemDotMore,
                 Soulrend = shot.Soulrend is { } sr ? sr with { DamagePerSecond = sr.DamagePerSecond * totemDotMore } : null,
-                // Pending casts still require their source; released projectiles live with the area session.
-                Leech = new(DamagePacket.Empty, DamagePacket.Empty, DamagePacket.Empty),
             };
         }
         if (hitAndAilmentMore != 1) shot = shot.ScaleHitAndAilmentDamage(hitAndAilmentMore);

@@ -1793,6 +1793,18 @@ Live 2026-10-18 with the Witch's Fireball. Code: `SkillCatalog.EffectStats`, `Ge
 - **Per-level stats** add to a ConstantStats value of the same stat instead of replacing it (Righteous Fire's radius:
   18 + 0 at level 1).
 
+### Upfront skill cost effects
+
+3.29's ReminderTextUpfrontCost defines upfront costs as those that are not paid per second. Discrete payments include
+paid channelling ticks and triggered skills. Link skills and Bladefall of Trarthus pay per-second costs separately.
+Kitava's Thirst also requires the payment to use or trigger a skill, so an ongoing channelling tick does not qualify.
+
+Scold's Bridle bases each Physical self-hit on the Mana actually spent on a qualifying payment. Tawhanuku's Timing
+counts positive spell payments and recovers Energy Shield equal to the third payment, subject to recovery restrictions.
+The ring settles before payment self-hits can trigger another spell. The count carries through area transfers and
+clears when the ring's effect is lost or the resource state retires. Vaal resource costs count, but souls and
+sacrifices do not.
+
 ## 9a. Gem skills without a projectile (first version, 2026-10-23)
 
 Only projectile skills (Fireball) and Righteous Fire dealt damage: every other gem skill logged "no projectile". Now
@@ -3450,10 +3462,13 @@ BuffDefinitions row 1873 is `trauma`, with a countdown and stack count. The nati
   player, and monsters around burn to death.
 - **`/god`** toggles 1000% increased attack and cast speed, 200% increased area of effect
   (`base_skill_area_of_effect_+%`), life and mana regeneration (below), +10 000
-  maximum life and +1000 to each attribute (`GodStats`, `PoolsFor`); `/set_aoe <percent> | off` sets the character's
-  increased area of effect in place of it (a burning Righteous Fire is lit again with the new radius); `RunPlayerTick` applies the regeneration. Life
-  regenerates 100% of maximum life per second (`life_regeneration_rate_per_minute_%` 6000), not a flat 10 000: Righteous
-  Fire burns 90% per second, which outran a flat 10 000 once passives raised life above 11 111.
+  maximum life and +1000 to each attribute (`GodStats`, `PoolsFor`), and takes no damage and loses no life or
+  energy shield to enemies or the area (`Player.Immune`, so it cannot die; its skill costs, life costs and
+  Bladefall, still apply);
+  `/set_aoe <percent> | off` sets the character's increased area of effect in place of it (a burning Righteous Fire is
+  lit again with the new radius); `RunPlayerTick` applies the regeneration. Life regenerates 100% of maximum life per
+  second (`life_regeneration_rate_per_minute_%` 6000), not a flat 10 000: Righteous Fire burns 90% per second,
+  which outran a flat 10 000 once passives raised life above 11 111.
 - **Resistances** (`CharacterStats`, `DamageModel`): the passives' `base_resist_all_elements_%` and
   `base_fire/cold/lightning/chaos_damage_resistance_%` are summed from the character's 0% base into `Pools`; the client
   applies the two permanent Kitava quest penalties itself, and the Gateway mirrors them from the same flags

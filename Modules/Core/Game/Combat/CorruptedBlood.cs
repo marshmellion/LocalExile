@@ -7,7 +7,7 @@ public static partial class Game
     sealed class BloodState
     {
         public readonly List<double> Stacks = new(10);
-        public double Started, Until, Settled, Accrued, Carry, ProtectedUntil, ExpiryRate = 1;
+        public double Started, Until, Settled, Accrued, Carry, ProtectedUntil, BuffUntil, ExpiryRate = 1;
         public ushort? Buff;
 
         public void Settle(double now, DamageTakenWindow damageTime)
@@ -65,19 +65,44 @@ public static partial class Game
 
     static void BloodIcon(Player player, BloodState state, double now)
     {
-        if (state.Buff is ushort previous)
-            player.Minions.OutputQueue.Add(new(InstanceEntities.RemoveBuff(player.Id, previous), "player corrupted blood ends", WorldId: player.Id));
-        state.Buff = null;
-        if (state.Stacks.Count == 0) return;
-        ushort buff = player.NextBuff++;
+        if (state.Stacks.Count == 0)
+        {
+            if (state.Buff is ushort previous)
+                player.Minions.OutputQueue.Add(new(InstanceEntities.RemoveBuff(player.Id, previous), "player corrupted blood ends", WorldId: player.Id));
+            state.Buff = null;
+            state.BuffUntil = 0;
+            return;
+        }
+        bool replace;
+        ushort buff;
+        if (state.Buff is ushort existing && now < state.BuffUntil)
+        {
+            replace = true;
+            buff = existing;
+        }
+        else
+        {
+            replace = false;
+            if (state.Buff is ushort stale)
+                player.Minions.OutputQueue.Add(new(InstanceEntities.RemoveBuff(player.Id, stale), "player corrupted blood ends", WorldId: player.Id));
+            buff = player.NextBuff++;
+        }
         state.Buff = buff;
+        state.BuffUntil = state.Until;
         player.Minions.OutputQueue.Add(new(InstanceEntities.AddBuff(player.Id, buff, 238,
-            u68: BitConverter.SingleToUInt32Bits((float)(state.Until - now)), stacks: (ushort)state.Stacks.Count),
+            sourceId: 0, sourceSkill: 0, values: null,
+            u68: BitConverter.SingleToUInt32Bits((float)(state.Until - now)), f6c: null, visual: null,
+            activeSkill: null, auraSource: false, displayState: null, stacks: (ushort)state.Stacks.Count,
+            u82: null, list: null, replace: replace),
             $"player corrupted blood ({state.Stacks.Count})", WorldId: player.Id));
     }
 
     internal static int CorruptedBloodStacks(Player player, double now) =>
-        Blood.TryGetValue(player, out var state) && now < state.Until ? state.Stacks.Count : 0;
+        (Blood.TryGetValue(player, out var state) && now < state.Until ? state.Stacks.Count : 0)
+        + DominusEncounter.BloodRainStacks(player);
+
+    internal static bool CorruptedBloodProtected(Player player, double now) =>
+        Blood.TryGetValue(player, out var state) && now < Volatile.Read(ref state.ProtectedUntil);
 
     /// <summary>Active Corrupted Blood stacks, base DPS, and expiry time on the player.</summary>
     public static (int Stacks, double Dps, double Until) PlayerCorruptedBloodInfo(Player player, double now) =>
@@ -87,11 +112,13 @@ public static partial class Game
 
     internal static void RemoveCorruptedBlood(Player player, double now, double protection)
     {
-        if (CorruptedBloodStacks(player, now) == 0 || !Blood.TryGetValue(player, out var state)) return;
+        if (CorruptedBloodStacks(player, now) == 0) return;
+        var state = Blood.GetValue(player, _ => new());
         state.Settle(now, GuardDamageOverTime(player, DamageType.Physical));
         state.Stacks.Clear();
         state.Until = now;
-        state.ProtectedUntil = now + protection;
+        Volatile.Write(ref state.ProtectedUntil, Math.Max(state.ProtectedUntil, now + protection));
+        DominusEncounter.ClearBloodRain(player, resetInterval: false);
         BloodIcon(player, state, now);
     }
 

@@ -144,21 +144,21 @@ existing combat handlers. The draft's wider stat catalog, always-on modifiers, a
 
 ## Opt-in quantity formulas (`Formula` and `fx_quantities`)
 
-World updates `2026_12_08_014617_fx_quantities_table.sql` (28 initial rows) and pending `01_fx_quantities_core.sql` (330 core rows) ship 358 live-wired formula definitions with `formula = 'code'` so retail combat hot paths pay only the lock-free `Quantities.HasOverrides` / `CoreQuantities.HasOverrides` branch unless overridden across Core damage/progression/accuracy/resistances, character pools/panel stats, item drops/mods, combat hits/ailments/auras/leech/recoup/mana/charges/ward, monsters, flasks/tinctures, totems, traps/mines, and cooldowns:
+World updates `2026_12_08_014617_fx_quantities_table.sql` (28 initial rows), `2026_12_10_075518_fx_quantities_core.sql` (330 core rows), and pending `02_fx_quantities_wave2.sql` (77 Wave 2 rows) ship 435 live-wired formula definitions with `formula = 'code'` so retail combat hot paths pay only the lock-free `Quantities.HasOverrides` / `CoreQuantities.HasOverrides` branch unless overridden across Core damage/progression/accuracy/resistances, character pools/panel stats, item drops/mods/defences/weapons/sockets, combat hits/mitigation/ailments/auras/curses/leech/recoup/mana/charges/ward/slayer/overcap/rage/dissolution, monsters/golems/poisons, flasks/tinctures, totems, traps/mines, crits, and attack timing/cooldowns:
 
 - `Formula` enforces a parser nesting depth cap (`64`), rejects malformed or overflowing literals with `FormatException`, saturates non-finite or out-of-range `double`-to-`decimal` conversions via `SafeFromDouble`, keeps IEEE-754 division in double-mode formulas (`safe_div` for guarded division), and supports `float32` quantization and `cbrt`.
 - `Quantities` compiles formulas once per snapshot, raises `Changed` outside its internal lock, resets cleanly on `GameData.Close()`, and supports league-scoped mod overlays (`Quantities.SetScoped(owner, overrides)` registered with `GameEventOwners.Own`, and `ModFxData` `"fx_quantities"` entries in data-only `fx_rules.json` mods).
 
 ## Modifier and alias tables (`fx_modifiers` and siblings)
 
-Pending world update `02_fx_modifier_tables.sql` adds five audited tables loaded at startup into `GameData` (`GameDataStore`) and evaluated by existing stat and combat paths:
+World updates `2026_12_09_212811_fx_modifier_tables.sql` and pending `01_fx_tables_and_rules.sql` load the audited modifier tables at startup into `GameData` (`GameDataStore`) for evaluation by stat, skill, and combat paths:
 
-- `fx_modifiers`: 695 conditional `self` rows (JSON `conditions`, `scale`, `counts_as`), 10 `per`-charge rows (`ChargeEffects`, supporting `scale` and `HasAny`), 14 `enemies_area` rows, and 15 `players_area` rows (`MapModApply`, `MapPlayerEffects`, and `ApplyGroundDegenOverTime`).
-- `fx_aliases`: 15 unconditional stat aliases (`ItemStatAliases`).
+- `fx_modifiers`: 688 conditional `self` rows (JSON `conditions`, `scale`, `counts_as`), 10 `per`-charge rows (`ChargeEffects`, supporting `scale` and `HasAny`), 14 `enemies_area` rows, and 15 `players_area` rows (`MapModApply`, `MapPlayerEffects`, and `ApplyGroundDegenOverTime`) — 727 rows total.
+- `fx_aliases`: 9 unconditional stat aliases (`ItemStatAliases`).
 - `fx_per_attribute`: 19 attribute-scaled stat grants (`AttributeOffenceSources`).
 - `fx_item_local`: 17 slot-gated (`any`, `left_ring`, `right_ring`) local-to-global item stat projections (`Game.ApplyItemLocalRows` via `ItemModStats.LocalReadOnly`, deduplicated against `ItemStatAliases.RingSlotStats` and reflecting Kalandra's Touch).
-- `fx_skill_stats`: 478 skill-specific character-to-skill stat mappings (`Game.ApplySkillSpecificStats` applied during skill snapshot assembly in `GemSupports.Rules`, supporting per-league `"fx_skill_stats"` JSON overlays in `ModFxData` via `GameData.AddFxSkillStats`).
+- `fx_skill_stats`: 288 client-verified skill-specific character-to-skill stat mappings (`Game.ApplySkillSpecificStats` applied during skill snapshot assembly in `GemSupports.Rules` and `PassiveGrantedSkills.Rules`, matching active/Vaal/Transfigured skill variants and supporting per-league `"fx_skill_stats"` JSON overlays in `ModFxData` via `GameData.AddFxSkillStats`).
 - `fx_aura_effects`: per-aura effect link (`Smite`) in `AuraCatalog`, where non-Aura skills keep generic `auraEffectPct` zeroed before adding per-aura effect.
-- `fx_rules`: 289 active built effect rules (`109` baseline + `180` net-new audited item, flask, nearby, curse, buff, debuff, ground, recovery, skill, and monster/minion rules).
+- `fx_rules`: 182 active built effect rules (`109` baseline + `73` net-new audited non-overlapping area, buff, charge, curse, debuff, flask, ground, item, minion, monster, nearby, and recovery rules).
 
 Mods can register league-scoped runtime overlays via `StatConditions.AddOverlay(owner, rows)`, `GameData.AddFxTableOverlay(owner, ...)`, and `GameData.AddFxSkillStats(owner, rows)`, scoped by owner rank and league (`GameEventOwners.Own`) and released cleanly on unload or `GameData.Close()`.

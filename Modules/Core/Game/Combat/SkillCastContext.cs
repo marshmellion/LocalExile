@@ -100,6 +100,7 @@ public static partial class Game
         public (int X, int Y) To { get; init; }
         public uint TargetId { get; init; }
         public ushort Sequence { get; init; }
+        public byte ChannelActionByte { get; init; }
         public int? ActionToken { get; init; }
         public CooldownUseTicket? CooldownUse { get; init; }
         public bool Immediate { get; init; }
@@ -149,6 +150,7 @@ public static partial class Game
         public double DualWieldMore { get; init; } = 1;
         public int SweepMultiplier { get; init; }
         public AttackAccuracyProfile Accuracy { get; init; }
+        public AttackAccuracyProfile OffHandAccuracy { get; init; }
         public LeechSources? Leech { get; init; }
         public bool WeaponAttack { get; init; }
         public bool ClawAttack { get; init; }
@@ -209,10 +211,13 @@ public static partial class Game
         public GroundCritical CachedExtraCritVsGround { get; set; }
         public long CachedTargetExtraCrit { get; set; }
 
+        public int CritCacheVersion { get; private set; }
+
         public void InvalidateCritCache()
         {
             SweepCritReady = false;
             ExtraCritCached = false;
+            CritCacheVersion++;
         }
     }
 

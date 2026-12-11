@@ -1,3 +1,4 @@
+using GameServer.Core.Protocol.Instance;
 using GameServer.Core.World;
 
 public static partial class Game
@@ -165,9 +166,20 @@ public static partial class Game
                 + (type == DamageType.Physical ? stat(Stat.PctPhysicalDamageBypassesEnergyShield) : 0));
             bool protectsMana = stat(Stat.KeystoneDivineFlesh) == 0
                 && (stat(Stat.VirtualEnergyShieldProtectsMana) != 0 || stat(Stat.KeystoneEldritchBattery) != 0);
+            player.EnergyShield.ProtectsMana = protectsMana;
+            uint shieldBefore = player.EnergyShield.Current, manaBefore = player.PlayerMana;
             int remaining = IncomingResourceDefences.DamageOverTime(player.EnergyShield, damage,
                 protectsMana ? 100 : bypass, now, ref bypassCarry);
-            return DamageManaBeforeLifeOverTime(player, type, remaining, now, stat, protectsMana, ref player.NonChaosDotManaCarry);
+            int lifeLost = DamageManaBeforeLifeOverTime(player, type, remaining, now, stat, protectsMana,
+                ref player.NonChaosDotManaCarry, shieldBypassPct: Math.Clamp(bypass, 0, 100));
+            if (player.EnergyShield.Current < shieldBefore)
+                player.Frames.Area?.Life.ChangedEnergyShield(player, InstanceProtocol.LifeReasonDegen);
+            if (player.PlayerMana < manaBefore)
+                player.Frames.Area?.Life.ChangedMana(player, InstanceProtocol.LifeReasonDegen);
+            if (lifeLost > 0)
+                player.Frames.Area?.Life.ChangedLife(player, InstanceProtocol.LifeReasonDegen);
+            if (!protectsMana && lifeLost > 0) player.EnergyShield.Interrupt(now);
+            return lifeLost;
         }
         RecoverElementalDamageAsLife(player, damage, stat);
         return 0;
@@ -305,6 +317,7 @@ public static partial class Game
         bool divineFlesh = Get(Stat.KeystoneDivineFlesh) != 0;
         bool protectsMana = !divineFlesh
             && (Get(Stat.VirtualEnergyShieldProtectsMana) != 0 || Get(Stat.KeystoneEldritchBattery) != 0);
+        player.EnergyShield.ProtectsMana = protectsMana;
         int bypass = divineFlesh ? 100 : Get(IncomingResourceDefences.BypassStat);
         int physicalBypass = divineFlesh ? 100 : ActorScale.Saturate((long)bypass + Get(Stat.PctPhysicalDamageBypassesEnergyShield));
         uint shieldBefore = player.EnergyShield.Current;
@@ -324,6 +337,10 @@ public static partial class Game
         int fromMana = PlayerDamageTaken.FromMana(nonChaosLife, chaosLife, manaTypes, manaPool, Get);
         int toMana = protectsMana ? player.EnergyShield.Damage(fromMana, false, at) : fromMana;
         player.PlayerMana -= (uint)Math.Min(toMana, player.PlayerMana);
+        if (player.EnergyShield.Current < shieldBefore)
+            player.Frames.Area?.Life.ChangedEnergyShield(player, InstanceProtocol.LifeReasonHit);
+        if (toMana > 0)
+            player.Frames.Area?.Life.ChangedMana(player, InstanceProtocol.LifeReasonHit);
         if (ResourceEffectsCurrent(player, state))
         {
             int warcryRecoup = Get(Stat.WarcryDamageTakenGoesToManaPct);
@@ -353,6 +370,8 @@ public static partial class Game
                 - (protectsMana ? fromMana - toMana : 0);
             report.LifeLeech = actual * (hitLeech / 10_000d);
         }
+        if (lifeDamage > 0)
+            player.Frames.Area?.Life.ChangedLife(player, InstanceProtocol.LifeReasonHit);
         RecordRechargeLifeDamage(player, lifeDamage, at, playerStats);
         return lifeDamage;
     }
@@ -396,16 +415,28 @@ public static partial class Game
             else ReportShiftedDot(player, DotShares.ShiftedChaos, observationWeights, DamageType.Chaos, chaosDamage, at);
         }
         int Get(uint key) => playerStats.GetValueOrDefault(key);
-        bool protectsMana = Get(Stat.VirtualEnergyShieldProtectsMana) != 0 || Get(Stat.KeystoneEldritchBattery) != 0;
-        int chaosBypass = Get(Stat.KeystoneDivineFlesh) != 0 ? 100 : ChaosEnergyShieldBypassPct(player, playerStats);
+        bool divineFlesh = Get(Stat.KeystoneDivineFlesh) != 0;
+        bool protectsMana = !divineFlesh
+            && (Get(Stat.VirtualEnergyShieldProtectsMana) != 0 || Get(Stat.KeystoneEldritchBattery) != 0);
+        player.EnergyShield.ProtectsMana = protectsMana;
+        int chaosBypass = divineFlesh ? 100 : ChaosEnergyShieldBypassPct(player, playerStats);
+        uint shieldBefore = player.EnergyShield.Current, manaBefore = player.PlayerMana;
         int remaining = IncomingResourceDefences.DamageOverTime(player.EnergyShield, chaosDamage,
             protectsMana ? 100 : chaosBypass, at, ref player.ChaosDotBypassCarry);
-        return DamageManaBeforeLifeOverTime(player, DamageType.Chaos, remaining, at, Get,
-            protectsMana && chaosBypass == 0, ref player.ChaosDotManaCarry);
+        int lifeLost = DamageManaBeforeLifeOverTime(player, DamageType.Chaos, remaining, at, Get,
+            protectsMana, ref player.ChaosDotManaCarry, shieldBypassPct: chaosBypass);
+        if (player.EnergyShield.Current < shieldBefore)
+            player.Frames.Area?.Life.ChangedEnergyShield(player, InstanceProtocol.LifeReasonDegen);
+        if (player.PlayerMana < manaBefore)
+            player.Frames.Area?.Life.ChangedMana(player, InstanceProtocol.LifeReasonDegen);
+        if (lifeLost > 0)
+            player.Frames.Area?.Life.ChangedLife(player, InstanceProtocol.LifeReasonDegen);
+        if (!protectsMana && lifeLost > 0) player.EnergyShield.Interrupt(at);
+        return lifeLost;
     }
 
     static int DamageManaBeforeLifeOverTime(Player player, DamageType type, int remaining, double at,
-        Func<uint, int> get, bool shieldProtectsMana, ref double carry)
+        Func<uint, int> get, bool shieldProtectsMana, ref double carry, int shieldBypassPct = 0)
     {
         if (remaining <= 0) return 0;
         int manaPct = PlayerDamageTaken.ManaBeforeLifePct(type, get);
@@ -414,7 +445,9 @@ public static partial class Game
             carry = 0;
             return remaining;
         }
-        int manaPool = shieldProtectsMana
+        int bypass = Math.Clamp(shieldBypassPct, 0, 100);
+        bool esActive = shieldProtectsMana && bypass < 100;
+        int manaPool = esActive
             ? (int)Math.Min(int.MaxValue, (long)player.PlayerMana + player.EnergyShield.Current)
             : (int)player.PlayerMana;
         int fromMana;
@@ -432,8 +465,28 @@ public static partial class Game
         }
         if (fromMana > 0)
         {
-            int toMana = shieldProtectsMana ? player.EnergyShield.Damage(fromMana, false, at) : fromMana;
-            player.PlayerMana -= (uint)Math.Min(toMana, player.PlayerMana);
+            if (esActive && bypass == 0)
+            {
+                int toMana = player.EnergyShield.Damage(fromMana, false, at);
+                player.PlayerMana -= (uint)Math.Min(toMana, player.PlayerMana);
+            }
+            else if (esActive)
+            {
+                int desiredEs = (int)Math.Floor(fromMana * (100 - bypass) / 100.0);
+                int esRemainder = desiredEs > 0 ? player.EnergyShield.Damage(desiredEs, false, at) : 0;
+                int toMana = (fromMana - desiredEs) + esRemainder;
+                int manaSpent = (int)Math.Min(toMana, player.PlayerMana);
+                player.PlayerMana -= (uint)manaSpent;
+                // Partial bypass may cap mana spending if player has less Mana than the bypassed share.
+                fromMana -= toMana - manaSpent;
+                if (toMana > 0) player.EnergyShield.Interrupt(at);
+            }
+            else
+            {
+                if (player.EnergyShield.ProtectsMana)
+                    player.EnergyShield.Interrupt(at);
+                player.PlayerMana -= (uint)Math.Min(fromMana, player.PlayerMana);
+            }
         }
         return remaining - fromMana;
     }

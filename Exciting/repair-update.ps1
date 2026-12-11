@@ -123,14 +123,16 @@ try {
 
     if (Test-Path 'data\world.db') {
         $hasRebuiltMarker = $false
+        $hasMergedRulesMarker = $false
         $hasTable = $false
         foreach ($dbFile in @('data\world.db', 'data\world.db-wal')) {
             if (-not (Test-Path $dbFile)) { continue }
             $raw = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path $dbFile).Path))
             if ($raw.Contains('updates/pending_world/99_exciting_data_driven_full.sql')) { $hasRebuiltMarker = $true }
+            if ($raw.Contains('updates/world/2026_12_11_022446_fx_tables_and_rules.sql')) { $hasMergedRulesMarker = $true }
             if ($raw.Contains('CREATE TABLE fx_stats')) { $hasTable = $true }
         }
-        if (-not ($hasRebuiltMarker -and $hasTable)) {
+        if (-not ($hasRebuiltMarker -and $hasMergedRulesMarker -and $hasTable)) {
             foreach ($dbFile in @('data\world.db', 'data\world.db-wal', 'data\world.db-shm')) {
                 if (Test-Path $dbFile) { Remove-Item $dbFile -Force }
             }

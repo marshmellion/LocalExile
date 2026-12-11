@@ -229,6 +229,33 @@ public static class AtlasProgress
     public static void ApplyScry(MapOpening request)
     {
         if (request.Opening is not { Area.UsesAtlas: true } opening || OfArea(opening.Area.Id) is not { } target) return;
+        const uint twoAreas = Stat.MapDivinationCardsInAreaAreFromTwoDifferentAreas;
+        if (opening.Mods.Get(twoAreas) > 0 || global::Game.AtlasStats(request.Player).GetValueOrDefault(twoAreas) > 0)
+        {
+            var sources = Maps.Where(node => node.IsNormalMap && !node.RequiresSpecificItem && node.Row != target.Row)
+                .Select(node => node.Areas.FirstOrDefault())
+                .OfType<string>()
+                .Where(area => !target.Areas.Contains(area))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            if (sources.Length >= 2)
+            {
+                var rng = global::Game.AreaRng(request.Player);
+                int first = rng.Next(sources.Length);
+                int second = rng.Next(sources.Length - 1);
+                if (second >= first) second++;
+                request.Opening = opening with
+                {
+                    Area = opening.Area with
+                    {
+                        DivinationCardArea = sources[first],
+                        SecondaryDivinationCardArea = sources[second],
+                    },
+                };
+                return;
+            }
+        }
+
         var data = Program.WorldOf(Program.PlayerOf(request.Player)).AccountData;
         string? donor = Saves.Atomically(() => ScryLinks(data).FirstOrDefault(p => p.Value == target.Id).Key);
         if (donor is not null && Find(donor)?.Areas.FirstOrDefault() is { } sourceArea)
@@ -269,6 +296,17 @@ public static class AtlasProgress
         if (slots.Count >= 4) mask |= 0x10;
         return mask;
     }
+
+    /// <summary>Minimal S→C 0x01a3 (<c>sections = 0</c>): updates the Eater/Exarch 28-map witness counters
+    /// (+0xc408 / +0xc409), Voidstone mask (+0xd0f8), and Scried Map Pairs without touching map completion, bonus,
+    /// or Maven witnessed sets (matching retail's live witness increment; 3.29 case 0x7f unconditionally replaces
+    /// Scried pairs on every 0x01a3, so callers with saved scry links must pass <paramref name="scryPairs"/>).</summary>
+    public static byte[] TrackerDeltaMessage(byte voidstones = 0, byte tangleCount = 0, byte cleansingCount = 0) =>
+        TrackerDeltaMessage(voidstones, tangleCount, cleansingCount, scryPairs: null);
+
+    public static byte[] TrackerDeltaMessage(byte voidstones, byte tangleCount, byte cleansingCount,
+        IReadOnlyList<(ushort From, ushort To)>? scryPairs) =>
+        AtlasState(tangleCount, cleansingCount, voidstones, 0x00, scryPairs ?? []).ToArray();
 
     /// <summary>S→C 0x1a3 with empty masks. The client rebuilds its instance per area and treats a filled 0x1a3 as a
     /// burst of completions (chat / notifications); this only clears the two AtlasNode sets. Completed maps then go

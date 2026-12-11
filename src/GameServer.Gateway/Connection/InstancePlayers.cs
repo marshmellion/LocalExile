@@ -7,16 +7,22 @@ public sealed record FortificationShare(int ChampionFortification, int ChampionR
     int KingmakerFortify, bool KingmakerCulling, int KingmakerCritMulti, int KingmakerIir, int KingmakerRadius,
     (int X, int Y)? AnimatedGuardianAt);
 
+public sealed record ActionSpeedFloorShare(bool OwnAura, int Radius, (int X, int Y)? AnimatedGuardianAt,
+    (int X, int Y)? WearerAt = null, (int X, int Y)? CompanionAt = null);
+
 /// <summary>The players of one Auth instance: the area's, and in an SSF town the other solo worlds' sharing it (chat,
 /// party and friends see them; their world state stays apart). A player is in it from entering until leaving.</summary>
 public sealed class InstancePresence
 {
     readonly System.Collections.Concurrent.ConcurrentDictionary<uint, Player> _players = new();
     readonly System.Collections.Concurrent.ConcurrentDictionary<uint, Player> _transferring = new();
+    readonly System.Threading.Lock _snapshotGate = new();
+    Player[] _playerSnapshot = [];
     public void AddPlayer(Player player)
     {
         _transferring.TryRemove(player.Id, out _);
         _players[player.Id] = player;
+        RefreshSnapshot();
     }
     public void RemovePlayer(uint id)
     {
@@ -24,7 +30,18 @@ public sealed class InstancePresence
             _transferring[id] = removed;
         else if (_transferring.TryGetValue(id, out var existing) && (existing.Closed || !existing.LeavingArea))
             _transferring.TryRemove(new KeyValuePair<uint, Player>(id, existing));
+        RefreshSnapshot();
     }
+    void RefreshSnapshot()
+    {
+        lock (_snapshotGate)
+            _playerSnapshot = _players.IsEmpty ? [] : [.. _players.Values];
+    }
+    /// <summary>Zero-allocation snapshot of all players currently registered in this instance (caller filters by
+    /// <see cref="IsInGame"/> and <c>Id</c>).</summary>
+    public Player[] PlayersSnapshot => Volatile.Read(ref _playerSnapshot);
+    /// <summary>Whether <paramref name="player"/> is currently active in game in this instance.</summary>
+    public static bool IsInGame(Player player) => InGame(player);
     /// <summary>The players in game here now, but <paramref name="id"/>.</summary>
     public Player[] PlayersExcept(uint id) =>
         _players.IsEmpty || (_players.Count == 1 && _players.ContainsKey(id))
@@ -256,6 +273,7 @@ public sealed partial class InstanceState : IHasComponents
     public InstancePresence Presence { get; }
     public void AddPlayer(Player player) => Presence.AddPlayer(player);
     public void RemovePlayer(uint id) => Presence.RemovePlayer(id);
+    public Player[] PlayersSnapshot => Presence.PlayersSnapshot;
     public Player[] PlayersExcept(uint id) => Presence.PlayersExcept(id);
     public Player? Player(uint id) => Presence.Player(id);
     public IEnumerable<Player> InGamePlayers() => Presence.InGamePlayers();
@@ -270,6 +288,7 @@ public sealed partial class Player
     /// <summary>The auras this player shares with its allies, set when its stats change (RefreshPeerScale).</summary>
     public IReadOnlyList<SharedAura> SharedAuras = [];
     public FortificationShare? Fortification;
+    public ActionSpeedFloorShare? ActionSpeedFloor;
     public uint PeerType;
     /// <summary>This player's minions as created (SharedMonsters.cs), and as of its last frame, for the other clients.</summary>
     public readonly System.Collections.Concurrent.ConcurrentDictionary<uint, SharedMonsterOrigin> MinionOrigins = new();

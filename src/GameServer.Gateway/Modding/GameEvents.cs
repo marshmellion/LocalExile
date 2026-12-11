@@ -313,10 +313,42 @@ public static class GameEvents
     /// connection is the area's first player's, for its league and the area's data; keep nothing of it but the area's.</summary>
     public static readonly GameEvent<Action<GameArea, Player>> AreaStarted = new();
 
+    public sealed record ScriptedMonsterPlan(IReadOnlyList<MonsterKitSkill> Kit, IReadOnlyList<int> LifeThresholds);
+
+    /// <summary>Skills and life thresholds of a monster whose actions a module controls.</summary>
+    public static readonly GameEvent<Func<Player, MonsterCatalog.Variety, byte, ScriptedMonsterPlan?>> ScriptedMonster = new();
+
+    public static ScriptedMonsterPlan? ResolveScriptedMonster(Player player, MonsterCatalog.Variety variety, byte level)
+    {
+        if (!ScriptedMonster.Any) return null;
+        foreach (var (owner, run) in ScriptedMonster.Subscribers(player))
+        {
+            ScriptedMonsterPlan? plan = null;
+            if (GameEventOwners.Guard(owner, nameof(ScriptedMonster), () => plan = run(player, variety, level)) && plan?.Kit.Count > 0)
+                return plan;
+        }
+        return null;
+    }
+
     /// <summary>The area was generated: once, when its first player's client sent "area generated" and its monsters are
     /// placed. Place the area's objects here (everyone sees them; a later player is given them as they are). The player is
     /// the one whose entry generated it.</summary>
     public static readonly GameEvent<Func<Player, Task>> AreaGenerated = new();
+
+    /// <summary>Resolves the arrival cell for a transfer whose ticket carried a non-zero
+    /// <see cref="PendingTransfer.ArrivalKind"/> once the player is in the destination area. First non-null answer wins.</summary>
+    public static readonly GameEvent<Func<Player, byte, (int X, int Y)?>> ArrivalSpot = new();
+
+    public static (int X, int Y)? ResolveArrivalSpot(Player player, byte kind)
+    {
+        foreach (var (owner, run) in ArrivalSpot.Subscribers(player))
+        {
+            (int X, int Y)? spot = null;
+            if (GameEventOwners.Guard(owner, nameof(ArrivalSpot), () => spot = run(player, kind)) && spot is not null)
+                return spot;
+        }
+        return null;
+    }
 
     /// <summary>A player entered the area (its client sent "area generated"), after the area was generated: the player's own
     /// things and their quest view (the NPCs and quest blockers their quest state shows them).</summary>

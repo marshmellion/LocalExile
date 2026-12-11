@@ -85,7 +85,7 @@ public static partial class Game
         var session = FortificationOf(player);
         double now = AreaTime(player);
         bool wasFortified = session.Read(now).Current > 0;
-        bool gained = session.Hit(now, rawDamage, target.MaxLife,
+        bool gained = session.Hit(now, rawDamage, AilmentThresholdOf(target),
             target.Rarity, Get, random ?? AreaRng(player));
         if (gained && !wasFortified && session.Value.Current > 0)
             EnsureFortificationPools(player);
@@ -135,7 +135,11 @@ public static partial class Game
         double multiplier = oath
             ? (PanelStats.LifeRegenerationBlocked(get) || !EnergyShield.ConversionAllowed(get) ? 0 : EnergyShield.RegenerationMultiplier(get))
             : PanelStats.LifeRegenerationMultiplier(get);
-        FortificationOf(player).ConfigureRecovery(AreaTime(player), pool, false, multiplier);
+        double now = AreaTime(player);
+        var session = FortificationOf(player);
+        if (session.RegenPerStack != 0) EvaluateFortificationLocked(player, now);
+        session.ConfigureRecovery(now, pool, false, multiplier,
+            samplePulses: !oath && get(Stat.Recover1LifePerXLifeRegenerationPerMinuteEvery4Seconds) > 0);
     }
 
     public static void CarryFortification(Player player, uint ticket)

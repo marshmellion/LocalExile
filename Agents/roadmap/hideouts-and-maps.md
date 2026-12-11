@@ -6,12 +6,12 @@ Items keep the Roadmap's priority groups, and are in rough priority order within
 
 ## 1. Quality of life
 
-Harvest, what is left: Refiner's Bargain's crops, Nature's Favour's lucky crafts and the Harvest-scarab weighting; the
+Harvest, what is left: Refiner's Bargain's crops; the
 client questions (the Extractor/Irrigator state sequence after a crop starts, where seeds sit and what clears a hatched seed's plant; the crop label's button sends C→S 0x0275 with the Irrigator's id, which has no handler), and Oshabi's soul tree and boss state sequence captured live (the order of the three colours after
 Sacred, random here, and whether a Root Wall's TriggerableBlockage is sent blocked); AtlasNode 158 `OshabiBoss`'s
 completion (`HarvestLeagueBoss` has no `Bosses_MonsterVarietiesKeys`, so AtlasProgress never completes it); opening
 the Atlas RandomContent nodes (MapDeviceRecipes 74-89, whose RecipeItems hold the placeholder 3920) to reach the
-Overgrown Grove; a 3.29 source for `map_harvest_%_chance_for_faridun_seed` (Mirage areas); Oshabi's Sacred Suffering
+Overgrown Grove; Oshabi's Sacred Suffering
 ground and vine teleports; the recipes for influences, exchanges, divination cards, gem lenses, corrupted maps and
 enchants.
 
@@ -36,6 +36,7 @@ bench.
   Generic `MapKeyTierN` items, `MapKeys.dat` tiers, Atlas saved progress (`0x01a3`/`0x01a4`), 4-slot Voidstones, Maven
   witnessing/Crucible, Eldritch influence/Altars/28-map trackers, Zana/Eagon Memory Tears, Astrolabes/Shaped Regions,
   Memory Vaults, 3.29 Atlas Anomalies, and all nine Atlas Books of Skill are implemented (offline verified); see Status.
+- **Known:** the [Shaper Guardian arenas](../docs/game/maps.md#shaper-guardians) run their hazards and adds.
 - **Open (anomalies):** Manor Foyer offers, Court of Chaos troves, Gambling District's Lockpick, rewards for the
   content anomalies; Mansion (HeistMansion9) and the Caravan Syndicate Hideout need server-generated areas. The rest of
   the Atlas anomalies are done (see Status).
@@ -83,7 +84,7 @@ bench.
 - **Start:** live-verify custom decoration placement/reclaim/reset (`0x59`/`0x5a`/`0x5d`/`0x5e`), `/save_hideout`,
   music box (`0x255`), Item Display Case (`0x67`/`0x68`) and Horticrafting `0xf9`, plus default non-station doodads;
   maps: retail calibration of Resplendent Tempest placement/decay and Wildwood Wisp selection/scaling;
-  retail calibration for Ultimatum density, hazard placement, boss contacts and reward weights;
+  retail calibration for Ultimatum density, hazard placement, remaining boss contacts and reward weights;
   retail temple door-bit mapping and the existing temple/board engines,
   and retail calibration of Essence enhancement scaling (#505);
   Bestiary follow-up: the recipes' two unlock groups (BestiaryRecipes `Achievements`), exact red-beast weights and

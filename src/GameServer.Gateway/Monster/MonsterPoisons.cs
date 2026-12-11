@@ -6,19 +6,22 @@ using GameServer.Core.World;
 /// </summary>
 public sealed class MonsterPoisons
 {
+    static readonly string[] RateInputs = ["rate"],
+        ChanceInputs = ["chance", "chaos_chance"],
+        EffectiveSecondsInputs = ["base_seconds", "faster", "duration_mult", "active_skill_final"],
+        BaseSecondsInputs = ["base_seconds", "base_inc", "poison_inc", "all_inc", "extra_inc"],
+        FasterInputs = ["faster_poison", "faster_ailments"];
+
     double expiryRate = 1;
     public void SetExpiryRate(double now, double rate)
     {
-        rate = Math.Max(.25, rate);
+        double clamped = Math.Max(.25, rate);
+        if (Quantities.HasOverrides)
+            clamped = Math.Max(.25, Quantities.OfDouble("poison_set_expiry_rate", clamped, RateInputs, [rate]));
         for (int i = 0; i < active.Count; i++)
-            active[i] = active[i] with { Until = RecipientEffectTime.RetimedDeadline(active[i].Until, now, expiryRate, rate) };
-        expiryRate = rate;
+            active[i] = active[i] with { Until = RecipientEffectTime.RetimedDeadline(active[i].Until, now, expiryRate, clamped) };
+        expiryRate = clamped;
     }
-    static readonly string[] s_poisonBaseDurationInputs = ["base_seconds", "increased"];
-    static readonly string[] s_poisonFasterInputs = ["faster"];
-    static readonly string[] s_poisonDpsFromPerMinuteInputs = ["per_minute", "faster"];
-    static readonly string[] s_poisonEffectiveSecondsInputs = ["base_sec", "faster", "dur_mult"];
-    static readonly string[] s_poisonChanceInputs = ["raw_chance"];
     static readonly string[] s_poisonEffectiveUntilInputs = ["now", "seconds", "expiry_rate"];
     static readonly string[] s_poisonSegmentMitigatedInputs = ["sum_dps", "factor"];
     static readonly string[] s_poisonRemainingDamageInputs = ["dps", "until", "at", "expiry_rate"];
@@ -37,11 +40,45 @@ public sealed class MonsterPoisons
         public static readonly Settings None = new(0, 0, 0, 0, 0, 0);
 
         public bool AllDamageWithWeapon { get; init; }
+        public ContactPoisonRanges?[]? TargetConditions { get; init; }
+        public bool TargetConditionsApplied { get; init; }
+
+        public ContactPoisonRanges RangesFor(int conditions) =>
+            TargetConditions?[conditions] ?? new(new(Min, Max, CriticalMin, CriticalMax), AllDamageAgainstVines);
+
+        public Settings ForTarget(bool fresh, bool bleeding)
+        {
+            if (TargetConditions is null) return this;
+            var ranges = RangesFor((fresh ? FreshTarget : 0) | (bleeding ? BleedingTarget : 0));
+            return this with
+            {
+                Min = ranges.Regular.Min, Max = ranges.Regular.Max,
+                CriticalMin = ranges.Regular.CriticalMin, CriticalMax = ranges.Regular.CriticalMax,
+                AllDamageAgainstVines = ranges.AgainstVines,
+                TargetConditions = null,
+                TargetConditionsApplied = true,
+            };
+        }
         public int WeaponCriticalChance { get; init; }
         public bool AllDamageWithTriggeredSpell { get; init; }
         public bool TriggeredSpellPoisonsOnHit { get; init; }
         public int AdditionalWithWeapon { get; init; }
         public int PlacedChance { get; init; }
+        public DurationInputs? RecentDuration { get; init; }
+        public MonsterIgnites.DamageRanges? AllDamageAgainstVines { get; init; }
+
+        public Settings ScaleDamage(double more) => ScaleDamage(more, more);
+
+        public Settings ScaleDamage(double nonCritical, double critical) => this with
+        {
+            Min = Min * nonCritical, Max = Max * nonCritical,
+            CriticalMin = CriticalMin * critical, CriticalMax = CriticalMax * critical,
+            AllDamageAgainstVines = AllDamageAgainstVines is { } vines
+                ? new(vines.Min * nonCritical, vines.Max * nonCritical, vines.CriticalMin * critical, vines.CriticalMax * critical)
+                : null,
+            TargetConditions = TargetConditions is null ? null : Array.ConvertAll(TargetConditions,
+                ranges => ranges?.Scale(nonCritical, critical)),
+        };
 
         /// <summary><paramref name="local"/>: the attacking weapon's local stats (none for a spell).</summary>
         public static Settings From(IEnumerable<(uint Stat, int Value)> rows, string hand, Func<uint, int> get,
@@ -51,28 +88,40 @@ public sealed class MonsterPoisons
             var r = rows.ToDictionary(x => x.Stat, x => x.Value);
             double faster = Faster(get);
             if (faster <= 0) return None;
-            double Row(string bound, string kind)
+            double Row(string bound, string kind) =>
+                r.GetValueOrDefault(Stat.Of($"{bound}_poison_damage_to_deal_per_minute_from_{kind}_{hand}_damage")) / 60.0 * faster;
+            MonsterIgnites.DamageRanges ReadRanges(int conditions, bool vines)
             {
-                int perMin = r.GetValueOrDefault(Stat.Of($"{bound}_poison_damage_to_deal_per_minute_from_{kind}_{hand}_damage"));
-                double code = perMin / 60.0 * faster;
-                return !Quantities.HasOverrides ? code
-                    : Quantities.OfDouble("poison_dps_from_per_minute", code, s_poisonDpsFromPerMinuteInputs, [perMin, faster]);
+                double Bound(bool maximum, bool critical) => r.GetValueOrDefault(conditions == 0
+                    ? VinePoisonDamageRow(hand, maximum, critical)
+                    : ContactPoisonDamageRow(hand, conditions, vines, maximum, critical)) / 60.0 * faster;
+                return new(Bound(false, false), Bound(true, false), Bound(false, true), Bound(true, true));
             }
-            long chance = (long)get(Stat.BaseChanceToPoisonOnHitPct) + get(Stat.ChaosDamageChanceToPoisonPct);
-            int rawProjChance = projectileAttack ? get(Stat.ProjectileAttacksChanceToPoisonOnHitPctIfYouHaveBeastMinion) : 0;
+            bool againstVines = get(Stat.UniqueBootsAllDamageInflictsPoisonAgainstEnemiesWithAtLeastXGraspingVines) > 0;
+            ContactPoisonRanges?[]? targetConditions = null;
+            if (get(Stat.PoisonOnNonPoisonedEnemiesDamagePlusPct) != 0
+                || get(Stat.PoisonDotMultiplierPlusVsBleedingEnemies) != 0)
+            {
+                for (int condition = 1; condition <= (FreshTarget | BleedingTarget); condition++)
+                {
+                    if (!r.ContainsKey(ContactPoisonDamageRow(hand, condition, false, false, false))) continue;
+                    targetConditions ??= new ContactPoisonRanges?[4];
+                    targetConditions[condition] = new(ReadRanges(condition, false), againstVines ? ReadRanges(condition, true) : null);
+                }
+                if (targetConditions is not null)
+                    targetConditions[FreshTarget | BleedingTarget] ??= targetConditions[FreshTarget] ?? targetConditions[BleedingTarget];
+            }
+            int rawChance = get(Stat.BaseChanceToPoisonOnHitPct), chaosChance = get(Stat.ChaosDamageChanceToPoisonPct);
+            int chance = (int)Math.Clamp((long)rawChance + chaosChance, 0, 100);
+            if (Quantities.HasOverrides)
+                chance = (int)Math.Clamp(Quantities.Of("poison_chance_clamped", chance, ChanceInputs, [rawChance, chaosChance]), 0, 100);
             int projectileChance = projectileAttack
-                ? (!Quantities.HasOverrides ? Math.Clamp(rawProjChance, 0, 100)
-                    : (int)Math.Clamp(Quantities.Of("poison_projectile_chance_clamped", Math.Clamp(rawProjChance, 0, 100), s_poisonChanceInputs, [rawProjChance]), 0, 100))
-                : 0;
-            double baseSec = BaseSeconds(get, additionalDurationPct);
-            double durMult = MonsterIgnites.DurationMultiplier(get) * Math.Max(0, 1 + get(Stat.ActiveSkillPoisonDurationPlusPctFinal) / 100.0);
-            double seconds = baseSec / faster * durMult;
-            if (Quantities.HasOverrides)
-                seconds = Quantities.OfDouble("poison_effective_seconds", seconds, s_poisonEffectiveSecondsInputs, [baseSec, faster, durMult]);
-            int finalChance = (int)Math.Clamp(chance, 0, 100);
-            if (Quantities.HasOverrides)
-                finalChance = (int)Math.Clamp(Quantities.Of("poison_chance_clamped", finalChance, s_poisonChanceInputs, [chance]), 0, 100);
-            return new(finalChance, Row("minimum", "non_critical"), Row("maximum", "non_critical"),
+                ? Math.Clamp(get(Stat.ProjectileAttacksChanceToPoisonOnHitPctIfYouHaveBeastMinion), 0, 100) : 0;
+            var duration = new DurationInputs(get(Stat.BasePoisonDurationPlusPct), get(Stat.PoisonDurationPlusPct),
+                get(Stat.BaseAllAilmentDurationPlusPct), additionalDurationPct, faster, MonsterIgnites.DurationMultiplier(get),
+                get(Stat.ActiveSkillPoisonDurationPlusPctFinal), get(Stat.PoisonDurationPlusPctPerPoisonAppliedRecently));
+            double seconds = duration.Seconds();
+            return new(chance, Row("minimum", "non_critical"), Row("maximum", "non_critical"),
                 Row("minimum", "critical"), Row("maximum", "critical"), seconds,
                 local?.GetValueOrDefault(Stat.LocalPoisonOnHitPct) ?? 0, projectileChance, Secondary: hand == "secondary",
                 NeverFromCrit: get(Stat.KeystoneElementalOverload) != 0,
@@ -81,9 +130,31 @@ public sealed class MonsterPoisons
                 AllDamageWithWeapon = local?.GetValueOrDefault(Stat.LocalAllDamageCanPoison) is not (null or 0),
                 WeaponCriticalChance = local?.GetValueOrDefault(Stat.LocalPoisonOnCriticalStrikeChancePct) ?? 0,
                 AdditionalWithWeapon = local?.GetValueOrDefault(Stat.LocalNumAdditionalPoisonsToInflictWhenInflictingPoison) ?? 0,
+                RecentDuration = duration.PerPoison == 0 ? null : duration,
+                AllDamageAgainstVines = againstVines ? ReadRanges(0, true) : null,
+                TargetConditions = targetConditions,
             };
         }
     }
+
+    public const int FreshTarget = 1, BleedingTarget = 2;
+
+    public readonly record struct ContactPoisonRanges(MonsterIgnites.DamageRanges Regular,
+        MonsterIgnites.DamageRanges? AgainstVines)
+    {
+        public ContactPoisonRanges Scale(double nonCritical, double critical)
+        {
+            MonsterIgnites.DamageRanges ScaleOne(MonsterIgnites.DamageRanges value) =>
+                new(value.Min * nonCritical, value.Max * nonCritical, value.CriticalMin * critical, value.CriticalMax * critical);
+            return new(ScaleOne(Regular), AgainstVines is { } vines ? ScaleOne(vines) : null);
+        }
+    }
+
+    public static uint ContactPoisonDamageRow(string hand, int conditions, bool vines, bool maximum, bool critical) =>
+        Stat.Of($"server_poison_contact_{hand}_{conditions}_{vines}_{maximum}_{critical}");
+
+    public static uint VinePoisonDamageRow(string hand, bool maximum, bool critical) =>
+        Stat.Of($"server_poison_against_grasping_vines_{hand}_{(maximum ? "maximum" : "minimum")}_{(critical ? "critical" : "non_critical")}");
 
     /// <summary>Whether the attacker cannot poison: poison deals chaos damage, so a chaos prohibition stops it even from
     /// physical damage (PoB CalcOffence gates poison on <c>canDeal.Chaos</c>). There is no attacker-side
@@ -92,21 +163,39 @@ public sealed class MonsterPoisons
     public static bool Prohibited(Func<uint, int> get) =>
         get(Stat.NeverDamagingAilments) != 0 || DamageStats.Prohibited(DamageType.Chaos, get);
 
-    public static double BaseSeconds(Func<uint, int> get, int additionalDurationPct = 0)
+    public readonly record struct DurationInputs(int BaseIncreased, int PoisonIncreased, int AllAilmentsIncreased,
+        int AdditionalIncreased, double Faster, double Multiplier, int SkillFinal, int PerPoison, double VolkuurFactor = 1)
     {
-        double increased = (double)get(Stat.BasePoisonDurationPlusPct) + get(Stat.PoisonDurationPlusPct)
-            + get(Stat.BaseAllAilmentDurationPlusPct) + additionalDurationPct;
-        double code = Ailments.PoisonDurationSeconds * Math.Max(0, 1 + increased / 100);
+        public double Seconds(int recentIncreased = 0)
+        {
+            double baseSeconds = BaseSeconds(BaseIncreased, PoisonIncreased, AllAilmentsIncreased,
+                ActorScale.Saturate((long)AdditionalIncreased + recentIncreased));
+            double seconds = baseSeconds / Faster * Multiplier * Math.Max(0, 1 + SkillFinal / 100d);
+            if (Quantities.HasOverrides)
+                seconds = Math.Max(0, Quantities.OfDouble("poison_effective_seconds", seconds, EffectiveSecondsInputs,
+                    [baseSeconds, Faster, Multiplier, SkillFinal]));
+            return seconds * VolkuurFactor;
+        }
+    }
+
+    public static double BaseSeconds(Func<uint, int> get, int additionalDurationPct = 0) =>
+        BaseSeconds(get(Stat.BasePoisonDurationPlusPct), get(Stat.PoisonDurationPlusPct),
+            get(Stat.BaseAllAilmentDurationPlusPct), additionalDurationPct);
+
+    static double BaseSeconds(int baseInc, int poisonInc, int allInc, int additionalDurationPct)
+    {
+        double code = Ailments.PoisonDurationSeconds
+            * Math.Max(0, 1 + ((double)baseInc + poisonInc + allInc + additionalDurationPct) / 100);
         return !Quantities.HasOverrides ? code
-            : Quantities.OfDouble("poison_base_duration_seconds", code, s_poisonBaseDurationInputs, [Ailments.PoisonDurationSeconds, increased]);
+            : Math.Max(0, Quantities.OfDouble("poison_base_seconds", code, BaseSecondsInputs, [Ailments.PoisonDurationSeconds, baseInc, poisonInc, allInc, additionalDurationPct]));
     }
 
     public static double Faster(Func<uint, int> get)
     {
-        double faster = (double)get(Stat.FasterPoisonPct) + get(Stat.DamagingAilmentsDealDamagePlusPctFaster);
-        double code = Math.Max(0, 1 + faster / 100.0);
+        int fasterPoison = get(Stat.FasterPoisonPct), fasterAilments = get(Stat.DamagingAilmentsDealDamagePlusPctFaster);
+        double code = Math.Max(0, 1 + ((double)fasterPoison + fasterAilments) / 100.0);
         return !Quantities.HasOverrides ? code
-            : Quantities.OfDouble("poison_faster_multiplier", code, s_poisonFasterInputs, [faster]);
+            : Math.Max(0, Quantities.OfDouble("poison_faster_multiplier", code, FasterInputs, [fasterPoison, fasterAilments]));
     }
 
     /// <summary>The target's poison duration multiplier. There is no <c>base_self_poison_duration_-%</c> row in the

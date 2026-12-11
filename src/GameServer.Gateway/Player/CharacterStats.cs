@@ -257,7 +257,7 @@ public static class CharacterStats
     {
         int code = percent == 0 ? value : (int)Math.Floor(value * (100 + percent) / 100.0);
         return !Quantities.HasOverrides ? code
-            : (int)Math.Floor(Quantities.OfDouble("char_percent_floored", code, s_charPercentFlooredInputs, [value, percent]));
+            : (int)Math.Clamp(Math.Floor(Quantities.OfDouble("char_percent_floored", code, s_charPercentFlooredInputs, [value, percent])), int.MinValue, int.MaxValue);
     }
 
     /// <summary>
@@ -368,9 +368,9 @@ public static class CharacterStats
         long accuracyFromStr = (long)str * b.AccuracyFromStrengthPct / 100;
         long accuracyBase = accuracyPerLevel * level + (long)accuracyPerDex * dex + b.Accuracy + accuracyFromInt + accuracyFromStr;
         if (hasOverrides)
-            accuracyBase = (long)Quantities.Of("accuracy_rating_base", accuracyBase, s_accuracyRatingBaseInputs,
+            accuracyBase = (long)Math.Clamp(Quantities.Of("accuracy_rating_base", accuracyBase, s_accuracyRatingBaseInputs,
                 [level, b.AccuracyPerLevel, dex, b.NoDexterityBonuses ? 1m : 0m, b.DexterityAccuracyTriple ? 1m : 0m,
-                    b.Accuracy, accuracyFromInt, accuracyFromStr]);
+                    b.Accuracy, accuracyFromInt, accuracyFromStr]), long.MinValue, long.MaxValue);
         int accuracy = (resolveAccuracy ?? AccuracyRating.Calculate)(accuracyBase, b.AccuracyPct);
         int accuracyAfterMore = (int)Math.Clamp(Math.Floor(accuracy * Math.Max(0.0, 1.0 + b.AccuracyMorePct / 100.0)), 0, int.MaxValue);
         accuracy = !hasOverrides ? accuracyAfterMore
@@ -431,13 +431,13 @@ public static class CharacterStats
         // before slot increases/MORE; Iron Reflexes retains this item term while excluding inherent Dexterity.
         long evasionIntPct = (long)b.EvasionPctPerTenIntelligence * (intel / 10);
         if (hasOverrides)
-            evasionIntPct = (long)Quantities.Of("char_evasion_int_pct", evasionIntPct, s_charEvasionIntPctInputs,
-                [b.EvasionPctPerTenIntelligence, intel]);
+            evasionIntPct = (long)Math.Clamp(Quantities.Of("char_evasion_int_pct", evasionIntPct, s_charEvasionIntPctInputs,
+                [b.EvasionPctPerTenIntelligence, intel]), long.MinValue, long.MaxValue);
         long ordinaryEvasionPct = (long)b.EvasionPct + b.ColdOvercapEvasionPct + evasionIntPct;
-        long evasionDexPct = b.NoDexterityBonuses || b.NoDexterityEvasion ? 0L : dex / 5L;
+        long evasionDexPct = b.NoDexterityBonuses || b.NoDexterityEvasion || dex <= 0 ? 0L : (dex + 4L) / 5L;
         if (hasOverrides)
-            evasionDexPct = (long)Quantities.Of("evasion_rating_+%_from_dexterity", evasionDexPct, s_evasionFromDexInputs,
-                [dex, b.NoDexterityBonuses || b.NoDexterityEvasion ? 1m : 0m]);
+            evasionDexPct = (long)Math.Clamp(Quantities.Of("evasion_rating_+%_from_dexterity", evasionDexPct, s_evasionFromDexInputs,
+                [dex, b.NoDexterityBonuses || b.NoDexterityEvasion ? 1m : 0m]), long.MinValue, long.MaxValue);
         long totalEvasionPct = evasionDexPct + ordinaryEvasionPct;
         int evasionPct = (int)Math.Clamp(totalEvasionPct, int.MinValue, int.MaxValue);
         decimal evasionBase = BaseEvasion + b.Evasion + (long)b.EvasionPerTenMaximumLife * (life / 10);
@@ -489,11 +489,11 @@ public static class CharacterStats
         // Pinned PoB CalcPerform applies complete groups after resolving final attributes.
         long esIntPct = b.NoIntelligenceBonuses || b.NoEnergyShieldFromIntelligence ? 0L : intel / 10L;
         if (hasOverrides)
-            esIntPct = (long)Quantities.Of("energy_shield_+%_from_intelligence", esIntPct, s_esFromIntInputs,
-                [intel, b.NoIntelligenceBonuses || b.NoEnergyShieldFromIntelligence ? 1m : 0m]);
+            esIntPct = (long)Math.Clamp(Quantities.Of("energy_shield_+%_from_intelligence", esIntPct, s_esFromIntInputs,
+                [intel, b.NoIntelligenceBonuses || b.NoEnergyShieldFromIntelligence ? 1m : 0m]), long.MinValue, long.MaxValue);
         long esStrPct = (long)b.EnergyShieldPctPerTenStrength * (str / 10);
         if (hasOverrides)
-            esStrPct = (long)Quantities.Of("char_es_str_pct", esStrPct, s_charEsStrPctInputs, [b.EnergyShieldPctPerTenStrength, str]);
+            esStrPct = (long)Math.Clamp(Quantities.Of("char_es_str_pct", esStrPct, s_charEsStrPctInputs, [b.EnergyShieldPctPerTenStrength, str]), long.MinValue, long.MaxValue);
         long totalEnergyShieldPct = esIntPct + b.EnergyShieldPct + esStrPct
             + (b.EnergyShieldStrengthDivisor > 0 ? str / b.EnergyShieldStrengthDivisor : 0);
         long wardIncreased = b.WardPct;

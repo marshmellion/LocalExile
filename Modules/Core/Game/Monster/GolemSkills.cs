@@ -140,6 +140,7 @@ public static partial class Game
                     Stat.MinionMaimOnHitPct => Stat.MinionMaimOnHitPct,
                     Stat.MinionSpellSuppressionChancePct => Stat.BaseSpellSuppressionChancePct,
                     Stat.MinionActorScalePlusPct => Stat.BaseActorScalePlusPct,
+                    Stat.MinionChanceToIgnitePct => Stat.BaseChanceToIgnitePct,
                     Stat.MinionAggravateBleedingOnAttackHitChancePct => Stat.BaseAggravateBleedingOnAttackHitChancePct,
                     _ => Stat.Of(name),
                 };
@@ -753,7 +754,7 @@ public static partial class Game
                         auraMore *= Math.Max(0, 1 + mods[Stat.WrathAuraSpellLightningDamagePlusPctFinal] / 100.0);
                     // Elemental Army: "Minions deal 10% more Elemental Damage" (the support's other half is the exposure).
                     double elementalMore = (path.History & DamageTypeHistory.Elemental) != 0
-                        ? Math.Max(0, 1 + Own(Stat.SupportMinionTotemResistanceElementalDamagePlusPctFinal) / 100.0) : 1;
+                        ? MinionElementalArmyMore(golem.Own) : 1;
                     var baseRange = path.Range.Scale(more * physicalMore * auraMore * general * typed * elementalMore);
                     modified = modified.Add(path.Type, baseRange.Scale(Math.Max(0, 1 + increase / 100)));
                     if (againstIgnited != 0)
@@ -774,9 +775,13 @@ public static partial class Game
             if (golem.Definition.Kind == "HolyArmament") range += Own(Stat.MinionMeleeRangePlus);
             if (effect == 9638) range = Math.Max(range, Raw(Stat.SmiteLightningTargetRange));
             if (id.Contains("Whirling", StringComparison.Ordinal) || id.Contains("Cyclone", StringComparison.Ordinal) || id.Contains("Leap", StringComparison.Ordinal)) range = 45;
+            bool dominanceSunder = AscendedDominanceSunder(effect);
+            if (dominanceSunder) range = DominanceSunderLength;
             double radius = Raw(Stat.ActiveSkillBaseAreaOfEffectRadius);
             if (radius <= 0) radius = SpectreChargeRoar(golem, effect) is not null ? 60
-                : id.Contains("Slam", StringComparison.Ordinal) ? 15 : 10;
+                : dominanceSunder || id.Contains("Slam", StringComparison.Ordinal) ? 15 : 10;
+            if (dominanceSunder)
+                radius = Math.Max(0, radius + mods[Stat.ActiveSkillBaseRadiusPlus] + Raw(Stat.ActiveSkillBaseRadiusPlus));
             int areaIncrease = mods[Stat.BaseSkillAreaOfEffectPlusPct] + Raw(Stat.BaseSkillAreaOfEffectPlusPct);
             if (zombieSlam) areaIncrease += Own(Stat.ZombieSlamAreaOfEffectPlusPct);
             radius *= Math.Max(0, 1 + Raw(Stat.ActiveSkillAreaOfEffectRadiusPlusPctFinal) / 100d)
@@ -786,6 +791,8 @@ public static partial class Game
                 radius *= SkillArea.RadiusMultiplier(mods[Stat.SupportConcentratedEffectSkillAreaOfEffectPlusPctFinal]);
             ushort skill = (ushort)(0x4000 + index);
             var contact = projectile is null ? null : MonsterReleaseFor(player, variety, effect, level, projectile);
+            double? contactFraction = dominanceSunder
+                ? catalog.MonsterContact(variety.Id, "GroundSlam", 0xffff)?.ContactFraction : contact?.Fraction;
             var attack = new MonsterAttack(skill, seconds, range, damage)
             {
                 Spell = spell,
@@ -806,7 +813,7 @@ public static partial class Game
                     + Own(Stat.HolyRelicCooldownRecoveryPlusPct);
             double cd = catalog.CooldownMs(effect, skillLevel) / 1000.0 / Math.Max(.01, 1 + cooldownRecovery / 100.0);
             var ability = new GolemState.Ability(effect, skill, id, attack, raw, radius, cd, Math.Max(1, catalog.CooldownUses(effect, skillLevel)),
-                Math.Clamp(contact?.Fraction ?? .5, .05, 1), projectile, crit);
+                Math.Clamp(contactFraction ?? .5, .05, 1), projectile, crit);
             result.Add(ability);
             bool spiritAlwaysIgnites = golem.Definition.Kind == "RagingSpirit"
                 && GolemStat(playerStats, Stat.RagingSpiritsAlwaysIgnite) != 0;
@@ -844,7 +851,7 @@ public static partial class Game
                     return name switch
                     {
                         Stat.BaseChanceToIgnitePct when spiritAlwaysIgnites => Math.Max(100, value),
-                        Stat.CriticalAilmentDotMultiplierPlus => value + 50,
+                        Stat.CriticalAilmentDotMultiplierPlus => value + 30,
                         Stat.DamagePlusPct => ActorScale.Saturate((long)value + extraDamage + devourDamage),
                         _ => value,
                     };
@@ -853,7 +860,7 @@ public static partial class Game
                     rawDamage.Scale(more), conversion, AilmentStat);
                 var ignite = WithIgniteSpread(IgniteSettingsFrom(rows, hand, AilmentStat),
                     mods.Stats, raw, spell, hand, includeActorBaseArea: true);
-                double elementalMore = Math.Max(0, 1 + Own(Stat.SupportMinionTotemResistanceElementalDamagePlusPctFinal) / 100d);
+                double elementalMore = MinionElementalArmyMore(golem.Own);
                 ignite = ignite with { Min = ignite.Min * elementalMore, Max = ignite.Max * elementalMore,
                     CriticalMin = ignite.CriticalMin * elementalMore, CriticalMax = ignite.CriticalMax * elementalMore };
                 var bleed = spell ? MonsterIgnites.Settings.None

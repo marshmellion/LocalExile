@@ -165,6 +165,11 @@ public static partial class Game
         }
         var fortAlly = MinionAllyFortificationLocked(player, minion, at, auraTime);
         Add(Stat.BaseCriticalStrikeMultiplierPlus, fortAlly.KingmakerCritMulti);
+        uint? actionFloorSource = AllyActionSpeedFloorSourceLocked(player, minion, at, auraTime);
+        if (actionFloorSource is not null)
+            values[Stat.ActionSpeedCannotBeReducedBelowBase] = 1;
+        if (minion.Monster is { } floorTarget)
+            floorTarget.ReceivedActionFloor = actionFloorSource is not null;
         AddMinionSigilLightning(player, at, auraTime, values);
         return values;
     }
@@ -197,7 +202,15 @@ public static partial class Game
             foreach (var a in p.SharedAuras)
                 if (a.Aura.BuffRow != 0 && SharedAuraReaches(player, p.Id, a.Aura.SkillId, id))
                     icons.Add((a.Aura.BuffRow, p.Id, a.Aura.SkillId));
-        return AllyAuraValues(player, id, body, linkedOnly, linked: false, ownEffect: 0, out _, out _);
+        var values = AllyAuraValues(player, id, body, linkedOnly, linked: false, ownEffect: 0, out var at, out double auraTime);
+        uint? actionFloorSource = AllyActionSpeedFloorSourceLocked(player, golem: null, at, auraTime, excludeEntityId: id);
+        if (actionFloorSource is uint floorSource)
+        {
+            values[Stat.ActionSpeedCannotBeReducedBelowBase] = 1;
+            icons.Add((GarbActionSpeedFloorBuffRow, floorSource, 0));
+        }
+        body.ReceivedActionFloor = actionFloorSource is not null;
+        return values;
     }
 
     // The auras reaching an allied body (a minion, or a Mercenary): its owner's whose zone holds it (a body-less minion stands
@@ -253,6 +266,11 @@ public static partial class Game
         Add(Stat.DeterminationAuraArmourPlusPctFinal, bonus.ArmourMorePct);
         Add(Stat.BaseEvasionRating, bonus.Evasion); Add(Stat.GraceAuraEvasionRatingPlusPctFinal, bonus.EvasionMorePct);
         auraTime = AreaTime(player);
+        if (body is not null && HasSpectreOvercharge(body, auraTime))
+        {
+            Add(Stat.DamagePlusPct, SpectreOverchargeDamagePct);
+            Add(Stat.AttackAndCastSpeedPlusPct, SpectreOverchargeSpeedPct);
+        }
         at = body?.Walk.Position(auraTime) ?? player.Walk.Position(auraTime);
         if (player.PlayerLife > 0 && !InTown(player)
             && (body is null || Dist(at, player.Walk.Position(auraTime)) <= AuraCatalog.BaseRadius))

@@ -9,6 +9,7 @@ Nothing yet.
 
 ## Partly working
 
+- Effective gem levels cap at 40, costs match 3.29.3c client order, and Blink/canonical cooldowns share 33 ms ticks.
 - Socketed gem kills (the player's own, and minion and brand kills) emit incremental `0x00c3` XP when exact client
   math matches, falling back to `0x00bf` otherwise.
 - Icicle Mine variants release their radial or aimed volleys, scale with the detonation chain, and apply their
@@ -136,7 +137,8 @@ Nothing yet.
   ([25](../docs/protocol/25-gem-supports.md)).
   Intensify and Pinpoint gain Intensity on supported casts, lose it while moving or teleporting, and project their area
   and projectile modifiers from the cast's starting stack count ([25](../docs/protocol/25-gem-supports.md)).
-  Momentum uses paid attacks or channel time, loses stacks on movement, and spends the cap on timed Swiftness.
+  Momentum uses paid attacks or channel time, loses stacks on movement, and spends the cap on timed Swiftness. The
+  stacks show as the "momentum" buff (BuffDefinitions 2220).
   Immolate, Bloodthirst, Bonechill, Coursing Current, Fist of War, Sacrifice, Spellblade, Hallow and
   Excommunicate apply too. Devour recovers life/mana and consumes the killing blow's corpse. Sacrifice adds chaos
   damage at a valid spell release, including projectile hits and poison
@@ -166,9 +168,11 @@ Nothing yet.
   Its mana cost starts fresh on each hold, including when the orb is still active.
   Infused Channelling reduces damage from hits by 12% (14% at 20% quality) while its supported skill is channelled,
   including self-hits and Labyrinth traps.
+  Predator's general damage and the Feeding Frenzy buff scale Infernal Legion's burn.
   Meat Shield reduces damage taken by supported minions and lets targetable minions taunt on hit.
   Signal Prey keeps its current mark when an explicit target ceases to be eligible.
-  Elemental Army scales supported minions' elemental damage and applies Exposure on hit.
+  Elemental Army scales supported minions' elemental damage, including Infernal Legion and Minion Instability,
+  and applies Exposure on hit.
   Spell Cascade places its extra areas one effective radius apart in a line, and across the aim with Greater and
   Awakened `support_spell_cascade_sideways`, so the aimed centre still lands the main hit; captured from the 3.29.3b
   client (2026-11-04): Reap's five Awakened areas were 28-29 cells apart at a 28.5 effective radius.
@@ -219,6 +223,8 @@ Nothing yet.
   (percent/100)^0.9 * k + 0.5)`, `k` 0.7 for a skill and 0.5 for a support, none below 14;
   fitted against 570 poedb tooltip cells with no mismatch: Haste 20 is 155 Dex, Clarity 20 119 Int, Fireball 20 155).
   Any gem fits any gem socket; a matching red, green or blue socket adds 10% quality (client tutorial and reminder text).
+  Gems also go into and out of items in a stash tab while the stash is open (0x30, 0x2f; retail does it in a normal tab;
+  trade and folder tabs are refused, not checked against retail), with no requirement check and no change to skills.
   Socketing a gem the character is too low or too weak for is refused (0x30, `GemRequirementsUnmet`), and a gem its
   requirements above the character's makes its item inactive (the item's requirements are the highest of its own and its
   gems', `EquipmentStatSources`; lost in PR #175, restored 2026-10-29), as a worn item the character is too low for is: the

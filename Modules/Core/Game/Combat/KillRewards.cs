@@ -233,7 +233,7 @@ public static partial class Game
         var league = LeagueFor(player);
         var balance = league.Rules;
         var modded = GameEvents.RunDrops(player, ModMonster(m, at));
-        int areaLevel = ServerLevels.AreaLevel(player.Layout.Id) is > 0 and var al ? al : m.Level;
+        int areaLevel = LabyrinthDay.AreaLevel(player.Layout.Id, player.Seed) is > 0 and var al ? al : m.Level;
         var loot = LootModifiersOf(player, m, areaLevel, at);
         int iir = loot.MonsterIncreasedRarityPct;
         // Synthesised monsters' quantity and rarity from the map's Synthesis mods (MapModExtras.cs).
@@ -315,7 +315,8 @@ public static partial class Game
                 equipmentLevelBonus: Math.Max(0, m.Mods.Effects[Stat.MonsterDropHigherLevelGear] - ItemDrops.ItemLevelBonus(m.Rarity))
                     // "Final Boss drops higher Level Items" (Olmec's Sanctum: +4 item level).
                     + (mapMods?.Get(Stat.DisplayMapFinalBossDropsHigherLevelGear) is > 0 and var higher && IsMapBoss(player, m) ? higher : 0),
-                categoryMultipliers: catMults));
+                secondaryCardArea: map?.Area.SecondaryDivinationCardArea, categoryMultipliers: catMults,
+                areaCardPack: m.DropsAreaCard));
             if (!noMaps && RollMapDropForKill(player, m.Level, m.Rarity, mapTier, rng, (modded?.MapRelated ?? 1) * synthesised.Maps) is { } mapDrop)
             {
                 if (mapDrop.Type.Id == "Metadata/Items/Maps/MapKeyNightmareBoss" && player.Instance is not null)
@@ -350,7 +351,6 @@ public static partial class Game
                 drops.Add(new(ItemCatalog.Create(wisdom) with { StackSize = 1 }, wisdom));
             var mapCurrencyContext = DropContext.MapCurrency(m.Rarity, isBoss, m.Variety?.Id,
                 areaId: player.Layout.Id, leagueId: league.Id, hardMode: league.HardMode);
-            drops.AddRange(ExtraDropsFromMap(player, m.Level, m.Rarity, rng, modded?.Weights, cardArea, mapTier, dropPenalty, mapCurrencyContext, loot, catMults));
             // The Atlas "map boss drops ..." stats belong to the map's own boss, not to every unique in the map (rogue
             // exiles, league uniques).
             if (m.Rarity == MonsterRarity.Unique && mapTier > 0 && MapEssences.IsMapBoss(player, m.Variety))

@@ -20,6 +20,8 @@ public static partial class Game
         using (ProjectileMutation(player))
         {
             double now = ProjectileWorldTime(player);
+            // A Dash can cross cells that are blocked for walking. Correct only after it lands.
+            if (!tell && player.Walk.Slides && now < player.Walk.ArrivesAt) return;
             from = player.Walk.Position(now);
             bool chainHookRest = false;
             if (player.ProjectileRuntimeState is ProjectileSession { ChainHookRest: { } landing } session)
@@ -49,7 +51,7 @@ public static partial class Game
         }
         if (!tell) return;
         await SendWorldRecord(player, player.Id, InstanceProtocol.ActionEnded(player.Id), "stop action before collision correction");
-        await SendWorldRecord(player, player.Id, InstanceProtocol.Teleport(player.Id, to.X, to.Y, 0x7fffffff),
+        await SendWorldRecord(player, player.Id, InstanceProtocol.Teleport(player.Id, to.X, to.Y, 0x7fffffff, InstanceProtocol.FollowTerrainZ),
             $"collision escape: ({from.X},{from.Y}) -> ({to.X},{to.Y})");
     }
 }

@@ -31,10 +31,14 @@ public static partial class Game
                 && (fullCost is null || current.Item.Charges >= fullCost.MaxCharges));
         if (!CurrentUse()) return false;
         // Mageblood: its magic utility flasks are always on and cannot be used (the client enforces the mod; this is the
-        // server backstop).
+        // server backstop, emitting S→C 0x0263 ItemErrorItemUnusable 0x04b3 on manual presses as retail does).
         if (MagebloodBlocksFlaskUse(player, flask.Item))
         {
             Console.WriteLine($"[gateway] {player.Connection.Remote} <= 0x0070 use flask {slot} ({type.Name}): refused, Mageblood's magic utility flasks cannot be used");
+            if (signal is null)
+                await Send(player, InstanceItems.ItemUsed(flask.Item.TypeHash,
+                    PlayerInventories.InventoryId(PlayerInventories.Flask), flask.Id, result: InstanceItems.ItemErrorItemUnusable),
+                    $"0x0263 flask {slot} ({type.Name}) refused: Mageblood (0x04b3)");
             return false;
         }
         // The character's flask stats (passives and gear: increased flask effect, duration and charges used) and the
@@ -48,6 +52,10 @@ public static partial class Game
         if (MagebloodBlocksFlaskUse(player, flask.Item, Get))
         {
             Console.WriteLine($"[gateway] {player.Connection.Remote} <= 0x0070 use flask {slot} ({type.Name}): refused, magic utility flasks cannot be used");
+            if (signal is null)
+                await Send(player, InstanceItems.ItemUsed(flask.Item.TypeHash,
+                    PlayerInventories.InventoryId(PlayerInventories.Flask), flask.Id, result: InstanceItems.ItemErrorItemUnusable),
+                    $"0x0263 flask {slot} ({type.Name}) refused: Mageblood (0x04b3)");
             return false;
         }
         if (Get(Stat.DisableUtilityFlasks) != 0)
@@ -296,7 +304,8 @@ public static partial class Game
             + (shocked ? Get(Stat.KilledMonsterDroppedItemRarityPlusPctWhenShocked) : 0)
             + (frozen ? Get(Stat.KilledMonsterDroppedItemRarityPlusPctWhenFrozen) : 0)
             + (monster?.Ailments.Shattered == true ? Get(Stat.KilledMonsterDroppedItemRarityPlusPctWhenShattered) : 0)
-            + (shocked || frozen ? Get(Stat.KilledMonsterDroppedItemRarityPlusPctWhenFrozenOrShocked) : 0));
+            + (shocked || frozen ? Get(Stat.KilledMonsterDroppedItemRarityPlusPctWhenFrozenOrShocked) : 0)
+            + KilledByCritItemRarityBonusPct(monster, stats));
         int skillIiq = Math.Max(0, monster?.KilledWithItemQuantityPct ?? 0);
         int skillIir = Math.Max(0, monster?.KilledWithItemRarityPct ?? 0);
 
@@ -338,7 +347,7 @@ public static partial class Game
             monsterIir = innateIir * Math.Max(0.0, 100.0 + extraMonsterIir) / 100.0;
         }
 
-        int resolvedAreaLevel = areaLevel ?? (ServerLevels.AreaLevel(player.Layout.Id) is > 0 and var al ? al : monster?.Level ?? 0);
+        int resolvedAreaLevel = areaLevel ?? (LabyrinthDay.AreaLevel(player.Layout.Id, player.Seed) is > 0 and var al ? al : monster?.Level ?? 0);
         double penalty = resolvedAreaLevel > 0 ? ItemDrops.DropPenaltyMultiplier(player.Pools.Level, resolvedAreaLevel) : 1.0;
         var party = PartyFactorsOf(player, killAt);
 
@@ -491,6 +500,10 @@ public static partial class Game
         QueueUtilityFlaskEnd(player, state, effect, why);
         if (effect.LocalStats?.GetValueOrDefault(Stat.LocalUniqueFlaskVaalSkillSoulCostPlusPctDuringFlaskEffect) != 0)
             RefreshVaalSouls(player);
+        if (effect.LocalStats is { } local && (local.GetValueOrDefault(Stat.LocalUniqueFlaskShockNearbyEnemiesDuringFlaskEffect) != 0
+            || local.GetValueOrDefault(Stat.LocalUniqueFlaskNearbyEnemiesCursedWithLevelXDespairDuringFlaskEffect) != 0
+            || local.GetValueOrDefault(Stat.LocalUniqueFlaskNearbyEnemiesCursedWithLevelXVulnerabilityDuringFlaskEffect) != 0))
+            PresentNearby(player);
         if (!triggered) return;
         state.Enqueue(new(FlaskEnchantments.Trigger.End, effect.ItemId, effect.Slot, effect.Activation));
         int seconds = effect.LocalStats?.GetValueOrDefault(Stat.LocalFlaskDebilitateNearbyEnemiesForXSecondsWhenFlaskEffectEnds) ?? 0;

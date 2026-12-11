@@ -25,7 +25,7 @@ public static partial class Game
         {
             if (m.Dead || m.Life <= 0 || m.Asleep) continue;
             var at = m.Walk.Position(now);
-            if (Dist(at, playerAt) <= ResyncRadius) bytes.AddRange(InstanceProtocol.Teleport(id, at.X, at.Y, 0x7fffffff));
+            if (Dist(at, playerAt) <= ResyncRadius) bytes.AddRange(InstanceProtocol.Teleport(id, at.X, at.Y, 0x7fffffff, InstanceProtocol.FollowTerrainZ));
         }
         return [.. bytes];
     }
@@ -136,7 +136,7 @@ public static partial class Game
         }
         if (id == QuickstepEffect)
             return QuickstepLanding(player, from, aim, (flags & 1) != 0);
-        if (id is "Dash" or "DashHardMode" or "DashRoyale")
+        if (IsDashEffect(id))
         {
             const uint distanceStat = Stat.SkillTravelDistancePlusPct;
             int travel = GolemStat(CharacterPlayerStats(player), distanceStat);
@@ -340,7 +340,9 @@ public static partial class Game
     public static Task SendResync(Player player, string why) =>
         Send(player, [], $"0x0128 resync ({why})", atGate: () =>
         {
-            return player.Closed || player.LeavingArea || player.Connection.LockstepClient || AreaTime(player) < player.LandingUntil ? null
+            // A frame-derived clock and a deadline formed by addition can differ by one floating-point step.
+            return player.Closed || player.LeavingArea || player.Connection.LockstepClient
+                || AreaTime(player) < Math.BitDecrement(player.LandingUntil) ? null
                 : ResyncPacketLocked(player, AreaTime(player));
         });
 }

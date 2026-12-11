@@ -52,6 +52,7 @@ public static partial class Game
             && GameServer.Core.World.RandomRolls.Chance(enfeebleChance, 100, random ?? AreaRng(player)))
             ApplyItemCurseLocked(player, target, "Enfeeble", 1, now, hitStats);
         ItemHexesOnHitLocked(player, target, hitStats, now);
+        ApplyUniqueCurseOnHitPctLocked(player, target, hitStats, now, random);
         if (mayTriggerMark && !ItemEffectRules.Enabled)
             TryTriggeredAssassinsMarkLocked(player, target, hitStats.GetValueOrDefault(Stat.CurseOnHitLevelAssassinsMark),
                 now, hitStats, "AssassinsMarkTriggered");
@@ -127,7 +128,9 @@ public static partial class Game
         if (!SkillCostLocked(player, row, own, paying, out uint mana, out int life, out uint shield,
                 out uint fromShield, out int rage)
             || !PayResolvedSkillCostLocked(player, paying, mana, life, shield, fromShield, rage,
-                null, out uint manaPaid, out uint lifePaid)) return;
+                null, out uint manaPaid, out uint lifePaid)
+            || !SettleSkillPaymentLocked(player, row, manaPaid, (long)manaPaid + lifePaid + shield + fromShield + rage, paying))
+            return;
         int cooldown = skills.CooldownMs(row, level);
         if (cooldown > 0)
         {

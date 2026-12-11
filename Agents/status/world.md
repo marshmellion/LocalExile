@@ -5,8 +5,13 @@ Part of [Status](../Status.md); what to build next in this area is in
 
 ## Works (verified with the real client)
 
+- Retail area/world framing parity: `0x0020` (`preload=0`) before `0x001d`, `0x001d` preloads (`v1`/`v4`/`optc8`),
+  `0x0023` mid-instance preloads, `0x0021` hideout/portal/tail flags, awake-on-create `0x02bb` with 23-cell tile wake
+  and relevance throttling, `0x01f0` ack, frame-synced `0x001c` Pong, `0x01a8` `DestroyObject`, and `0x02b2` emerge
+  blocking.
 - Presentation polish across core modules: `0x0263`/`0x0225`/`0x0174` item/currency/utility-flask audio and FX, `0x00bb`+`0x00cb` fade teleports, portal `TransitionType` audio, keyed `AreaEnvironments` (`0x00df`), in-place Act 3/5/7 doors, and delayed animated despawns ([31](../docs/protocol/31-presentation-audio-and-polish.md)).
 - Map entry and re-entry report the level of the instance to the client.
+- Unique maps: Hall of Grandmasters opens waves and Death and Taxes advances all four avatars.
 
 - Rotting Core: organ portals and Black Heart work; the blood passage brings players and shared arena loot to Lilly
   ([Act 9](../docs/game/campaign/act9.md)).
@@ -64,6 +69,8 @@ Part of [Status](../Status.md); what to build next in this area is in
 - Arrival points: entering through an exit (or `/goto`) puts the player next to the exit back;
   The Twilight Strand → Lioneye's Watch arrives at the town's `entrance1`; in a generated layout a one-way entrance
   arrives at its "entranceNdisabled" point (The Flooded Depths → The Submerged Passage's Depths return);
+  The Ascent → The Slave Pens and The Upper Sceptre of God → The Aqueduct arrive at the `entrance1` point, with no exit
+  back there (poewiki);
   Resurrect at Checkpoint revives outside the last entered intra-area boss room/arena (or at the last exterior gate
   arrival), else next to the area's waypoint once the character has activated it, else at the area arrival point; in a map
   it leaves the map for the map device's area it was entered from, as the official servers do (3.30.0b; #1002).
@@ -110,6 +117,10 @@ Part of [Status](../Status.md); what to build next in this area is in
 
 ## Partly working
 
+- Mao Kun: Fairgraves starts the crew and Fairgraves, Never Dying directly (8 Booty Chests / ghostly phase pending).
+- An exploding barrel (Chests ModsKeys: ChestBarrelExplosion) hits the players within 12 cells with its BarrelExplosion
+  fire damage 51 ms after it breaks; the radius is estimated from 3.30 captures (hit at 10 cells, missed at 15), and
+  monsters are not hit (no capture explosion hit one). `BarrelBlast.cs`.
 - The area driver stops when its last member leaves during frame catch-up.
   Late-joining peers replay active object life, direct buff and direct stat snapshots, and `ServerLevels` bounds
   inactive area metadata by LRU.
@@ -133,7 +144,7 @@ Part of [Status](../Status.md); what to build next in this area is in
   Source: `Modules/Core/World/Shrines`, `src/GameServer.Gateway/World/Shrines`, `ShrineTests`.
   Nova daemons play their native actions; Ice Nova contacts follow the expanding ring. Standing and claimed Shocking
   Shrines use their separate radii and ground counts. The Gull triggers lesser shrines with an initial cooldown and
-  a separate object lifetime; their buffs accept shrine effect and duration modifiers.
+  recovery paused while the object is active; their buffs accept shrine effect and duration modifiers.
   Special shrine rooms share the generated room budget and guard plan; Conqueror buffs can roll influenced rare gear.
   Retained shrines bind to each joining connection without granting spent buffs again.
   Evolution and Apparition Scarabs open their encounters.
@@ -199,7 +210,9 @@ Part of [Status](../Status.md); what to build next in this area is in
   Multi-client world joining and pickup boundaries remain covered by automated checks.
   See [league modes](../docs/game/league-modes.md).
 - Portals and instance choice: town portals stay open from area to town and are consumed when taken back from town
-  (shared in town only with party members, non-SSF); map guests return to the run owner's hideout; guild hideouts share
+  (shared in town only with party members, non-SSF) and stand on the town's portal spots (its rooms' `TownPortal`
+  lines, the first one no party member holds; retail capture: the first one in ten towns, parties and Oriath
+  ESTIMATED), and the player arrives on that cell; map guests return to the run owner's hideout; guild hideouts share
   the leader's instance with the `GuildHideout` wire flag; the instance chooser lists and admits only your own and your
   party's instances; Labyrinth and Delve refuse Portal Scrolls and "Resurrect at Checkpoint".
   Code: `PortalsFeature.cs`, `GuildFeature.cs`, `InstanceRegistry.cs`, `Player.cs`, `DelveModule.cs`.
@@ -228,6 +241,7 @@ Part of [Status](../Status.md); what to build next in this area is in
   an attack follows its target to the swing; the tutorial chest blocks paths; players walk through their own totems
   and minions, which still block monsters.
   Dash can cross visible gaps in either direction and continues walking from its landing on the far side.
+  Dash advances during its fixed cast, and held movement resumes from the landing cell.
   Melee hits land at the swing clip's contact keyframe.
   Resync (S→C 0x128): sent on every stun, after a movement skill, on the client's own request (C→S 0x16 command 8) and by `/oos`;
   it corrects errors of 20 cells or more and leaves smaller ones alone.
@@ -332,6 +346,11 @@ Part of [Status](../Status.md); what to build next in this area is in
   Checked live 2026-11-03: the class chosen there stays after a relog.
   Cruel (C→S 0x212 = 2) requires level 40, Normal completion and the three Act 6–7 trials. The door and destination
   are per player, and the run keeps the selected day. In both, defeating Izaro in the last arena unlocks the font and its two points.
+  Eternal with Tribute, Gift or Dedication to the Goddess (C→S 0x212 = its LabyrinthBonusItems row + 1 in the high
+  nibble, tier 4 in the low one) opens the door and takes that item. The run is played at the row's AreaLevel (83:
+  0x1d, monsters, drops, Izaro, his chests); Fortune draws Izaro's Treasure from chest tier 5, Opportunity adds 6
+  Divine Font uses and Potential adds the corrupted gem crafts (client Mods and LabyrinthCraftOptions). Not yet
+  checked live.
   Checked live 2026-11-19: the three plaques, all three fights, the return portal and the points after a relog.
   Izaro's three Aspirant's Trials: the corridor's gate opens when used (his prefight line), he rises on the elevator
   with the day's weapon as the player comes into the arena (the mechanic's line) and the arena's doors shut; his life
@@ -349,6 +368,7 @@ Part of [Status](../Status.md); what to build next in this area is in
   2026-11-09. Not settled: his model can be set back after an order. Code: `IzaroSkills.cs`.
   Normal's last two mechanics: the Chrono Statues' idols rise with him, fill and cast their circles, and go down when he
   leaves; the Lieutenants rise one at a time with their weapons and skills. Checked live 2026-11-11.
+  Curse Fonts rise on lifts, curse arena players, cast empowered curses on death, and return in later trials.
   Coming into an arena the instance already holds retires the Izaro it had — dead, out of life, out of the
   connection's monsters and the instance's origins — and sends 0x02bd for him to every player in the instance, so the
   arena holds one fight rather than two. Checked by the build and the suites; not yet with the client.
@@ -434,6 +454,7 @@ Part of [Status](../Status.md); what to build next in this area is in
   A stabilising Breach that releases its boss plays the hand's draw-in effect (robot-checked).
   Ailith's Freeze Pulse freezes for 3 s (ESTIMATED; Hinder not modelled; robot-checked on Hiveborn).
   Flesh of Xesht makes a Breach unique its alternate form, keeping sockets, links and enchants (robot-checked).
+  3.29: the Genesis Tree stays open when clicked from afar, so Wombgifts birth from there (not checked in the client).
 
 - Vaal side areas: rolled side areas get a real entrance from the parent's kept `sidearea` node at `parentLevel + 1`,
   Domain-5 corrupted area mods, a Vaal Vessel chest, co-op shared instance entry, and a return gate to the origin
@@ -454,3 +475,4 @@ Part of [Status](../Status.md); what to build next in this area is in
   waypoint either, puts the player at an arbitrary cell; every act area has a seed-1 capture, so this is what any other
   seed does. Quest flags are derived from visited areas and waypoints, not from quests
   ([16](../docs/protocol/16-waypoints.md) "Open").
+- Allflame Capsule space is shared by a voyage party, and each deposit goes to its owner's surface collection.

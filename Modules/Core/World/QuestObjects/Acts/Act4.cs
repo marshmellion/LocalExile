@@ -103,7 +103,7 @@ sealed class Act4 : Act
                 On.Exit(CrystalVeins, Belly1, "a4q1-DiallaOnTransformed"),
                 On.Seen(Belly2, Act4Monsters.PietyBeast, "a4q1-SeenPiety"),
                 On.Killed(Belly2, Act4Monsters.PietyBeast, "a4q1-KilledPiety"),
-                On.Appears(Belly2, Act4Monsters.PietyBeast, Act4Npcs.PietyBelly, "a4q5-QuestReceived"),
+                On.Appears(Belly2, Act4Monsters.PietyBeast, Act4Npcs.PietyBelly, "a4q5-QuestReceived", replacesBody: true),
                 new EnteredRule(Harvest, ["a4q1-KillGuardians"]) { Until = "a4q1-QuestComplete" },
                 On.Killed(Harvest, Act4Monsters.Doedre, "a4q1-KilledDoedre"),
                 On.Killed(Harvest, Act4Monsters.Maligaro, "a4q1-KilledMaligaro"),
@@ -155,8 +155,8 @@ sealed class Act4 : Act
             // NPCTalk 624-626 hand them in), then 627 opens the Black Core (CoreTransition, in the area).
             new Quest("a4q5")
             {
-                // A door that goes when opened, as the Apex door (Act2): a body of this size shown open still stopped the
-                // player there, and this one stands on the only way to The Harvest. Not yet checked with the client.
+                // A wall that opens in place (QuestObjectTypes.OpensInPlace: the client plays its opening animation) on the
+                // only way to The Harvest; the Blocker frees its cells.
                 On.Door(Belly2, Act4Objects.HarvestBlocker, "a4q5-QuestReceived"),
                 On.Blocker(Belly2, Act4Objects.HarvestBlocker, 5, "a4q5-QuestReceived"),
                 new PlacedDoorRule(Belly1, Act4Objects.SideDoor),

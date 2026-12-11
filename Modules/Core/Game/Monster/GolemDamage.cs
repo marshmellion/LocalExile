@@ -18,29 +18,44 @@ public static partial class Game
         if (CompanionEnemyOrderLocked(player, id, enemy, here, now, bestOtherDistance, golemTaunted)) return true;
         if (golem.G is null) return false;
         var to = golem.G.Monster.Walk.Position(now);
-        if (golem.Distance > attack.Range + LivingCollision.Size(golem.G.Monster))
+        double reach = attack.Range + LivingCollision.Size(golem.G.Monster);
+        if (golem.Distance > reach)
         {
             if (MonsterImmobile(enemy)) return false;
             double factor = golem.Distance > 0 ? Math.Max(1, attack.Range - 1) / golem.Distance : 0;
             var aim = ((int)Math.Round(to.X + (here.X - to.X) * factor), (int)Math.Round(to.Y + (here.Y - to.Y) * factor));
             if (enemy.LastTarget is { } old && (Dist(old, to) < 5 || Dist(old, aim) < 5) && now < enemy.Walk.ArrivesAt) return true;
+            if (now >= enemy.Walk.ArrivesAt && now < enemy.NextChaseRetryAt) return golemTaunted;
             if (player.Connection.LockstepClient)
             {
                 if (!LockstepTakesMove(here, aim)) aim = to;
-                if (!LockstepTakesMove(here, aim)) return true;
+                if (!LockstepTakesMove(here, aim))
+                {
+                    if (golem.Distance <= reach + 2) goto SwingAtGolem;
+                    enemy.NextChaseRetryAt = now + MonsterAiCadence.RetrySeconds;
+                    return golemTaunted;
+                }
                 if (InAreaFrame(player))
                 {
                     int gen = ++enemy.ActionGeneration;
+                    enemy.LastTarget = to;
+                    enemy.NextChaseRetryAt = now + MonsterAiCadence.RetrySeconds;
                     player.Minions.OutputQueue.Add(new([], null, id, enemy, Action: gen, At: aim, WorldId: id));
                     return true;
                 }
             }
             int generation = ++enemy.ActionGeneration; enemy.LastTarget = to;
             enemy.Walk.Order(aim.Item1, aim.Item2, now);
+            if (enemy.Walk.Destination == here)
+            {
+                enemy.NextChaseRetryAt = now + MonsterAiCadence.RetrySeconds;
+                return golemTaunted;
+            }
             player.Minions.OutputQueue.Add(new(InstanceProtocol.ActionStarted(id, here.X, here.Y, aim.Item1, aim.Item2,
                 0x2909, NextMonsterMoveSequence(player, enemy), player.MonsterOrderFlags), null, id, enemy, Action: generation, WorldId: id));
             return true;
         }
+    SwingAtGolem:
         int action = ++enemy.ActionGeneration;
         enemy.BusyUntil = double.PositiveInfinity; enemy.LastTarget = null;
         player.Golems.IncomingHits.Add(new(id, enemy, golem.G, attack, action));
@@ -203,8 +218,10 @@ public static partial class Game
         }
         var link = ActiveMinionLink(player, g, now);
         bool protective = link?.EffectId == "ProtectiveLink";
-        if (!attack.Secondary && !attack.CannotBeBlockedDodgedOrSuppressed
-            && random.Next(100) < GolemBlockChance(player, g, attack.Spell, protective, now))
+        uint shieldBeforeBlock = g.Shield;
+        bool blocked = !attack.Secondary && !attack.CannotBeBlockedDodgedOrSuppressed
+            && random.Next(100) < GolemBlockChance(player, g, attack.Spell, protective, now);
+        if (blocked)
         {
             g.BlockedAt = now;
             if (GolemTracksBlockTypes(effects))
@@ -237,7 +254,9 @@ public static partial class Game
                 }
             }
             player.Minions.OutputQueue.Add(new([], null, g.Id, m, PlayerMinions.OutputKind.Life));
-            return false;
+            if (reflectedPhysical || unwavering || source.Effects[Stat.CannotStun] != 0
+                || effects[Stat.CannotBeStunnedByBlockedHits] != 0)
+                return false;
         }
         bool critical = false;
         int baseCrit = attack.Secondary ? 0 : !attack.Spell ? MonsterBaseCritChancePermyriad
@@ -326,7 +345,7 @@ public static partial class Game
                 * Math.Max(0, 1 + GolemStat(g.Own, Stat.VaalUpgradeMinionDamageTakenPlusPctFinal) / 100d)
                 * (area ? Math.Max(0, 1 + effects[Stat.AreaDamageTakenFromHitsPlusPct] / 100.0) : 1));
             if (prevented != 0) value = DamageModel.Suppress(value, prevented);
-            if (value > 0 && DamageTypes.IsElemental(type) && effects[Stat.BaseElementalDamageHeals] != 0)
+            if (!blocked && value > 0 && DamageTypes.IsElemental(type) && effects[Stat.BaseElementalDamageHeals] != 0)
             {
                 RecoverMinionElementalDamageAsLife(m, value);
                 continue;
@@ -334,10 +353,26 @@ public static partial class Game
             if (value > 0)
             {
                 mitigated = mitigated.Add(type, new(value, value));
-                if (rejuvenation is null) TakePoolDamage(value, type == DamageType.Chaos);
-                else if (type == DamageType.Chaos) chaos = value;
-                else nonChaos += value;
+                if (!blocked)
+                {
+                    if (rejuvenation is null) TakePoolDamage(value, type == DamageType.Chaos);
+                    else if (type == DamageType.Chaos) chaos = value;
+                    else nonChaos += value;
+                }
             }
+        }
+        if (blocked)
+        {
+            long preBlockDamage = (long)Math.Round(mitigated.MinTotal);
+            if (preBlockDamage > 0
+                && (attack.AlwaysStuns || source.Effects[Stat.AlwaysStun] != 0 || !(critical && mitigated[DamageType.Cold].Min > 0))
+                && HitReaction.TryFlinch(m, MinionIncomingStun(source, attack, preBlockDamage, mitigated,
+                    blocked: true, hasEnergyShield: shieldBeforeBlock > 0 && effects[Stat.KeystoneEldritchBattery] == 0), now, random))
+            {
+                g.Pending = null; g.Pulses.RemoveAll(p => p.Follows);
+                player.Minions.OutputQueue.Add(new([], null, g.Id, m, PlayerMinions.OutputKind.Flinch, Until: m.FlinchUntil, Action: m.ActionGeneration));
+            }
+            return false;
         }
         if (rejuvenation is { } protection && nonChaos + chaos > 0)
         {
@@ -393,7 +428,7 @@ public static partial class Game
             (mitigated[DamageType.Fire].Min + mitigated[DamageType.Cold].Min + mitigated[DamageType.Lightning].Min) * leechScale);
         if (attack.GrantsFrenzyOnHit) GrantMonsterChargeLocked(player.Area, attacker, source, ChargeType.Frenzy, now);
         var sourceEffects = source.Effects;
-        var settings = MergeMonsterModAilments(attack.Ailments, sourceEffects);
+        var settings = MergeMonsterModAilments(attack.Ailments, source);
         if (!elementalImmune && m.Life > 0)
         {
             int Attacker(uint stat) => stat switch
@@ -405,7 +440,7 @@ public static partial class Game
                 Stat.AllDamageCanShock when settings.AllDamageCanShock => 1,
                 _ => sourceEffects[stat],
             };
-            m.Ailments.Inflict(mitigated, critical, m.MaxLife, now, Attacker, name => effects[name], random);
+            m.Ailments.Inflict(mitigated, critical, AilmentThresholdOf(m), now, Attacker, name => effects[name], random);
         }
         if (EqualisingPercent(player, source) is > 0 and var equalising)
         {
@@ -447,7 +482,8 @@ public static partial class Game
         else if (MinionInstabilityLocked(player, g, now) || ShatteringIceGolemBurstLocked(player, g, now)) return true;
         else if (!attack.Secondary && !unwavering && source.Effects[Stat.CannotStun] == 0
             && (attack.AlwaysStuns || source.Effects[Stat.AlwaysStun] != 0 || !(critical && mitigated[DamageType.Cold].Min > 0))
-            && HitReaction.TryFlinch(m, MinionIncomingStun(source, attack, damageForStun, mitigated), now, random))
+            && HitReaction.TryFlinch(m, MinionIncomingStun(source, attack, damageForStun, mitigated,
+                blocked: false, hasEnergyShield: shieldBefore > 0 && effects[Stat.KeystoneEldritchBattery] == 0), now, random))
         {
             g.Pending = null; g.Pulses.RemoveAll(p => p.Follows);
             player.Minions.OutputQueue.Add(new([], null, g.Id, m, PlayerMinions.OutputKind.Flinch, Until: m.FlinchUntil, Action: m.ActionGeneration));
@@ -502,12 +538,18 @@ public static partial class Game
         return true;
     }
 
-    static StunHit MinionIncomingStun(SpawnedMonster source, MonsterAttack attack, long damage, DamagePacket taken)
+    static StunHit MinionIncomingStun(SpawnedMonster source, MonsterAttack attack, long damage, DamagePacket taken,
+        bool blocked = false, bool? hasEnergyShield = null)
     {
         bool melee = !attack.Spell && !attack.Ranged;
         return new(HitReaction.StunningDamage(damage, taken[DamageType.Physical].Min / Math.Max(1, taken.MinTotal), melee),
             source.Effects[Stat.BaseStunThresholdReductionPlusPct], source.Effects[Stat.BaseStunDurationPlusPct],
-            Melee: melee, Guaranteed: attack.AlwaysStuns || source.Effects[Stat.AlwaysStun] != 0);
+            Melee: melee, Guaranteed: attack.AlwaysStuns || source.Effects[Stat.AlwaysStun] != 0)
+        {
+            Blocked = blocked,
+            MonsterAttacker = true,
+            HasEnergyShield = hasEnergyShield,
+        };
     }
 
     static double GolemArmour(GolemState.Golem minion)
@@ -534,6 +576,7 @@ public static partial class Game
         MarkPlayerStats(player, PlayerStatStep.Golems);   // the active-minion counts
         OwnedMinionDeathEffectsLocked(player, g, now);
         OnUniqueKeystoneMinionDiedLocked(player, g, StatSourceValues(player), now);
+        ClearSpectreSpecialAuras(player, g);
         ClearSharedMinionAuras(player, g.Id);
         ClearMinionFlasksLocked(player, g, now);
         ReconcileLinkedMinionModifiersLocked(player, g, now, dead: true);
@@ -544,6 +587,7 @@ public static partial class Game
         ClearSpectreArcaneSurgeLocked(player, g);
         ClearMinionSoulEaterLocked(player, g);
         MinionFortification.Remove(g);
+        ClearAscendedDominanceSunderLocked(g);
         player.Area.Buffs.Clear(g.Id, FortificationBuffRow, g.Id);
         if (g.Definition.Kind == "Phantasm")
         {
@@ -585,6 +629,13 @@ public static partial class Game
             g.ReviveAt = now + delay / 1000d;
             player.Summons.RefreshAt = 0;
             player.Minions.StatRevision++;
+        }
+        else if (canReform && player.Summons.Definitions.GetValueOrDefault(g.Id) is { Id: "RaiseSpectre", Persistent: true })
+        {
+            // The fallen spectre keeps its slot and source until it can recover in another area.
+            g.ReviveAt = SpectreRecoveryOnAreaChange;
+            SummonBodyDiesLocked(player, g, shown: true, now);
+            ShowFallenSpectreLocked(player, g, now);
         }
         player.Golems.RefreshAt = 0;
         if (emitLife)

@@ -6,6 +6,7 @@ Part of [Status](../Status.md); what to build next in this area is in
 ## Works (verified with the real client)
 
 - Ordinary melee with resolved clip metadata follows native timing ([11](../docs/protocol/11-skills.md) §6).
+- Encounter phases and landings: Vinktar staff, Altered Synthete reinforcements, Silo sawblade and Matriarch mortar.
 - Breaker Toruul's spectral hammers return to their caster ([11](../docs/protocol/11-skills.md)).
 - Bearded Skycaller's Orb of Storms can hit party members who enter its range ([11](../docs/protocol/11-skills.md)).
 - Monsters belong to the area instance: re-entering it finds the living ones where they were, with their damage, and
@@ -17,6 +18,11 @@ Part of [Status](../Status.md); what to build next in this area is in
   (red) or friendly, that chases the player when near (its attack aimed at the player, 0x1ab, client pathing).
   Code: `MonsterObject`, `MonsterCatalog.cs`, Gateway.
   Docs: [10](../docs/protocol/10-chat-and-commands.md) §5.
+- A client mod's appended MonsterVarieties row (a re-skin) can be spawned: a server mod reads its row and HASH16 from
+  `ContentRowMap` and registers a copy of the stock variety whose `TimingFrom` borrows the stock timing (hits, emerge,
+  contacts, melee clocks, stances; not boss or quest roles). Verified live 2026-12-10 with LECE's checker-corpse
+  example. Code: `ContentRowMap.cs`, `MonsterCatalog.TimingId`, Gateway.
+  Docs: [modding](../docs/dev/modding.md).
 - Monster packs in areas: on entry the area fills with its MonsterPacks at the area level (The Coast: crab and Drowned
   packs, some magic, at least 2 with a rare; cannibal packs at the bonfires) and the unique boss at the camp's
   `mapboss` point with its boss pack (Fire Fury beside the campfire, verified live 2026-10-18);
@@ -202,10 +208,14 @@ Part of [Status](../Status.md); what to build next in this area is in
   He swings `DominusLightningSlam` (bond, mark and souls effects are skipped, and his Chilling Bond raises no
   generic totem: #1952); a far boss is created asleep and woken when the player comes near. Code:
   `MavenNucleus.CombatEffect`, `MonsterTotemOf`, `SpawnMonster`.
+  Blood Rain's Corrupted Blood clears on flask cleanse and respects the resulting protection window.
   Docs: [11](../docs/protocol/11-skills.md) §6.
 
 ## Partly working
 
+- Map boss scaling covers multi-phase and barless bosses without double-dipping, plus T17 and Uber tier curves.
+  Hostile monsters apply Monster.ot ailment penalties, 75% PDR cap, 2000%/min ES recharge, and phys-to-ele scaling.
+  Minion attacks always hit, use ailment thresholds, keep +30% crit DoT multi, and carry across combat areas.
 - League encounters: each area rolls every CoreLeagues mechanic at its WorldAreaLeagueChances chance as the client does
   (the HardMode rows in Ruthless, flagged in 0x1d), and modules place theirs after the packs.
   Anarchy: wild Rogue Exiles (5% in campaign and map areas), unique, with their
@@ -226,6 +236,8 @@ Part of [Status](../Status.md); what to build next in this area is in
 - Abyss: pit, crack arms, wave, reward chest per instance. [Docs](../docs/game/league-encounters.md)
   3.29: Abyss is the only source of Abyss Jewels and Stygian Vises (not checked in the client).
   3.29: level 78+ final pits can open the Depths unaided (10% ESTIMATED), adding the Consort or a Crystal Spire.
+  Atlas and Eagon pit stats add pits: Additional Pit Chance, Sustained Horde, Trail of Destruction
+  (not checked in the client).
   The reward platform stands at the ground's height one cell behind the pit and fills it (robot-checked).
   The Trove's items appear 10 frames after its open starts, one per frame, as retail's (robot-checked).
   Abyss monsters climb out of the ground (Emerge) and wait for their clip before acting (robot-checked).
@@ -276,6 +288,8 @@ Part of [Status](../Status.md); what to build next in this area is in
   bonuses (defences, resistances, speed, crit), and clear Blasphemy hexes when enemies leave range. Verified live on
   3.29.3d.
   Docs: [league encounters](../docs/game/league-encounters.md).
+- Mercenary ally-target buffs (Bastion Prismplate, Impenetrable Bastion, Steelskin Ally's guard) reach the owner and
+  allies, and hostile duel Mercenaries get their gear defences (not checked live; `MercenaryCompanion.cs`).
 - Ritual: maps and Act 2 campaign altars, waves, Tribute, Favour window, Vessels, Scarabs, Atlas, and Omens.
   Docs: [league encounters](../docs/game/league-encounters.md).
 - Forbidden Sanctum: Foyer (Relic Altar and Locker, slot unlocks by league flag), 4 floors with airlocks and the
@@ -351,6 +365,8 @@ Part of [Status](../Status.md); what to build next in this area is in
   A skill that declares a duration and a per-stack percentage but no stack count applies one stack: the blood-projectile
   and bonespire family (Greed's essence nova, Belly Totem, Breach, Pyramid, Vendigo) rows omit the count.
   Death-triggered skills such as the Noble Dead and Rhys of Abram soul explosions stay out of living monsters’ attack choices.
+  Sword-and-shield Blood Champions fire their death daemon's blood projectile nova from where they died, shattered or
+  not.
   Arakaali's unsafe generic laser activators and entity-targeted `ArakaaliHide` stay out of generic kits; her dedicated
   controller supplies linked native turret rails, engagement-gated combat/relocation timers, and created
   `TeleportMarkerSerialized1..4` scene objects for native `ArakaaliHide[6885]` corner travel (with server-hidden fallback).
@@ -435,9 +451,9 @@ Part of [Status](../Status.md); what to build next in this area is in
   estimate no longer moves either King form: it changed only the server cell without a packet, so a strafe settle near
   a melee player was reverted and the model snapped back to the ramp start. Some backward dashes still settle with
   20-41-cell corrections when the client cuts its move clip; the measured table is in PR #425.
-  Not yet: blood/caustic ground objects, the Ritual imprisonment/maim movement rule, the phase-trigger confirmation,
-  ground hazards, monster energy shield, Shadow Surge/Mystic Miasma damage over time, corpse items, the Unlight
-  Altar/Bloodline and the remaining native animation captures.
+  The maze return portal requires interaction. Rituals apply movement penalties and create blood and swamp ground
+  hazards. Shadow Effigies pulse Shadow Surge and treant effigies emit Mystic Miasma.
+  The exact phase triggers, monster Energy Shield, and remaining native animations need more capture evidence.
   Code: `Modules/Core/Game/Monster/KingInMists.cs`, `ItemDrops.KingInMists`, `MapDevice`.
   Docs: [king-in-the-mists](../docs/game/king-in-the-mists.md).
 - Inherited Life corpse eligibility and sinking flags flow from object-types manifest v4 through `MonsterCatalog`

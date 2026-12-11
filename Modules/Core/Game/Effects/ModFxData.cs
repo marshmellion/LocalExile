@@ -277,9 +277,9 @@ public static class ModFxData
         try
         {
             if (quantities.Count > 0)
-                quantitiesHandle = Quantities.SetScoped(owner, quantities);
+                quantitiesHandle = Quantities.SetScoped(owner, quantities, ownHandle: false);
             if (skillStats.Count > 0)
-                skillOverlay = GameData.AddFxSkillStats(owner, skillStats);
+                skillOverlay = GameData.AddFxSkillStats(owner, skillStats, ownHandle: false);
         }
         catch
         {

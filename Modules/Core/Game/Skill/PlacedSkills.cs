@@ -167,7 +167,7 @@ public static partial class Game
     /// Do not play Arm here. BeThrown already played throw_arm, and Arm is reserved for rearming.</summary>
     static void PlacedLandRecords(uint id, (int X, int Y) at, WorldRecordBuilder bytes)
     {
-        bytes.World(id, InstanceProtocol.Teleport(id, at.X, at.Y));
+        bytes.World(id, InstanceProtocol.Teleport(id, at.X, at.Y, worldZ: InstanceProtocol.FollowTerrainZ));
     }
 
     public static (bool Trap, bool Mine) PlacedKind(SupportedGem gem)
@@ -2106,6 +2106,7 @@ public static partial class Game
                     else if (conversion) TriggerConversionTrap(player, placed, trigger, now, bytes);
                     else PlacedDamageLocked(player, releasePlaced, now, trigger, bytes);
                     PlacedChargesLocked(player, releasePlaced, enemyForCharges);
+                    OnPlacedTriggerArcaneSurgeLocked(player, placed.Mine, placed.Mine ? enemyForCharges : triggeredByEnemy, now, ownerStats ?? PlayerStatValues(player));
                     // A repeated mine release keeps the original chain position and does not roll again.
                     if (chainDetonation && RandomRolls.Chance(
                         PlayerStatValues(player).GetValueOrDefault(Stat.MinePctChanceToDetonateTwice), 100, AreaRng(player)))

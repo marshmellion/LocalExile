@@ -20,11 +20,27 @@ public static partial class Game
     const ushort TemporalChainsPlayerBuffRow = 69;
     const ushort VulnerabilityPlayerBuffRow = 79;
     const ushort SilencePlayerBuffRow = 275;
+    const ushort PacifyPlayerBuffRow = 2339;
     static readonly IReadOnlyDictionary<uint, int> SilencePlayerDebuffStats = new Dictionary<uint, int>
     {
         [Stat.SilenceCannotUseSpellsOrWarcries] = 1,
         [Stat.YouAreCursedWithSilence] = 1,
     };
+    static readonly HashSet<uint> ExtraCurseRecipientStats =
+    [
+        Stat.ActionSpeedMinusPct,
+        Stat.DoedreAuraDamagePlusPctFinal,
+        Stat.BasePhysicalDamageOverTimeTakenPlusPct,
+        Stat.CriticalStrikeChancePlusPct,
+        Stat.BaseCriticalStrikeMultiplierPlus,
+        Stat.BaseSelfCriticalStrikeMultiplierMinusPct,
+        Stat.BaseDamageTakenPlusPct,
+        Stat.DegenEffectPlusPct,
+        Stat.SelfElementalStatusDurationMinusPct,
+        Stat.SilenceCannotUseSpellsOrWarcries,
+        Stat.CannotCastSpells,
+        Stat.CannotUseWarcries,
+    ];
 
     /// <summary>One debuff on the player: its 0x1c1 instance, row, the object it came from, its stats, when it ends
     /// (connection clock seconds; infinity while held) and its holder (null for a timed one).</summary>
@@ -45,6 +61,7 @@ public static partial class Game
         public readonly List<PlayerDebuff> Active = [];
         public object? Area;
         public readonly Dictionary<ushort, PlayerDebuff> ActiveCurses = [];
+        public readonly Dictionary<ushort, PlayerDebuff> ActiveExposures = [];
         public double HinderImmuneUntil = double.NegativeInfinity, MaimImmuneUntil = double.NegativeInfinity;
     }
 
@@ -123,6 +140,12 @@ public static partial class Game
                 if (active is null || active.Until <= now) active = StrongestPlayerCurse(set, d.Row, now);
                 if (!ReferenceEquals(d, active)) continue;
             }
+            else if (IsPlayerExposureRow(d.Row))
+            {
+                set.ActiveExposures.TryGetValue(d.Row, out var active);
+                if (active is null || active.Until <= now) active = StrongestPlayerExposure(set, d.Row, now);
+                if (!ReferenceEquals(d, active)) continue;
+            }
             list.Add(d);
         }
         return list;
@@ -132,6 +155,8 @@ public static partial class Game
         CurseCatalog.All.GroupBy(curse => curse.Value.Buff).ToDictionary(group => group.Key, group => group.First());
 
     static bool IsPlayerCurseRow(ushort row) => PlayerCurseRows.ContainsKey(row) || row == SilencePlayerBuffRow;
+
+    static bool IsPlayerExposureRow(ushort row) => Array.IndexOf(ExposureBuffRows, row) >= 0;
 
     /// <summary>Removes every curse on the player (Elemental Warding; the flask mod "of Warding",
     /// <c>local_flask_remove_curses_on_use</c>).</summary>
@@ -156,6 +181,33 @@ public static partial class Game
     static bool IsCurseFlagStat(uint key) =>
         Stats.Name(key) is { } name
         && (name.StartsWith("you_are_cursed_", StringComparison.Ordinal) || name.StartsWith("cursed_by_", StringComparison.Ordinal));
+
+    static bool IsAllowedPlayerCurseStat(ushort row, uint key)
+    {
+        if (key == Stat.BaseDealNoDamage) return row == PacifyPlayerBuffRow;
+        if (CurseRecipientStats.Contains(key) || ExtraCurseRecipientStats.Contains(key) || IsCurseFlagStat(key))
+            return true;
+        if (BuffRows.Of(row) is { GrantedStats: { Count: > 0 } granted })
+            for (int i = 0; i < granted.Count; i++)
+                if (granted[i] == key) return true;
+        return false;
+    }
+
+    // Raw curse skill stat sets include caster-side implicit stats such as base_deal_no_damage (because the curse
+    // cast itself deals no hit damage), skill duration, and base radius. Strip non-recipient stats so being cursed
+    // (for example by Temporal Chains) never zeroes the player's own outgoing damage or mutates their skill stats.
+    static IReadOnlyDictionary<uint, int> SanitizePlayerCurseStats(ushort row, IReadOnlyDictionary<uint, int> stats)
+    {
+        if (stats.Count == 0) return stats;
+        bool clean = true;
+        foreach (var pair in stats)
+            if (!IsAllowedPlayerCurseStat(row, pair.Key)) { clean = false; break; }
+        if (clean) return stats;
+        var filtered = new Dictionary<uint, int>(stats.Count);
+        foreach (var (key, value) in stats)
+            if (IsAllowedPlayerCurseStat(row, key)) filtered[key] = value;
+        return filtered;
+    }
 
     static bool PlayerUnaffectedByCurse(Player player, Func<uint, int> get, ushort row)
     {
@@ -291,6 +343,7 @@ public static partial class Game
             return;
         bool curse = PlayerCurseRows.TryGetValue(row, out var definition);
         bool isCurse = curse || row == SilencePlayerBuffRow;
+        if (isCurse) stats = SanitizePlayerCurseStats(row, stats);
         if (allowLinkRedirect && isCurse && holder is null && LinkedCurseRedirectTarget(player, now) is { } linkCaster)
         {
             await ApplyPlayerDebuff(linkCaster, row, caster, stats, seconds, holder: null, endsOnDeath,
@@ -354,6 +407,7 @@ public static partial class Game
             set.Active.Clear();
             set.Area = player.Layout;
             set.ActiveCurses.Clear();
+            set.ActiveExposures.Clear();
             set.HinderImmuneUntil = set.MaimImmuneUntil = double.NegativeInfinity;
         }
         if (holder is not null && set.Active.FirstOrDefault(d => ReferenceEquals(d.Holder, holder) && d.Row == row) is { } held)
@@ -386,12 +440,49 @@ public static partial class Game
             }
         }
         else if (row != 0 && holder is null)
-            foreach (var same in set.Active.Where(d => d.Row == row && d.Holder is null
-                && (!isCurse || caster != 0 && d.Caster == caster)).ToArray())
+        {
+            if (exposure)
             {
-                replaced.Add(same);
-                set.Active.Remove(same);
+                // Keep the strongest Exposure per element: never overwrite a stronger active exposure with a weaker one.
+                // Retain non-dominated exposures (e.g. a weaker exposure with longer remaining duration) so they can take
+                // over if the stronger exposure expires first.
+                double newUntil = now + seconds;
+                long newStrength = ExposureStatsStrength(stats);
+                for (int i = 0; i < set.Active.Count; i++)
+                {
+                    var existing = set.Active[i];
+                    if (existing.Row != row || existing.Holder is not null || existing.Until <= now) continue;
+                    if (ExposureStrength(existing) >= newStrength && existing.Until >= newUntil)
+                    {
+                        if (replaced.Count > 0)
+                        {
+                            foreach (var old in replaced) ClearPlayerDebuff(player, old);
+                            await RefreshDebuffedPlayer(player);
+                        }
+                        return;
+                    }
+                }
+                for (int i = set.Active.Count - 1; i >= 0; i--)
+                {
+                    var existing = set.Active[i];
+                    if (existing.Row != row || existing.Holder is not null) continue;
+                    if (ExposureStrength(existing) <= newStrength && existing.Until <= newUntil)
+                    {
+                        replaced.Add(existing);
+                        set.Active.RemoveAt(i);
+                    }
+                }
             }
+            else
+            {
+                foreach (var same in set.Active.Where(d => d.Row == row && d.Holder is null
+                    && (!isCurse || caster != 0 && d.Caster == caster)).ToArray())
+                {
+                    replaced.Add(same);
+                    set.Active.Remove(same);
+                }
+            }
+        }
         instance = player.NextBuff++;
         set.Active.Add(new(instance, row, caster, stats, holder is null ? now + seconds : double.PositiveInfinity, holder)
         {
@@ -405,11 +496,11 @@ public static partial class Game
         });
         foreach (var old in replaced) ClearPlayerDebuff(player, old);
         // Each debuff is a buff of its own (its instance number is its tag: a row that stacks has several from one caster).
-        // Curses never stack across casters or held/timed sources: RefreshDebuffedPlayer presents only the strongest active
-        // instance per curse row.
+        // Curses and exposures never stack across sources: RefreshDebuffedPlayer presents only the strongest active
+        // instance per row.
         if (row != 0)
         {
-            if (!isCurse)
+            if (!isCurse && !exposure)
                 player.Area.Buffs.Set(player.Id, BuffRows.Spec(row, caster, stats, holder is null ? seconds : null, instance));
             Console.WriteLine($"[gateway] the player gets {info?.Id ?? row.ToString()} from 0x{caster:x}" + (holder is null ? $" for {seconds:0.#} s" : " while in it"));
         }
@@ -489,6 +580,7 @@ public static partial class Game
         {
             set.Area = player.Layout;
             set.ActiveCurses.Clear();
+            set.ActiveExposures.Clear();
             set.HinderImmuneUntil = set.MaimImmuneUntil = double.NegativeInfinity;
         }
         else if (removeCurses > 0)
@@ -568,7 +660,7 @@ public static partial class Game
 
     static void ClearPlayerDebuff(Player player, PlayerDebuff debuff)
     {
-        if (debuff.Row != 0 && !IsPlayerCurseRow(debuff.Row))
+        if (debuff.Row != 0 && !IsPlayerCurseRow(debuff.Row) && !IsPlayerExposureRow(debuff.Row))
             player.Area.Buffs.Clear(player.Id, debuff.Row, debuff.Caster, tag: debuff.Instance);
     }
 
@@ -614,6 +706,7 @@ public static partial class Game
         double now = AreaTime(player);
         ReconcilePlayerHinders(player, set, now);
         ReconcileActivePlayerCurses(player, set, now);
+        ReconcileActivePlayerExposures(player, set, now);
         player.Pools = PoolsFor(player, player.Pools.Level);
         var stats = PlayerStatValues(player);
         RetimeTriggeredGuard(player, now, RecipientEffectTime.Rate(1, stats.GetValueOrDefault));
@@ -686,6 +779,59 @@ public static partial class Game
     // Held sources such as Doedre's pillar also use this buff row.
     static long TemporalChainsSlow(PlayerDebuff debuff) => debuff.Stats.GetValueOrDefault(Stat.TemporalChainsActionSpeedPlusPctFinal)
         - (long)debuff.Stats.GetValueOrDefault(Stat.ActionSpeedMinusPct);
+
+    static void ReconcileActivePlayerExposures(Player player, PlayerDebuffSet set, double now)
+    {
+        HashSet<ushort>? rows = null;
+        foreach (ushort row in set.ActiveExposures.Keys) (rows ??= []).Add(row);
+        foreach (var d in set.Active)
+            if (IsPlayerExposureRow(d.Row)) (rows ??= []).Add(d.Row);
+        if (rows is null) return;
+        foreach (ushort row in rows)
+        {
+            var winner = StrongestPlayerExposure(set, row, now);
+            set.ActiveExposures.TryGetValue(row, out var previous);
+            if (ReferenceEquals(winner, previous)) continue;
+            if (previous is not null)
+                player.Area.Buffs.Clear(player.Id, previous.Row, previous.Caster, tag: previous.Instance);
+            if (winner is null)
+            {
+                set.ActiveExposures.Remove(row);
+                continue;
+            }
+            set.ActiveExposures[row] = winner;
+            player.Area.Buffs.Set(player.Id, BuffRows.Spec(winner.Row, winner.Caster, winner.Stats,
+                double.IsFinite(winner.Until) ? winner.Until - now : null, winner.Instance));
+        }
+    }
+
+    static PlayerDebuff? StrongestPlayerExposure(PlayerDebuffSet set, ushort row, double now)
+    {
+        PlayerDebuff? best = null;
+        long bestStrength = -1;
+        for (int i = 0; i < set.Active.Count; i++)
+        {
+            var d = set.Active[i];
+            if (d.Row != row || d.Until <= now) continue;
+            long strength = ExposureStrength(d);
+            if (best is null || strength > bestStrength || strength == bestStrength && d.Until > best.Until)
+            {
+                best = d;
+                bestStrength = strength;
+            }
+        }
+        return best;
+    }
+
+    static long ExposureStrength(PlayerDebuff debuff) => ExposureStatsStrength(debuff.Stats);
+
+    static long ExposureStatsStrength(IReadOnlyDictionary<uint, int> stats)
+    {
+        long negative = 0;
+        foreach (var (_, value) in stats)
+            if (value < 0) negative += -(long)value;
+        return negative;
+    }
 
     // Non-Temporal-Chains curses rank by total magnitude of their numeric effect stats (excluding boolean flags).
     static long CurseStrength(PlayerDebuff debuff)
@@ -776,9 +922,17 @@ public static partial class Game
                 bool isCurse = IsPlayerCurseRow(debuff.Row);
                 if (isCurse && (!set.ActiveCurses.TryGetValue(debuff.Row, out var active) || !ReferenceEquals(debuff, active)))
                     continue;
+                if (!isCurse && IsPlayerExposureRow(debuff.Row))
+                {
+                    set.ActiveExposures.TryGetValue(debuff.Row, out var activeExposure);
+                    if (activeExposure is null || activeExposure.Until <= now)
+                        activeExposure = StrongestPlayerExposure(set, debuff.Row, now);
+                    if (!ReferenceEquals(debuff, activeExposure)) continue;
+                }
                 bool unaffected = isCurse && PlayerUnaffectedByCurse(player, sources.GetValueOrDefault, debuff.Row);
                 foreach (var (name, value) in debuff.Stats)
                 {
+                    if (isCurse && name == Stat.BaseDealNoDamage && debuff.Row != PacifyPlayerBuffRow) continue;
                     if (unaffected && !IsCurseFlagStat(name)) continue;
                     if (isCurse && protectElementalResistance && value < 0 && name is Stat.BaseResistAllElementsPct
                         or Stat.BaseFireDamageResistancePct or Stat.BaseColdDamageResistancePct or Stat.BaseLightningDamageResistancePct)

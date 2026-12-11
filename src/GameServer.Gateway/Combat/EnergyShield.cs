@@ -29,12 +29,17 @@ public sealed class EnergyShield
     bool recharging;
     /// <summary>The last recovery rate sent was 0 for a recovery ceiling below the maximum (Ghost Dance, Divine Shield).</summary>
     public bool SentRecoveryCapped { get; set; }
+    /// <summary>True while Energy Shield protects Mana instead of Life (Eldritch Battery without Divine Flesh).
+    /// Damage bypassing ES straight to Life does not interrupt ES recharge while ES protects Mana.</summary>
+    public bool ProtectsMana { get; set; }
     /// <summary>Full or Recharging changed (what stat conditions read).</summary>
     public Action? ConditionsChanged;
     /// <summary>Energy Shield recharge transitioned from inactive to active at the supplied game time.</summary>
     public Action<double>? RechargeStarted;
     /// <summary>Current changed (the Life component writes it: AreaLife).</summary>
     public Action? Changed;
+    /// <summary>Positive recovery filled the pool.</summary>
+    public Action? RecoveryReachedFull;
     double interruptedAt = double.NegativeInfinity, fraction;
     double rechargeStartedAt = double.NegativeInfinity, rechargeProtection;
     public double LastRechargeStartedAt { get; private set; } = double.NegativeInfinity;
@@ -69,7 +74,7 @@ public sealed class EnergyShield
             ? (uint)Math.Min(maximum, Math.Round((double)Current * maximum / previous))
             : Math.Min(Current, maximum);
         if (Quantities.HasOverrides)
-            resized = (uint)Math.Clamp(Quantities.OfDouble("es_resized_current", resized, ResizedInputs, [Current, maximum, previous]), 0, uint.MaxValue);
+            resized = (uint)Math.Clamp(Quantities.OfDouble("es_resized_current", resized, ResizedInputs, [Current, maximum, previous]), 0, maximum);
         Current = refill ? maximum : resized;
         if (Current == Maximum) { fraction = 0; StopRecharge(); }
         // Gaining energy shield from a maximum of 0 starts its recharge at once, without waiting out a delay from a
@@ -97,11 +102,13 @@ public sealed class EnergyShield
     public int Damage(int amount, bool bypass, double now)
     {
         if (amount <= 0) return 0;
-        Interrupt(now);
+        // Recharge is interrupted by damage to ES or the pool ES protects (Life normally; Mana under Eldritch Battery).
+        if (!bypass || !ProtectsMana) Interrupt(now);
         if (bypass && !Quantities.HasOverrides) return amount;
         uint absorbed = bypass ? 0 : Math.Min(Current, (uint)amount);
         if (Quantities.HasOverrides)
-            absorbed = (uint)Math.Clamp(Quantities.Of("es_absorbed_hit", absorbed, AbsorbedInputs, [Current, amount, bypass ? 1 : 0]), 0, amount);
+            absorbed = (uint)Math.Clamp(Quantities.Of("es_absorbed_hit", absorbed, AbsorbedInputs, [Current, amount, bypass ? 1 : 0]), 0, Math.Min(Current, (uint)amount));
+        if (bypass && ProtectsMana && absorbed > 0) Interrupt(now);
         Current -= absorbed;
         return amount - (int)absorbed;
     }
@@ -126,15 +133,18 @@ public sealed class EnergyShield
     /// <summary>Instant recovery up to a ceiling below the maximum (Ghost Dance, Divine Shield); never lowers Current.</summary>
     public void Recover(uint amount, uint ceiling)
     {
+        uint maxAllowed = Math.Max(Current, Maximum);
+        bool wasFull = Full;
         uint cap = Math.Min(Maximum, Math.Max(Current, ceiling));
         if (Quantities.HasOverrides)
-            cap = (uint)Math.Clamp(Quantities.Of("es_gain_cap", cap, GainCapInputs, [Current, ceiling, Maximum]), 0, uint.MaxValue);
+            cap = (uint)Math.Clamp(Quantities.Of("es_gain_cap", cap, GainCapInputs, [Current, ceiling, Maximum]), 0, maxAllowed);
         uint target = (uint)Math.Min(cap, (long)Current + amount);
         if (Quantities.HasOverrides)
-            target = (uint)Math.Clamp(Quantities.Of("es_recovered_clamped", target, RecoveredInputs, [Current, amount, cap]), 0, uint.MaxValue);
+            target = (uint)Math.Clamp(Quantities.Of("es_recovered_clamped", target, RecoveredInputs, [Current, amount, cap]), 0, maxAllowed);
         Current = target;
         if (Current == Maximum) fraction = 0;
         if (Current >= cap) StopRecharge();
+        if (!wasFull && Full) RecoveryReachedFull?.Invoke();
     }
     // Leech/gain does not start recharge or reset its interruption timer.
     public void Gain(double amount) => Gain(amount, Maximum);
@@ -142,11 +152,13 @@ public sealed class EnergyShield
     public void Gain(double amount, uint ceiling)
     {
         if (!double.IsFinite(amount) || amount <= 0) return;
+        bool wasFull = Full;
         uint cap = Math.Min(Maximum, Math.Max(Current, ceiling));
         if (Quantities.HasOverrides)
-            cap = (uint)Math.Clamp(Quantities.Of("es_gain_cap", cap, GainCapInputs, [Current, ceiling, Maximum]), 0, uint.MaxValue);
+            cap = (uint)Math.Clamp(Quantities.Of("es_gain_cap", cap, GainCapInputs, [Current, ceiling, Maximum]), 0, Math.Max(Current, Maximum));
         Current = RecoveryPool.Advance(Current, cap, amount, ref fraction);
         if (Current >= cap) StopRecharge();
+        if (!wasFull && Full) RecoveryReachedFull?.Invoke();
     }
     /// <summary>Loss of a pool, independent of incoming damage and its recharge interruption.</summary>
     public void Lose(double amount, ref double carry)
@@ -258,7 +270,8 @@ public sealed class EnergyShield
     // verified native recovery input during the recharge phase instead; keep the recharge-rate stat for the panel.
     public static double PredictionPerMinute(uint max, Func<uint, int> get, bool recharging)
     {
-        double regen = RegenPerMinute(max, get), recharge = ShieldRechargePerMinute(max, get);
+        double regen = RegenPerMinute(max, get);
+        double recharge = recharging || Quantities.HasOverrides ? ShieldRechargePerMinute(max, get) : 0;
         double code = regen + (recharging ? recharge : 0);
         return !Quantities.HasOverrides ? code : Quantities.OfDouble("energy_shield_prediction_per_minute", code, PredictionInputs, [regen, recharge, recharging ? 1 : 0]);
     }
@@ -276,6 +289,8 @@ public sealed class EnergyShield
     public void Advance(double from, double to, Func<uint, int> get, bool alive, uint recoveryCeiling)
     {
         if (!alive) { Empty(); return; }
+        ProtectsMana = get(Stat.KeystoneDivineFlesh) == 0
+            && (get(Stat.VirtualEnergyShieldProtectsMana) != 0 || get(Stat.KeystoneEldritchBattery) != 0);
         if (NotDelayed(get)) interruptedAt = double.NegativeInfinity;
         if (to <= from) return;
         int ceilingPct = PetrifiedBlood.RecoveryCeilingPct(get);
@@ -294,10 +309,12 @@ public sealed class EnergyShield
         double rechargeSeconds = Math.Max(0, to - Math.Max(from, start));
         double regen = RegenPerMinute(Maximum, get), elapsed = to - from;
         double change = fraction + regen * elapsed / 60 + recharge * rechargeSeconds / 60;
-        if (Quantities.HasOverrides) change = Quantities.OfDouble("energy_shield_advance_change", change, AdvanceInputs, [fraction, regen, elapsed, recharge, rechargeSeconds]);
-        uint whole = (uint)Math.Min(uint.MaxValue, Math.Floor(change));
+        if (Quantities.HasOverrides)
+            change = Math.Max(0, Quantities.OfDouble("energy_shield_advance_change", change, AdvanceInputs, [fraction, regen, elapsed, recharge, rechargeSeconds]));
+        uint whole = (uint)Math.Clamp(Math.Floor(change), 0, uint.MaxValue);
         Current = (uint)Math.Min(ceiling, (long)Current + whole);
-        fraction = Current >= ceiling ? 0 : change - whole;
+        fraction = Current >= ceiling ? 0 : Math.Max(0, change - whole);
         if (Current >= ceiling) StopRecharge();
+        if (Full) RecoveryReachedFull?.Invoke();
     }
 }

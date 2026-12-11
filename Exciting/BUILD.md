@@ -2,11 +2,11 @@
 
 Written by the publish step: what `EXile-Testing-Grounds` / `EXile-Release` was made from.
 
-Clean rebuild onto `LocalExile/main` (`2aaaee415`), merging our upstreamed data-driven PRs (`pr1`–`pr4`, `feat/fx-bundle-rule-projection`) and restoring all remaining data-driven rules/formulas and fork features on top.
+Clean rebuild onto `LocalExile/main` (`e29eb3b72`, merged `2aaaee415..e29eb3b72`), incorporating upstream PRs (incl. `#2085`, `#2086`, `#2087`, `#2092`, `#2094`, plus combat/boss/league/retail parity `#2078`–`#2158`) and preserving all remaining EXile data-driven rules, compiled formulas (`99_exciting_data_driven_full.sql`), and fork features on top.
 
 | Part | Commit |
 |---|---|
-| LocalExile `main` | `2aaaee415` |
+| LocalExile `main` | `e29eb3b72` |
 | `effect-rules-tables` (remaining `fx_*`, `fx_rules`, and compiled formulas via `99_exciting_data_driven_full.sql`) | `30ae2edc2` |
 | `modding-api` | `40f31b428` |
 | `private-hooks` | `2e939db68` |
@@ -25,6 +25,11 @@ Clean rebuild onto `LocalExile/main` (`2aaaee415`), merging our upstreamed data-
 | `exciting-kit` | `7de367ae7` |
 
 Published 2026-12-11.
+
+### Merge sync (`LocalExile/main` `2aaaee415` -> `e29eb3b72`)
+- Merged upstream PRs `#2078`–`#2158`: Delve (`0x022d`–`0x022f`), Bestiary Blood Altar (`0x021f`/`0x00ef`), Ritual favour/reveal/sound parity, Atlas live `AreaStats`, Settlers global VillageRules & Currency Exchange, Delirium/Ultimatum/Blight/Expedition/Harvest/Sanctum/Mercenary/King in the Mists/Shaper Guardian parity, Unique FlavourText HASH16, `AddInventory` & Animated Guardian (`row 24`), `HinekoraExplosionRadius`/`HinekoraFirePercent`, LECE server support, and merged `fx_*` PRs (`#2085`/`#2086`/`#2087`/`#2092`/`#2094`).
+- Preserved EXile's full data-driven catalog (`sql/updates/pending_world/99_exciting_data_driven_full.sql`, idempotent `INSERT OR IGNORE` over upstream's `sql/updates/world/` migrations), reliquary vault tables, Heist contracts/reveals/Trinket slot, explosion fixes & area scaling, `CostOverTime`, Twisted Split Personality, `NecropolisCorpse`, and `Exciting` repair/updater scripts.
+- Added automatic legacy `world.db` schema reset in `SqlUpdater.cs`, `Exciting/setup.ps1`, and `Exciting/repair-update.ps1` for pre-merge installs that recorded `updates/pending_world/01_fx_tables_and_rules.sql`, and disabled redundant `curse_vulnerability_on_hit_chance` (`enabled = 0`) now handled natively in `ClassicUniquesRound5Mechanics.cs`.
 
 ### Release updates (2026-12-11)
 - Fixed Imperial Gardens / Mercenary trap throw `Unknown object type serialized by server` crash (`MercenaryCompanion.cs` now uses `PlacedObjectPath` & `PlacedObjectStats`).

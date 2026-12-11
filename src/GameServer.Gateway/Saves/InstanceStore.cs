@@ -386,13 +386,17 @@ public sealed partial class InstanceState
 
     /// <summary>Puts a character's start weapon (<see cref="PlayerInventories.StartWeapon"/>) on this instance's ground
     /// once: its ground id, or null when this weapon was put here before (it is still on the ground, or was picked up).
-    /// A new character of a deleted one's name has a weapon of its own, so it gets it here too. <paramref name="by"/> is the
+    /// A login loads the save again, so the weapon is a new object then: the one put here before still lies here, and
+    /// InstanceGround.Reassign shows it to the new connection. A new character of a deleted one's name has a weapon of its
+    /// own, so it gets it here too unless the earlier one, of the same type, still lies here. <paramref name="by"/> is the
     /// connection it is for: an unshared ground item is shown only to the one that owns it.</summary>
     public uint? PlaceStartWeapon(string character, WorldItemObject weapon, object? by = null)
     {
         lock (_startWeapons)
         {
-            if (_startWeapons.TryGetValue(character, out var placed) && ReferenceEquals(placed.Weapon, weapon.Item)) return null;
+            if (_startWeapons.TryGetValue(character, out var placed)
+                && (ReferenceEquals(placed.Weapon, weapon.Item)
+                    || Ground.Get(placed.Id) is { } lying && lying.Item.TypeHash == weapon.Item.TypeHash)) return null;
             uint id = Ground.Add(weapon, by, shared: false, justDropped: false);
             _startWeapons[character] = (id, weapon.Item);
             return id;
@@ -756,6 +760,7 @@ public sealed record SavedMonster(int Variety, byte Level, MonsterRarity Rarity,
 
     /// <summary>Instance-local pack identifier from AreaPopulation.Spawn (0 when standalone).</summary>
     public int PackId { get; init; }
+    public bool DropsAreaCard { get; init; }
     public bool Scripted { get; init; }
     public bool NoRewards { get; init; }
     [System.Text.Json.Serialization.JsonConverter(typeof(StateMachineSnapshotConverter))]
@@ -796,7 +801,8 @@ public sealed record SavedMonster(int Variety, byte Level, MonsterRarity Rarity,
             var shown = origin?.Invoke(m);
             return new SavedMonster(m.Variety!.Row, m.Level, m.Rarity, m.OriginallyHostile, x, y, m.Life, waiting.Contains(m))
             {
-                Mods = m.Mods, PackId = m.PackId, Scripted = m.Scripted, NoRewards = m.NoRewards, States = m.States,
+                Mods = m.Mods, PackId = m.PackId, DropsAreaCard = m.DropsAreaCard,
+                Scripted = m.Scripted, NoRewards = m.NoRewards, States = m.States,
                 CurrentAction = m.Scripted ? shown?.CurrentAction : null, Equipped = shown?.Equipped, ActorBuild = shown?.MercenaryBuild ?? 0,
                 OwnedSkillEffects = m.OwnedSkillEffects?.ToArray(),
             };

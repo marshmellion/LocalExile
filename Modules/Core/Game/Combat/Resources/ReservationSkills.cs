@@ -154,7 +154,7 @@ public static partial class Game
             var hit = PlayerHitDamage.Resolve(hitRaw, HitStat, conversion,
                 spell: false, area: aura.EffectId != "HeraldOfThunder", secondary: true,
                 supportModifiers: modifiers, skillTypes: types, additionalIncreased: increased + target.HitIncrease);
-            var rows = AilmentPanelStats.Compute(new("secondary", Spell: false), woven, conversion, TargetStat,
+            var rows = AilmentPanelStats.Compute(new("secondary", Spell: false) { CapturePoisonAgainstVines = true }, woven, conversion, TargetStat,
                 increased + target.AilmentIncrease);
             var ignite = IgniteSettingsFrom(rows, "secondary", TargetStat, player);
             var poison = PoisonSettingsFrom(rows, "secondary", TargetStat, player: player);
@@ -389,7 +389,7 @@ public static partial class Game
                         player.Minions.OutputQueue.Add(new(overload, "Elemental Overload from " + aura.Name, WorldId: player.Id));
                 }
                 ApplyMonsterReflectToPlayerLocked(player, id, m, mitigated, damage, critical, now, playerStats,
-                    skill.Stats, takenRules, spell);
+                    skill.Stats, takenRules, spell, secondary: !spell);
                 if (tempest)
                 {
                     ArcaneSurgeOnSpellHitLocked(player, playerStats, m);
@@ -424,11 +424,17 @@ public static partial class Game
                 }
                 var to = m.Walk.Position(now);
                 if (thunder) ShowHeraldOfThunderStrikeLocked(player, aura, to, id);
-                // Immediate kind 3 before the life update reaches the client's result consumer; 0xffff has no consuming action.
-                player.Minions.OutputQueue.Add(new(InstanceProtocol.ActionHit(player.Id, 0xffff, id,
-                    flags: MonsterHitFlags(blocked: false, critical), kind: 0x03, code: HitCode(mitigated),
-                    angle: HitAngle(to.X - origin.X, to.Y - origin.Y)), aura.Name + " triggered hit", id, m, WorldId: player.Id));
-                CommitAcceptedHitLocked(player, id, m, hit, damage, now, aura.Name, playerKill: true, deferKill: thunderKill, stun: stun);
+                ushort stunMs = RollActionHitRecoveryLocked(player, id, m, stun ?? new(damage), now, AreaRng(player));
+                ushort hitFlags = (ushort)(MonsterHitFlags(blocked: false, critical)
+                    | (stunMs > 0 ? InstanceProtocol.ActionHitStun : 0)
+                    | (hit.Life == 0 ? InstanceProtocol.ActionHitKillingBlow : 0));
+                // Immediate kind 3 before the life update reaches the client's result consumer; 0xfffe/0xffff have no
+                // consuming action, and even 0xfffe avoids 3.29.3c FUN_141e97e20 ES stun suppression ((seq * 0x41a7) & 1).
+                player.Minions.OutputQueue.Add(new(InstanceProtocol.ActionHit(player.Id, (ushort)(stunMs > 0 ? 0xfffe : 0xffff), id,
+                    flags: hitFlags, kind: 0x03, code: HitCode(mitigated),
+                    angle: HitAngle(to.X - origin.X, to.Y - origin.Y), u34: stunMs),
+                    aura.Name + " triggered hit", id, m, WorldId: player.Id));
+                CommitAcceptedHitLocked(player, id, m, hit, damage, now, aura.Name, playerKill: true, deferKill: thunderKill, stun: default(StunHit));
                 if (thunderKill)
                 {
                     if (ConsumeDevouredCorpseLocked(player, id, m, now))
@@ -465,8 +471,7 @@ public static partial class Game
             * Math.Max(0, 1 + ReservationStat(player, aura, Stat.HeraldOfAshBurningDamagePlusPctFinal) / 100.0)
             * Math.Max(0, 1 + skill.Stats.GetValueOrDefault(Stat.SupportBurningDamagePlusPctFinal) / 100.0)
             * DamageStats.ElementalMore(Get(Stat.CombinedElementalDamagePlusPctFinal))
-            * Math.Max(0, 1 + Get(Stat.DeliriumAuraDamageOverTimePlusPctFinal) / 100.0)
-            * DamageStats.SkillDotMore(DamageType.Fire, Get)
+            * DamageStats.SkillDotMore(DamageType.Fire, Get, spell: false, includeCharges: false)
             * (Get(Stat.KeystoneHeraldOfDoom) != 0 ? 1.5 : 1)
             * HeraldLifeReservationDamageMore(player, aura, playerStats);
         double radius = ReservationRadius(player, aura, 10, skill, playerStats);
@@ -656,17 +661,15 @@ public static partial class Game
     // A short-lived server-drawn effect at a point, removed after its lifetime unless the area changed.
     static void ShowReservationArtLocked(Player player, (int X, int Y) at, string art, float scale, double seconds)
     {
+        var area = player.Area;
+        var instance = player.Instance;
+        int epoch = player.ProjectileEpoch;
         uint obj = player.TakeObjectId();
         player.Minions.OutputQueue.Add(new(InstanceEntities.CreateObject(obj, InstanceEntities.ObjectTypeHash(EffectObject.TypePath),
             new EffectObject(at.X, at.Y, art) { Flags0 = EffectObject.FixedRotation, Scale = scale }.Blob()),
             $"0x02bb create effect 0x{obj:x} {art} at ({at.X}, {at.Y}), scale {scale:0.###}", WorldId: obj, CreatesObject: true));
         player.Minions.OutputQueue.Add(new(InstanceProtocol.EnterWakeZone(obj), null, WorldId: obj));
-        int epoch = player.ProjectileEpoch;
-        SendAfter(player, seconds, async () =>
-        {
-            if (player.Closed || player.LeavingArea || player.ProjectileEpoch != epoch) return;
-            await SendWorldRemoval(player, obj, null);
-        });
+        RemoveSharedEffectAfter(player, area, instance, epoch, obj, seconds);
     }
 
     static void AddChilledGroundLocked(Player player, (int X, int Y) at, double until, int radius, string artPath)
@@ -691,6 +694,6 @@ public static partial class Game
         player.EnergyShield.Empty();
         player.EnergyShield.Recover((uint)Math.Clamp(old.Shield, 0, uint.MaxValue));
         history.Clear();
-        return InstanceProtocol.Teleport(player.Id, old.X, old.Y);
+        return InstanceProtocol.Teleport(player.Id, old.X, old.Y, worldZ: InstanceProtocol.FollowTerrainZ);
     }
 }

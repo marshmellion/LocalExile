@@ -263,7 +263,7 @@ public static partial class Game
                 + ScorchedResistance(m, type, now)
                 + (type == DamageType.Fire ? SolarisAspectFireExposurePct(m, now) : 0)
                 + (type == DamageType.Chaos ? PoisonedChaosResistancePct(m, now) + VoidGazeChaosResistancePct(m, now) : 0)
-                + (type == DamageType.Physical ? 0 : m.SpiderWebs.Resistance(now)),
+                + (type == DamageType.Physical ? 0 : m.SpiderWebs.Resistance(now) + ActiveWitherResistances(m, now)),
             Maximum = m.Effects.MaximumResistance(type), Penetration = pen.Of(type) + (type == DamageType.Cold
                 && m.Ailments.Magnitude(MonsterElementalAilments.Kind.Chill, now) > 0 ? pen.ColdVsChilled : 0) };
     }
@@ -627,7 +627,11 @@ public static partial class Game
     /// <summary>A contact's hit unless blocked or evaded; rejected contacts have no life or on-hit mutation.
     /// The caller holds the area's frame.</summary>
     public static MonsterHit? HitUnlessBlockedLocked(Player player, SpawnedMonster m, int damage) =>
-        damage is Blocked or Evaded ? null : ApplyMonsterHitLocked(player, m, damage);
+        HitUnlessBlockedLocked(player, m, damage, playerSource: true);
+
+    static MonsterHit? HitUnlessBlockedLocked(Player player, SpawnedMonster m, int damage, bool playerSource) =>
+        damage is Blocked or Evaded ? null : ApplyMonsterHitCoreLocked(player, m, damage, null, null, null,
+            default, null, 0, playerSource: playerSource);
 
     internal readonly record struct TargetCriticalBonuses(long FullLife, long Unique, long Taunted, long Bleeding,
         bool FixedMultiplier = false)
@@ -695,9 +699,12 @@ public static partial class Game
 
     /// <summary>One burn tick on a monster (Righteous Fire, fire damage over time), less <see cref="MonsterDotTaken"/>.</summary>
     public static (int Damage, double Carry) MonsterBurn(SpawnedMonster m, DamageOverTime burn, double seconds,
-        double now = double.NaN) =>
+        double now = double.NaN) => MonsterBurn(m, burn, seconds, now, m.Burn);
+
+    static (int Damage, double Carry) MonsterBurn(SpawnedMonster m, DamageOverTime burn, double seconds,
+        double now, double carry) =>
         (burn with { DamagePerSecond = burn.DamagePerSecond * MonsterDotTakenOver(m, burn.Type, now - seconds, now, now) })
-            .Tick(seconds, m.Burn);
+            .Tick(seconds, carry);
 
     static double MonsterDotTakenOver(SpawnedMonster monster, DamageType type, double from, double until, double sample) =>
         from < until && MaimDotTaken.TryGetValue(monster, out var maim) && maim.Overlaps(from, until)
@@ -734,7 +741,7 @@ public static partial class Game
         // Pride is a separate more multiplier; Flesh and Stone's Blood Stance affects hits only.
         if (type == DamageType.Physical)
             factor *= 1 + Math.Max(0, PhysicalEnemyAuraTaken(m, now, hit: false).Pride) / 100.0;
-        return factor;
+        return factor * Math.Max(0, 1 + m.Effects[Stat.BlightMonstersDamageTakenFromPlayerSourcesPlusPctFinal] / 100d);
     }
 
     // Monsters with life regeneration regain life in the area's frame (MonsterRegeneration).
@@ -929,7 +936,8 @@ public static partial class Game
         }
         double recovery = 0, periodicRecovery = 0;
         if (seconds > 0 && (perSecond > 0 || periodic > 0 || rejuvenation is not null)
-            && (!m.HasCurses || !m.Curses.PreventsRegeneration(now)))
+            && (!m.HasCurses || !m.Curses.PreventsRegeneration(now))
+            && !MonsterCannotRegenLifeFromPoison(m, now))
         {
             double from = now - seconds;
             FrostBombDebuffs.TryGetValue(m, out var frostBomb);
@@ -939,7 +947,7 @@ public static partial class Game
                 frostBomb = null;
             }
             double blightReduction = 1 - BlightRegenerationFactor(m, from, now);
-            int nearbyPct = nearbyRegeneration?.Invoke(m) ?? 0;
+            int nearbyPct = DarkReaperRegenerationTaken(m, nearbyRegeneration?.Invoke(m) ?? 0);
             if (perSecond > 0)
                 recovery = perSecond * Integrate(static (first, last) => Math.Max(0, last - first));
             if (rejuvenation is { } pulse)

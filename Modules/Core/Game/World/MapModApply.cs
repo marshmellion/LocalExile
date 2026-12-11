@@ -5,6 +5,10 @@ public static partial class Game
     /// <summary>The map this connection's instance plays with (InstanceState.Map), or null outside a map.</summary>
     public static MapDevice.Run? MapRunOf(Player player) => player.Instance?.Map is { } run && run.Area.Hash16 == player.Layout.Hash ? run : null;
 
+    /// <summary>The opener of the current map run, including runs entered through a subarea transfer.</summary>
+    public static string? MapOwnerOf(Player player) =>
+        MapRunOf(player)?.Owner is { Length: > 0 } owner ? owner : MapDevice.ForInstance(player)?.Owner;
+
     /// <summary>The map mods this connection's instance plays with: its area stats as the client got them in 0x1d
     /// (MapAreaStats: the explicit mods scaled by the atlas's map mod effect, the atlas's own stats, the fragments), so
     /// what the server applies is what the map shows; the map item's own sum when the instance has no stats.</summary>
@@ -190,10 +194,11 @@ public static partial class Game
         Gain(Stat.MapMonstersAlwaysIgnite, Stat.AllDamageCanIgnite);
         Gain(Stat.MapMonstersCannotBeTaunted, Stat.CannotBeTaunted);
         Gain(Stat.MapMonstersWitheredOnHitFor2SecondsPctChance, Stat.WitheredOnHitFor2SecondsPctChance);
-        Gain(Stat.MapMonstersAvoidElementalAilmentsPct, Stat.AvoidIgnitePct);
-        Gain(Stat.MapMonstersAvoidElementalAilmentsPct, Stat.BaseAvoidChillPct);
-        Gain(Stat.MapMonstersAvoidElementalAilmentsPct, Stat.BaseAvoidFreezePct);
-        Gain(Stat.MapMonstersAvoidElementalAilmentsPct, Stat.BaseAvoidShockPct);
+        Gain(Stat.MapMonstersAvoidElementalAilmentsPct, Stat.AvoidAllElementalStatusPct);
+        // MapMonstersAvoidIgnitePct -> AvoidIgnitePct is mapped by fx_modifiers (enemies_area) via TableMonsterPairs below.
+        Gain(Stat.MapMonstersAvoidShockPct, Stat.BaseAvoidShockPct);
+        Gain(Stat.MapMonstersAvoidFreezeAndChillPct, Stat.BaseAvoidChillPct);
+        Gain(Stat.MapMonstersAvoidFreezeAndChillPct, Stat.BaseAvoidFreezePct);
         Gain(Stat.MapMonstersAvoidPoisonBleedImpalePct, Stat.AvoidPoisonPct);
         Gain(Stat.MapMonstersAvoidPoisonBleedImpalePct, Stat.AvoidBleedPct);
         Gain(Stat.MapMonstersAvoidPoisonBleedImpalePct, Stat.AvoidImpalePct);
@@ -203,8 +208,7 @@ public static partial class Game
         // 50% chance to avoid Ailments" and Whakawairua Tuahu's "50% reduced Effect of Curses on Monsters".
         if (mods.Get(Stat.MapMonsterUnaffectedByShock) != 0)
             extra[Stat.BaseCannotBeShocked] = 1;
-        foreach (uint avoid in (ReadOnlySpan<uint>)[Stat.AvoidIgnitePct, Stat.BaseAvoidChillPct, Stat.BaseAvoidFreezePct,
-            Stat.BaseAvoidShockPct, Stat.AvoidPoisonPct, Stat.AvoidBleedPct])
+        foreach (uint avoid in (ReadOnlySpan<uint>)[Stat.AvoidAllElementalStatusPct, Stat.AvoidPoisonPct, Stat.AvoidBleedPct])
             Gain(Stat.MapMonstersAvoidAilmentsPct, avoid);
         Gain(Stat.MapMonstersCurseEffectPlusPct, Stat.CurseEffectOnSelfPlusPct);
         Gain(Stat.MapMonstersGainXFrenzyChargesEvery20Seconds, Stat.MapMonstersGainXFrenzyChargesEvery20Seconds);
@@ -412,34 +416,6 @@ public static partial class Game
     public static int SocketedVoidstoneMask(Player player) =>
         MapBossFights.CachedVoidstoneMask(PersonalStashOf(player), ItemsFor(player));
 
-    /// <summary>Divination Scarab of Plenty extra magic-pack card drops, scaled cleanly by Area/Player/Party IIQ,
-    /// Card Increased/More multipliers, and over-level penalty (T17/Chisel More Currency/Scarabs/Cards now apply
-    /// multiplicatively inside <see cref="ItemDrops.Roll"/> via <see cref="CategoryMultipliersFor"/>).</summary>
-    internal static IEnumerable<ItemDrops.Drop> ExtraDropsFromMap(Player player, int monsterLevel, MonsterRarity rarity, Random rng,
-        DropWeights? weights = null, string? areaId = null, int mapTier = 0, double dropPenalty = 1.0,
-        DropContext? context = null, LootModifiers? loot = null, DropCategoryMultipliers? categoryMults = null)
-    {
-        if (rarity != MonsterRarity.Magic || MapModsOf(player) is not { PacksDropCards: > 0 } mods) yield break;
-        if (weights is not null && weights.Cards <= 0) yield break;
-        var drops = DropsFor(player);
-        var map = MapRunOf(player);
-        var league = LeagueFor(player);
-        var ctx = context ?? DropContext.MapCurrency(rarity, areaId: player.Layout.Id, leagueId: league.Id, hardMode: league.HardMode);
-        string cardArea = areaId ?? AtlasKeystoneMechanics.ResolveDivinationCardArea(player, map, mods, rng);
-        int tier = mapTier > 0 ? mapTier : map?.Area.Tier ?? 0;
-        double penalty = double.IsFinite(dropPenalty) ? Math.Clamp(dropPenalty, 0.0, 1.0) : 1.0;
-        // Divination cards are not among the items a party drops more of (ClientStrings PartyModifierInfoHoverLootNoArgs).
-        double iiqScale = (loot?.MonsterQuantityFactor ?? 1.0) * league.Rules.ItemDropMultiplier;
-        var cat = categoryMults ?? DropCategoryMultipliers.Neutral;
-        double packShare = mods.PacksDropCards / (ItemDrops.PackCardBase.Value + mods.PacksDropCards);
-        double expected = Math.Clamp(SystemSettings.Default.Get("drop_card_chance_pct"), 0, 100) / 100.0
-            * ItemDrops.PackCardScale.Value * packShare * iiqScale * cat.CardIncreased * cat.CardMore * penalty * (weights?.Cards ?? 1.0);
-        int count = (int)Math.Min(Math.Floor(expected), 20) + (rng.NextDouble() < expected - Math.Floor(expected) ? 1 : 0);
-        for (int i = 0; i < count; i++)
-            if (drops.Card(rng, monsterLevel, cardArea, tier, weights, ctx) is { } packCard)
-                yield return packCard;
-    }
-
     static readonly (uint StatId, string FamilyPrefix)[] BossMasterScarabStats =
     [
         (Stat.MapBossChanceToDropNikoScarabPct, "Metadata/Items/Scarabs/ScarabSulphite"),
@@ -476,7 +452,7 @@ public static partial class Game
 
         int cardPermillage = mods.Get(Stat.MapBossChanceToDropAdditionalDivinationCardPermillage);
         if (cardPermillage > 0 && rng.Next(1000) < cardPermillage
-            && drops.Card(rng, monsterLevel, areaId, mapTier, weights) is { } card)
+            && drops.Card(rng, monsterLevel, areaId, mapTier, weights, null, MapRunOf(player)?.Area.SecondaryDivinationCardArea) is { } card)
             yield return card;
 
         int extraMapPermyriad = mods.Get(Stat.MapBossChanceToDropAdditionalMapPermillage) * 10

@@ -107,6 +107,8 @@ public sealed class HeistCacheEncounter
             if (!MapDevices.IsMapArea(layout.Hash) && layout.Id == RampartsAreaId
                 && !player.Character.QuestFlags.Contains(RampartsCacheFlag))
                 count = Math.Max(count, 1);
+            if (count > 0 && RandomRolls.Chance(S(Stat.MapHeistSpawn6AdditionalSmugglersCachesChancePct), 100, rng))
+                count += 6;
             state.Why = $"league roll Heist {count}";
             if (count <= 0) return;
             await PlaceBoxes(player, area.Level, area.Taken, count, rng, state);
@@ -240,11 +242,13 @@ public sealed class HeistCacheEncounter
     public async Task<bool> Open(Player player, Box box, State? state = null)
     {
         state ??= For(player);
+        int opened;
         await state.Gate.WaitAsync();
         try
         {
             if (box.Stage != "closed") return false;
             box.Stage = "open";
+            opened = state.Boxes.Count(b => b.Stage == "open");
             Save(player, state);
             await SendWorldRecord(player, box.Id, InstanceEntities.HideMinimapIcon(box.Id, 6), null);
             await ChestAnimations.Open(player, box.Id);
@@ -252,7 +256,7 @@ public sealed class HeistCacheEncounter
         finally { state.Gate.Release(); }
         if (!player.Character.LeagueQuestFlags.Contains(Quests.League.HeistFoundCoin))
             await SetLeagueQuestFlags(player, [Quests.League.HeistFoundCoin]);
-        var placed = await PlaceLoot(player, box);
+        var placed = await PlaceLoot(player, box, opened);
         if (placed.Count > 0)
             await ChestAnimations.DropAfterOpen(player, ChestAnimations.ChestDropDelaySeconds, async viewer =>
             {
@@ -273,7 +277,7 @@ public sealed class HeistCacheEncounter
         BlueprintChanceNoContracts = new("heist.cache.blueprint_chance_pct.no_contracts", 35),
         RareChance = new("heist.cache.item_rare_chance_pct", 10), MagicChance = new("heist.cache.item_magic_chance_pct", 25);
 
-    static async Task<List<(uint Id, WorldItemObject Ground, string Log)>> PlaceLoot(Player player, Box box)
+    static async Task<List<(uint Id, WorldItemObject Ground, string Log)>> PlaceLoot(Player player, Box box, int opened)
     {
         if (Environment.GetEnvironmentVariable("Game_DROPS") == "0" || !GameEvents.AllowsLoot(player)) return [];
         var stats = player.Instance.AreaStats(() => AreaLeagueStats(player));
@@ -298,8 +302,14 @@ public sealed class HeistCacheEncounter
                 count = Math.Max(count, (int)MarkersFirstCache.Value);
             int doublePct = stats.GetValueOrDefault(Stat.HeistCoinsFromWorldChestsDoublePct);
             if (doublePct > 0 && rng.Next(100) < doublePct) count *= 2;
-            ushort stack = (ushort)Math.Clamp(count, 1, Math.Max(1, (int)coinType.MaxStack));
-            drops.Add(new(ItemCatalog.Create(coinType) with { StackSize = stack }, coinType));
+            int perCache = isCampaign ? 0 : stats.GetValueOrDefault(Stat.MapHeistSmugglersCacheRogueMarkersForEachOpenedSmugglersCachePlusPctFinalFromAtlasPassive);
+            int remaining = (int)Math.Clamp(count * Math.Max(0L, 100L + (long)perCache * opened) / 100, 0, int.MaxValue);
+            while (remaining > 0)
+            {
+                ushort stack = (ushort)Math.Min(remaining, Math.Max(1, (int)coinType.MaxStack));
+                drops.Add(new(ItemCatalog.Create(coinType) with { StackSize = stack }, coinType));
+                remaining -= stack;
+            }
         }
 
         // 2. Contracts (DropLevel <= areaLevel, L48-60+; scaled by Atlas map_heist_contract_item_drop_chance_+% and league rules).
@@ -345,10 +355,12 @@ public sealed class HeistCacheEncounter
         if (level >= 50)
         {
             int bpChance = (int)(contracts.Length > 0 ? BlueprintChanceWithContracts.Value : BlueprintChanceNoContracts.Value);
-            int increasedChance = isCampaign ? 0 : stats.GetValueOrDefault(Stat.MapHeistBlueprintDropChancePlusPct);
+            long increasedChance = isCampaign ? 0
+                : (long)stats.GetValueOrDefault(Stat.MapHeistBlueprintDropChancePlusPct)
+                    + stats.GetValueOrDefault(Stat.MapSmugglersCacheBlueprintDropChancePlusPct)
+                    + (long)stats.GetValueOrDefault(Stat.MapHeistSmugglersCacheBlueprintChanceForEachOpenedSmugglersCachePlusPct) * opened;
             int chancePermyriad = (int)Math.Clamp(Math.Round(bpChance * (100.0 + increasedChance) * leagueScale), 0, 10_000);
-            bool dropsBlueprint = increasedChance == 0 && Math.Abs(leagueScale - 1.0) < 1e-9
-                ? rng.Next(100) < bpChance
+            bool dropsBlueprint = increasedChance == 0 && Math.Abs(leagueScale - 1.0) < 1e-9 ? rng.Next(100) < bpChance
                 : RandomRolls.Chance(chancePermyriad, 10_000, rng);
             if (dropsBlueprint)
             {
@@ -358,7 +370,8 @@ public sealed class HeistCacheEncounter
                 if (blueprints.Length > 0)
                 {
                     var bpType = blueprints[rng.Next(blueprints.Length)];
-                    bool fullyRevealed = !isCampaign && rng.Next(100) < (10 + Math.Clamp(increasedChance / 10, 0, 25));
+                    bool fullyRevealed = !isCampaign
+                        && RandomRolls.Chance(stats.GetValueOrDefault(Stat.MapBlueprintDropRevealedChancePct), 100, rng);
                     if (BuildBlueprint(bpType, level, hardMode, rng, fullyRevealed) is { } bpItem)
                     {
                         bpItem = RollHeistItemRarity(bpItem, rolls, rng);
@@ -505,9 +518,9 @@ public sealed class HeistCacheEncounter
                 var selected = allowed[^1];
                 foreach (var candidate in allowed)
                     if ((draw -= candidate.Weight) < 0) { selected = candidate; break; }
-                wingRooms.Add(new((byte)selected.Row, fullyRevealed || (revealed && r < 2)));
+                wingRooms.Add(new((byte)selected.Row, fullyRevealed || revealed && r < 2));
             }
-            wingRooms.Add(new((byte)escape, fullyRevealed || revealed));
+            wingRooms.Add(new((byte)escape, revealed));
             wingRooms.Add(new((byte)escape, fullyRevealed));
 
             wings.Add(new(

@@ -315,7 +315,11 @@ public static class GameData
 
     /// <summary>Registers mod-provided <c>fx_skill_stats</c> rows, scoped to <paramref name="owner"/> when provided.</summary>
     public static IDisposable AddFxSkillStats(string? owner, IReadOnlyList<GameDataStore.FxSkillStatRow> skillStats) =>
-        AddFxTableOverlay(owner, null, null, null, null, null, null, skillStats);
+        AddFxTableOverlay(owner, null, null, null, null, null, null, skillStats, ownHandle: true);
+
+    /// <summary>Registers mod-provided <c>fx_skill_stats</c> rows, optionally attaching lifetime ownership to <paramref name="owner"/>.</summary>
+    public static IDisposable AddFxSkillStats(string? owner, IReadOnlyList<GameDataStore.FxSkillStatRow> skillStats, bool ownHandle) =>
+        AddFxTableOverlay(owner, null, null, null, null, null, null, skillStats, ownHandle);
 
     /// <summary>Registers mod-provided fx table rows (aliases, per-attribute, item-local, skill-specific, aura effects, and area mappings),
     /// scoped to <paramref name="owner"/> when provided; disposing removes them cleanly.</summary>
@@ -327,7 +331,20 @@ public static class GameData
         IReadOnlyList<(string Family, string Stat)>? auraEffects,
         IReadOnlyList<GameDataStore.FxAreaStatRow>? areaMonsterStats,
         IReadOnlyList<GameDataStore.FxAreaStatRow>? areaPlayerStats,
-        IReadOnlyList<GameDataStore.FxSkillStatRow>? skillStats)
+        IReadOnlyList<GameDataStore.FxSkillStatRow>? skillStats) =>
+        AddFxTableOverlay(owner, aliases, perAttribute, itemLocal, auraEffects, areaMonsterStats, areaPlayerStats, skillStats, ownHandle: true);
+
+    /// <summary>Registers mod-provided fx table rows with explicit lifetime ownership control.</summary>
+    public static IDisposable AddFxTableOverlay(
+        string? owner,
+        IReadOnlyList<GameDataStore.FxAliasRow>? aliases,
+        IReadOnlyList<GameDataStore.FxPerAttributeRow>? perAttribute,
+        IReadOnlyList<GameDataStore.FxItemLocalRow>? itemLocal,
+        IReadOnlyList<(string Family, string Stat)>? auraEffects,
+        IReadOnlyList<GameDataStore.FxAreaStatRow>? areaMonsterStats,
+        IReadOnlyList<GameDataStore.FxAreaStatRow>? areaPlayerStats,
+        IReadOnlyList<GameDataStore.FxSkillStatRow>? skillStats,
+        bool ownHandle)
     {
         var aliasesCopy = aliases is { Count: > 0 } ? aliases.ToArray() : null;
         var perAttrCopy = perAttribute is { Count: > 0 } ? perAttribute.ToArray() : null;
@@ -371,7 +388,7 @@ public static class GameData
             Volatile.Write(ref _hasFxOverlays, 1);
         }
         var handle = new FxOverlayHandle(entry);
-        if (!string.IsNullOrWhiteSpace(owner)) GameEventOwners.Own(owner, handle);
+        if (ownHandle && !string.IsNullOrWhiteSpace(owner)) GameEventOwners.Own(owner, handle);
         return handle;
     }
 

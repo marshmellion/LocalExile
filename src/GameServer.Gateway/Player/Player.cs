@@ -12,6 +12,10 @@ public sealed record PendingTransfer(ushort Area, ulong Instance, bool New, bool
     /// <summary>Called with Auth's answer to the transfer (a map portal records the map's new instance).</summary>
     public Action<ControlResponse>? Done { get; init; }
 
+    /// <summary>Optional value-type arrival kind resolved once the player enters the destination via
+    /// <see cref="GameEvents.ArrivalSpot"/> (0 = none; null result falls back to <see cref="AtSpawn"/> etc.).</summary>
+    public byte ArrivalKind { get; init; }
+
     /// <summary>With <see cref="New"/>: the new instance's seed (0 = Auth's choice; the capture tour sets it).</summary>
     public uint Seed { get; init; }
 
@@ -80,6 +84,7 @@ public sealed record MonsterKitSkill(int Effect, MonsterAttack Attack, double Co
     /// picks).</summary>
     public int TriggerThreshold { get; init; }
     public bool TriggerTracksDot { get; init; }
+    public bool ContinuationOnly { get; init; }
     /// <summary>Whether this kit skill is a boss teleport (<c>BossMoves.IsTeleport</c>).</summary>
     public bool IsTeleport { get; init; }
     /// <summary>Whether one cast of this kit skill fires a barrage of shots (<c>BossMoves.BarrageOf</c>).</summary>
@@ -198,7 +203,9 @@ public sealed record MonsterAttack(ushort SkillId, double Seconds, double Range,
     public bool Proxy { get; init; }
     /// <summary>Native source ailment chances and modifiers, consumed once by the ordinary incoming-hit path.</summary>
     public PlayerElementalAilments.HitSettings Ailments { get; init; }
+    public int SkillPhysicalToFire { get; init; }
     public int SkillPhysicalToCold { get; init; }
+    public int SkillPhysicalToLightning { get; init; }
     public int DamageMoreVsBurning { get; init; }
     public int DamageMoreAtAreaCentre { get; init; }
     public int ProjectileFormCriticalIncreasePct { get; init; }
@@ -423,6 +430,8 @@ public sealed class SpawnedMonster(string label, PlayerWalk walk, int aggroRange
     public double ReceivedActionUntil;
     public bool ReceivedActionFloor;
     public double RecipientDebuffRate = 1;
+    /// <summary>Final tower multiplier for a minion spawned by a Blight tower.</summary>
+    public double? BlightTowerDamageMore { get; set; }
     /// <summary>Sent out of the wake zone (S→C 0x1aa): the client no longer ticks it.</summary>
     public bool Asleep;
     /// <summary>Kept in the instance but absent from client views during a scripted disappearance.</summary>
@@ -872,6 +881,7 @@ public sealed class SpawnedMonster(string label, PlayerWalk walk, int aggroRange
     public bool Aggro, Dead;
     /// <summary>Instance-local pack identifier from AreaPopulation.Spawn (0 when spawned standalone).</summary>
     public int PackId { get; init; }
+    public bool DropsAreaCard { get; init; }
     /// <summary>Original spawn cell for leash return when pulled past 2 × AggroRange.</summary>
     public (int X, int Y) SpawnAnchor { get; init; }
     /// <summary>True while walking back to <see cref="SpawnAnchor"/> after breaking pursuit.</summary>
@@ -1068,9 +1078,16 @@ public sealed class ActiveCompanion(uint entityId, SpawnedMonster monster, bool 
     /// <summary>Number of unique items currently equipped on this companion (for per-unique scaling stats).</summary>
     public int EquippedUniqueCount { get; set; }
 
+    /// <summary>True when this companion's equipment grants the nearby-allies action-speed floor aura.</summary>
+    public bool ActionSpeedFloorAura { get; set; }
+
     /// <summary>Synchronous hit/diversion damage handler invoked inside a locked combat frame; returns actual life
     /// damage taken by the companion.</summary>
     public Func<Player, int, double, int>? ApplyDamageLocked { get; init; }
+
+    /// <summary>Optional typed damage handler taking <c>bypassEnergyShield</c> (e.g. Chaos damage) inside a locked
+    /// combat frame; returns actual life damage taken.</summary>
+    public Func<Player, int, bool, double, int>? ApplyTypedDamageLocked { get; init; }
 
     /// <summary>Asynchronous damage handler for out-of-frame callers; returns actual life damage taken.</summary>
     public Func<Player, int, double, Task<int>>? ApplyDamageAsync { get; init; }
@@ -1656,7 +1673,8 @@ public sealed partial class Player(AreaLayout layout, uint ticket, uint seed) : 
     public bool ForceSpellSuppressionLucky, ForceSpellSuppressionUnlucky;
     // /god (GodStats) and the running Righteous Fire, if any; buff instance ids (0x1c1) given out on this connection.
     public bool God;
-    // /god immune: god mode that also takes no damage (hits and ailment ticks); only with God.
+    // /god: takes no damage and loses no life or energy shield to enemies or the area (only its own costs), so cannot
+    // die; only with God.
     public bool Immune;
     public readonly GracePeriod EntryProtection = new();
     public RighteousFireState? RighteousFire;
@@ -2011,6 +2029,8 @@ public sealed partial class Player(AreaLayout layout, uint ticket, uint seed) : 
     // (Game.LockstepAttackStart): the next use of a held skill waits for it, and the step pass runs its walk-up.
     public LockstepAttack? LockstepAttack;
     public bool ArriveAtWaypoint;
+    /// <summary>This connection is the character's login (Play), not a move between areas (<see cref="Program.TransferTickets"/>).</summary>
+    public bool LoggedIn;
 
     /// <summary>A walk estimate for a server object on this area's walk map.</summary>
     public WalkEstimator NewWalk(int x, int y, double speed) =>

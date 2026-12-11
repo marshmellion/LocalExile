@@ -132,6 +132,10 @@ public static partial class Game
     public static void LeechOnHitLocked(Player player, SpawnedMonster target, DamagePacket taken,
         int directDamage, LeechSources sources) => LeechOnHitTargetLocked(player, target, taken, directDamage, sources, targetId: 0);
 
+    internal static void LeechOnHitLocked(Player player, SpawnedMonster target, DamagePacket taken,
+        int directDamage, LeechSources sources, bool critical) =>
+        LeechOnHitTargetLocked(player, target, taken, directDamage, sources, targetId: 0, critical: critical);
+
     static void LeechOnHitTargetLocked(Player player, SpawnedMonster target, DamagePacket taken,
         int directDamage, LeechSources sources, uint targetId, bool critical = false)
     {
@@ -165,6 +169,8 @@ public static partial class Game
         {
             if (critical && sources.LifeLeechOnAttackCritical > 0)
                 amounts.Life += directDamage * (sources.LifeLeechOnAttackCritical / 10000d);
+            if (critical && sources.LifeLeechOnCritical > 0)
+                amounts.Life += directDamage * (sources.LifeLeechOnCritical / 10000d);
             if (sources.LifeAndManaLeechAfterKill > 0
                 && player.RecentEvents.Amount(StatConditions.KilledEnemy, AreaTime(player)) > 0)
             {
@@ -334,14 +340,18 @@ public static partial class Game
             ref double expiry)
         {
             bool show = value.PerMinute > 0 && value.Expiry > now;
-            if (buff != 0 && (!show || perMinute != value.PerMinute || expiry != value.Expiry))
+            if (!show)
             {
-                player.Area.Buffs.Clear(player.Id, row, player.Id);
-                buff = 0;
-                perMinute = 0;
-                expiry = 0;
+                if (buff != 0)
+                {
+                    player.Area.Buffs.Clear(player.Id, row, player.Id);
+                    buff = 0;
+                    perMinute = 0;
+                    expiry = 0;
+                }
+                return;
             }
-            if (!show || buff != 0) return;
+            if (buff != 0 && perMinute == value.PerMinute && expiry == value.Expiry) return;
             buff = 1;
             player.Area.Buffs.Set(player.Id, new(row, player.Id, Values: [(uint)Math.Min(value.PerMinute, int.MaxValue), 1u],
                 U68: Buff.Seconds(value.Expiry - now)));

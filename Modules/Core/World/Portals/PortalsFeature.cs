@@ -594,8 +594,11 @@ static class PortalsFeature
         else if (town != 0)
         {
             // Area -> Town never consumes a campaign town portal; it stays open in town until the owner returns through it.
+            // The player arrives on the cell of the town portal (retail 0x02cb create = the portal's cell in every captured
+            // town); AtSpawn only when the town has no portal spot.
             await ChangeArea(player, new PendingTransfer(town, 0, false, AtSpawn: true)
             {
+                ArrivalKind = InstanceTransfer.TransitionTownPortal,
                 TransitionType = InstanceTransfer.TransitionTownPortal,
             }, "portal to town");
         }
@@ -723,7 +726,7 @@ static class PortalsFeature
     }
 
     // The character's open town portal (OpenPortals) on entering an area: in the area it stands in (the same instance), the
-    // portal again at its cell; in the town or hideout it leads to, a portal back beside the arrival, which brings the player
+    // portal again at its cell; in the town or hideout it leads to, a portal back (in a town on its portal spot), which brings the player
     // to that cell (SpotArrivals).
     internal static async Task SpawnTownPortals(Player player)
     {
@@ -745,12 +748,19 @@ static class PortalsFeature
             {
                 var (x, y) = TownPortalPosition(player);
                 uint id = player.TakeObjectId();
-                await global::Game.ListStandingPortal(player, id, open.Area, "the portal back");
-                if (!await global::Game.SendWorldCreate(player, id, InstanceEntities.CreateObject(id, InstanceEntities.ObjectTypeHash(MapPortalObject.MetadataPath),
-                    new MapPortalObject(x, y, -1, MapPortalType, Open: 1).Blob()), $"0x02bb create the portal back 0x{id:x} at ({x}, {y}) to 0x{open.Area:x4}")) return;
-                await global::Game.SendWorldRecord(player, id, InstanceProtocol.EnterWakeZone(id), null);
+                var previousView = Program.ViewOf.Value;
+                Program.ViewOf.Value = player;
+                try
+                {
+                    await global::Game.ListStandingPortal(player, id, open.Area, "the portal back", variation: open.Variation);
+                    if (!await global::Game.SendWorldCreate(player, id, () => InstanceEntities.CreateObject(id, InstanceEntities.ObjectTypeHash(MapPortalObject.MetadataPath),
+                        new MapPortalObject(x, y, -1, MapPortalType, Open: 1).Blob()), $"0x02bb create the portal back 0x{id:x} at ({x}, {y}) to 0x{open.Area:x4}",
+                        wake: true, awaitBirth: false)) return;
+                }
+                finally { Program.ViewOf.Value = previousView; }
                 player.BackPortal = (id, x, y);
-                global::Game.ListPortal(player, id, open.Area, "the portal back", MapPortalListMs);
+                global::Game.ListPortal(player, id, open.Area, "the portal back", global::Game.MapPortalEntryMs,
+                    global::Game.MapPortalRelistMs, variation: open.Variation);
                 // The portal back is shared only with non-SSF party members in this town.
                 if (!player.Character.Ssf && player.Instance is { } town)
                     foreach (var other in GameEvents.ResolvePartyMembers(player))
@@ -777,15 +787,42 @@ static class PortalsFeature
                 if (!OpenPortals.TryGetValue(ownerName, out var current) || current != theirs) continue;
                 var backAt = ReferenceEquals(other.Instance, player.Instance) && other.BackPortal is { } back
                     ? (back.X, back.Y)
-                    : TownPortalPosition(player);
+                    : TownPortalPosition(player, besideOwn: true);
                 try { await ShowPeerPortal(player, ownerName, theirs, toHideout: false, replace: false, backAt: backAt); }
                 catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
             }
     }
 
     // The player's spawn follows its latest entrance or waypoint arrival; the standing portal does not.
-    internal static (int X, int Y) TownPortalPosition(Player player) =>
-        player.Layout.Near((player.Layout.Anchor.X + 4, player.Layout.Anchor.Y));
+    // Without portal spots (a hideout) the portal stands beside the anchor.
+    // besideOwn: a party member's portal shown to this player, kept off the player's own portal spot.
+    internal static (int X, int Y) TownPortalPosition(Player player, bool besideOwn = false) =>
+        TownPortalSpot(player, besideOwn) ?? player.Layout.Near((player.Layout.Anchor.X + 4, player.Layout.Anchor.Y));
+
+    // A town's rooms mark its portal spots (TownPortal lines in the .arm). Retail (capture-20261209-141649) creates a
+    // player coming through a town portal on the first spot in all ten captured towns; Oriath (2_11_town) is ESTIMATED
+    // the same. A player who came through their portal stands on its spot. Otherwise the first spot no party member in
+    // this instance holds (their portal back, or the spot they arrived on before it opens). ESTIMATED: no party capture;
+    // a stranger's spot never counts (retail put the player on a cell another, non-party player stood on).
+    internal static (int X, int Y)? TownPortalSpot(Player player, bool besideOwn = false)
+    {
+        var spots = player.Layout.Level?.RoomObjects.Where(o => o.Type == TownPortalSpotType).ToList();
+        if (spots is not { Count: > 0 }) return null;
+        // The cell itself even where the walk map says unwalkable: retail creates the player on Overseer's Tower's
+        // (363, 275), which ours marks unwalkable.
+        var spot = spots.Select(s => (s.X, s.Y)).ToList();
+        // Before the portal back opens, the spot arrived on while the portal is still open to this town.
+        (int X, int Y)? Held(Player p) => p.BackPortal is { } back ? (back.X, back.Y)
+            : p.ArriveAt is { } at && spot.Contains(at) && OpenPortals.TryGetValue(CharacterName(p), out var open)
+                && open.LeadsTo == p.Layout.Hash ? at : null;
+        if (!besideOwn && Held(player) is { } own) return own;
+        var taken = (player.Character.Ssf ? [] : GameEvents.ResolvePartyMembers(player))
+            .Where(p => !ReferenceEquals(p, player) && !p.Character.Ssf && ReferenceEquals(p.Instance, player.Instance))
+            .Concat(besideOwn ? [player] : [])
+            .Select(Held).OfType<(int X, int Y)>().ToHashSet();
+        return spot.FirstOrDefault(s => !taken.Contains(s), spot[0]);
+    }
+    const string TownPortalSpotType = "Metadata/MiscellaneousObjects/TownPortal";
 
     // A Portal Scroll used (C→S 0x58) outside towns and hideouts: one scroll is spent and a portal opens where the player
     // stands, replacing the one there was (the scroll's earlier one, or a map's own portal back). From a map it leads to the
@@ -907,10 +944,13 @@ static class PortalsFeature
         if (toHideout) { OpenPortals.TryRemove(owner, out _); MapTownPortals[owner] = portal; }
         else { MapTownPortals.TryRemove(owner, out _); OpenPortals[owner] = portal; }
         Console.WriteLine($"[gateway] {player.Connection.Remote} {why}: town portal at ({x}, {y}) of 0x{here:x4} instance {player.InstanceNumber} → 0x{leadsTo:x4}");
-        // 0x8f only reaches a portal the client has finished creating (Game.ListPortal).
+        // 0x8f only reaches a portal the client has finished creating (Game.ListPortal). On area entry (!replace),
+        // wait MapPortalEntryMs so slower town/area loads build the portal entity before 0x8f arrives.
         global::Game.ListPortal(player, id, leadsTo,
             $"the Portal Scroll's portal, to {(toHideout ? "the hideout" : "the last town")}",
-            global::Game.PortalScrollListMs, global::Game.PortalScrollRelistMs);
+            replace ? global::Game.PortalScrollListMs : global::Game.MapPortalEntryMs,
+            replace ? global::Game.PortalScrollRelistMs : global::Game.MapPortalRelistMs,
+            variation: variation);
         if (replace && player.Instance is { } instance)
         {
             foreach (var other in instance.Presence.PlayersExcept(player.Id))
@@ -1149,9 +1189,9 @@ static class PortalsFeature
         global::Game.ListPortal(viewer, id, leadsTo,
             back ? $"{owner}'s portal back, to the area it was opened in"
                 : $"{owner}'s portal, to {(toHideout ? "the hideout" : "the last town")}",
-            replace ? global::Game.PortalScrollListMs : global::Game.MapPortalListMs,
-            replace ? global::Game.PortalScrollRelistMs : null,
-            owner);
+            replace ? global::Game.PortalScrollListMs : global::Game.MapPortalEntryMs,
+            replace ? global::Game.PortalScrollRelistMs : global::Game.MapPortalRelistMs,
+            owner, variation: variation);
     }
     // C→S 0x00e7: an Atlas map node picked in the hideout map device (u16 WorldAreas HASH16, u8). The layout becomes
     // what the next generic map key opens; non-layout nodes (e.g. Atlas Anomalies) are remembered in module data.

@@ -10,7 +10,8 @@ Part of [Status](../Status.md); what to build next in this area is in
   coming within 60 cells of Hillock sets `a1q1-SeenHillock` ("Kill Hillock");
   Hillock has the boss life bar at the top of the screen once he aggroes (StateMachine `boss_life_bar`, 0x2bc), unique
   life (311 at level 1) and a second stage: at half life he pulls out his sword (ZombieBossExtract, Transitionable → 2)
-  and heals at its extracted contact (~750 ms), with separate 3 s recovery; the force wall stands across the
+  and heals at its extracted contact (~750 ms), with separate 3 s recovery (only the Uber variant also summons
+  zombies then, poewiki Hillock); the force wall stands across the
   way to the gate until he dies, and the server closes the way on its own walk map too (`QuestBarriers`), so its
   position estimate stops where the client stops; his death levels the character to 2, removes the wall, transitions
   the Doorman (`Metadata/NPC/Act1/Doorman`, state 1 → 3) and creates the gate
@@ -123,7 +124,8 @@ Part of [Status](../Status.md); what to build next in this area is in
 - Acts 4, 5 and 6 (live 2026-10-30, seed 1, on the engine before the modules: a fresh Witch from `/quest_preset
   Act3Complete`, the campaign runner unattended; on the modules checked by the oracle, not yet with the client): a4q2
   (Voll, Deshret's Banner, the seal opens the Mines), a4q6 (Deshret's spirit, the book), a4q3 and a4q4 (Dialla at the
-  Rapture, Kaom, Daresso, both Eyes handed in), a4q5 (the Rapture Device, Piety in the Belly and her talk, the three
+  Rapture, Kaom, Daresso, both Eyes handed in), a4q5 (the Rapture Device, Piety in the Belly (the Abomination's body
+  leaves as she turns back) and her talk, the three
   guardians' organs in one click to open the Black Core), a4q1 (Malachai's second form at the second arena's boss point, the withered Dialla opening the Ascent,
   her reward), a5q1a (the Resonator), a5q1b, a5q3, a5q2, a5q4 (the Templar Courts door, Avarius → Innocence, Sin's talk,
   the arena shortcut after Innocence falls in that instance, burnt Oriath's exits to their own versions of the areas), a5q5 (Bannon, Utula), a5q7 (the relic cases, one click) and
@@ -138,7 +140,8 @@ Part of [Status](../Status.md); what to build next in this area is in
    (75/50/25% life gates, flood, tide, storm, defensive stance, minions and boss life bar): all three floods,
    tide buff entry/exit, combat and the post-kill Act 7 transition were verified live 2026-11-06.
    A party member can finish while the instance host stays at the entrance or dies; late joins retain valid packets.
-  The Belly side door and the four arena entrances open (the doors go when used or their guardian dies). Malachai's
+  The Belly side doors and the wall to The Harvest open in place with their animation and stay open (when used, after
+  Piety's talk); the four arena doors go when their guardian dies. Malachai's
   first form retreats at 70% life. His second form starts at 92% in the next arena, and his portal returns to Highgate.
   The Ossuary `PurityBox` triggers a skeleton ambush and its lever opens the passage after the Sign is taken.
   Control Blocks spawns `DestroyedOriathObstructions` after `a5q4-KilledBoss`.
@@ -186,6 +189,7 @@ Part of [Status](../Status.md); what to build next in this area is in
   `maven_boss` real witnessing and Crucible flow, `tangle` and `cleansing_fire` Eldritch influence, Altars, and 28-map
   trackers, `ThreadsOfTheOriginator` and `Colourful Roses` Zana/Eagon Memory Tears, Astrolabes, Memory Vaults, 3.29
   Atlas Anomalies, all nine Atlas Books of Skill, and Merciless/Eternal Labyrinth (`labyrinth_a11`).
+  Map Labyrinth trials drop an Offering at the end plaque. Both exits return to the original map instance.
   Code: `Modules/Core/World/Atlas/`, `Modules/Core/World/QuestObjects/Acts/Act11.cs`, `NpcScripts.cs`.
   Docs: [21](../docs/protocol/21-hideouts.md).
 
@@ -193,6 +197,7 @@ Part of [Status](../Status.md); what to build next in this area is in
   Their first arrival starts lying down, facing the room's fitted start direction, and the first click plays getup
   in place. The introduction is saved once and does not reset progressed characters.
   Other players in the instance see the character standing throughout.
+  Logging back in to the same Strand instance finds the class weapon where it lay; it is not put down a second time.
   A first click on an object gets the character up the same way, instead of walking to it.
   That follows the client's own server code and has not been checked in the client yet.
   A Gateway regression covers the get-up echo and retry, both room-angle formulas and the wake-up bytes alongside

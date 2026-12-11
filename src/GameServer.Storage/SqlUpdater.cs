@@ -141,10 +141,10 @@ public static class SqlUpdater
         // A large update may hold the write lock a while; another process waits for it.
         Execute(db, "PRAGMA busy_timeout=600000");
         if (database == ModDatabase
-            && recorded.ContainsKey("base/world/fx_stats.sql")
-            && !present.Contains("base/world/fx_stats.sql"))
+            && (new[] { "base/world/fx_stats.sql", "updates/pending_world/01_fx_tables_and_rules.sql" }
+                .FirstOrDefault(m => recorded.ContainsKey(m) && !present.Contains(m)) is { } legacyMarker))
         {
-            ResetLegacyWorldSchema(db, log);
+            ResetLegacyWorldSchema(db, legacyMarker, log);
             recorded = Recorded(db);
         }
         int ran = 0;
@@ -170,9 +170,24 @@ public static class SqlUpdater
         return ran;
     }
 
-    static Dictionary<string, string> Recorded(SqliteConnection db)
+    /// <summary>Whether <see cref="Update(SqliteConnection, string, string?, Action{string}?, IEnumerable{string}?)"/>
+    /// has a file of <paramref name="database"/> (not a mod's) to run.</summary>
+    public static bool Pending(SqliteConnection db, string database, string? root = null, SqliteTransaction? tx = null)
+    {
+        using (var c = db.CreateCommand())
+        {
+            c.Transaction = tx;
+            c.CommandText = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'updates'";
+            if (c.ExecuteScalar() is 0L) return true;
+        }
+        var recorded = Recorded(db, tx);
+        return Scripts(database, root ?? Root).Any(s => !recorded.ContainsKey(s.Name));
+    }
+
+    static Dictionary<string, string> Recorded(SqliteConnection db, SqliteTransaction? tx = null)
     {
         using var c = db.CreateCommand();
+        c.Transaction = tx;
         c.CommandText = "SELECT name, hash FROM updates";
         using var r = c.ExecuteReader();
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -241,13 +256,13 @@ public static class SqlUpdater
     // The mod a script is from (its name is mods/<id>/...), or null for the repository's own.
     static string? ModOf(Script script) => script.Name.Split('/') is ["mods", var id, ..] ? id : null;
 
-    static void ResetLegacyWorldSchema(SqliteConnection db, Action<string> log)
+    static void ResetLegacyWorldSchema(SqliteConnection db, string legacyMarker, Action<string> log)
     {
         Execute(db, "PRAGMA foreign_keys = OFF");
         try
         {
             using var tx = db.BeginTransaction(deferred: false);
-            if (Lookup(db, tx, "SELECT name FROM updates WHERE name = $v", "base/world/fx_stats.sql") is null)
+            if (Lookup(db, tx, "SELECT name FROM updates WHERE name = $v", legacyMarker) is null)
             {
                 tx.Rollback();
                 return;

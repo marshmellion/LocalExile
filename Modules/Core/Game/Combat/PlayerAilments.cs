@@ -18,7 +18,6 @@ public static partial class Game
         get(Stat.ActiveSkillIgniteDamagePlusPctFinal))
     {
         NeverFreeze = get(Stat.NeverFreeze) != 0,
-        IgniteDamageIncreasedPct = get(Stat.BurnDamagePlusPct),
         PhysicalDamageCanChill = get(Stat.PhysicalDamageCanChill) != 0,
         AllDamageCanIgnite = get(Stat.AllDamageCanIgnite) != 0 || get(Stat.AllDamageCanIgniteFreezeShock) != 0,
         AllDamageCanFreeze = get(Stat.AllDamageCanFreeze) != 0 || get(Stat.AllDamageCanIgniteFreezeShock) != 0,
@@ -218,6 +217,7 @@ public static partial class Game
         {
             DissolutionOfTheFlesh.Reset(player);
             player.ElementalAilments.Clear();
+            player.RuleAilments.Clear();
             player.IncomingAilments.Clear();
             ClearFlaskMovementImmunity(player);
             ClearPlayerDecay(player);
@@ -350,7 +350,9 @@ public static partial class Game
                 ref player.NonChaosDotBypassCarry, ref player.ChaosDotBypassCarry, GuardDamageOverTime(player, physical),
                 letheFactor * PlayerLifeFlaskOverTimeTakenFactor(player, Get), routePoison, player.InCausticCloud, observeBleed,
                 physicalTakenFactor: player.IncomingAilments.Bleeding(until) || player.IncomingAilments.Bleeding(from)
-                    ? MonsterPrideTakenFactorLocked(player, until) : 1));
+                    ? MonsterPrideTakenFactorLocked(player, until) : 1,
+                damageBleed: (bleedDmg, bleedAt) => DamagePlayerNonChaosOverTime(player, physical, bleedDmg, bleedAt,
+                    ailmentGet, ref player.NonChaosDotBypassCarry, reportDamage: false)));
         }
         bool decayImmune = immunities.Contains(DamageType.Chaos);
         double decayFactor = letheFactor;
@@ -429,7 +431,8 @@ public static partial class Game
         int skillPoisonChance, double skillPoisonSeconds, bool critical, bool skillAlwaysBleeds)
     {
         if (blocked || player.PlayerLife == 0 || player.Closed || player.LeavingArea || InGracePeriod(player)) return;
-        var effects = m.Mods.Effects;
+        var effects = m.Effects;
+        bool hasInnatePenalties = HasAppliedSource(m.Mods.AppliedSources, MonsterModEffects.HostileAilmentPenaltiesSource);
         var playerStats = prepared ?? CharacterPlayerStats(player);
         int Player(uint key) => playerStats.GetValueOrDefault(key);
         int critAvoid = critical ? Math.Max(0, Player(Stat.AvoidAilmentsPctFromCrit)) : 0;
@@ -458,10 +461,13 @@ public static partial class Game
             && !GameServer.Core.World.RandomRolls.Chance(Player(Stat.AvoidBleedPct) + critAvoid, 100, player.IncomingHitRandom))
         {
             double more = Math.Max(0, 1 + effects[Stat.BleedingDamagePlusPct] / 100.0);
+            int bleedFinal = effects[Stat.MonsterBleedingDamagePlusPctFinal]
+                + (m.Hostile && !hasInnatePenalties ? MonsterModEffects.InnateBleedingDamageFinalPct : 0);
             double seconds = Ailments.BleedDurationSeconds
                 * Math.Max(0, 1 + effects[Stat.BaseBleedDurationPlusPct] / 100.0);
             player.IncomingAilments.ApplyBleed(now, physical * 0.70 * more
-                * Math.Max(0, 1 + effects[Stat.MonsterBleedingDamagePlusPctFinal] / 100.0), seconds, source,
+                * (critical ? PlayerElementalAilments.MonsterCriticalAilmentMultiplier : 1)
+                * Math.Max(0, 1 + bleedFinal / 100.0), seconds, source,
                 victim: Player, durationFactor: LetheShadeAilmentDuration(Player));
         }
         if (poisonChance > 0 && poisonable && Player(Stat.CannotBePoisoned) == 0
@@ -471,16 +477,19 @@ public static partial class Game
             && !GameServer.Core.World.RandomRolls.Chance(Player(Stat.AvoidPoisonPct) + critAvoid, 100, player.IncomingHitRandom))
         {
             double more = Math.Max(0, 1 + effects[Stat.BasePoisonDamagePlusPct] / 100.0);
+            int poisonFinal = effects[Stat.MonsterPoisonDamagePlusPctFinal]
+                + (m.Hostile && !hasInnatePenalties ? MonsterModEffects.InnatePoisonDamageFinalPct : 0);
             double seconds = (skillPoisonSeconds > 0 ? skillPoisonSeconds : Ailments.PoisonDurationSeconds)
                 * Math.Max(0, 1 + effects[Stat.BasePoisonDurationPlusPct] / 100.0);
             player.IncomingAilments.ApplyPoison(now, poisonBase * 0.30 * more
-                * Math.Max(0, 1 + effects[Stat.MonsterPoisonDamagePlusPctFinal] / 100.0), seconds, source,
+                * (critical ? PlayerElementalAilments.MonsterCriticalAilmentMultiplier : 1)
+                * Math.Max(0, 1 + poisonFinal / 100.0), seconds, source,
                 victim: Player, durationFactor: LetheShadeAilmentDuration(Player));
         }
     }
 
-    // The chilled, frozen and shocked buffs on the player, as on monsters (AilmentBuff, on the fixed top instances that
-    // NextBuff never hands out); a kind whose magnitude changed is sent again. The player's ignited buff is not sent.
+    // Ignited (row 0), chilled (row 1), frozen (row 2), and shocked (row 3) debuff icons on the player, with their
+    // remaining countdowns (U68). Refreshes when magnitude or expiry changes, and clears when removed or expired.
     static async Task SendPlayerAilmentBuffs(Player player,
         (bool Ignite, int Chill, bool Freeze, int Shock) before, (bool Ignite, int Chill, bool Freeze, int Shock) after)
     {
@@ -491,15 +500,110 @@ public static partial class Game
     public static void PlayerAilmentBuffs(Player player, (bool Ignite, int Chill, bool Freeze, int Shock) before,
         (bool Ignite, int Chill, bool Freeze, int Shock) after)
     {
+        double now = AreaTime(player);
+        var afterUntil = (
+            after.Ignite ? player.ElementalAilments.Until(PlayerElementalAilments.Kind.Ignite, now) : double.NegativeInfinity,
+            after.Chill > 0 ? player.ElementalAilments.Until(PlayerElementalAilments.Kind.Chill, now) : double.NegativeInfinity,
+            after.Freeze ? player.ElementalAilments.Until(PlayerElementalAilments.Kind.Freeze, now) : double.NegativeInfinity,
+            after.Shock > 0 ? player.ElementalAilments.Until(PlayerElementalAilments.Kind.Shock, now) : double.NegativeInfinity);
+        var beforeUntil = (double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity);
+        PlayerAilmentBuffs(player, before, after, beforeUntil, afterUntil, now);
+    }
+
+    internal static void PlayerAilmentBuffs(Player player,
+        (bool Ignite, int Chill, bool Freeze, int Shock) before, (bool Ignite, int Chill, bool Freeze, int Shock) after,
+        (double Ignite, double Chill, double Freeze, double Shock) beforeUntil,
+        (double Ignite, double Chill, double Freeze, double Shock) afterUntil, double now)
+    {
         uint id = player.Id;
-        foreach (var (kind, old, now) in new[] { (MonsterElementalAilments.Kind.Chill, before.Chill, after.Chill),
-            (MonsterElementalAilments.Kind.Freeze, before.Freeze ? 100 : 0, after.Freeze ? 100 : 0),
-            (MonsterElementalAilments.Kind.Shock, before.Shock, after.Shock) })
+        var buffs = player.Area.Buffs;
+        static uint? Timer(double until, double at) =>
+            double.IsFinite(until) && until > at ? Buff.Seconds(until - at) : null;
+
+        if (before.Ignite != after.Ignite || after.Ignite && beforeUntil.Ignite != afterUntil.Ignite)
         {
-            if (old == now) continue;
-            if (now > 0) SetAilmentBuff(player, id, kind, now, id);
-            else player.Area.Buffs.ClearRow(id, (ushort)(kind + 1));
+            buffs.ClearRow(id, 0);
+            if (after.Ignite)
+                buffs.Set(id, new(0, id, U68: Timer(afterUntil.Ignite, now)));
         }
+        if (before.Chill != after.Chill || after.Chill > 0 && beforeUntil.Chill != afterUntil.Chill)
+        {
+            buffs.ClearRow(id, 1);
+            if (after.Chill > 0)
+                buffs.Set(id, new(1, id, U82: 0, Values: [(uint)after.Chill], U68: Timer(afterUntil.Chill, now)));
+        }
+        if (before.Freeze != after.Freeze || after.Freeze && beforeUntil.Freeze != afterUntil.Freeze)
+        {
+            buffs.ClearRow(id, 2);
+            if (after.Freeze)
+                buffs.Set(id, new(2, id, U82: 0, U68: Timer(afterUntil.Freeze, now)));
+        }
+        if (before.Shock != after.Shock || after.Shock > 0 && beforeUntil.Shock != afterUntil.Shock)
+        {
+            buffs.ClearRow(id, 3);
+            if (after.Shock > 0)
+                buffs.Set(id, new(3, id, U82: 0, Values: [(uint)after.Shock], U68: Timer(afterUntil.Shock, now)));
+        }
+    }
+
+    sealed class PresentedAlternateAilments
+    {
+        public GameArea? Area;
+        public readonly int[] Magnitude = new int[3];
+        public readonly double[] Until = [double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity];
+    }
+
+    static readonly RuleTable<Player, PresentedAlternateAilments> PresentedAltAilments = new();
+
+    // Scorched (row 1243), Brittle (row 1244), and Sapped (row 1245) debuff icons on the player from RuleAilments.
+    static Task SendPlayerAlternateAilmentChanges(Player player)
+    {
+        bool hadShown = PresentedAltAilments.TryGetValue(player, out var shown);
+        if (player.RuleAilments.Idle && !hadShown) return Task.CompletedTask;
+        double now = AreaTime(player);
+        if (player.Closed || player.LeavingArea || player.PlayerLife == 0)
+            player.RuleAilments.Clear();
+        bool sameArea = shown is not null && ReferenceEquals(shown.Area, player.Area);
+        // Drain RuleAilments' internal shown map too so Idle returns true once cleared.
+        _ = player.RuleAilments.Present(now);
+        double earliest = double.PositiveInfinity;
+        bool anyActive = false;
+        for (int i = 0; i < AlternateAilments.Length; i++)
+        {
+            var a = AlternateAilments[i];
+            int mag = player.PlayerLife > 0 && !player.Closed && !player.LeavingArea
+                ? (int)player.RuleAilments.Magnitude((int)a.Kind, now) : 0;
+            double until = mag > 0 ? player.RuleAilments.Until((int)a.Kind, now) : double.NegativeInfinity;
+            int prevMag = sameArea ? shown!.Magnitude[i] : 0;
+            double prevUntil = sameArea ? shown!.Until[i] : double.NegativeInfinity;
+            if (mag > 0 && mag == prevMag && double.IsFinite(until) && double.IsFinite(prevUntil)
+                && Math.Abs(until - prevUntil) < .25)
+                until = prevUntil;
+            if (mag != prevMag || until != prevUntil)
+            {
+                shown ??= PresentedAltAilments.GetOrCreateValue(player);
+                shown.Area = player.Area;
+                shown.Magnitude[i] = mag;
+                shown.Until[i] = until;
+                if (mag > 0)
+                    player.Area.Buffs.Set(player.Id, new(a.BuffRow, player.Id, U82: 0,
+                        Values: [unchecked((uint)(a.Sign * mag))],
+                        U68: double.IsFinite(until) && until > now ? Buff.Seconds(until - now) : null));
+                else
+                    player.Area.Buffs.Clear(player.Id, a.BuffRow, player.Id);
+            }
+            if (mag > 0)
+            {
+                anyActive = true;
+                if (player.RuleAilments.NextExpiry((int)a.Kind, now) is double next && next > now)
+                    earliest = Math.Min(earliest, next);
+            }
+        }
+        if (!anyActive && shown is not null)
+            PresentedAltAilments.Remove(player);
+        else if (double.IsFinite(earliest) && earliest > now)
+            PresentIn(player, earliest - now + 1e-6);
+        return Task.CompletedTask;
     }
 
     internal static void CleanseTimeOfNeedElementalAilmentsLocked(Player player, double now)
