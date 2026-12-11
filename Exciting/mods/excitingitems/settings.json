@@ -1153,7 +1153,7 @@
         },
         "blueprintDrop": {
           "type": "integer",
-          "default": 300000,
+          "default": 1925000,
           "min": 0,
           "max": 1000000000,
           "label": "Blueprint of the Forged drop chance: 1 in",
@@ -1238,6 +1238,14 @@
           "max": 100,
           "label": "Grand Heist Curios: rare Exciting Items orb chance in currency cases (%)",
           "description": "Chance for currency curio display cases at the end of a Grand Heist Blueprint wing to contain rare Exciting Items orbs (Blueprint of the Forged, Eternal Orb, Radiant Orb, Reflecting Mist, Enshrinement Orb, Twin-Soul Orb, etc.). Half this chance on common currency stacks."
+        },
+        "blueprintNaturalUniqueChance": {
+          "type": "integer",
+          "default": 200,
+          "min": 0,
+          "max": 1000000,
+          "label": "Twisted Replica: natural unique chance from any source (1 in X)",
+          "description": "Chance (1 in X) for any unique item from any source (monster drops, bosses, chests, strongboxes, reliquary vaults, league encounters, gambling, divination cards, Orb of Chance, Ancient Orb, Tainted Mythic Orb) to become a Twisted Replica automatically. 0: disabled. Default: 200 (1 in 200)."
         },
         "inkDrop": {
           "type": "integer",
@@ -3243,6 +3251,12 @@
           "type": "bool",
           "default": true,
           "label": "Say so in chat when one drops"
+        },
+        "describeInNote": {
+          "type": "bool",
+          "default": true,
+          "label": "Describe passives in item note",
+          "description": "Write what each allocated passive or ascendancy does into the jewel's item note when it drops."
         },
         "normalWeight": {
           "type": "number",

@@ -371,4 +371,35 @@ public class InstanceItemsTests
         Assert.Empty(partial);
         Assert.Empty(unknown);
     }
+
+    [Fact]
+    public void Necropolis_corpse_component_layout()
+    {
+        string[] components = ["Base", "Usable", "Stack", "NecropolisCorpse", "RenderItem"];
+        var coffin = new Item(0x9f989dbd, components, 0xc862)
+        {
+            ItemLevel = 30,
+            StackSize = 1,
+            ContentData = new Dictionary<string, string>
+            {
+                [Item.NecropolisMonsterVarietyHash16Key] = "44312",
+                [Item.NecropolisCorpseLevelKey] = "30",
+                [Item.NecropolisCraftingModKey] = "83",
+            },
+        };
+        Assert.Equal(
+            "BD9D989F" + "0000" +
+            "62C8" + "00" + "00" + "0000" + "00" +
+            "0100" +
+            "18AD" + "1E" + "53",
+            Convert.ToHexString(coffin.Payload()));
+
+        var emptyCoffin = new Item(0x9f989dbd, components, 0xc862) { ItemLevel = 84, StackSize = 1 };
+        Assert.Equal(
+            "BD9D989F" + "0000" +
+            "62C8" + "00" + "00" + "0000" + "00" +
+            "0100" +
+            "0000" + "54" + "00",
+            Convert.ToHexString(emptyCoffin.Payload()));
+    }
 }

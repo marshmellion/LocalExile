@@ -2212,6 +2212,8 @@ public sealed partial class MercenaryModule
         proxyStats[Stat.BaseSkillIsMined] = 0;
         var proxyStatPairs = proxyStats.Select(p => (p.Key, p.Value)).ToArray();
 
+        string trapPath = PlacedObjectPath(false, key => native.GetValueOrDefault(key));
+        var trapObjectStats = PlacedObjectStats(false, 0.35);
         var rng = AreaRng(player);
         for (int i = 0; i < count; i++)
         {
@@ -2224,9 +2226,8 @@ public sealed partial class MercenaryModule
             if (catalog.FindByRow(0x4000, effect, effLvl, proxyStatPairs) is { } rawTrapSkill)
             {
                 var trapSkill = rawTrapSkill with { Parent = (comp.EntityId, pending.ScaledAttack.SkillId) };
-                const string trapPath = "Metadata/MiscellaneousObjects/Trap";
                 byte[] create = InstanceEntities.CreateObject(trapId, InstanceEntities.ObjectTypeHash(trapPath),
-                    new TrapMineObject(land.X, land.Y, false, [trapSkill], [], Team: 0).Blob());
+                    new TrapMineObject(land.X, land.Y, false, [trapSkill], trapObjectStats, Team: 0).Blob());
                 byte[] wake = InstanceProtocol.EnterWakeZone(trapId);
                 (spawns ??= []).Add((trapId, create, wake));
                 hasVisual = true;

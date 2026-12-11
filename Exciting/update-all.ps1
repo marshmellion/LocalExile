@@ -160,9 +160,25 @@ if ($PSBoundParameters.ContainsKey('Add')) {
     exit 0
 }
 
-# 1. The build and its own setup: setup.ps1 -Update (git pull, LECE, never downgrades newer mods).
+# 1. Refresh repair-update tool so it is ready if needed, then update the build and its setup.
+$repairUrlBase = 'https://raw.githubusercontent.com/marshmellion/LocalExile/EXile-Release/Exciting'
+$repairCmd = Join-Path $kit 'repair-update.cmd'
+$repairPs1 = Join-Path $kit 'repair-update.ps1'
+try {
+    [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+    Invoke-WebRequest -UseBasicParsing "$repairUrlBase/repair-update.cmd" -OutFile $repairCmd -ErrorAction Stop
+    Invoke-WebRequest -UseBasicParsing "$repairUrlBase/repair-update.ps1" -OutFile $repairPs1 -ErrorAction Stop
+}
+catch {}
+
 & (Join-Path $kit 'setup.ps1') -Update
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if ($LASTEXITCODE -ne 0) {
+    Write-Host ''
+    Write-Host 'The update ran into an error that needs the repair tool.' -ForegroundColor Red
+    Write-Host "Double-click this file to fix it automatically: $repairCmd" -ForegroundColor Yellow
+    Write-Host '(Found in your Exciting folder. Your characters, accounts, Client and mod settings stay untouched.)'
+    exit $LASTEXITCODE
+}
 
 # 2. Install any new EX-citing mods and update every mod from EXile-Mods-Repository (including built-in mods).
 Step 'Updating all EX-citing mods (from EXile-Mods-Repository)'

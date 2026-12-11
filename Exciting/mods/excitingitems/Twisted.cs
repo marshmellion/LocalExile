@@ -628,6 +628,86 @@ public sealed partial class ExcitingItemsMod
         catch (Exception e) { _log($"foils not checked: {e.Message}"); }
     }
 
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<Item, object> _naturalTwistChecked = new();
+
+    /// <summary>1-in-X natural chance (default 1 in 200) for any unique item from any source to become a Twisted
+    /// Replica without spending a Blueprint of the Forged. Tracks rolled items so no drop/reward is rolled twice.</summary>
+    Item? TryNaturalTwistUnique(Player player, Item item, Random random, out string? summary, bool announce = true)
+    {
+        summary = null;
+        var c = _choices.CraftOrbs ?? new();
+        if (!c.Enabled || c.BlueprintNaturalUniqueChance <= 0) return null;
+        if (item.Rarity != ItemRarity.Unique) return null;
+        if (item.Note?.Contains(TwistedNote, StringComparison.Ordinal) == true) return null;
+        if (_naturalTwistChecked.TryGetValue(item, out _)) return null;
+        _naturalTwistChecked.AddOrUpdate(item, new object());
+        if (random.Next(c.BlueprintNaturalUniqueChance) != 0) return null;
+        if (TryForgeTwistedReplica(player, item, random, c, out string sum, out _) is not { } forged) return null;
+        _naturalTwistChecked.AddOrUpdate(forged, new object());
+        summary = sum;
+        if (announce && _choices.Announce)
+        {
+            string name = Game.ItemsFor(player).ByHash(forged.TypeHash)?.Name ?? "Unique";
+            Tell(player, $"* A Twisted Replica formed ({name}): {sum}");
+        }
+        return forged;
+    }
+
+    /// <summary>GameEvents.Gambles: vendor/gold-gamble offers that roll Unique also get the natural Twisted Replica roll.</summary>
+    void GambleTwistedOffers(GambleWindow window)
+    {
+        var c = _choices.CraftOrbs ?? new();
+        if (!c.Enabled || c.BlueprintNaturalUniqueChance <= 0) return;
+        var player = window.Player;
+        for (int i = 0; i < window.Offers.Count; i++)
+        {
+            var offer = window.Offers[i];
+            var prevRoll = offer.Roll;
+            window.Offers[i] = offer with
+            {
+                Roll = rng =>
+                {
+                    var rolled = prevRoll(rng);
+                    if (rolled is { Rarity: ItemRarity.Unique } && TryNaturalTwistUnique(player, rolled, rng, out _) is { } twisted)
+                        return twisted;
+                    return rolled;
+                }
+            };
+        }
+    }
+
+    /// <summary>GameEvents.CurrencyCrafted: orbs that birth a new unique (Orb of Chance, Ancient Orb, Tainted Mythic
+    /// Orb, Vaal Orb unique brick) roll the natural Twisted Replica chance without touching Divine/Chrome/Socket crafts.</summary>
+    void CraftedTwistedUnique(CurrencyCraftedContext ctx)
+    {
+        if (ctx.Preview || ctx.Result.Rarity != ItemRarity.Unique) return;
+        bool isNewUnique = ctx.Before.Rarity != ItemRarity.Unique
+            || ctx.Before.TypeHash != ctx.Result.TypeHash
+            || !ctx.Before.NameWords.SequenceEqual(ctx.Result.NameWords);
+        if (!isNewUnique) return;
+        if (TryNaturalTwistUnique(ctx.Player, ctx.Result, ctx.Random, out _) is { } twisted)
+            ctx.Result = twisted;
+    }
+
+    /// <summary>Checks the NPC Divination Card exchange reward slot so unique rewards turned in from Divination Cards
+    /// also get the natural 1-in-X Twisted Replica roll.</summary>
+    void CheckDivinationTwisted(Player player)
+    {
+        try
+        {
+            var c = _choices.CraftOrbs ?? new();
+            if (!c.Enabled || c.BlueprintNaturalUniqueChance <= 0) return;
+            var list = Game.ItemsOf(player).Items(InstanceDivination.InventoryRow);
+            for (int i = 0; i < list.Count; i++)
+            {
+                var inv = list[i];
+                if (inv.Item.Rarity == ItemRarity.Unique && TryNaturalTwistUnique(player, inv.Item, Random.Shared, out _) is { } twisted)
+                    Swap(player, InstanceDivination.InventoryRow, inv, twisted, "natural Twisted Replica from Divination Card");
+            }
+        }
+        catch (Exception e) { _log($"divination twisted check failed: {e.Message}"); }
+    }
+
     /// <summary>The Blueprint drops inside any Heist mission (both native Heist* areas and Path A Heist.Run instances).</summary>
     void BlueprintDrops(DropRoll d, CraftOrbChoices c, double weight)
     {

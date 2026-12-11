@@ -238,6 +238,12 @@ public sealed record Item(uint TypeHash, IReadOnlyList<string> Components, ushor
     /// Enshrouded item wrote them; absent: <see cref="CocoonedItemEmptySize"/> zero bytes.</summary>
     public const string CocoonedItemContentKey = "CocoonedItem";
 
+    /// <summary>The <see cref="ContentData"/> keys for <c>NecropolisCorpse</c> (Component 168): monster variety
+    /// HASH16, corpse level, and crafting mod key.</summary>
+    public const string NecropolisMonsterVarietyHash16Key = "necropolis.monster_variety_hash16";
+    public const string NecropolisCorpseLevelKey = "necropolis.corpse_level";
+    public const string NecropolisCraftingModKey = "necropolis.crafting_mod_key";
+
     /// <summary>The CocoonedItem component (174, Enshrouded items; read 0x1424c9ce0, write 0x1424c9bd0): u8 +0x18, u8 +0x19,
     /// u32 +0x1c, u32 +0x20, u32 the original unique's Words HASH32, u32 +0x24, u16 its ItemVisualIdentity HASH16.</summary>
     public const int CocoonedItemEmptySize = 20;
@@ -260,7 +266,7 @@ public sealed record Item(uint TypeHash, IReadOnlyList<string> Components, ushor
     public static readonly HashSet<string> NoData = ["LocalStats", "AttributeRequirements", "Weapon", "Usable", "Flask", "Quest", "Shield", "RenderItem", "HeistEquipment"];
 
     /// <summary>Components <see cref="Payload"/> can write.</summary>
-    public static readonly HashSet<string> Supported = [.. NoData, "Base", "Mods", "Armour", "Quality", "Sockets", "Charges", "Tincture", "Stack", "SkillGem", "StoredExperience", "Map", "MapKey", "Transformed", "Imprint", "CapturedMonster", "HeistBlueprint", "HeistContract", "HeistObjective", "DeepwaterChart", "ScryingOrb", "RitualEncounter", "IncursionTemple", "UltimatumTrial", "ExpeditionSaga", "MercenaryContract", "BrequelFruit", "SanctumKey", "CocoonedItem"];
+    public static readonly HashSet<string> Supported = [.. NoData, "Base", "Mods", "Armour", "Quality", "Sockets", "Charges", "Tincture", "Stack", "SkillGem", "StoredExperience", "Map", "MapKey", "Transformed", "Imprint", "CapturedMonster", "HeistBlueprint", "HeistContract", "HeistObjective", "DeepwaterChart", "ScryingOrb", "RitualEncounter", "IncursionTemple", "UltimatumTrial", "ExpeditionSaga", "MercenaryContract", "BrequelFruit", "SanctumKey", "CocoonedItem", "NecropolisCorpse"];
 
     /// <summary>The character level the item requires, sent in the Mods component (+0x2bc). The client keeps the byte
     /// it receives (it only recomputes it, 0x1421e6d40, when an item's mods change on its side) and shows it in the
@@ -445,6 +451,22 @@ public sealed record Item(uint TypeHash, IReadOnlyList<string> Components, ushor
                     else
                         w.Bytes(new byte[CocoonedItemEmptySize]);
                     break;
+                // NecropolisCorpse (Component 168, vtable 0x1436479b0, write 0x1424fec70, read 0x1424fed20 -> 0x1424d8770 -> 0x1424d8890):
+                // u16 LE MonsterVarieties HASH16 (0 = none), u8 corpse level, u8 NecropolisCraftingMods key (__col1, 0 = NULL).
+                case "NecropolisCorpse":
+                {
+                    ushort varietyHash = ContentData?.GetValueOrDefault(NecropolisMonsterVarietyHash16Key) is { } vh
+                        && ushort.TryParse(vh, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out ushort parsedHash)
+                        ? parsedHash : (ushort)0;
+                    byte corpseLevel = ContentData?.GetValueOrDefault(NecropolisCorpseLevelKey) is { } cl
+                        && byte.TryParse(cl, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out byte parsedLevel)
+                        ? parsedLevel : ItemLevel;
+                    byte craftingModKey = ContentData?.GetValueOrDefault(NecropolisCraftingModKey) is { } cm
+                        && byte.TryParse(cm, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out byte parsedMod)
+                        ? parsedMod : (byte)0;
+                    w.U16(varietyHash).U8(corpseLevel).U8(craftingModKey);
+                    break;
+                }
                 // 0x1424755d0: i32 experience (-1: one level over the cap), u32 +0x3c the variant (the copy 0x142476520
                 // checks it against the GemVariants count and sets +0x10 bit 5 when it is not 0), u8 +0x10, u16 +0x40 an
                 // IndexableSupportGems index (0: none).

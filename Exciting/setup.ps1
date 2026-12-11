@@ -45,26 +45,49 @@ if (-not ((Has 'py') -or (Has 'python'))) { Note 'Python 3 not found (optional: 
 if ($Branch) { $Update = $true }
 if ($Update) {
     Step 'Getting the newest build'
+    $repairCmd = Join-Path $kit 'repair-update.cmd'
     $dirty = @(& git status --porcelain --untracked-files=no)
+    if ($dirty.Count -gt 0) {
+        $autoClean = @($dirty | Where-Object { $_ -match '^..\s(sql/updates/|Exciting/repair-update\.(cmd|ps1)$)' })
+        if ($autoClean.Count -eq $dirty.Count) {
+            Quiet { git reset -q HEAD -- sql/updates } | Out-Null
+            Quiet { git checkout -- sql/updates } | Out-Null
+            Quiet { git reset -q HEAD -- Exciting/repair-update.cmd Exciting/repair-update.ps1 } | Out-Null
+            Quiet { git checkout -- Exciting/repair-update.cmd Exciting/repair-update.ps1 } | Out-Null
+            $dirty = @(& git status --porcelain --untracked-files=no)
+            if ($dirty.Count -eq 0) { Note 'Restored outdated sql/updates/ files before updating.' }
+        }
+    }
     if ($dirty.Count -gt 0) {
         Note 'You changed these files of the checkout:'
         $dirty | ForEach-Object { Note "  $_" }
-        Fail 'Put them back first (git checkout -- <file>, or git stash), or ask for help: the update would mix them with the new build.'
+        Fail "Update stopped. Double-click this file to repair and update automatically: $repairCmd`n(Your characters, accounts, Client and mod settings stay untouched.)"
     }
-    if ($Branch) {
+    $currentBranch = (& git rev-parse --abbrev-ref HEAD).Trim()
+    $targetBranch = if ($Branch) { $Branch } else { $currentBranch }
+    $remote = ("$(Quiet { git config "branch.$currentBranch.remote" })").Trim()
+    if (-not $remote) { $remote = 'origin' }
+    & git fetch $remote $targetBranch
+    if ($LASTEXITCODE -ne 0) { Fail "Getting the branch $targetBranch failed: read what git printed above. If it keeps failing, double-click: $repairCmd" }
+    if ($Branch -and $Branch -ne $currentBranch) {
         # The remote the current branch follows: origin for a clone of our fork, exciting for a LocalExile install the guided
         # install turned into the EX-citing Build.
-        $remote = & git config "branch.$(& git rev-parse --abbrev-ref HEAD).remote"
-        if (-not $remote) { $remote = 'origin' }
-        & git fetch $remote $Branch
-        if ($LASTEXITCODE -ne 0) { Fail "Getting the branch $Branch failed: read what git printed above." }
         Quiet { git switch $Branch }
         if ($LASTEXITCODE -ne 0) { & git switch -c $Branch --track "$remote/$Branch" }
-        if ($LASTEXITCODE -ne 0) { Fail "Switching to $Branch failed: read what git printed above. Your checkout is unchanged." }
+        if ($LASTEXITCODE -ne 0) { Fail "Switching to $Branch failed: read what git printed above, or double-click: $repairCmd" }
         Ok "now on $(if ($Branch -in 'EXile-Release', 'exciting') { 'EXile Release' } else { 'EXile Testing Grounds' }) ($Branch)"
     }
-    & git pull --ff-only
-    if ($LASTEXITCODE -ne 0) { Fail 'git pull failed: read what git printed above. Your checkout is unchanged.' }
+    Quiet { git merge --ff-only FETCH_HEAD } | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        if ($targetBranch -in 'EXile-Release', 'EXile-Testing-Grounds', 'exciting', 'exciting-testing') {
+            Note 'Release branch history was rebuilt onto a newer LocalExile base: aligning checkout to the new build (your characters, accounts, client and mod settings stay untouched)...'
+            & git reset --hard FETCH_HEAD
+            if ($LASTEXITCODE -ne 0) { Fail "Aligning checkout failed. Double-click this file to repair and update automatically: $repairCmd" }
+        }
+        else {
+            Fail "git pull failed: read what git printed above, or double-click: $repairCmd"
+        }
+    }
     Ok "now at $(& git log -1 --format='%h, %cd' --date=short)"
 }
 

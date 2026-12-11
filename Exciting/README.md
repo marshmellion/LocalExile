@@ -154,6 +154,7 @@ the first two). Your characters, accounts, keys and mod settings stay (they are 
 | Waypoint's Stop says "nothing was running" but the servers run | Waypoint has another LocalExile folder chosen (top left): pick this install there (**Add a folder you already have...** once), or double-click `Exciting\stop.cmd` |
 | `Game.patched.exe` disappears | Your antivirus removed it (a patched executable): allow it, then run `setup.cmd` again |
 | `setup.cmd` or `update.cmd` stops with a red line | It says what is missing; fix that and run it again (each step is safe to repeat) |
+| `update-all.cmd` fails with `You changed these files of the checkout` / `Put them back first` or git pull errors | Close the game and servers, download [`Exciting/repair-update.cmd`](https://github.com/marshmellion/LocalExile/blob/EXile-Release/Exciting/repair-update.cmd) (or run `Exciting\repair-update.cmd` in your install), and double-click it — it fixes the build files automatically without touching your characters, accounts, client, or mod settings |
 | `view fx_stats already exists` or a `world.db` SQL error (after switching from normal LocalExile) | Close the game and servers, delete `data\world.db` (and `world.db-wal` / `world.db-shm` if present), and start again; `world.db` is rebuilt from `sql\` and your accounts/characters stay |
 | No Body Auras in the cosmetics | Python was missing: install it, run `setup.cmd`, then start twice |
 | Anything else | LocalExile's own guide: `Agents\GettingStarted.md` |

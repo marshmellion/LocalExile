@@ -468,6 +468,7 @@ function Start-Client([string]$session, $stack, [string]$seedConfig, [bool]$null
             Start-SessionLauncher $session $folder $record $stack $nullifier $sound
             return
         }
+        if (-not $env:LECE_DISABLE_OVERLAY) { $env:LECE_DISABLE_OVERLAY = '1' }
         $p = if ($IsLinux) { Start-WineClient $client $stack.Ports.patch }
             else { Start-Process (Join-Path $client 'Game.patched.exe') -ArgumentList '--patching-server', "127.0.0.1:$($stack.Ports.patch)" -WorkingDirectory $folder -PassThru }
         $started = try { $p.StartTime.ToFileTimeUtc() } catch { $null }

@@ -273,7 +273,11 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         {
             if (_told.TryGetValue(player, out var queue))
                 while (queue.TryDequeue(out string? text)) await Program.PlayerOf(player).Tell(text);
-            if (player.Connection.PlayerSent && !player.Closed) FoilKeep(player);
+            if (player.Connection.PlayerSent && !player.Closed)
+            {
+                FoilKeep(player);
+                CheckDivinationTwisted(player);
+            }
             await Scan(player);
             await VolatileTick(player);
             await SymbioticTick(player);
@@ -294,10 +298,14 @@ public sealed partial class ExcitingItemsMod : IMod, IDisposable
         {
             var ground = player.Instance.Ground;
             Volatile.Write(ref _watches.GetValue(ground, _ => new Watch()).Dirty, 1);
+            if (item.Rarity == ItemRarity.Unique && TryNaturalTwistUnique(player, item, Random.Shared, out _) is { } twisted)
+                item = twisted;
             if (VolatileUntil(item) is not null)
                 Volatile.Write(ref _volatileGround.GetValue(ground, _ => new StrongBox<int>(0)).Value, 1);
             return item;
         });
+        GameEvents.Gambles.Add(id, GambleTwistedOffers);
+        GameEvents.CurrencyCrafted.Add(id, CraftedTwistedUnique);
         GameEvents.ItemUse.Add(id, InkUse);
         GameEvents.ItemUse.Add(id, CompassItemUse);
         GameEvents.Stats.Add(id, InkStats);

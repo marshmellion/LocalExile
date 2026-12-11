@@ -1,0 +1,39 @@
+{
+  "id": "dynamicweather",
+  "name": "Dynamic Weather & Time",
+  "description": "Adds configurable per-area chances for time-of-day lighting, global .env weather, and world-space .ao particle weather layers with indoor/outdoor, biome, and hot/cold vibe coherence plus an in-game LECE preset studio GUI.",
+  "author": "marshmellion",
+  "version": "0.2.0",
+  "compatibleClientVersions": [
+    "0.7.1-beta",
+    "0.7.2-beta",
+    "0.7.3-beta"
+  ],
+  "kind": "feature",
+  "leagues": "all",
+  "depends": [
+    "Game"
+  ],
+  "nativeClient": {
+    "required": false,
+    "sdkVersionRange": ">=1.6.0 <2.0.0",
+    "supportedBuilds": [
+      "3.29.3d",
+      "3.29.3c"
+    ],
+    "assembly": "dynamicweather.Client.dll",
+    "overlays": [],
+    "replaces": [],
+    "rawAccess": false,
+    "customOpcodes": [],
+    "gealBuiltins": [],
+    "customControls": [],
+    "contentRegistries": [],
+    "serverHalf": {
+      "id": "dynamicweather",
+      "minVersion": "0.2.0",
+      "supportsGracefulFallback": true,
+      "channelName": "dynamicweather"
+    }
+  }
+}

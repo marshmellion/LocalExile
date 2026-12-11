@@ -24,4 +24,12 @@ Clean rebuild onto `LocalExile/main` (`2aaaee415`), merging our upstreamed data-
 | `fix/skill-toggles-energy-blade-and-bladefall-timing` | `809a6f393` |
 | `exciting-kit` | `7de367ae7` |
 
-Published 2026-12-10.
+Published 2026-12-11.
+
+### Release updates (2026-12-11)
+- Fixed Imperial Gardens / Mercenary trap throw `Unknown object type serialized by server` crash (`MercenaryCompanion.cs` now uses `PlacedObjectPath` & `PlacedObjectStats`).
+- Fixed Hideout login `Buffer underflow` crash when storing Filled Coffins by implementing `NecropolisCorpse` 4-byte wire serialization (`InstanceItems.cs` + `InstanceItemsTests.cs`).
+- Fixed Twisted Split Personality (*Overclocked Personality*) by evaluating active socketed jewels with path-distance scaling in `RuleSources` and folding post-equipment `AttributeModifiers` (`GrantedSkillRules.cs`, `JewelPathEffects.cs`, `Progression.cs`).
+- Defaulted `LECE_DISABLE_OVERLAY=1` in `Exciting/play.cmd` & `scripts/dev/live.ps1` for Vulkan / FPS-cap / GPU stability.
+- Added `Exciting/repair-update.cmd` & `repair-update.ps1` and wired `Exciting/update-all.ps1` & `setup.ps1` to download it and direct players there on update errors.
+- Bundled `dynamicweather` v0.2.0 (with LECE client half) and `excitingitems` v1.27.17.
