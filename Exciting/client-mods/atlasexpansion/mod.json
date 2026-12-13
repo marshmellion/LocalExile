@@ -1,0 +1,34 @@
+{
+  "id": "atlasexpansion",
+  "name": "Atlas Tree Expansion",
+  "description": "Expandable radial Atlas Passive Tree window (shared Atlas Passive Points per preset) with a full Crucible Forge branch, Exciting Crucible Keystone, and public branch API. Includes optional LECE native UI and /atlasexp commands.",
+  "author": "marshmellion",
+  "version": "1.0.6",
+  "kind": "feature",
+  "depends": [
+    "Game",
+    "Atlas"
+  ],
+  "nativeClient": {
+    "required": false,
+    "depends": [],
+    "sdkVersionRange": ">=1.6.0 <2.0.0",
+    "supportedBuilds": [
+      "3.29.3d",
+      "3.29.3c"
+    ],
+    "assembly": "atlasexpansion.Client.dll",
+    "payloadDir": "client-assets",
+    "serverHalf": {
+      "id": "atlasexpansion",
+      "minVersion": "1.0.0",
+      "supportsGracefulFallback": true,
+      "channelName": "atlasexpansion"
+    }
+  },
+  "compatibleClientVersions": [
+    "0.7.1-beta",
+    "0.7.3-beta"
+  ],
+  "leagues": "all"
+}

@@ -1,0 +1,59 @@
+// The Cartographer's Pendulum's mark on a map (ExcitingItems' AtlasOrbs.cs): a modifier of our own whose one stat shows nothing and holds the percent.
+{
+ "rows": [
+  {
+   "table": "ModType",
+   "copyOf": {
+    "Name": "SocketedCursesUncastableUnique"
+   },
+   "set": {
+    "Name": "LocalExilePendulum",
+    "Stats": [],
+    "ModSellPriceTypesKeys": []
+   }
+  },
+  {
+   "table": "Mods",
+   "copyOf": {
+    "Id": "SocketedCursesUncastableUnique"
+   },
+   "set": {
+    "Id": "LocalExilePendulum",
+    "Name": "",
+    "Level": 1,
+    "Domain": 5,
+    "GenerationType": 10,
+    "ModTypeKey": {
+     "row": {
+      "table": "ModType",
+      "Name": "LocalExilePendulum"
+     }
+    },
+    "StatsKey1": {
+     "row": {
+      "table": "Stats",
+      "Id": "dummy_stat_display_nothing"
+     }
+    },
+    "Stat1Min": 1,
+    "Stat1Max": 1000,
+    "StatsKey2": null,
+    "StatsKey3": null,
+    "StatsKey4": null,
+    "StatsKey5": null,
+    "StatsKey6": null,
+    "StatsKey7": null,
+    "StatsKey8": null,
+    "Families": [],
+    "TagsKeys": [],
+    "ImplicitTagsKeys": [],
+    "GrantedEffectsPerLevelKeys": [],
+    "SpawnWeight_TagsKeys": [],
+    "SpawnWeight_Values": [],
+    "GenerationWeight_TagsKeys": [],
+    "GenerationWeight_Values": [],
+    "CraftingItemClassRestrictions": []
+   }
+  }
+ ]
+}
