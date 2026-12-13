@@ -261,8 +261,8 @@ public static partial class EffectRules
         public LiveRule[][] ByWhat = NoRules;
         // A rule's cooldown uses: how many are held and when the next comes back.
         public Dictionary<(Rule Rule, object? Source), (int Held, double NextAt)>? Cooldowns;
-        // The "worn" rules whose effects stand now, by rule and carrier. Replaced whole, read by each effect's On.
-        public HashSet<(Rule Rule, object? Source)> Standing = [];
+        // The "worn" rules whose effects stand now, by rule, carrier, and resolved values hash. Replaced whole, read by each effect's On.
+        public HashSet<(Rule Rule, object? Source, int ValuesHash)> Standing = [];
 
         // Returns whether a use is available at now without consuming it.
         public bool HasUse(LiveRule rule, double now)
@@ -1204,15 +1204,23 @@ public static partial class EffectRules
         Volatile.Write(ref live.ByWhat, byWhat);
         Volatile.Write(ref live.Table, table);
         // The "worn" rules: one that is new starts its effects, one that is gone leaves the set and its effects see
-        // that at their next step. A rule that stays is not started again.
+        // that at their next step. A rule that stays with identical resolved values is not started again.
         var worn = byWhat[(int)What.Worn];
         var before = Volatile.Read(ref live.Standing);
         if (worn.Length == 0 && before.Count == 0) return;
-        var now = new HashSet<(Rule, object?)>(worn.Select(r => (r.Rule, r.Source?.Key)));
+        static int StandingValuesHash(LiveRule rule)
+        {
+            var hc = new HashCode();
+            foreach (var effect in rule.Do)
+                foreach (double v in effect.Values)
+                    hc.Add(v);
+            return hc.ToHashCode();
+        }
+        var now = new HashSet<(Rule, object?, int)>(worn.Select(r => (r.Rule, r.Source?.Key, StandingValuesHash(r))));
         Volatile.Write(ref live.Standing, now);
         foreach (var rule in worn)
         {
-            var key = (rule.Rule, rule.Source?.Key);
+            var key = (rule.Rule, rule.Source?.Key, StandingValuesHash(rule));
             if (before.Contains(key)) continue;
             bool On() => !player.Closed && !player.LeavingArea && IsCurrent(player, table) && Volatile.Read(ref live.Standing).Contains(key);
             foreach (var effect in rule.Do)
@@ -1230,8 +1238,8 @@ public static partial class EffectRules
                     effect.Kind.Stand?.Invoke(new(player, effect.Kind, effect.Values, effect.Names, effect.Data, rule.Source, On) { Stat = rule.Rule.Key });
             }
         }
-        // A rule that is gone took stats with it, perhaps: the sources are read again.
-        if (before.Any(key => !now.Contains(key))) Game.MarkPlayerStats(player, PlayerStatStep.Sources);
+        // A rule that is gone took stats with it, perhaps: rebuild pools and sources together.
+        if (before.Any(key => !now.Contains(key))) Game.PlayerStatBuffsChanged(player);
     }
 
     static bool IsCurrent(Player player, Table table) =>

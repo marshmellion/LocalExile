@@ -32,6 +32,17 @@ public static class ManaRecoveryRules
         return (int)Math.Clamp(scaled, 0m, int.MaxValue);
     }
 
+    /// <summary>Stat-driven per-minute Mana or Life cost over time (Bladefall of Trarthus, Link skills): applies
+    /// percentage cost reductions/increases, support/skill final multipliers, and resource cost efficiency without
+    /// upfront per-use flat total-cost additions.</summary>
+    public static int CostOverTime(int supportedBasePerMinute, Func<uint, int> player, double more = 1,
+        bool applyManaEfficiency = true)
+    {
+        if (supportedBasePerMinute <= 0) return 0;
+        decimal scaled = ModifiedCost(IncreasedCost(supportedBasePerMinute, player), player, channelled: null, more,
+            applyManaEfficiency, focusedPercent: 100);
+        return (int)Math.Clamp(scaled, 0m, int.MaxValue);
+    }
     static readonly string[] s_manaCostReducedBaseInputs = ["base_cost", "reduction"];
     static readonly string[] s_manaCostScaledIncreasedInputs = ["reduced", "inc_pct"];
     static readonly string[] s_manaCostMoreScaledInputs = ["scaled", "more"];

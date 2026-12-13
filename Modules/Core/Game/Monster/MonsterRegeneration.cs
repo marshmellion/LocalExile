@@ -15,6 +15,7 @@ public static class MonsterRegeneration
     {
         // Capture area-scoped handles (never the joining Player, who may leave while others stay in the instance).
         var frames = player.Frames;
+        Game.RegisterAreaFrames(area, frames);
         double last = double.NaN;
         area.Systems.Add("monster regeneration", AreaPhase.Recovery, a =>
         {

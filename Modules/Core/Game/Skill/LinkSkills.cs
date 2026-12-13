@@ -39,8 +39,9 @@ public static partial class Game
     // Keeps the original recipient across death, despawn, and area exit, including Oath of Fealty's permanent mercenary.
     static readonly RuleTable<LinkSkills.Link, LinkTargetTag> LinkTargetTags = new();
 
-    /// <summary>Effective per-minute cost of a Link skill after <c>link_skill_mana_cost_+%</c> and
-    /// <c>link_skill_cost_+%_final</c> (Oath of Fealty: -50% less), and Link Mana cost efficiency.</summary>
+    /// <summary>Effective per-minute cost of a Link skill after generic skill/mana cost reductions, increases,
+    /// cost efficiency, <c>link_skill_mana_cost_+%</c>, <c>base_mana_cost_efficiency_+%_of_link_skills</c>, and
+    /// <c>link_skill_cost_+%_final</c> (Oath of Fealty: -50% less).</summary>
     public static int EffectiveLinkCostPerMinute(int baseCostPerMinute, Func<uint, int> playerStats, Func<uint, int> ownStats) =>
         EffectiveLinkCostPerMinute(baseCostPerMinute, playerStats, ownStats, paysLife: false);
 
@@ -48,13 +49,19 @@ public static partial class Game
         bool paysLife)
     {
         if (baseCostPerMinute <= 0) return 0;
-        long Sum(uint stat) => (long)playerStats(stat) + ownStats(stat);
-        decimal increased = Math.Max(0m, 1 + Sum(Stat.LinkSkillManaCostPlusPct) / 100m);
-        decimal more = Math.Max(0m, 1 + Sum(Stat.LinkSkillCostPlusPctFinal) / 100m);
-        decimal scaled = baseCostPerMinute * increased * more;
-        if (scaled == 0) return 0;
-        long denominator = paysLife ? 100 : 100 + Sum(Stat.BaseManaCostEfficiencyPlusPctOfLinkSkills);
-        return denominator <= 0 ? int.MaxValue : (int)Math.Clamp(scaled * 100 / denominator, 0m, int.MaxValue);
+        int Combined(uint stat) => ActorScale.Saturate((long)playerStats(stat) + ownStats(stat));
+        int CostInput(uint stat) => stat switch
+        {
+            Stat.ManaCostPlusPct => ActorScale.Saturate((long)Combined(Stat.ManaCostPlusPct) + Combined(Stat.LinkSkillManaCostPlusPct)),
+            ItemChargeCosts.ManaEfficiency => ActorScale.Saturate((long)Combined(ItemChargeCosts.ManaEfficiency)
+                + Combined(Stat.BaseSpellManaCostEfficiencyPlusPct)
+                + Combined(Stat.BaseManaCostEfficiencyPlusPctOfLinkSkills)),
+            Stat.BaseSkillCostEfficiencyPlusPct => ActorScale.Saturate((long)Combined(Stat.BaseSkillCostEfficiencyPlusPct)
+                + Combined(Stat.BaseSpellSkillCostEfficiencyPlusPct)),
+            _ => Combined(stat),
+        };
+        double more = Math.Max(0, 1 + ((long)playerStats(Stat.LinkSkillCostPlusPctFinal) + ownStats(Stat.LinkSkillCostPlusPctFinal)) / 100.0);
+        return ManaRecoveryRules.CostOverTime(baseCostPerMinute, CostInput, more, applyManaEfficiency: !paysLife);
     }
 
     /// <summary>

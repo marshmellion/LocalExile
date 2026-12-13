@@ -148,13 +148,27 @@ public static partial class Game
             if (rf is not null) await EndRighteousFire(player, "death", rf);
             if (player.BladefallTrarthus is not null) await EndBladefallTrarthus(player, "death");
         }
-        else if (player.BladefallTrarthus is { PaysLife: false } bladefall)
+        else if (player.BladefallTrarthus is { } bladefall)
         {
-            bool freeMana = NoManaCostFor(player, CharacterPlayerStats(player).GetValueOrDefault(Stat.NoManaCost));
-            if (!freeMana && player.PlayerMana == 0)
-                await EndBladefallTrarthus(player, "out of mana");
+            var gem = SupportedSkill(player, bladefall.Skill);
+            if (gem.Effect >= 0 && IsBladefallTrarthus(gem.Effect))
+            {
+                var merged = SupportedStats(player, bladefall.Skill);
+                bladefall.CostPerMinute = BladefallCostPerMinute(player, gem.Effect, gem.Stats, merged, bladefall.PaysLife);
+            }
+            if (!bladefall.PaysLife)
+            {
+                bool freeMana = bladefall.CostPerMinute <= 0
+                    || NoManaCostFor(player, CharacterPlayerStats(player).GetValueOrDefault(Stat.NoManaCost));
+                if (!freeMana && player.PlayerMana == 0)
+                    await EndBladefallTrarthus(player, "out of mana");
+                else
+                    await SendBladefallCost(player, life: false, freeMana ? 0 : bladefall.CostPerMinute);
+            }
             else
-                await SendBladefallCost(player, life: false, freeMana ? 0 : bladefall.CostPerMinute);
+            {
+                await SendBladefallCost(player, life: true, bladefall.CostPerMinute);
+            }
         }
     }
 
