@@ -357,6 +357,7 @@ public static class SaveRows
         public readonly Dictionary<long, HashSet<byte>> CharacterItemRows = [];
         public readonly Dictionary<long, string> StashHeaders = [];
         public readonly Dictionary<long, string> StashModuleData = [];
+        public int LegacyHeistContractColumn; // 0 = unknown, 1 = absent, 2 = present
 
         public void Sync(SaveDatabase db)
         {
@@ -380,6 +381,26 @@ public static class SaveRows
         var cache = Caches.GetOrCreateValue(db);
         cache.Sync(db);
         return cache;
+    }
+
+    static bool HasLegacyHeistContractColumn(SaveDatabase db)
+    {
+        var cache = Caches.GetOrCreateValue(db);
+        int state = Volatile.Read(ref cache.LegacyHeistContractColumn);
+        if (state != 0) return state == 2;
+        bool present = false;
+        using (var c = db.Command("PRAGMA table_info(items)"))
+        using (var r = c.ExecuteReader())
+        {
+            while (r.Read())
+                if (string.Equals(r.GetString(1), "heist_contract", StringComparison.OrdinalIgnoreCase))
+                {
+                    present = true;
+                    break;
+                }
+        }
+        Volatile.Write(ref cache.LegacyHeistContractColumn, present ? 2 : 1);
+        return present;
     }
 
     static string StashTabsFingerprint(List<AccountStash.SavedTab> tabs)
@@ -629,7 +650,9 @@ public static class SaveRows
                     JsonSerializer.Deserialize<List<int>>(r.GetString(3), Json) ?? throw new InvalidDataException($"item {item}: mod values are null")));
             }
         var rows = new List<(long Id, string Role, long? Parent, int Ord, long? Inventory, uint Placement, byte X, byte Y, Row Values)>();
-        using (var c = db.Command($"SELECT id, role, parent, ord, inventory, placement, x, y, {string.Join(", ", ItemColumns)} FROM items WHERE {where} ORDER BY id", filter))
+        bool hasLegacyHeistContract = HasLegacyHeistContractColumn(db);
+        string selectColumns = hasLegacyHeistContract ? $"{string.Join(", ", ItemColumns)}, heist_contract" : string.Join(", ", ItemColumns);
+        using (var c = db.Command($"SELECT id, role, parent, ord, inventory, placement, x, y, {selectColumns} FROM items WHERE {where} ORDER BY id", filter))
         using (var r = c.ExecuteReader())
             while (r.Read())
             {
@@ -671,10 +694,26 @@ public static class SaveRows
                     MercenaryLocked = v.Bool("mercenary_locked") == true,
                     CustomName = v.Text("custom_name"),
                     Note = v.Text("note"),
-                    ContentData = v.Json<Dictionary<string, string>>("content_data"),
+                    ContentData = ReadContentData(v, hasLegacyHeistContract),
                     MapKey = v.Json<MapKeyData>("map_key"),
                     SkillBarGemId = v.Text("skill_bar_gem_id") is { } gemId
                         && Guid.TryParseExact(gemId, "N", out var parsedGemId) ? parsedGemId : null };
+        }
+        static Dictionary<string, string>? ReadContentData(Row v, bool hasLegacyHeistContract)
+        {
+            var data = v.Json<Dictionary<string, string>>("content_data");
+            if (hasLegacyHeistContract
+                && (data is null || !data.ContainsKey(Item.HeistContractContentKey))
+                && v.Text("heist_contract") is { Length: > 0 } legacyContract)
+            {
+                string? hex = LegacyHeistContractHex(legacyContract, (byte)(v.Long("item_level") ?? 1));
+                if (!string.IsNullOrEmpty(hex))
+                {
+                    data = data is null ? new(StringComparer.Ordinal) : new(data, StringComparer.Ordinal);
+                    data[Item.HeistContractContentKey] = hex;
+                }
+            }
+            return data;
         }
         return [.. rows.Where(r => r.Parent is null).OrderBy(r => r.Inventory).ThenBy(r => r.Ord)
             .Select(r => new ItemRow(r.Id, r.Role, null, r.Ord, r.Inventory, r.Placement, r.X, r.Y, Build(r)))];

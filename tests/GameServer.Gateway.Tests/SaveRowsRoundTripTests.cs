@@ -189,6 +189,38 @@ public sealed class SaveRowsRoundTripTests : IDisposable
         AssertEveryPropertyRoundTripped(fullItem, Assert.Single(readTabItems!).Item, itemDefaults, SavedItemExcluded);
     }
 
+    [Fact]
+    public void Legacy_heist_contract_json_and_column_migrate_to_content_data()
+    {
+        TestEnvironment.OpenOwnSaves("legacy-heist-contract");
+
+        string legacyJson = """{"Seed":242096016,"AreaLevel":45,"ObjectiveRow":40,"Jobs":[{"Row":2,"Level":1}],"Npcs":[]}""";
+        var fromJson = JsonSerializer.Deserialize<CharacterSaves.SavedItem>(
+            $$"""{"Type":1337136312,"ItemLevel":45,"HeistContract":{{legacyJson}}}""", CharacterSaves.Opts);
+        Assert.NotNull(fromJson);
+        Assert.NotNull(fromJson!.LegacyHeistContract);
+        Assert.Equal("90176E0E2D2801000201",
+            CharacterSaves.LegacyHeistContractHex(fromJson.LegacyHeistContract, fromJson.ItemLevel));
+        Assert.Equal("01000000430001000001",
+            CharacterSaves.LegacyHeistContractHex((CharacterSaves.LegacyHeistContract?)null, 67));
+
+        var tab = new AccountStash.SavedTab("Heist", 4, 0, 0, 0, []);
+        SaveRows.WriteStash(Saves.Db, "LegacyContractAccount", new AccountStash.Save([tab]));
+        SaveRows.WriteStashTab(Saves.Db, "LegacyContractAccount", 0, [new(1u, 0, 0, new CharacterSaves.SavedItem(1337136312, ItemLevel: 45))]);
+        Saves.Db.Atomically(() =>
+        {
+            using var alter = Saves.Db.Command("ALTER TABLE items ADD COLUMN heist_contract TEXT");
+            alter.ExecuteNonQuery();
+            using var upd = Saves.Db.Command("UPDATE items SET heist_contract = $hc, content_data = NULL", ("$hc", legacyJson));
+            upd.ExecuteNonQuery();
+        });
+
+        var loaded = SaveRows.LoadStashTab(Saves.Db, "LegacyContractAccount", 0);
+        var item = Assert.Single(loaded!).Item;
+        Assert.NotNull(item.ContentData);
+        Assert.Equal("90176E0E2D2801000201", item.ContentData![Item.HeistContractContentKey]);
+    }
+
     static void AssertEveryPropertyRoundTripped<T>(T written, T read, T defaults, HashSet<string> excluded)
     {
         var opts = CharacterSaves.Opts;

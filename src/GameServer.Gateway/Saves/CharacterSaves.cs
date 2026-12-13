@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GameServer.Core;
 using GameServer.Core.Accounts;
 using GameServer.Core.Protocol.Instance;
 using GameServer.Core.Saves;
@@ -56,6 +57,61 @@ public static class CharacterSaves
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Guid? SkillBarGemId { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, string>? ContentData { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MapKeyData? MapKey { get; init; }
+
+        // Legacy EXile saves stored Heist Contracts as a structured JSON object under "HeistContract" instead of ContentData["HeistContract"].
+        [JsonInclude, JsonPropertyName("HeistContract"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        internal LegacyHeistContract? LegacyHeistContract { get; init; }
+    }
+
+    internal sealed record LegacyHeistJob(byte Row, byte Level);
+
+    internal sealed record LegacyHeistContract(uint Seed, byte AreaLevel, byte ObjectiveRow,
+        List<LegacyHeistJob>? Jobs = null, List<byte>? Npcs = null);
+
+    internal static string? LegacyHeistContractHex(string? json, byte itemLevel)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            return LegacyHeistContractHex(JsonSerializer.Deserialize<LegacyHeistContract>(json, Opts), itemLevel);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    internal static string LegacyHeistContractHex(LegacyHeistContract? legacy, byte itemLevel)
+    {
+        uint seed = legacy is { Seed: not 0 } ? legacy.Seed : 1u;
+        byte areaLevel = (byte)Math.Clamp(legacy is { AreaLevel: not 0 } ? legacy.AreaLevel : (itemLevel != 0 ? itemLevel : 1), 1, 83);
+        int objCount = ClientTables.TableOrEmpty("HeistObjectives").Count;
+        int jobCount = ClientTables.TableOrEmpty("HeistJobs").Count;
+        int npcCount = ClientTables.TableOrEmpty("HeistNPCs").Count;
+        byte objectiveRow = legacy is not null && (objCount == 0 || legacy.ObjectiveRow < objCount) ? legacy.ObjectiveRow : (byte)0;
+        var jobs = new List<(byte Row, byte Level)>();
+        if (legacy?.Jobs is not null)
+        {
+            foreach (var job in legacy.Jobs)
+            {
+                if ((jobCount == 0 || job.Row < jobCount) && job.Level > 0 && jobs.Count < byte.MaxValue)
+                    jobs.Add((job.Row, job.Level));
+            }
+        }
+        if (jobs.Count == 0) jobs.Add((0, 1));
+        var npcs = new List<byte>();
+        if (legacy?.Npcs is not null)
+        {
+            foreach (byte npc in legacy.Npcs)
+            {
+                if ((npcCount == 0 || npc < npcCount) && npcs.Count < byte.MaxValue)
+                    npcs.Add(npc);
+            }
+        }
+        var w = new BlobWriter().U32(seed).U8(areaLevel).U8(objectiveRow).U8((byte)jobs.Count).U8((byte)npcs.Count);
+        foreach (var (row, level) in jobs) w.U8(row).U8(level);
+        foreach (byte npc in npcs) w.U8(npc);
+        return Convert.ToHexString(w.ToArray());
     }
 
     public sealed record SavedPlacement(uint Id, byte X, byte Y, SavedItem Item);
@@ -1111,7 +1167,16 @@ public static class CharacterSaves
                 item = AbyssJewels.EquipmentSockets(item, t, catalog, local, new Random(item.TypeHash.GetHashCode()));
         }
         item = ImpossibleEscapeCatalogue.Migrate(item, catalog.Mods);
-        return RadiusJewelCatalogue.Migrate(item, catalog.Mods);
+        item = RadiusJewelCatalogue.Migrate(item, catalog.Mods);
+        if (t.Components.Contains("HeistContract") && item.ContractBytes() is null)
+        {
+            var next = item.ContentData is null
+                ? new Dictionary<string, string>(StringComparer.Ordinal)
+                : new Dictionary<string, string>(item.ContentData, StringComparer.Ordinal);
+            next[Item.HeistContractContentKey] = LegacyHeistContractHex(s.LegacyHeistContract, item.ItemLevel);
+            item = item with { ContentData = next, RequiredLevel = item.RequiredLevel };
+        }
+        return item;
     }
 
     /// <summary>The mod again, by Id, or by an "0x…" hash when Mods.dat was not loaded at save time.</summary>
