@@ -291,6 +291,12 @@ public sealed record Item(uint TypeHash, IReadOnlyList<string> Components, ushor
     /// u32 +0x1c, u32 +0x20, u32 the original unique's Words HASH32, u32 +0x24, u16 its ItemVisualIdentity HASH16.</summary>
     public const int CocoonedItemEmptySize = 20;
 
+    /// <summary>The <see cref="ContentData"/> keys for <c>NecropolisCorpse</c> (Component 168): monster variety
+    /// HASH16, corpse level, and crafting mod key.</summary>
+    public const string NecropolisMonsterVarietyHash16Key = "necropolis.monster_variety_hash16";
+    public const string NecropolisCorpseLevelKey = "necropolis.corpse_level";
+    public const string NecropolisCraftingModKey = "necropolis.crafting_mod";
+
     /// <summary>A vendor price: (item type hash, amount) entries, Base flag bit 7 (17-npcs.md §5). Empty for items not
     /// in a shop.</summary>
     public IReadOnlyList<(uint TypeHash, uint Amount)> Price { get; init => field = Owned.List(value); } = [];
@@ -305,7 +311,10 @@ public sealed record Item(uint TypeHash, IReadOnlyList<string> Components, ushor
     public static readonly HashSet<string> NoData = ["LocalStats", "AttributeRequirements", "Weapon", "Usable", "Flask", "Quest", "Shield", "RenderItem", "HeistEquipment"];
 
     /// <summary>Components <see cref="Payload"/> can write.</summary>
-    public static readonly HashSet<string> Supported = [.. NoData, "Base", "Mods", "Armour", "Quality", "Sockets", "Charges", "Tincture", "Stack", "SkillGem", "StoredExperience", "Map", "MapKey", "Transformed", "Imprint", "CapturedMonster", "HeistObjective", "HeistBlueprint", "DeepwaterChart", "ScryingOrb", "RitualEncounter", "IncursionTemple", "UltimatumTrial", "ExpeditionSaga", "MercenaryContract", "BrequelFruit", "SanctumKey", "CocoonedItem"];
+    public static readonly HashSet<string> Supported = [.. NoData, "Base", "Mods", "Armour", "Quality", "Sockets", "Charges", "Tincture", "Stack", "SkillGem", "StoredExperience", "Map", "MapKey", "Transformed", "Imprint", "CapturedMonster", "HeistObjective", "HeistBlueprint", "DeepwaterChart", "ScryingOrb", "RitualEncounter", "IncursionTemple", "UltimatumTrial", "ExpeditionSaga", "MercenaryContract", "BrequelFruit", "SanctumKey", "CocoonedItem", "NecropolisCorpse"];
+
+    /// <summary>Optional resolver for a default hover note when <see cref="Note"/> is empty.</summary>
+    public static Func<uint, string?>? DefaultNoteForType { get; set; }
 
     /// <summary>The character level the item requires, sent in the Mods component (+0x2bc). The client keeps the byte
     /// it receives (it only recomputes it, 0x1421e6d40, when an item's mods change on its side) and shows it in the
@@ -454,15 +463,16 @@ public sealed record Item(uint TypeHash, IReadOnlyList<string> Components, ushor
                 // Bit 7 (a vendor price): u8 n, then n × (u32 item type hash, compact uint amount; 0x141fabcc0 looks the type
                 // up, 0x141e655b0 reads the amount); stored in the Base's +0xb8 item list.
                 case "Base":
+                    string? wireNote = Note is { Length: > 0 } ? Note : DefaultNoteForType?.Invoke(TypeHash);
                     ushort flavourHash = FlavourTextHash != 0 ? FlavourTextHash
                         : FlavourTextHashOf is { } resolveFlavour ? resolveFlavour(this)
                         : Rarity == ItemRarity.Unique && Identified ? LookupUniqueFlavourTextHash(VisualIdentity)
                         : (ushort)0;
                     w.U16(VisualIdentity).U8(0).U8((byte)(Corrupted ? 1 : 0))
                         .U16((ushort)((Price.Count > 0 ? 0x80 : 0) | (SkinTransferSource is not null ? 0x40 : 0)
-                            | (Note is { Length: > 0 } ? 0x10 : 0) | (flavourHash != 0 ? 0x02 : 0))).U8((byte)Influences);
+                            | (wireNote is { Length: > 0 } ? 0x10 : 0) | (flavourHash != 0 ? 0x02 : 0))).U8((byte)Influences);
                     if (flavourHash != 0) w.U16(flavourHash);
-                    if (Note is { Length: > 0 } note) w.WStr32(note);
+                    if (wireNote is { Length: > 0 }) w.WStr32(wireNote);
                     if (SkinTransferSource is { } skin)
                     {
                         if (skin.SkinTransferSource is not null) throw new InvalidDataException("Nested skin transfers are not supported");
@@ -599,6 +609,22 @@ public sealed record Item(uint TypeHash, IReadOnlyList<string> Components, ushor
                     else
                         w.Bytes(new byte[CocoonedItemEmptySize]);
                     break;
+                // NecropolisCorpse (Component 168, vtable 0x1436479b0, write 0x1424fec70, read 0x1424fed20 -> 0x1424d8770 -> 0x1424d8890):
+                // u16 LE MonsterVarieties HASH16 (0 = none), u8 corpse level, u8 NecropolisCraftingMods key (__col1, 0 = NULL).
+                case "NecropolisCorpse":
+                {
+                    ushort varietyHash = ContentData?.GetValueOrDefault(NecropolisMonsterVarietyHash16Key) is { } vh
+                        && ushort.TryParse(vh, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out ushort parsedHash)
+                        ? parsedHash : (ushort)0;
+                    byte corpseLevel = ContentData?.GetValueOrDefault(NecropolisCorpseLevelKey) is { } cl
+                        && byte.TryParse(cl, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out byte parsedLevel)
+                        ? parsedLevel : ItemLevel;
+                    byte craftingModKey = ContentData?.GetValueOrDefault(NecropolisCraftingModKey) is { } cm
+                        && byte.TryParse(cm, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out byte parsedMod)
+                        ? parsedMod : (byte)0;
+                    w.U16(varietyHash).U8(corpseLevel).U8(craftingModKey);
+                    break;
+                }
                 // 0x1424755d0: i32 experience (-1: one level over the cap), u32 +0x3c the variant (the copy 0x142476520
                 // checks it against the GemVariants count and sets +0x10 bit 5 when it is not 0), u8 +0x10, u16 +0x40 an
                 // IndexableSupportGems index (0: none; 0x142476520 sets +0x10 bit 4 when non-zero).

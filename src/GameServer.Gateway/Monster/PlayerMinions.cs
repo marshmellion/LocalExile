@@ -81,6 +81,16 @@ public sealed class PlayerMinions
         AreaTransitionObject? Transition = null, MonsterInfo? Kill = null, IReadOnlyList<AcceptedCharges>? Charges = null, IReadOnlyList<(byte Row, uint[] Items)>? GemRows = null, long GemLayout = 0, (int X, int Y)? At = null, (ushort Row, byte Level)? MonsterType = null,
         RighteousFireRingReceipt? RighteousFireRing = null, uint? WorldId = null, bool CreatesObject = false, bool RemovesObject = false, byte DeathKind = 0)
     {
+        // Binary compatibility for precompiled mods (e.g. phreciaascendancies 1.1.0) built against the prior 19-parameter Output ctor.
+        public Output(byte[] packet, string? log, uint? targetId, SpawnedMonster? target,
+            OutputKind kind, double until, int action,
+            AreaTransitionObject? transition, MonsterInfo? kill, IReadOnlyList<AcceptedCharges>? charges,
+            byte? gemRow, IReadOnlyList<uint>? gemItems, (int X, int Y)? at, (ushort Row, byte Level)? monsterType,
+            RighteousFireRingReceipt? righteousFireRing, uint? worldId, bool createsObject, bool removesObject, byte deathKind)
+            : this(packet, log, targetId, target, kind, until, action, transition, kill, charges,
+                gemRow is { } row && gemItems is not null ? [(row, [.. gemItems])] : null, 0,
+                at, monsterType, righteousFireRing, worldId, createsObject, removesObject, deathKind) { }
+
         /// <summary>This player's own view (a quest item's ground object or private minion roster update): its create
         /// and records are sent with the player as the viewer, so they never enter the area's shared record.</summary>
         public bool Private { get; init; }

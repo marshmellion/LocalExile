@@ -1023,7 +1023,7 @@ public static partial class Game
     public static int ClusterNodeBudget(Player player) =>
         ItemsOf(player).Items(PlayerInventories.PassiveJewels)
             .Where(i => ClusterSize(i.Item) is not null
-                && (Passives.JewelNodeForSlot(i.X) is not null || ClusterSlotOpen(player, i.X)))
+                && (Passives.JewelNodeForSlot(i.X) is ushort treeNode ? player.Character.Passives.Contains(treeNode) : ClusterSlotOpen(player, i.X)))
             .Sum(i => ClusterNodeBudget(i.Item));
 
     /// <summary>The jewel sockets a cluster jewel creates: its own override (Voices adds three), else its socket
@@ -1077,7 +1077,7 @@ public static partial class Game
     {
         var items = ItemsOf(player);
         return items.Items(PlayerInventories.PassiveJewels).Any(i => ClusterSize(i.Item) is not null
-            && (Passives.JewelNodeForSlot(i.X) is not null || ClusterSlotOpen(player, i.X)));
+            && (Passives.JewelNodeForSlot(i.X) is ushort treeNode ? player.Character.Passives.Contains(treeNode) : ClusterSlotOpen(player, i.X)));
     }
 
     /// <summary>Recomputes and sends the stats after a jewel entered or left a passive tree socket. The pane's own 0xbf
@@ -2492,7 +2492,7 @@ public static partial class Game
 
     /// <summary>The result of applying a currency item (preserving per-item socket state such as Delve Resonators) to
     /// a target, or null when the currency refuses the target.</summary>
-    internal static Item? CurrencyResult(Player player, Item target, Item currency, Random random)
+    public static Item? CurrencyResult(Player player, Item target, Item currency, Random random)
     {
         var catalog = ItemsFor(player);
         if (catalog.ByHash(currency.TypeHash) is { } type
@@ -2592,8 +2592,11 @@ public static partial class Game
             _ when type is not null && GameEvents.ResolveItemCurrencyEffect(player, type) is { } effect => effect(target, random),
             // Rows the Id list above does not name, by their CurrencyItems.Action (CurrencyEffects.TryAction): the map
             // chisels (add_map_alt_quality, Cartographer's and the Maven's ones) and any future row with that action.
-            _ => type is not null && CurrencyEffects.TryAction(ItemsFor(player), RollsFor(player), target, type, random,
-                    out var byAction, UniquesFor(player).RollsOf(target), LeagueFor(player).Rules) ? byAction : null,
+            // Custom mod currencies (LocalExile*) copy a vanilla CurrencyItems row purely for the client's target cursor
+            // and must never fall through to that copied row's vanilla effect.
+            _ => type is not null && !type.Id.Contains("/LocalExile", StringComparison.Ordinal)
+                    && CurrencyEffects.TryAction(ItemsFor(player), RollsFor(player), target, type, random,
+                        out var byAction, UniquesFor(player).RollsOf(target), LeagueFor(player).Rules) ? byAction : null,
         };
     }
 

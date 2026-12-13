@@ -157,6 +157,11 @@ public static partial class Game
                 : StartingAttackSeconds(player, skillId, sequence))
             : SkillAttackSeconds(player, effect, level);
         double now = LockstepScheduledAt(player, AreaTime(player));
+        if (skillId != 0 && ShieldChargeBonusPct(player, skillId, effect) != 0
+            && (IsShieldChargePending(player, now, exceptLockstepSequence: sequence)
+                || (ShieldChargeRuns.TryGetValue(player, out var activeRun) && activeRun.Traveling && !activeRun.Interrupted
+                    && PlayerActionCurrent(player, activeRun.ActionToken) && now < player.Walk.ArrivesAt - 1e-9)))
+            return false;
         return AttackReadyAt(player, now, player.NextAttackAt, seconds);
     }
 
@@ -1583,6 +1588,7 @@ public static partial class Game
             if (lockstep) StepWalkers(player, actionAt);
             AdvanceShieldChargeForUse(player, actionAt, immediateAttack);
             if (chargeBonus == 0) EndShieldChargeIfInterrupted(player);
+            else ReserveShieldChargeStart(player, actionAt, use.Sequence);
             castAction = Interlocked.Increment(ref player.ActionCount);
             aim = m.Walk.Position(actionAt);
             double walkAt = flicker && !lockstep ? Math.Max(requestedAt, actionAt) : actionAt;

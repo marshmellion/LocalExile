@@ -2,41 +2,24 @@
 
 Written by the publish step: what `EXile-Testing-Grounds` / `EXile-Release` was made from.
 
-Clean rebuild onto `LocalExile/main` (`e29eb3b72`, merged `2aaaee415..e29eb3b72`), incorporating upstream PRs (incl. `#2085`, `#2086`, `#2087`, `#2092`, `#2094`, plus combat/boss/league/retail parity `#2078`–`#2158`) and preserving all remaining EXile data-driven rules, compiled formulas (`99_exciting_data_driven_full.sql`), and fork features on top.
+Clean rebuild onto `LocalExile/main` (`f03612f89`, rebuilt from `backup/play-2026-12-13` `d8f48e012`), incorporating upstream commits through `f03612f89` plus rebased effect-rules PRs (`#2232`, `#2233`, `#2234`) and preserving all EXile data-driven rules, compiled formulas (`99_exciting_data_driven_full.sql`), Reliquary Vaults (`99zg`, `99zj`), mod hooks, and fork features/fixes on top while dropping superseded legacy custom files (`feat/heist-full` and removed duplicate combat effect files).
 
 | Part | Commit |
 |---|---|
-| LocalExile `main` | `e29eb3b72` |
-| `effect-rules-tables` (remaining `fx_*`, `fx_rules`, and compiled formulas via `99_exciting_data_driven_full.sql`) | `30ae2edc2` |
-| `modding-api` | `40f31b428` |
-| `private-hooks` | `2e939db68` |
-| `local-hooks` (Gateway mod hooks & `apply-local-hooks.ps1`) | `6b877ac04` |
-| `jewel-allocates` | `edb33c1ea` |
-| `keep-auras-on-death` | `40ff1a381` |
-| `spectre-spell-hits` | `288310562` |
-| `profane-bloom-area` | `007eb21f0` |
-| `minion-shot-height` | `3d0b39118` |
-| `settlers-map-ores-switch` | `00f73920b` |
-| `fix/rain-and-firestorm-visuals` | `f6dc200f2` |
-| `feat/heist-full` | `a56d3cddb` |
-| `fix/shield-skills-and-combat-stutter` | `1561d79ec` |
-| `fix/cost-over-time-mana-reduction` | `2c3cd862b` |
-| `fix/skill-toggles-energy-blade-and-bladefall-timing` | `809a6f393` |
-| `exciting-kit` | `7de367ae7` |
+| LocalExile `main` | `f03612f89` |
+| PR #2234 (`feat/fx-wired-map-proxy-and-unique-combat`) | `c03b8be5a` |
+| PR #2233 (`feat/fx-wired-notables-masteries-and-uniques`) | `913f226fa` |
+| PR #2232 (`feat/fx-wired-content-and-combat-formulas`, merge `d734fb1bd`) | `9851f5e17` |
+| Previous `play` backup | `d8f48e012` (`backup/play-2026-12-13`) |
+| Rebuilt `play` fork base (`Exciting/`, SQL, standalone files, patched hooks, & compatibility fixes) | (local `play`, 2026-12-13 — local verification pending release) |
 
-Published 2026-12-11.
+Local rebuild completed 2026-12-13 (kept local on `play`; not yet published to `EXile-Testing-Grounds` / `EXile-Release`).
 
-### Merge sync (`LocalExile/main` `2aaaee415` -> `e29eb3b72`)
-- Merged upstream PRs `#2078`–`#2158`: Delve (`0x022d`–`0x022f`), Bestiary Blood Altar (`0x021f`/`0x00ef`), Ritual favour/reveal/sound parity, Atlas live `AreaStats`, Settlers global VillageRules & Currency Exchange, Delirium/Ultimatum/Blight/Expedition/Harvest/Sanctum/Mercenary/King in the Mists/Shaper Guardian parity, Unique FlavourText HASH16, `AddInventory` & Animated Guardian (`row 24`), `HinekoraExplosionRadius`/`HinekoraFirePercent`, LECE server support, and merged `fx_*` PRs (`#2085`/`#2086`/`#2087`/`#2092`/`#2094`).
-- Preserved EXile's full data-driven catalog (`sql/updates/pending_world/99_exciting_data_driven_full.sql`, idempotent `INSERT OR IGNORE` over upstream's `sql/updates/world/` migrations), reliquary vault tables, Heist contracts/reveals/Trinket slot, explosion fixes & area scaling, `CostOverTime`, Twisted Split Personality, `NecropolisCorpse`, and `Exciting` repair/updater scripts.
-- Added automatic legacy `world.db` schema reset in `SqlUpdater.cs`, `Exciting/setup.ps1`, and `Exciting/repair-update.ps1` for pre-merge installs that recorded `updates/pending_world/01_fx_tables_and_rules.sql`, and disabled redundant `curse_vulnerability_on_hit_chance` (`enabled = 0`) now handled natively in `ClassicUniquesRound5Mechanics.cs`.
+### Clean rebuild sync (`LocalExile/main` `e29eb3b72` -> `f03612f89`, 2026-12-13)
+- Rebased `play` cleanly onto `origin/main` (`f03612f89`) and merged PRs [#2234](https://github.com/LocalExile/LocalExile/pull/2234), [#2233](https://github.com/LocalExile/LocalExile/pull/2233), and [#2232](https://github.com/LocalExile/LocalExile/pull/2232).
+- Dropped superseded legacy fork files that were replaced upstream or by the PRs (`ItemHeistContract.cs`, `MasteryAndEldritchEffects.cs`, `MasteryAndLifeEffects.cs`, `PassiveAndAtlasFormulas.cs`, `UniqueTriggerAndAuraEffects.cs`, and old `feat/heist-full` overrides where upstream Heist contracts/blueprints/caches replaced them).
+- Preserved all EXile SQL migrations (`99_exciting_data_driven_full.sql`, `99b_exciting_fork_settings.sql`, `99zg_reliquary_vaults.sql`, `99zj_reliquary_weights_and_rates.sql`), `SqlUpdater` legacy schema reset, `ModScaling` & `GameEvents` mod hooks (incl. `RegisterLeagueModOverride` / `IsLeagueModAllowed`), `JewelAllocatedPassives` & Twisted *Overclocked Personality* (`StandingAttributeInputs` / attribute requirements / path-distance jewels), `PhreciaNodeStats`, `SocketCountItemStats`, `TwoHandedInOffHand` / `IgnoreHandRules`, `KeepAurasOnDeath`, `EnergyBladeRemembered`, `NecropolisCorpse`, `ProfaneBloomScales` / `KillExplosions` enhancements, `ShieldShatteredActive` / `ShieldCharge`, `Temporal Rift` / `AuraCatalog` / `BuffRows` art, and `Exciting` kit + `ContentPatch`.
+- Added mod binary/source compatibility bridges (`PlayerMinions.Output` 19-parameter overload for `phreciaascendancies`, public `EffectRules.Enabled` compatibility property for `eventwatch`) so all 38 installed mods in `Mods/Binaries/` and `Mods/Source/endlessstrand` compile and resolve against the rebuilt server.
 
-### Release updates (2026-12-11)
-- Fixed Imperial Gardens / Mercenary trap throw `Unknown object type serialized by server` crash (`MercenaryCompanion.cs` now uses `PlacedObjectPath` & `PlacedObjectStats`).
-- Fixed Hideout login `Buffer underflow` crash when storing Filled Coffins by implementing `NecropolisCorpse` 4-byte wire serialization (`InstanceItems.cs` + `InstanceItemsTests.cs`).
-- Fixed Twisted Split Personality (*Overclocked Personality*) by evaluating active socketed jewels with path-distance scaling in `RuleSources` and folding post-equipment `AttributeModifiers` (`GrantedSkillRules.cs`, `JewelPathEffects.cs`, `Progression.cs`).
-- Re-enabled LECE ImGui overlay by default in `Exciting/play.cmd` & `scripts/dev/live.ps1` (set `LECE_DISABLE_OVERLAY=1` manually if Vulkan/FPS-cap GPU issues occur).
-- Added `Exciting/repair-update.cmd` & `repair-update.ps1` and wired `Exciting/update-all.ps1` & `setup.ps1` to download it and direct players there on update errors.
-- Fixed Twisted Split Personality (*Overclocked Personality*) standing attribute requirements for gear/gems, flask effect scaling corrupting Twisted FX selector IDs, `GainStandingStats` rebuilding `player.Pools` for all standing stats, and dynamic standing rule value refresh.
-- Fixed allied mercenary collision (`6db028b9a`).
-- Bundled `dynamicweather` v0.2.0 (with LECE client half) and `excitingitems` v1.27.18.
+### Previous merge sync & release notes (2026-12-11, carried forward where applicable)
+- Preserved EXile fixes from the prior sync: Imperial Gardens / Mercenary `PlacedObjectPath` crash fix, Hideout `NecropolisCorpse` 4-byte wire fix, Overclocked Personality / standing attribute requirements, `repair-update.ps1`, `dynamicweather` & `excitingitems` support, and LECE overlay toggle in `play.cmd` & `live.ps1`.

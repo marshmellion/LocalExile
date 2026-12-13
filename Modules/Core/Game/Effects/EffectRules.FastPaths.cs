@@ -2,7 +2,8 @@ using System.Text.Json;
 
 public static partial class EffectRules
 {
-    internal static bool Enabled => ItemEffectRules.Enabled;
+    /// <summary>Compatibility property for mods (e.g. eventwatch): effect rules stay enabled in single-engine mode.</summary>
+    public static bool Enabled { get => ItemEffectRules.Enabled; set { } }
 
     sealed record FastCache(int Revision, int OverlayVersion, ItemEffectRules Set);
     static readonly RuleTable<GameData.Snapshot, FastCache> FastTables = new();

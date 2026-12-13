@@ -989,8 +989,8 @@ public static partial class Game
             void Publish(uint stat, int value) { if (stat is var key) stats[key] = value; }
             // A cost of a share of maximum mana over time (Bladefall of Trarthus): its final, virtual per-minute amount.
             bool paysLife = Lifetap.ConvertsCostToLife(own, stats);
-            if (Get(Stat.BaseManaCostPctPerMinute) is int costPct and > 0)
-                Publish(Stat.ManaCostPerMinute, BladefallVolleys.ManaPerMinute(costPct, paysLife ? player.Pools.Life : player.Pools.Mana));
+            if (Get(Stat.BaseManaCostPctPerMinute) > 0)
+                Publish(Stat.ManaCostPerMinute, BladefallCostPerMinute(player, effect, own, stats, paysLife));
             else if ((skills.HasType(effect, "Link") || IsLinkSkill(player, effect)) && Get(Stat.ManaCostPerMinute) is int linkCost and > 0)
                 Publish(Stat.ManaCostPerMinute, EffectiveLinkCostPerMinute(linkCost, playerStats.GetValueOrDefault, own.GetValueOrDefault));
             // Network skill stats skip the client's cost-conversion calculators (0x141eedb80 reads mana_cost and
@@ -1554,9 +1554,13 @@ public static partial class Game
     }
 
     // The value the client's requirement checks compare (virtual_*_for_requirements, 13-items.md §2d): what /set_stat set,
-    // else the character's attribute, overridable via GameEvents.RequirementAttribute.
+    // else the character's attribute, overridable via GameEvents.RequirementAttribute (or RequirementAttributeOverride).
     public static int RequirementAttribute(Player player, uint attribute, int value) =>
-        GameEvents.ResolveRequirementAttribute(player, attribute, value);
+        GameEvents.ResolveRequirementAttribute(player, attribute, RequirementAttributeOverride?.Invoke(player, attribute, value) ?? value);
+
+    /// <summary>Set by a mod: the attribute a gem's requirement is checked against instead (null: the character's own), so
+    /// a mod that tells the client the requirements are met (virtual_*_for_requirements) keeps the server's check in step.</summary>
+    public static Func<Player, uint, int, int?>? RequirementAttributeOverride { get; set; }
 
     // Actor restrictions use the actual caster's current sources, never a skill overlay (which may replace a key).
     // CharacterPlayerStats does not build PlayerSkills or call GemDisabled, so this cannot recurse through admission.
@@ -2189,7 +2193,8 @@ public static partial class Game
         // so the bar stays frozen; a zero-rate refresh replaces the entry without restarting its animation.
         // Built at the send gate: a guard that ended while this send waited has its counting entry queued behind, and a
         // held entry built before would go out after it and freeze the bar with no buff.
-        if (TriggeredGuards.TryGetValue(player, out _))
+        if (TriggeredGuards.TryGetValue(player, out var runningGuard) && runningGuard.Until > AreaTime(player)
+            && TriggeredGuardCurrent(player, runningGuard))
             await SendOwnWorldRecord(player, [], "0x02bc guard cooldown re-held after its skill refresh",
                 atGate: () => HeldGuardCooldownRefresh(player));
         if (gone.Count > 0) await EndSkillEffects(player, gone);
@@ -2319,6 +2324,7 @@ public static partial class Game
         }
         if (CurrentEnergyBlade(player) is { } blade && gone.Contains(blade.Skill) && ClearEnergyBlade(player))
         {
+            if (!InTown(player)) CharacterSaves.SetEnergyBlade(CharacterName(player), false);
             EnergyBladeChanged(player);
             _ = PublishEnergyBlade(player);
         }

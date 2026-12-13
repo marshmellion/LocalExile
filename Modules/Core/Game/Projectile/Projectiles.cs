@@ -1340,6 +1340,9 @@ public static partial class Game
             if (!shot.Spell && shot.FarShot) more *= WardBreakEffects.FarShot(contact.Projectile.Distance);
             if (!shot.Spell && shot.PointBlank) more *= WardBreakEffects.PointBlank(contact.Projectile.Distance);
             more *= deadeyeFarShotMore;
+            more *= ProjectileDistanceDamageFactor(contact.Projectile.Distance,
+                player.GetValueOrDefault(Stat.ProjectileDamagePlusPctMaxBeforeDistanceIncrease),
+                player.GetValueOrDefault(Stat.ProjectileDamagePlusPctMaxAsDistanceTravelledIncreases));
             if (shot.ShatteringSteelAmmoHitBonus > 0)
                 more *= 1 + shot.ShatteringSteelAmmoHitBonus * Math.Clamp((70 - contact.Projectile.Distance) / 60, 0, 1);
             var baseHit = contact.IsArea ? shot.AreaHit ?? shot.Hit : shot.Hit;
@@ -1951,14 +1954,17 @@ public static partial class Game
                         + $" offset={(value.Position - p.Position).Length:0.0} radius={value.Radius:0.#} use={p.UseId}");
                 if (p.Use.Payload is ProjectileOffense { AreaVisual: { } ao })
                     Effect(x, y, ao, presentation.EffectLifetime, value.Radius);
+                else if (p.Use.Payload is ObjectProjectileOffense { AreaVisual: { } minionAo })
+                    Effect(x, y, minionAo, ProjectileRuntime.Time(1.5), value.Radius);
             }
         }
 
-        void Effect(int x, int y, string ao, long? lifetime, double? radius = null, (string Ao, string Bone)? attach = null,
+        internal void Effect(int x, int y, string ao, long? lifetime, double? radius = null, (string Ao, string Bone)? attach = null,
             uint attachParent = 0, byte animatedFlags = 0, byte positionedFlags0 = 0, uint animationWord = 0,
             float animationValue = 0, uint animatedId = 0, int? artRadius = null, (uint Clip, long Length)? endClip = null,
             float rotation = 0, uint? startClip = null, (uint Clip, long After)? thenClip = null, Action<Action>? captureRemoval = null,
-            Action<Action<int, int, float>>? captureMovement = null, Action<Action<uint>>? captureAnimation = null, uint parent = 0)
+            Action<Action<int, int, float>>? captureMovement = null, Action<Action<uint>>? captureAnimation = null, uint parent = 0,
+            uint? moveHeight = null)
         {
             // startClip: the clip the art is created playing (Animated bit 3), for art without a default animation or
             // with several; thenClip: the clip that follows it (a ground's loop after its fade-in).
@@ -2000,7 +2006,7 @@ public static partial class Game
             captureAnimation?.Invoke(clip => World(id, () => visual.Created && !visual.Ended
                 ? InstanceProtocol.AnimationUpdate(id, 0, clip, 1) : null));
             captureMovement?.Invoke((toX, toY, seconds) => World(id, () => visual.Created && !visual.Ended
-                ? InstanceProtocol.MoveTo(id, toX, toY, seconds, InstanceProtocol.FollowTerrain) : null));
+                ? InstanceProtocol.MoveTo(id, toX, toY, seconds, moveHeight ?? InstanceProtocol.FollowTerrain) : null));
             void Remove()
             {
                 if (visual.Ended) return;
@@ -2157,7 +2163,11 @@ public static partial class Game
                     startHeight = glideRay.MarkerAt(start);
                     endHeight = glideRay.MarkerAt(end);
                 }
-                else if (visual.Height != ProjectileHeight.Terrain)
+                // Not for a minion's or spectre's shot (ObjectProjectileOffense): its glide runs to the end of its range,
+                // 150 cells or more away, often over ground the player never sees (a cliff, water, the area's edge). Sloping
+                // toward that ground's height takes the shot out of sight within a few cells (a spectre Flame Sentinel's
+                // fireballs hit and were not seen, live 2026-11-28). It flies level from its launch height, as before.
+                else if (visual.Height != ProjectileHeight.Terrain && p.Use.Payload is not ObjectProjectileOffense)
                 {
                     var presentation = PresentationFor(p);
                     if (!first && TerrainHeightAt(start) is int startGround)
@@ -2219,6 +2229,24 @@ public static partial class Game
     static readonly PlayerStatStep[] ProjectileClockSteps = [PlayerStatStep.PanelDefaults, PlayerStatStep.VaalPrevention, PlayerStatStep.Rage, PlayerStatStep.Rampage, PlayerStatStep.Resonance];
 
     public static void AdvanceProjectiles(Player player) => player.ProjectileRuntime?.Advance();
+
+    static readonly string[] ProjDistInputs = ["distance", "max_close_pct", "max_far_pct"];
+
+    /// <summary>Longshot (<c>projectile_damage_+%_max_as_distance_travelled_increases</c>) and Adjacent Animosity
+    /// (<c>projectile_damage_+%_max_before_distance_increase</c>): linearly scales between 0 and 70 cells.</summary>
+    public static double ProjectileDistanceDamageFactor(double distance, int maxClosePct, int maxFarPct)
+    {
+        double code;
+        if (maxClosePct == 0 && maxFarPct == 0) code = 1.0;
+        else
+        {
+            double frac = Math.Clamp(distance / 70.0, 0.0, 1.0);
+            double bonus = maxClosePct * (1.0 - frac) + maxFarPct * frac;
+            code = Math.Max(0.0, 1.0 + bonus / 100.0);
+        }
+        return !Quantities.HasOverrides ? code
+            : Quantities.OfDouble("projectile_distance_damage_factor", code, ProjDistInputs, [distance, maxClosePct, maxFarPct]);
+    }
 
     // Advance and replace actor motion/life in one step of the area's frame: the runtime is advanced to now before the
     // change, so the pump cannot read the replacement as past movement.

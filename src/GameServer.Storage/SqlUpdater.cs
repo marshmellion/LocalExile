@@ -208,6 +208,16 @@ public static class SqlUpdater
     /// <summary>Applies every file of <paramref name="database"/> not yet recorded in the connection's main database.
     /// Returns how many ran. Throws <see cref="SqlUpdateException"/> on a failed or changed file; what ran before it
     /// stays. <paramref name="mods"/>: the sql folders of the mods that are on (<see cref="ModUpdates"/>).</summary>
+    const string UpdatesTableSql = """
+                CREATE TABLE IF NOT EXISTS updates (
+                    name TEXT PRIMARY KEY,
+                    hash TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK (state IN ('BASE', 'UPDATE', 'PENDING')),
+                    applied_utc TEXT NOT NULL,
+                    speed_ms INTEGER NOT NULL
+                ) STRICT
+                """;
+
     public static int Update(SqliteConnection db, string database, string? root = null, Action<string>? log = null,
         IEnumerable<string>? mods = null)
     {
@@ -247,16 +257,15 @@ public static class SqlUpdater
         int ran = 0;
         try
         {
-            Execute(db, """
-                CREATE TABLE IF NOT EXISTS updates (
-                    name TEXT PRIMARY KEY,
-                    hash TEXT NOT NULL,
-                    state TEXT NOT NULL CHECK (state IN ('BASE', 'UPDATE', 'PENDING')),
-                    applied_utc TEXT NOT NULL,
-                    speed_ms INTEGER NOT NULL
-                ) STRICT
-                """);
+            Execute(db, UpdatesTableSql);
             var recorded = Recorded(db);
+            if (database == ModDatabase
+                && (new[] { "base/world/fx_stats.sql", "updates/pending_world/01_fx_tables_and_rules.sql" }
+                    .FirstOrDefault(m => recorded.ContainsKey(m) && !present.Contains(m)) is { } legacyMarker))
+            {
+                ResetLegacyWorldSchema(db, legacyMarker, log);
+                recorded = Recorded(db);
+            }
             foreach (var (script, hash) in scripts)
             {
                 if (recorded.TryGetValue(script.Name, out string? had))
@@ -289,6 +298,45 @@ public static class SqlUpdater
         }
         var recorded = Recorded(db, tx);
         return Scripts(database, root ?? Root).Any(s => !recorded.ContainsKey(s.Name));
+    }
+
+    static void ResetLegacyWorldSchema(SqliteConnection db, string legacyMarker, Action<string> log)
+    {
+        Execute(db, "PRAGMA foreign_keys = OFF");
+        try
+        {
+            using var tx = db.BeginTransaction(deferred: false);
+            if (Lookup(db, tx, "SELECT name FROM updates WHERE name = $v", legacyMarker) is null)
+            {
+                tx.Rollback();
+                return;
+            }
+            var views = new List<string>();
+            var tables = new List<string>();
+            using (var c = db.CreateCommand())
+            {
+                c.Transaction = tx;
+                c.CommandText = "SELECT type, name FROM sqlite_master WHERE type IN ('view', 'table') AND name NOT LIKE 'sqlite_%'";
+                using var r = c.ExecuteReader();
+                while (r.Read())
+                {
+                    string kind = r.GetString(0), name = r.GetString(1);
+                    if (kind == "view") views.Add(name);
+                    else tables.Add(name);
+                }
+            }
+            foreach (string view in views)
+                Run(db, tx, $"DROP VIEW IF EXISTS \"{view.Replace("\"", "\"\"")}\"");
+            foreach (string table in tables)
+                Run(db, tx, $"DROP TABLE IF EXISTS \"{table.Replace("\"", "\"\"")}\"");
+            Run(db, tx, UpdatesTableSql);
+            tx.Commit();
+            log("[sql] world: reset legacy pre-rebuild schema so world.db rebuilds cleanly from sql/");
+        }
+        finally
+        {
+            Execute(db, "PRAGMA foreign_keys = ON");
+        }
     }
 
     static Dictionary<string, string> Recorded(SqliteConnection db, SqliteTransaction? tx = null)

@@ -14,7 +14,8 @@ public sealed class GameEvent<T> : GameEventOwners.IOwned where T : Delegate
     internal readonly record struct Subscriber(string Owner, int Rank, T Run, long Id)
     {
         // A league's code by the league alone: its list may hold a mod of its name in another case (the mod that brings it).
-        public bool AppliesTo(LeagueRuntime league) => GameEventOwners.AppliesTo(Owner, Rank, league);
+        public bool AppliesTo(LeagueRuntime league, Player? player = null, AreaStatsRequest? request = null) =>
+            GameEventOwners.AppliesTo(Owner, Rank, league, player, request);
     }
 
     ImmutableArray<Subscriber> _subscribers = [];
@@ -66,21 +67,28 @@ public sealed class GameEvent<T> : GameEventOwners.IOwned where T : Delegate
     }
 
     /// <summary>The subscribers for this connection's league, with their owners (for <see cref="GameEventOwners.Guard"/>).</summary>
-    public IEnumerable<(string Owner, T Run)> Subscribers(Player player) => Subscribers(Program.LeagueFor(player));
+    public IEnumerable<(string Owner, T Run)> Subscribers(Player player)
+    {
+        var subscribers = Snapshot;
+        if (subscribers.IsEmpty) yield break;
+        var league = Program.LeagueFor(player);
+        foreach (var subscriber in subscribers)
+            if (subscriber.AppliesTo(league, player)) yield return (subscriber.Owner, subscriber.Run);
+    }
 
     /// <summary>The subscribers for a league, before a connection exists (an area's inputs are decided first).</summary>
-    public IEnumerable<T> For(LeagueRuntime league)
+    public IEnumerable<T> For(LeagueRuntime league, AreaStatsRequest? request = null)
     {
-        foreach (var (_, run) in Subscribers(league)) yield return run;
+        foreach (var (_, run) in Subscribers(league, request)) yield return run;
     }
 
     /// <summary>The subscribers for a league, with their owners, before a connection exists.</summary>
-    public IEnumerable<(string Owner, T Run)> Subscribers(LeagueRuntime league)
+    public IEnumerable<(string Owner, T Run)> Subscribers(LeagueRuntime league, AreaStatsRequest? request = null)
     {
         var subscribers = Snapshot;
         if (subscribers.IsEmpty) yield break;
         foreach (var subscriber in subscribers)
-            if (subscriber.AppliesTo(league)) yield return (subscriber.Owner, subscriber.Run);
+            if (subscriber.AppliesTo(league, request: request)) yield return (subscriber.Owner, subscriber.Run);
     }
 
     void GameEventOwners.IOwned.Release(string owner, int rank)
@@ -109,6 +117,37 @@ public static class GameEventOwners
 
     static ImmutableArray<IOwned> _events = [];
     static ImmutableDictionary<(int Rank, string Owner), ImmutableList<IDisposable>> _held = ImmutableDictionary<(int, string), ImmutableList<IDisposable>>.Empty;
+    static ImmutableDictionary<string, ImmutableArray<Func<LeagueRuntime, Player?, AreaStatsRequest?, bool>>> _leagueModOverrides =
+        ImmutableDictionary<string, ImmutableArray<Func<LeagueRuntime, Player?, AreaStatsRequest?, bool>>>.Empty.WithComparers(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Allows a mod (such as Atlas Tree Expansion) to conditionally enable a listed league mod (e.g. Crucible)
+    /// for players outside that mod's own league.</summary>
+    public static IDisposable RegisterLeagueModOverride(string modId, Func<LeagueRuntime, Player?, AreaStatsRequest?, bool> predicate)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(modId);
+        ArgumentNullException.ThrowIfNull(predicate);
+        ImmutableInterlocked.AddOrUpdate(ref _leagueModOverrides, modId,
+            _ => [predicate],
+            (_, list) => list.Add(predicate));
+        return new OverrideHandle(() =>
+            ImmutableInterlocked.AddOrUpdate(ref _leagueModOverrides, modId,
+                _ => [],
+                (_, list) => list.Remove(predicate)));
+    }
+
+    internal static bool IsLeagueModAllowed(string modId, LeagueRuntime league, Player? player, AreaStatsRequest? request)
+    {
+        var map = _leagueModOverrides;
+        if (map.IsEmpty || !map.TryGetValue(modId, out var list) || list.IsEmpty) return false;
+        for (int i = 0; i < list.Length; i++)
+        {
+            try { if (list[i](league, player, request)) return true; }
+            catch (Exception ex) { Failed(modId, nameof(RegisterLeagueModOverride), ex); }
+        }
+        return false;
+    }
+
+    sealed class OverrideHandle(Action remove) : IDisposable { public void Dispose() => remove(); }
 
     /// <summary>The ranks: a league's code, a module, a mod of the leagues that list it, a mod of every league. A host releases
     /// only its own rank, so a league and a module of the same name (Ruthless) do not release each other's.</summary>
@@ -120,8 +159,10 @@ public static class GameEventOwners
     public static long OutsideRuns => Handed;
 
     /// <summary>Whether a registration made at this host rank runs in the given league.</summary>
-    public static bool AppliesTo(string owner, int rank, LeagueRuntime league) =>
-        AppliesTo(owner, rank, league.Id, league.Modules);
+    public static bool AppliesTo(string owner, int rank, LeagueRuntime league, Player? player = null, AreaStatsRequest? request = null) =>
+        rank == LeagueRank ? league.Id.Equals(owner, StringComparison.OrdinalIgnoreCase)
+        : rank == ModRank || league.Modules.Contains(owner)
+            || (rank == LeagueModRank && IsLeagueModAllowed(owner, league, player, request));
 
     public static bool AppliesTo(string owner, int rank, string league, IReadOnlySet<string> modules) =>
         rank == LeagueRank ? league.Equals(owner, StringComparison.OrdinalIgnoreCase)

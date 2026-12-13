@@ -203,6 +203,12 @@ public static class CharacterStats
         public int EquipmentWardPct { get; init; }
         public decimal WardMorePct { get; init; }
         public int FireOvercapArmourPct { get; init; }
+        public bool DefencesAreZero { get; init; }
+        public int AccuracyMorePct { get; init; }
+        public int? FireResistanceOverride { get; init; }
+        public int? ColdResistanceOverride { get; init; }
+        public int? LightningResistanceOverride { get; init; }
+        public bool NoArmourOrEnergyShield { get; init; }
         public static readonly Bonus None = new();
     }
 
@@ -533,6 +539,19 @@ public static class CharacterStats
         if (hasOverrides)
             ward = (uint)Math.Clamp(Quantities.Of("character_ward_final", ward, s_characterWardFinalInputs, [wardTotal, b.WardMorePct]),
                 0m, int.MaxValue);
+        if (b.DefencesAreZero)
+        {
+            armour = 0;
+            evasion = 0;
+            evasionWhileMoving = evasionWhileMoving.HasValue ? 0 : null;
+            energyShield = 0;
+            ward = 0;
+        }
+        else if (b.NoArmourOrEnergyShield)
+        {
+            armour = 0;
+            energyShield = 0;
+        }
         int Max(int bonus)
         {
             int code = Math.Min(DamageModel.MaxResistCap, DamageModel.DefaultMaxResistance + bonus);
@@ -595,8 +614,10 @@ public static class CharacterStats
             EnergyShieldPct: energyShieldPct, EnergyShield: energyShield,
             MeleePhysicalDamagePct: meleePhysDamagePct,
             Strength: str, Dexterity: dex, Intelligence: intel,
-            FireResistance: BaseResistance + b.FireResistance, ColdResistance: BaseResistance + b.ColdResistance,
-            LightningResistance: BaseResistance + b.LightningResistance, ChaosResistance: BaseResistance + b.ChaosResistance,
+            FireResistance: b.FireResistanceOverride ?? BaseResistance + b.FireResistance,
+            ColdResistance: b.ColdResistanceOverride ?? BaseResistance + b.ColdResistance,
+            LightningResistance: b.LightningResistanceOverride ?? BaseResistance + b.LightningResistance,
+            ChaosResistance: BaseResistance + b.ChaosResistance,
             FireMaxResistance: Max(b.FireMaxResistance), ColdMaxResistance: Max(b.ColdMaxResistance),
             LightningMaxResistance: Max(b.LightningMaxResistance), ChaosMaxResistance: Max(b.ChaosMaxResistance),
             SpellSuppressionChance: suppressCapped,

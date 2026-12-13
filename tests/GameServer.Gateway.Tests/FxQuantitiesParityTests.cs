@@ -82,13 +82,22 @@ public sealed class FxQuantitiesParityTests : IDisposable
         var rows = LoadShippedQuantities();
         Assert.True(rows.Count >= 350, $"Expected >= 350 shipped fx_quantities rows on main, got {rows.Count}");
 
+        int compiledCount = 0;
         foreach (var row in rows.Values)
         {
             Assert.False(string.IsNullOrWhiteSpace(row.Id));
-            Assert.Equal("code", row.FormulaMode);
             Assert.False(string.IsNullOrWhiteSpace(row.Note));
+
+            if (string.IsNullOrWhiteSpace(row.Expression))
+            {
+                Assert.Equal("code", row.FormulaMode);
+                continue;
+            }
+
+            compiledCount++;
+            Assert.True(row.FormulaMode is "code" or "table",
+                $"Unexpected formula mode '{row.FormulaMode}' on compiled quantity '{row.Id}'");
             Assert.False(string.IsNullOrWhiteSpace(row.Origin));
-            Assert.False(string.IsNullOrWhiteSpace(row.Expression));
 
             Formula.ValidateSyntax(row.Expression, row.Id);
             string[] names = ParseTakesNames(row.Takes);
@@ -99,6 +108,8 @@ public sealed class FxQuantitiesParityTests : IDisposable
             Assert.NotNull(dec);
             Assert.NotNull(dbl);
         }
+
+        Assert.True(compiledCount >= 350, $"Expected >= 350 compiled fx_quantities rows, got {compiledCount}");
     }
 
     [Fact]
